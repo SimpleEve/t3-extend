@@ -2,6 +2,7 @@ import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import { THEME_BACKGROUND_VEIL_VARIABLE, themeBackgroundVeil } from "@t3tools/shared/forkThemeLook"; // fork: theme look
+import { renderBlurredBackground, type BlurSpace } from "./fork/themeStudio/backgroundBlur"; // fork: theme look
 
 import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
 import { assetEnvironment } from "./state/assets";
@@ -13,16 +14,59 @@ import { getCustomThemes } from "./themePalette";
 const THEME_BACKGROUND_VARIABLE = "--theme-background-image";
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000];
 
+// fork: a blurred copy of the image is made once and shown as a plain picture; see backgroundBlur.ts.
+export type BackgroundBlur = { readonly px: number; readonly space: BlurSpace };
+const NO_BLUR: BackgroundBlur = { px: 0, space: "view" };
 let shownKey: string | null = null;
 let loading: AbortController | null = null;
 let objectUrl: string | null = null;
 // The editor's draft preview replaces the root's theme id, so retries track this instead.
-let requested: { themeId: string | undefined; hash: string | undefined } = {
+let requested: {
+  themeId: string | undefined;
+  hash: string | undefined;
+  blur: BackgroundBlur; // fork: theme look
+} = {
   themeId: undefined,
   hash: undefined,
+  blur: NO_BLUR,
 };
 // fork: the last image downloaded. A preview that is left again must not download a large image twice.
 let lastLoaded: { key: string; image: Blob } | null = null;
+
+/** A slider drag changes the blur many times a second; only where it rests is rendered. */
+const BLUR_DEBOUNCE_MS = 200;
+let shownImageKey: string | null = null;
+let blurTimer: ReturnType<typeof setTimeout> | null = null;
+let lastBlurred: { key: string; image: Blob } | null = null;
+
+async function blurredBackground(displayKey: string, image: Blob, blur: BackgroundBlur) {
+  if (lastBlurred?.key === displayKey) return lastBlurred.image;
+  const rendered = await renderBlurredBackground(image, blur.px, blur.space);
+  lastBlurred = { key: displayKey, image: rendered };
+  return rendered;
+}
+
+/** Shows `image` at `blur`. Only the picture still wanted (`shownKey`) is ever shown. */
+function present(displayKey: string, image: Blob, blur: BackgroundBlur, debounce: boolean): void {
+  if (blur.px === 0) {
+    show(URL.createObjectURL(image));
+    return;
+  }
+  const render = () => {
+    blurTimer = null;
+    blurredBackground(displayKey, image, blur).then(
+      (rendered) => {
+        if (shownKey === displayKey) show(URL.createObjectURL(rendered));
+      },
+      // No canvas to blur on: the picture is better sharp than missing.
+      () => {
+        if (shownKey === displayKey) show(URL.createObjectURL(image));
+      },
+    );
+  };
+  if (debounce) blurTimer = setTimeout(render, BLUR_DEBOUNCE_MS);
+  else render();
+}
 
 // fork: the image under a veil of the theme's background color (the look's backgroundOpacity).
 // The gradient layer has no size, so it fills the box the image is painted on. The veil uses the
@@ -68,6 +112,16 @@ async function loadBackground(
   return image.type.startsWith("image/") ? image : null;
 }
 
+/** fork: the picture published beside a theme, so the studio can store it for the theme's copy. */
+export async function loadPublishedThemeBackground(
+  themeId: string,
+  signal: AbortSignal,
+): Promise<Blob | null> {
+  const environmentId = appAtomRegistry.get(localEnvironmentIdAtom);
+  if (environmentId === null) return null;
+  return loadBackground(environmentId, { _tag: "environment-theme-background", themeId }, signal);
+}
+
 const storedKey = (environmentId: EnvironmentId, hash: string) =>
   JSON.stringify([environmentId, "stored", hash]);
 
@@ -94,9 +148,13 @@ export async function loadStoredThemeBackground(
  * image (`hash`) wins over the image published beside `themeId`.
  * The image is copied into a blob URL once per revision, so the signed URL may expire.
  */
-export function applyThemeBackground(themeId: string | undefined, hash?: string): void {
+export function applyThemeBackground(
+  themeId: string | undefined,
+  hash?: string,
+  blur: BackgroundBlur = NO_BLUR, // fork: theme look
+): void {
   if (typeof document === "undefined") return;
-  requested = { themeId, hash };
+  requested = { themeId, hash, blur };
   const environmentId = appAtomRegistry.get(localEnvironmentIdAtom);
   // A saved theme wins its id over a published one, so the published image is not its.
   const revision =
@@ -113,21 +171,27 @@ export function applyThemeBackground(themeId: string | undefined, hash?: string)
       : hash !== undefined
         ? storedKey(environmentId, hash)
         : JSON.stringify([environmentId, themeId, revision]);
-  if (key === shownKey) return;
-  shownKey = key;
+  const displayKey = key === null ? null : `${key}|${blur.px}|${blur.space}`; // fork: theme look
+  if (displayKey === shownKey) return;
+  // fork: only the blur changed, so the picture on screen stays until the new blur is ready
+  const sameImage = key !== null && key === shownImageKey && objectUrl !== null;
+  shownKey = displayKey;
+  shownImageKey = key;
+  if (blurTimer !== null) clearTimeout(blurTimer);
+  blurTimer = null;
   loading?.abort();
   loading = null;
   // The previous image must not show under the next theme while it loads.
-  show(null);
+  if (!sameImage) show(null);
   const resource: AssetResource | null =
     hash !== undefined
       ? { _tag: "theme-background-image", hash }
       : themeId === undefined
         ? null
         : { _tag: "environment-theme-background", themeId };
-  if (environmentId === null || key === null || resource === null) return;
+  if (environmentId === null || key === null || displayKey === null || resource === null) return;
   if (lastLoaded?.key === key) {
-    show(URL.createObjectURL(lastLoaded.image));
+    present(displayKey, lastLoaded.image, blur, sameImage);
     return;
   }
   const controller = new AbortController();
@@ -145,6 +209,7 @@ export function applyThemeBackground(themeId: string | undefined, hash?: string)
     loading = null;
     // Lets the next repaint or `online` event try again.
     shownKey = null;
+    shownImageKey = null; // fork: theme look
   };
   const load = () => {
     loadBackground(environmentId, resource, controller.signal).then((image) => {
@@ -153,7 +218,7 @@ export function applyThemeBackground(themeId: string | undefined, hash?: string)
       else {
         loading = null;
         lastLoaded = { key, image };
-        show(URL.createObjectURL(image));
+        present(displayKey, image, blur, false); // fork: theme look
       }
     }, failed);
   };
@@ -165,7 +230,7 @@ export function applyThemeBackground(themeId: string | undefined, hash?: string)
  * Coming back online retries a download that failed; a shown image is left alone.
  */
 export function startThemeBackground(): () => void {
-  const reapply = () => applyThemeBackground(requested.themeId, requested.hash);
+  const reapply = () => applyThemeBackground(requested.themeId, requested.hash, requested.blur);
   const unsubscribe = subscribeAtomChanges(themeServerEnvironmentThemesAtom, reapply);
   window.addEventListener("online", reapply);
   return () => {
@@ -174,7 +239,11 @@ export function startThemeBackground(): () => void {
     loading?.abort();
     loading = null;
     shownKey = null;
+    shownImageKey = null; // fork: theme look
     lastLoaded = null;
+    lastBlurred = null; // fork: theme look
+    if (blurTimer !== null) clearTimeout(blurTimer); // fork: theme look
+    blurTimer = null; // fork: theme look
     show(null);
   };
 }

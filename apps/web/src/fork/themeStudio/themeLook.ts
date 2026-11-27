@@ -33,6 +33,8 @@ export function applyThemeLook(look: ThemeLook | undefined): void {
   }
   if (look?.glass) root.dataset.themeGlass = "";
   else delete root.dataset.themeGlass;
+  if (look?.backgroundScope === "window") root.dataset.themeScope = "window";
+  else delete root.dataset.themeScope;
 
   if (themeLooksEqual(activeLook, look)) return;
   activeLook = look;

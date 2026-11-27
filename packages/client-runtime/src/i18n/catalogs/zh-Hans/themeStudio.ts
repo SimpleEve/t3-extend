@@ -112,8 +112,37 @@ export default {
   "Image opacity": "图片不透明度",
   "How much of the image shows through. Lower keeps text readable.":
     "图片透出多少。调低一些，文字更容易看清。",
-  "This image comes with the theme file. Set look.backgroundOpacity in the theme to change it.":
-    "这张图片随主题文件一起提供。要调整不透明度，请在主题文件里设置 look.backgroundOpacity。",
+  "Image blur": "图片模糊",
+  "Softens the image so text stands out.": "把图片虚化，文字更突出。",
+  "Image fit": "填充方式",
+  "How the image fills the window. Fill crops the edges; Fit inside shows all of it.":
+    "图片怎么填满窗口。铺满会裁掉边缘，完整显示会留出空边。",
+  Fill: "铺满",
+  "Fit inside": "完整显示",
+  Stretch: "拉伸",
+  Tile: "平铺",
+  "Original size": "原尺寸",
+  "Image position": "对齐位置",
+  "Which part of the image stays in view, or where tiles start.":
+    "图片留在视野里的哪一部分，平铺时从哪里开始。",
+  "Top left": "左上",
+  Top: "上",
+  "Top right": "右上",
+  Left: "左",
+  Center: "中",
+  Right: "右",
+  "Bottom left": "左下",
+  Bottom: "下",
+  "Bottom right": "右下",
+  "Image area": "图片范围",
+  "Chat only": "仅对话区",
+  "Whole window": "整个窗口",
+  "Whole window also lets the image show behind the sidebar, header and composer.":
+    "整个窗口会让图片也透到侧栏、页眉和输入框后面。",
+  "This image comes with the theme file, and this connection cannot copy it to the server. Set the image options in the theme file.":
+    "这张图片随主题文件提供，当前连接不能把它复制到服务器。请在主题文件里设置图片选项。",
+  "The theme's image could not be copied to this server, so this copy has no background image. Choose an image to add one.":
+    "没能把主题的图片复制到这台服务器，所以这份副本没有背景图。可以重新选一张。",
   "Published with this theme as a file beside it. Choose an image to use another.":
     "随这个主题以文件形式发布。想换一张，直接选择图片。",
   "Choose a JPEG, PNG or WebP of up to 16 MB. It is stored on this server.":

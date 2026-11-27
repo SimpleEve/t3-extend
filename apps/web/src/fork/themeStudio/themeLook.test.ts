@@ -33,6 +33,10 @@ describe("theme look in theme files", () => {
       density: 90,
       chatWidth: "full",
       backgroundOpacity: 45,
+      backgroundBlur: 6,
+      backgroundFit: "tile",
+      backgroundPosition: "top-left",
+      backgroundScope: "window",
     } as const;
     const theme = parseThemeFile({ ...FILE, look, basedOn: "studio-terminal" });
     expect(theme.look).toEqual(look);
@@ -191,6 +195,38 @@ describe("applying a look", () => {
       expect([...style.keys()]).toEqual([]);
       expect(dataset).not.toHaveProperty("themeGlass");
       expect(getActiveThemeLook()).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("writes fit, anchor and scope, and clears them with the next theme", () => {
+    const style = new Map<string, string>();
+    const dataset: Record<string, string> = {};
+    vi.stubGlobal("document", {
+      documentElement: {
+        style: {
+          setProperty: (name: string, value: string) => style.set(name, value),
+          removeProperty: (name: string) => style.delete(name),
+        },
+        dataset,
+      },
+    });
+    try {
+      applyThemeLook({
+        backgroundFit: "contain",
+        backgroundPosition: "bottom-right",
+        backgroundScope: "window",
+      });
+      expect(style.get("--theme-background-size")).toBe("contain");
+      expect(style.get("--theme-background-repeat")).toBe("no-repeat");
+      expect(style.get("--theme-background-position")).toBe("right bottom");
+      expect(dataset.themeScope).toBe("window");
+      expect(dataset).not.toHaveProperty("themeGlass");
+
+      applyThemeLook({ backgroundScope: "chat" });
+      expect([...style.keys()]).toEqual([]);
+      expect(dataset).not.toHaveProperty("themeScope");
     } finally {
       vi.unstubAllGlobals();
     }
