@@ -200,13 +200,17 @@ image is missing until you choose it again. Mobile ignores a theme's look, backg
 
 A published theme can also have a background image by file: save a JPEG, PNG, or WebP file of up to
 16 MB beside the theme file, `nightfall.jpg` beside `nightfall.json`, or ask an agent, for example
-"use ~/Pictures/wallpaper.jpg as T3 Code's background". The theme's CSS decides where the image
-shows:
+"use ~/Pictures/wallpaper.jpg as T3 Code's background". The app paints the image behind the chat
+and shows 30% of it by default; set `backgroundOpacity` in the theme's look to change that (the
+studio's **Image opacity** slider only works on an image you chose in the studio). The theme's CSS
+can also put the image somewhere else, as the value of `background` or `background-image`:
 
 ```css
-[data-workspace-area="conversation"] {
-  background: var(--theme-background-image) center / cover no-repeat;
+[data-chat-header] {
+  background-image: var(--theme-background-image);
 }
 ```
 
-Delete the image file to remove it. An image chosen in the studio wins over a file beside the theme.
+`--theme-background-image` already has the opacity applied, as a layer of the background color over
+the picture, so write any background color after it. Delete the image file to remove it. An image chosen in the
+studio wins over a file beside the theme.
