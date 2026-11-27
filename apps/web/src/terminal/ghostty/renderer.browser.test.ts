@@ -91,6 +91,43 @@ describe.each([1.25, 2.2])("renderGhosttySnapshot at a %sx device pixel ratio", 
     expect(pixelsOffBackground(context)).toBe(0);
   });
 
+  // fork: a see-through terminal leaves the default background to the surface behind the canvas
+  it("leaves the default background transparent when it is cleared, and erases a repainted glyph", () => {
+    const context = scaledContext(scale);
+    const snapshot = (text: string): GhosttySnapshot => ({
+      cols: 3,
+      rows: 1,
+      foreground: { r: 0, g: 0, b: 0 },
+      background,
+      cursor: { r: 0, g: 0, b: 0 },
+      cursorX: -1,
+      cursorY: -1,
+      cursorVisible: false,
+      cursorBlinking: false,
+      cursorStyle: 1,
+      dirtyRows: new Set([0]),
+      rowData: [
+        {
+          cells: [blank, { ...blank, text }, blank],
+          text: "",
+          isWrapContinuation: false,
+          wrapsToNext: false,
+        },
+      ],
+    });
+    const opaquePixels = () =>
+      context
+        .getImageData(0, 0, context.canvas.width, context.canvas.height)
+        .data.filter((_value, index) => index % 4 === 3 && _value > 0).length;
+    const options = { ...layout, context, cursorOn: false, clearBackground: true };
+
+    renderGhosttySnapshot({ ...options, snapshot: snapshot("█"), forceFull: true });
+    expect(opaquePixels()).toBeGreaterThan(0);
+
+    renderGhosttySnapshot({ ...options, snapshot: snapshot(""), forceFull: false });
+    expect(opaquePixels()).toBe(0);
+  });
+
   it("erases a Powerline separator completely when only its row repaints", () => {
     const context = scaledContext(scale);
     const firstRow = (cell: GhosttyCell): GhosttySnapshot => ({

@@ -3,7 +3,17 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import { THEME_BACKGROUND_HASH_PATTERN, THEME_BACKGROUND_MAX_BYTES } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+
+import {
+  THEME_BACKGROUND_HASH_PATTERN,
+  THEME_BACKGROUND_MAX_BYTES,
+  type THEME_BACKGROUND_ADOPT_REASONS,
+} from "@t3tools/contracts";
+
+import { findThemeBackground } from "../../environmentTheme.ts";
 
 // fork: background images chosen in the theme studio. They are stored once per picture, named by
 // the SHA-256 of their bytes, in `backgrounds/` inside the environment's themes directory. A theme's
@@ -71,26 +81,45 @@ export type StoreThemeBackgroundResult =
   | { readonly ok: true; readonly hash: string }
   | { readonly ok: false; readonly status: number; readonly detail: string };
 
+const refused = (status: number, detail: string): StoreThemeBackgroundResult => ({
+  ok: false,
+  status,
+  detail,
+});
+
+/** Hashed off the event loop: a picture can be 16 MB. */
+const sha256Hex = (bytes: Uint8Array) =>
+  Effect.promise(async () =>
+    Buffer.from(await NodeCrypto.webcrypto.subtle.digest("SHA-256", bytes)).toString("hex"),
+  );
+
 /**
- * Stores one picture. The same bytes sent again are not written again. Nothing here yields, so
- * the cap check and the write cannot interleave with another upload in this process.
+ * Stores one picture. The same bytes sent again are not written again. The hash is awaited, but the
+ * cap check and the write that follow it do not yield, so they cannot interleave with another upload
+ * in this process.
  */
-export function storeThemeBackground(
+export const storeThemeBackground = Effect.fn("ThemeBackgroundStore.store")(function* (
   themesDir: string,
   bytes: Uint8Array,
-): StoreThemeBackgroundResult {
+) {
   if (bytes.byteLength === 0 || bytes.byteLength > THEME_BACKGROUND_MAX_BYTES) {
-    return {
-      ok: false,
-      status: 413,
-      detail: `A background image must be up to ${THEME_BACKGROUND_MAX_BYTES / (1024 * 1024)} MB.`,
-    };
+    return refused(
+      413,
+      `A background image must be up to ${THEME_BACKGROUND_MAX_BYTES / (1024 * 1024)} MB.`,
+    );
   }
   const type = sniffThemeBackground(bytes);
-  if (type === null) {
-    return { ok: false, status: 415, detail: "A background image must be a JPEG, PNG or WebP." };
-  }
-  const hash = NodeCrypto.createHash("sha256").update(bytes).digest("hex");
+  if (type === null) return refused(415, "A background image must be a JPEG, PNG or WebP.");
+  const hash = yield* sha256Hex(bytes);
+  return commitThemeBackground(themesDir, bytes, hash, type.extension);
+});
+
+function commitThemeBackground(
+  themesDir: string,
+  bytes: Uint8Array,
+  hash: string,
+  extension: BackgroundExtension,
+): StoreThemeBackgroundResult {
   if (findStoredThemeBackground(themesDir, hash) !== null) return { ok: true, hash };
 
   const directory = themeBackgroundDirectory(themesDir);
@@ -104,7 +133,7 @@ export function storeThemeBackground(
         detail: `This server already keeps ${MAX_STORED_THEME_BACKGROUNDS} background images. Delete some from the backgrounds folder of its themes directory.`,
       };
     }
-    const finalPath = NodePath.join(directory, `${hash}.${type.extension}`);
+    const finalPath = NodePath.join(directory, `${hash}.${extension}`);
     // Exclusive create, so a link left at the staging path is never written through.
     const partPath = `${finalPath}.${NodeCrypto.randomUUID()}.part`;
     try {
@@ -120,3 +149,31 @@ export function storeThemeBackground(
     return { ok: false, status: 500, detail: "Failed to store the background image." };
   }
 }
+
+export type AdoptPublishedThemeBackgroundResult =
+  | { readonly ok: true; readonly hash: string }
+  | { readonly ok: false; readonly reason: (typeof THEME_BACKGROUND_ADOPT_REASONS)[number] };
+
+/**
+ * Stores the picture published beside `themeId` as a background of its own, keyed by its bytes.
+ * The same picture adopted again is the same hash. It takes the same checks, and counts toward the
+ * same cap, as an upload, because the bytes go through the same store.
+ */
+const notAdopted = (
+  reason: (typeof THEME_BACKGROUND_ADOPT_REASONS)[number],
+): AdoptPublishedThemeBackgroundResult => ({ ok: false, reason });
+
+export const adoptPublishedThemeBackground = Effect.fn("ThemeBackgroundStore.adoptPublished")(
+  function* (themesDir: string, themeId: string) {
+    const published = findThemeBackground(themesDir, themeId);
+    if (published === null) return notAdopted("not-found");
+    const fs = yield* FileSystem.FileSystem;
+    const bytes = yield* fs.readFile(published.path).pipe(Effect.option);
+    if (Option.isNone(bytes)) return notAdopted("not-found");
+    const stored = yield* storeThemeBackground(themesDir, bytes.value);
+    if (stored.ok) return stored;
+    return notAdopted(
+      stored.status === 507 ? "full" : stored.status === 500 ? "failed" : "invalid",
+    );
+  },
+);

@@ -33,6 +33,9 @@ describe("theme look in theme files", () => {
       density: 90,
       chatWidth: "full",
       backgroundOpacity: 45,
+      backgroundBlur: 6,
+      backgroundFit: "tile",
+      backgroundPosition: "top-left",
     } as const;
     const theme = parseThemeFile({ ...FILE, look, basedOn: "studio-terminal" });
     expect(theme.look).toEqual(look);
@@ -173,7 +176,8 @@ describe("applying a look", () => {
       applyThemeLook({ radius: 0, density: 85, glass: 40, shadow: 0, backgroundOpacity: 15 });
       expect(style.get("--radius")).toBe("0rem");
       expect(style.get("--spacing")).toBe("0.2125rem");
-      expect(style.get("--theme-panel-alpha")).toBe("60%");
+      expect(style.get("--theme-surface-alpha")).toBe("60%");
+      expect(style.get("--theme-surface-blur")).toBe("16px");
       expect(style.get("--shadow-md")).toContain("0.000");
       expect(dataset).toHaveProperty("themeGlass");
       expect(style.get("--theme-background-veil")).toBe(
@@ -187,10 +191,41 @@ describe("applying a look", () => {
         backgroundOpacity: 15,
       });
 
+      // No look still has the default see-through interface; everything else is cleared.
       applyThemeLook(undefined);
-      expect([...style.keys()]).toEqual([]);
-      expect(dataset).not.toHaveProperty("themeGlass");
+      expect([...style.keys()].sort()).toEqual(["--theme-surface-alpha", "--theme-surface-blur"]);
+      expect(dataset).toHaveProperty("themeGlass");
       expect(getActiveThemeLook()).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("writes fit, anchor and scope, and clears them with the next theme", () => {
+    const style = new Map<string, string>();
+    const dataset: Record<string, string> = {};
+    vi.stubGlobal("document", {
+      documentElement: {
+        style: {
+          setProperty: (name: string, value: string) => style.set(name, value),
+          removeProperty: (name: string) => style.delete(name),
+        },
+        dataset,
+      },
+    });
+    try {
+      applyThemeLook({ backgroundFit: "contain", backgroundPosition: "bottom-right" });
+      expect(style.get("--theme-background-size")).toBe("contain");
+      expect(style.get("--theme-background-repeat")).toBe("no-repeat");
+      expect(style.get("--theme-background-position")).toBe("right bottom");
+      // A look that says nothing about glass still has the default see-through interface.
+      expect(dataset).toHaveProperty("themeGlass");
+      expect(style.get("--theme-surface-alpha")).toBe("75%");
+
+      applyThemeLook({ glass: 0 });
+      expect(dataset).not.toHaveProperty("themeGlass");
+      expect(style.get("--theme-surface-alpha")).toBe("100%");
+      expect(style.has("--theme-background-size")).toBe(false);
     } finally {
       vi.unstubAllGlobals();
     }

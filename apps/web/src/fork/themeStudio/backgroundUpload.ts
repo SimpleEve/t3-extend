@@ -1,6 +1,10 @@
 import { createEnvironmentRpcCommand, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
-import { FORK_THEME_BACKGROUND_WS_METHODS, ThemeBackgroundUploadResult } from "@t3tools/contracts";
+import {
+  FORK_THEME_BACKGROUND_WS_METHODS,
+  ThemeBackgroundUploadResult,
+  type EnvironmentThemeId,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
@@ -20,7 +24,26 @@ export const themeBackgroundUpload = {
     label: "environment-command:theme-backgrounds:create-upload-url",
     tag: FORK_THEME_BACKGROUND_WS_METHODS.createUploadUrl,
   }),
+  adoptPublished: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-command:theme-backgrounds:adopt-published",
+    tag: FORK_THEME_BACKGROUND_WS_METHODS.adoptPublished,
+  }),
 };
+
+/** Has the server keep the picture published beside a theme as a stored background; no bytes travel. */
+export async function adoptPublishedThemeBackground(
+  themeId: string,
+): Promise<{ readonly ok: true; readonly hash: string } | { readonly ok: false }> {
+  const environmentId = appAtomRegistry.get(localEnvironmentIdAtom);
+  if (environmentId === null) return { ok: false };
+  const adopted = await runAtomCommand(
+    appAtomRegistry,
+    themeBackgroundUpload.adoptPublished,
+    { environmentId, input: { themeId: themeId as EnvironmentThemeId } },
+    { reportFailure: false },
+  );
+  return adopted._tag === "Success" ? { ok: true, hash: adopted.value.hash } : { ok: false };
+}
 
 const decodeUploadResult = Schema.decodeUnknownOption(ThemeBackgroundUploadResult);
 

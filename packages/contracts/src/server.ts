@@ -713,7 +713,7 @@ const environmentThemeFields = {
   ),
   /** Custom styles for web and desktop clients. */
   css: Schema.optional(Schema.String.check(Schema.isMaxLength(THEME_CSS_MAX_LENGTH))),
-  /** Fonts, corner radius, density, shadow, chat width and panel glass. */
+  /** Fonts, corner radius, density, shadow, chat width and how see-through the interface is over a background image. */
   look: Schema.optional(ThemeLook), // fork: theme look
 };
 

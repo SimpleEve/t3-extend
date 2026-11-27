@@ -108,12 +108,37 @@ export default {
     "“{theme}”指定了聊天宽度，使用它期间下面的聊天宽度不生效。",
 
   "Background image": "背景图",
-  "Panel glass": "面板毛玻璃",
+  "Interface transparency": "界面半透明",
   "Image opacity": "图片不透明度",
   "How much of the image shows through. Lower keeps text readable.":
     "图片透出多少。调低一些，文字更容易看清。",
-  "This image comes with the theme file. Set look.backgroundOpacity in the theme to change it.":
-    "这张图片随主题文件一起提供。要调整不透明度，请在主题文件里设置 look.backgroundOpacity。",
+  "Image blur": "图片模糊",
+  "Softens the image so text stands out.": "把图片虚化，文字更突出。",
+  "Image fit": "填充方式",
+  "How the image fills the window. Fill crops the edges; Fit inside shows all of it.":
+    "图片怎么填满窗口。铺满会裁掉边缘，完整显示会留出空边。",
+  Fill: "铺满",
+  "Fit inside": "完整显示",
+  Stretch: "拉伸",
+  Tile: "平铺",
+  "Original size": "原尺寸",
+  "Image position": "对齐位置",
+  "Which part of the image stays in view, or where tiles start.":
+    "图片留在视野里的哪一部分，平铺时从哪里开始。",
+  "image position|Top left": "左上",
+  "image position|Top": "上",
+  "image position|Top right": "右上",
+  "image position|Left": "左",
+  "image position|Center": "中",
+  "image position|Right": "右",
+  "image position|Bottom left": "左下",
+  "image position|Bottom": "下",
+  "image position|Bottom right": "右下",
+  "This image comes with the theme file, and this connection cannot add it to the studio's image library. Set the image options in the theme file.":
+    "这张图片随主题文件提供，当前连接不能把它收进工作室的图片库。请在主题文件里设置图片选项。",
+  "Adding the image to the studio's image library…": "正在把图片收进工作室的图片库…",
+  "The theme's image could not be added to the studio's image library, so this copy has no background image. Choose an image to add one.":
+    "没能把主题的图片收进工作室的图片库，所以这份副本没有背景图。可以重新选一张。",
   "Published with this theme as a file beside it. Choose an image to use another.":
     "随这个主题以文件形式发布。想换一张，直接选择图片。",
   "Choose a JPEG, PNG or WebP of up to 16 MB. It is stored on this server.":
@@ -129,8 +154,8 @@ export default {
   "Could not upload the image. Check the connection and try again.":
     "无法上传图片。请检查连接后重试。",
   "This connection cannot add images to this server.": "这个连接没有权限向这台服务器添加图片。",
-  "Makes the sidebar, header and composer see-through and blurs what is behind them. Only with a background image.":
-    "让侧边栏、标题栏和输入框半透明，并模糊它们后面的内容。只在有背景图时生效。",
+  "How much of the image shows through the sidebar, header, composer, messages and cards. 0 keeps them solid. Only with a background image.":
+    "背景图透过侧栏、页眉、输入框、消息和卡片露出多少。0 表示保持实心。只在有背景图时生效。",
 
   "Add CSS": "添加 CSS",
   "Show CSS": "显示 CSS",

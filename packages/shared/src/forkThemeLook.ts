@@ -1,5 +1,8 @@
 import {
+  THEME_BACKGROUND_DEFAULTS,
+  THEME_BACKGROUND_FITS,
   THEME_BACKGROUND_HASH_PATTERN,
+  THEME_BACKGROUND_POSITIONS,
   THEME_LOOK_FONT_STACK_MAX_LENGTH,
   THEME_LOOK_FONT_STACK_PATTERN,
   THEME_LOOK_KEYS,
@@ -11,8 +14,24 @@ import {
 // fork: parsing and CSS for a theme's look. The limits live in contracts so the server schema,
 // the theme file importer and the sliders agree on one set of numbers.
 
-const CHAT_WIDTHS: ReadonlySet<string> = new Set(["comfortable", "wide", "full"]);
-const NUMERIC_KEYS = ["radius", "density", "shadow", "glass", "backgroundOpacity"] as const;
+const CHOICES = {
+  chatWidth: ["comfortable", "wide", "full"],
+  backgroundFit: THEME_BACKGROUND_FITS,
+  backgroundPosition: THEME_BACKGROUND_POSITIONS,
+} as const;
+type ChoiceLookKey = keyof typeof CHOICES;
+const CHOICE_KEYS = Object.keys(CHOICES) as ReadonlyArray<ChoiceLookKey>;
+const isChoiceKey = (key: string): key is ChoiceLookKey => key in CHOICES;
+const isChoice = (key: ChoiceLookKey, value: unknown): boolean =>
+  (CHOICES[key] as ReadonlyArray<unknown>).includes(value);
+const NUMERIC_KEYS = [
+  "radius",
+  "density",
+  "shadow",
+  "glass",
+  "backgroundOpacity",
+  "backgroundBlur",
+] as const;
 type NumericLookKey = (typeof NUMERIC_KEYS)[number];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -67,11 +86,14 @@ export function parseThemeLook(value: unknown): ThemeLook | undefined {
         throw new Error("The look background must be the 64-digit hash of a stored image.");
       }
       look[key] = entry;
-    } else if (key === "chatWidth") {
-      if (typeof entry !== "string" || !CHAT_WIDTHS.has(entry)) {
-        throw new Error('The look chatWidth must be "comfortable", "wide" or "full".');
+    } else if (isChoiceKey(key)) {
+      if (!isChoice(key, entry)) {
+        const names = CHOICES[key].map((name) => `"${name}"`);
+        throw new Error(
+          `The look ${key} must be ${names.slice(0, -1).join(", ")} or ${names.at(-1)}.`,
+        );
       }
-      look[key] = entry;
+      look[key] = entry as string;
     } else {
       const numericKey = key as NumericLookKey;
       if (!numberInRange(numericKey, entry)) {
@@ -91,8 +113,8 @@ export function sanitizeThemeLook(value: unknown): ThemeLook | undefined {
   if (isThemeLookFontStack(value.fontUi)) look.fontUi = value.fontUi;
   if (isThemeLookFontStack(value.fontCode)) look.fontCode = value.fontCode;
   if (isThemeLookBackground(value.background)) look.background = value.background;
-  if (typeof value.chatWidth === "string" && CHAT_WIDTHS.has(value.chatWidth)) {
-    look.chatWidth = value.chatWidth as ThemeLook["chatWidth"];
+  for (const key of CHOICE_KEYS) {
+    if (isChoice(key, value[key])) (look as Record<string, unknown>)[key] = value[key];
   }
   for (const key of NUMERIC_KEYS) {
     const entry = value[key];
@@ -103,18 +125,40 @@ export function sanitizeThemeLook(value: unknown): ThemeLook | undefined {
   return Object.keys(look).length > 0 ? look : undefined;
 }
 
-export function themeLooksEqual(a: ThemeLook | undefined, b: ThemeLook | undefined): boolean {
-  return THEME_LOOK_KEYS.every((key) => a?.[key] === b?.[key]);
+/**
+ * The settings whose default is what the app does when the look says nothing, so setting one to its
+ * default changes nothing. (chatWidth and the fonts have no such value: unset follows the user's own.)
+ */
+const DEFAULT_LOOK_VALUES: Readonly<Partial<Record<ThemeLookKey, string | number>>> = {
+  radius: THEME_LOOK_LIMITS.radius.default,
+  density: THEME_LOOK_LIMITS.density.default,
+  shadow: THEME_LOOK_LIMITS.shadow.default,
+  glass: THEME_LOOK_LIMITS.glass.default,
+  backgroundOpacity: THEME_LOOK_LIMITS.backgroundOpacity.default,
+  backgroundBlur: THEME_LOOK_LIMITS.backgroundBlur.default,
+  backgroundFit: THEME_BACKGROUND_DEFAULTS.fit,
+  backgroundPosition: THEME_BACKGROUND_DEFAULTS.position,
+};
+
+/** What a look says about one setting, with a value equal to the default read as not said. */
+function lookValue(look: ThemeLook | undefined, key: ThemeLookKey): string | number | undefined {
+  const value = look?.[key];
+  return value === DEFAULT_LOOK_VALUES[key] ? undefined : value;
 }
 
-/** Sets or clears one setting, and returns undefined when nothing is left. */
+/** Two looks are equal when they ask for the same thing, so an explicit default equals none. */
+export function themeLooksEqual(a: ThemeLook | undefined, b: ThemeLook | undefined): boolean {
+  return THEME_LOOK_KEYS.every((key) => lookValue(a, key) === lookValue(b, key));
+}
+
+/** Sets or clears one setting, and returns undefined when nothing is left. A default is cleared, not kept. */
 export function withThemeLookValue<K extends ThemeLookKey>(
   look: ThemeLook | undefined,
   key: K,
   value: ThemeLook[K] | undefined,
 ): ThemeLook | undefined {
   const next: { -readonly [P in ThemeLookKey]?: ThemeLook[P] } = { ...look };
-  if (value === undefined) delete next[key];
+  if (value === undefined || value === DEFAULT_LOOK_VALUES[key]) delete next[key];
   else next[key] = value;
   return Object.keys(next).length > 0 ? next : undefined;
 }
@@ -154,6 +198,8 @@ function themeLookShadowValue(
     .join(", ");
 }
 
+const THEME_SURFACE_BLUR_MAX = 16;
+
 export const THEME_BACKGROUND_VEIL_VARIABLE = "--theme-background-veil";
 
 /**
@@ -171,17 +217,61 @@ export const THEME_LOOK_VARIABLES = [
   "--radius-grow",
   "--control-radius",
   "--spacing",
-  "--theme-panel-alpha",
-  "--theme-panel-blur",
+  "--theme-surface-alpha",
+  "--theme-surface-blur",
   THEME_BACKGROUND_VEIL_VARIABLE,
+  "--theme-background-position",
+  "--theme-background-size",
+  "--theme-background-repeat",
   ...THEME_LOOK_SHADOW_VARIABLES,
 ] as const;
+
+const BACKGROUND_POSITION_CSS: Readonly<
+  Record<(typeof THEME_BACKGROUND_POSITIONS)[number], string>
+> = {
+  "top-left": "left top",
+  top: "center top",
+  "top-right": "right top",
+  left: "left center",
+  center: "center",
+  right: "right center",
+  "bottom-left": "left bottom",
+  bottom: "center bottom",
+  "bottom-right": "right bottom",
+};
+
+const BACKGROUND_FIT_CSS: Readonly<
+  Record<(typeof THEME_BACKGROUND_FITS)[number], { size: string; repeat: string }>
+> = {
+  cover: { size: "cover", repeat: "no-repeat" },
+  contain: { size: "contain", repeat: "no-repeat" },
+  stretch: { size: "100% 100%", repeat: "no-repeat" },
+  // `auto` is the picture's own size, unless the app shows a smaller copy (a blurred one) of it
+  tile: { size: "var(--theme-background-natural, auto)", repeat: "repeat" },
+  center: { size: "var(--theme-background-natural, auto)", repeat: "no-repeat" },
+};
+
+/** The blur a look asks of its background image, and the unit it is meant in. */
+export function themeLookBackgroundBlur(look: ThemeLook | undefined): {
+  readonly px: number;
+  readonly space: "view" | "image";
+} {
+  return {
+    px: look?.backgroundBlur ?? 0,
+    space: themeBackgroundBlurSpace(look?.backgroundFit),
+  };
+}
+
+/** Tiled and centered images keep their own size, so a blur radius means image pixels there. */
+export function themeBackgroundBlurSpace(fit: ThemeLook["backgroundFit"]): "view" | "image" {
+  return fit === "tile" || fit === "center" ? "image" : "view";
+}
 
 /** A null value means the variable must be removed so the app's own value shows. */
 export function themeLookCssVariables(
   look: ThemeLook | undefined,
 ): Readonly<Record<(typeof THEME_LOOK_VARIABLES)[number], string | null>> {
-  const glass = look?.glass;
+  const glass = look?.glass ?? THEME_LOOK_LIMITS.glass.default;
   return {
     "--radius": look?.radius === undefined ? null : `${look.radius / 16}rem`,
     // 1 from the stock radius up and shrinking to 0 below it, so the sizes around --radius close
@@ -193,11 +283,21 @@ export function themeLookCssVariables(
         ? null
         : String(Math.min(1, look.radius / THEME_LOOK_LIMITS.radius.default)),
     "--spacing": look?.density === undefined ? null : `${(0.25 * look.density) / 100}rem`,
-    "--theme-panel-alpha": glass === undefined || glass === 0 ? null : `${100 - glass}%`,
-    "--theme-panel-blur": glass === undefined || glass === 0 ? null : `${Math.round(glass / 4)}px`,
+    // How opaque the interface's fills are, and the blur of the few large panels (sidebar, header,
+    // composer, side panels) that keep the picture behind them readable. Only read with a background.
+    "--theme-surface-alpha": `${100 - glass}%`,
+    "--theme-surface-blur": `${Math.min(THEME_SURFACE_BLUR_MAX, Math.round(glass / 2))}px`,
     // Unset stays null: the image's own fallback applies the default.
     [THEME_BACKGROUND_VEIL_VARIABLE]:
       look?.backgroundOpacity === undefined ? null : themeBackgroundVeil(look.backgroundOpacity),
+    "--theme-background-position":
+      look?.backgroundPosition === undefined
+        ? null
+        : BACKGROUND_POSITION_CSS[look.backgroundPosition],
+    "--theme-background-size":
+      look?.backgroundFit === undefined ? null : BACKGROUND_FIT_CSS[look.backgroundFit].size,
+    "--theme-background-repeat":
+      look?.backgroundFit === undefined ? null : BACKGROUND_FIT_CSS[look.backgroundFit].repeat,
     ...Object.fromEntries(
       THEME_LOOK_SHADOW_VARIABLES.map((variable) => [
         variable,

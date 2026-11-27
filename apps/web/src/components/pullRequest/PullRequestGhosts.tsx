@@ -140,6 +140,7 @@ export function PullRequestDetailGhost({
 
   return (
     <div
+      data-panel-wrapper
       role="status"
       aria-label={gt(
         "Loading {term, select, mr {merge request} cr {change request} other {pull request}}",
@@ -417,7 +418,10 @@ export function PullRequestDetailGhost({
         </section>
 
         <section>
-          <div className="sticky top-0 z-10 flex w-full items-center bg-background pr-4">
+          <div
+            data-solid-surface
+            className="sticky top-0 z-10 flex w-full items-center bg-background pr-4"
+          >
             <div className="flex min-w-0 flex-1 items-center gap-1.5 px-4 py-3 text-left text-xs font-medium text-muted-foreground">
               <span>
                 <T>Description</T>

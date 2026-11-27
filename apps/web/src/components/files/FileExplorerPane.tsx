@@ -44,6 +44,7 @@ export function FileExplorerPane({
 
   return (
     <aside
+      data-panel-wrapper
       ref={(host) => {
         const row = host?.parentElement;
         if (!row || !resizable) return;

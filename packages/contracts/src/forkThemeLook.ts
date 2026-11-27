@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { ChatWidth } from "./settings.ts";
 
 // fork: a theme's "look" is everything about it that is not a color: fonts, shape, density,
-// shadow, chat width and panel glass. Every field is optional and bounded; a client that does
+// shadow, chat width and how see-through the interface is over a background image. Every field is optional and bounded; a client that does
 // not know the field ignores it, so mobile keeps working with themes that carry one.
 
 /** Whole numbers, so a theme file never depends on how a float is printed. */
@@ -14,10 +14,30 @@ export const THEME_LOOK_LIMITS = {
   density: { min: 80, max: 120, step: 5, default: 100 },
   /** Percent of the default shadow strength. */
   shadow: { min: 0, max: 200, step: 10, default: 100 },
-  /** Percent translucency of panels. Only has an effect while a background image is shown. */
-  glass: { min: 0, max: 100, step: 5, default: 0 },
+  /** Percent see-through of everything the app paints with a fill. Only has an effect while a background image is shown. */
+  glass: { min: 0, max: 100, step: 5, default: 25 },
   /** Percent of the background image that shows through; the rest is covered by the theme's own background color. */
   backgroundOpacity: { min: 0, max: 100, step: 5, default: 30 },
+  /** Blur of the background image in px, as seen at a 1440 px wide window. */
+  backgroundBlur: { min: 0, max: 20, step: 1, default: 0 },
+} as const;
+
+/** How a background image fills the window: crop to cover, show whole, stretch, tile, or keep its size. */
+export const THEME_BACKGROUND_FITS = ["cover", "contain", "stretch", "tile", "center"] as const;
+export const THEME_BACKGROUND_POSITIONS = [
+  "top-left",
+  "top",
+  "top-right",
+  "left",
+  "center",
+  "right",
+  "bottom-left",
+  "bottom",
+  "bottom-right",
+] as const;
+export const THEME_BACKGROUND_DEFAULTS = {
+  fit: "cover",
+  position: "center",
 } as const;
 
 /** The most a background image may weigh; the server refuses more, and the studio checks first. */
@@ -59,6 +79,9 @@ export const ThemeLook = Schema.Struct({
   /** Hash of an image the environment stores for this theme's background. */
   background: Schema.optional(ThemeLookBackground),
   backgroundOpacity: Schema.optional(ranged(THEME_LOOK_LIMITS.backgroundOpacity)),
+  backgroundBlur: Schema.optional(ranged(THEME_LOOK_LIMITS.backgroundBlur)),
+  backgroundFit: Schema.optional(Schema.Literals(THEME_BACKGROUND_FITS)),
+  backgroundPosition: Schema.optional(Schema.Literals(THEME_BACKGROUND_POSITIONS)),
 });
 export type ThemeLook = typeof ThemeLook.Type;
 
@@ -89,6 +112,9 @@ export const THEME_LOOK_KEYS = [
   "glass",
   "background",
   "backgroundOpacity",
+  "backgroundBlur",
+  "backgroundFit",
+  "backgroundPosition",
 ] as const satisfies ReadonlyArray<keyof ThemeLook>;
 export type ThemeLookKey = (typeof THEME_LOOK_KEYS)[number];
 function isThemeLookKey(key: string): key is ThemeLookKey {

@@ -473,6 +473,7 @@ export function McpAppFrame(props: {
           ? { popover: "auto" as const, onToggle: onBoxToggle, onBlur: onBoxBlur }
           : {})}
         data-mcp-app-fullscreen={fullscreen ? "" : undefined}
+        data-solid-surface={fullscreen ? "" : undefined}
         className={cn(
           "relative size-full overflow-hidden",
           app.prefersBorder === true && !fullscreen && "rounded-lg border border-border",

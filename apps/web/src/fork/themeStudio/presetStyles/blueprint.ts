@@ -1,4 +1,5 @@
 import type { ThemePresetSeed } from "../presets";
+import { fill } from "./fill";
 
 // fork: Blueprint. Prussian blue with a static drafting grid (CSS gradients only), thin light
 // lines and dashes.
@@ -67,7 +68,7 @@ const CSS = `:root {
 .chat-markdown th { border-bottom: 1px solid var(--t3x-bp-line); letter-spacing: 0.06em; }
 
 [data-slot="composer-host"] {
-  background: rgba(23, 61, 114, 0.92) !important;
+  background: ${fill("rgba(23, 61, 114, 0.92)")} !important;
   border: 1px solid var(--t3x-bp-ink) !important;
   border-radius: 0 !important;
   box-shadow: none !important;

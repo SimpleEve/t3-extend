@@ -1,6 +1,7 @@
 import type { ThemeLook } from "@t3tools/contracts";
 import { FORK } from "@t3tools/shared/forkIdentity";
 import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useCustomThemes } from "../../hooks/useCustomThemes";
@@ -11,6 +12,7 @@ import {
   useTheme,
   useThemeHalvesStored,
 } from "../../hooks/useTheme";
+import { localEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { themeServerEnvironmentThemesAtom } from "../../state/server";
 import {
   applyThemeColorPreview,
@@ -42,8 +44,12 @@ import {
   withSchemeCss,
   withSchemeLook,
 } from "./studio.logic";
+import { themeBackgroundUpload } from "./backgroundUpload";
+import { adoptPublishedBackground, useBackgroundTransfer } from "./backgroundTransfer";
 import { copyName, themeDisplayLabel } from "./themeDisplayLabel";
 import { useThemeStudioDraft, useThemeStudioIntent } from "./themeStudioStore";
+
+const NO_UPLOAD_PERMISSION = Atom.make(false);
 
 /** The stock T3 theme has no definition of its own, so editing it starts from its two palettes. */
 function stockDefinition(): ThemeDefinition {
@@ -104,12 +110,48 @@ export function useThemeStudio() {
     hasUnsavedChanges(draft, savedScheme, base) || (explicitCopy && draft !== null && !savedScheme);
   const editAppearance = editableAppearance(working, resolvedTheme);
   const preset = schemeBase(working.basedOn, getThemeDefinition, customThemes);
-  // A stored image chosen in the studio, or one published beside the theme.
+  const environmentId = useAtomValue(localEnvironmentIdAtom);
+  const canUpload = useAtomValue(
+    environmentId === null
+      ? NO_UPLOAD_PERMISSION
+      : themeBackgroundUpload.createUploadUrl.permissionAtom(environmentId),
+  );
+  const canAdopt = useAtomValue(
+    environmentId === null
+      ? NO_UPLOAD_PERMISSION
+      : themeBackgroundUpload.adoptPublished.permissionAtom(environmentId),
+  );
+  const transferring = useBackgroundTransfer((state) => state.pending.has(working.id));
+  const failedTransfer = useBackgroundTransfer((state) => state.failed.has(working.id));
+  const clearTransferFailed = useBackgroundTransfer((state) => state.clearFailed);
+  // A picture published beside a theme is not stored in the look, and goes with the theme's id.
+  const hasFileBackground = (theme: ThemeDefinition) =>
+    theme.look?.background === undefined &&
+    !customThemes.some((saved) => saved.id === theme.id) &&
+    environmentThemes?.find((published) => published.id === theme.id)?.background !== undefined;
+  // A stored image chosen in the studio, one published beside the theme, or one on its way.
   const background =
-    working.look?.background !== undefined ||
-    environmentThemes?.find((published) => published.id === working.id)?.background !== undefined;
+    working.look?.background !== undefined || hasFileBackground(working) || transferring;
+  // The theme's picture cannot be kept for an edit, so this connection can only look at it.
+  const backgroundLocked = hasFileBackground(working) && !canAdopt;
+  // A copy that failed to get its picture says so until it has one, or has none to lose.
+  const transferFailed = failedTransfer && working.look?.background === undefined;
+
+  // The first edit of a theme with a picture beside it starts a copy; the server keeps the picture
+  // for that copy, and the copy records which one.
+  const keepFileBackground = (forked: ThemeDefinition, source: ThemeDefinition) => {
+    if (
+      forked.id !== source.id &&
+      forked.look?.background === undefined &&
+      hasFileBackground(source) &&
+      canAdopt
+    ) {
+      void adoptPublishedBackground(forked.id, source.id);
+    }
+  };
 
   const edit = (update: (scheme: ThemeDefinition) => ThemeDefinition) => {
+    const started = useThemeStudioDraft.getState().draft === null;
     setDraft((current) =>
       update(
         current ??
@@ -121,6 +163,8 @@ export function useThemeStudio() {
           }),
       ),
     );
+    const forked = useThemeStudioDraft.getState().draft;
+    if (started && forked !== null) keepFileBackground(forked, base);
   };
 
   const setColors = (update: (colors: ThemeColors) => ThemeColors) =>
@@ -128,8 +172,11 @@ export function useThemeStudio() {
       const colors = schemeColors(scheme, editAppearance) ?? scheme.colors;
       return withSchemeColors(scheme, editAppearance, update(colors));
     });
-  const setLook = <K extends keyof ThemeLook>(key: K, value: ThemeLook[K] | undefined) =>
+  const setLook = <K extends keyof ThemeLook>(key: K, value: ThemeLook[K] | undefined) => {
+    // Choosing or removing a picture answers a failed copy of the theme's own.
+    if (key === "background") clearTransferFailed(working.id);
     edit((scheme) => withSchemeLook(scheme, key, value));
+  };
   const setCss = (css: string) => edit((scheme) => withSchemeCss(scheme, css));
 
   // A color edit also rewrites derived roles, so cancelling restores the whole draft.
@@ -142,6 +189,10 @@ export function useThemeStudio() {
   };
 
   const previewing = hovered ?? draft;
+  // While the server keeps a copy's picture, the preview goes on showing the one it came from.
+  const pendingSource = useBackgroundTransfer((state) =>
+    previewing === null ? undefined : state.pending.get(previewing.id),
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- paints the draft or hovered preset on the document as a live preview, and restores the stored theme when there is none
   useEffect(() => {
     if (previewing === null) {
@@ -156,8 +207,9 @@ export function useThemeStudio() {
       appearance,
       previewing.css,
       previewing.look,
+      pendingSource,
     );
-  }, [previewing, resolvedTheme]);
+  }, [previewing, resolvedTheme, pendingSource]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- leaving the page must not leave a preview painted
   useEffect(
     () => () => {
@@ -179,15 +231,15 @@ export function useThemeStudio() {
         applied,
         stock: stockDefinition(),
       });
-      setDraft(
-        beginScheme({
-          base: origin,
-          savedThemes: customThemes,
-          mineLabel: intent.name ?? mineLabel(origin),
-          restorable,
-          forceFork: true,
-        }),
-      );
+      const copy = beginScheme({
+        base: origin,
+        savedThemes: customThemes,
+        mineLabel: intent.name ?? mineLabel(origin),
+        restorable,
+        forceFork: true,
+      });
+      setDraft(copy);
+      keepFileBackground(copy, origin);
       setExplicitCopy(true);
       return;
     }
@@ -226,6 +278,7 @@ export function useThemeStudio() {
       savedThemes: customThemes,
       labelOf,
     });
+    if (draft === null) keepFileBackground(copy, base);
     try {
       installCustomTheme(copy);
     } catch {
@@ -386,6 +439,10 @@ export function useThemeStudio() {
     editAppearance,
     preset,
     background,
+    backgroundLocked,
+    transferring,
+    transferFailed,
+    canUpload,
     customThemes,
     presets: getPresetThemes(),
     resolvedTheme,

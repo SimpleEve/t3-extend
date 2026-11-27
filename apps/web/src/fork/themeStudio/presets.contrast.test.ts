@@ -235,9 +235,11 @@ function toolCardGrounds(css: string | undefined): ReadonlyArray<string> {
   for (const rule of (css ?? "").replace(/\/\*[\s\S]*?\*\//g, "").split("}")) {
     const open = rule.lastIndexOf("{");
     if (open < 0 || !rule.slice(0, open).includes("[data-tool-status")) continue;
-    const ground = /(?:^|[\s;])background(?:-color)?\s*:\s*var\((--[\w-]+)\)/.exec(
-      rule.slice(open + 1),
-    )?.[1];
+    // The ground is a variable, plain or inside the fill that follows the look's transparency.
+    const ground =
+      /(?:^|[\s;])background(?:-color)?\s*:\s*(?:color-mix\(in srgb,\s*)?var\((--[\w-]+)\)/.exec(
+        rule.slice(open + 1),
+      )?.[1];
     if (ground !== undefined) grounds.add(ground);
   }
   return [...grounds];
@@ -252,6 +254,17 @@ const TOOL_CARD_CASES = CASES.flatMap(({ name, appearance, colors, css }) => {
   }));
 });
 
+/** A `#rrggbb` ground at `fill` percent over `behind`, mixed on the gamma-encoded values as the browser does. */
+function overBackground(ground: string, fill: number, behind: "#000000" | "#ffffff"): string {
+  const channels = (hex: string) =>
+    [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)) as [number, number, number];
+  const back = channels(behind);
+  const mixed = channels(ground).map((value, at) =>
+    Math.round((fill / 100) * value + (1 - fill / 100) * back[at]!),
+  );
+  return `#${mixed.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+}
+
 describe("preset colors", () => {
   it.each(CASES)("$name keeps its text readable", ({ colors }) => {
     expect(failures(colors)).toEqual([]);
@@ -264,6 +277,31 @@ describe("preset colors", () => {
       return ratio >= 4.5 ? [] : [`${role} on ${ground}: ${ratio.toFixed(2)}`];
     });
     expect(unreadable).toEqual([]);
+  });
+
+  // With a background image the card's ground is the preset's color at the look's fill over whatever the
+  // picture is, so at the default fill the text has to read on it over the darkest and the lightest picture.
+  describe("over a background image at the default fill of 75%", () => {
+    const fill = 75;
+    it.each(TOOL_CARD_CASES)(
+      "$name keeps the tool card's main text color readable",
+      ({ colors, ground }) => {
+        const unreadable = (["#000000", "#ffffff"] as const).flatMap((behind) => {
+          const ratio = contrast(colors.text, overBackground(ground!, fill, behind));
+          return ratio >= 4.5 ? [] : [`text on ${ground} over ${behind}: ${ratio.toFixed(2)}`];
+        });
+        expect(unreadable).toEqual([]);
+      },
+    );
+  });
+
+  it("finds the tool card grounds of every preset that paints them", () => {
+    expect(TOOL_CARD_CASES.map(({ name }) => name)).toEqual(
+      expect.arrayContaining([
+        "studio-omp (dark) on --t3x-omp-tool-pending",
+        "studio-omp (dark) on --t3x-omp-tool-success",
+      ]),
+    );
   });
 
   it.each(CASES)(

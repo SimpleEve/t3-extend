@@ -247,7 +247,7 @@ describe("AssetAccess", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const { environmentThemesDir } = yield* ServerConfig.ServerConfig;
-      const stored = storeThemeBackground(environmentThemesDir, screenshotPng);
+      const stored = yield* storeThemeBackground(environmentThemesDir, screenshotPng);
       if (!stored.ok) throw new Error(stored.detail);
       const result = yield* issueAssetUrl({
         resource: { _tag: "theme-background-image", hash: stored.hash },

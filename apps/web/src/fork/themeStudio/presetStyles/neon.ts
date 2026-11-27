@@ -1,4 +1,5 @@
 import type { ThemePresetSeed } from "../presets";
+import { fill } from "./fill";
 
 // fork: Neon. Deep purple, pink and cyan edges, a horizon grid. The glow is a static
 // box-shadow or text-shadow; nothing animates.
@@ -31,7 +32,7 @@ const CSS = `:root { --t3x-pink: #ff3cac; --t3x-cyan: #00f0ff; --t3x-yellow: #ff
 .chat-markdown h1, .chat-markdown h2, .chat-markdown h3 { color: var(--t3x-yellow); }
 .chat-markdown a { color: var(--t3x-cyan) !important; text-decoration: underline; }
 .chat-markdown-codeblock {
-  background: rgba(0, 0, 0, 0.45) !important;
+  background: ${fill("rgba(0, 0, 0, 0.45)")} !important;
   border: 1px solid var(--t3x-cyan) !important;
   border-radius: 3px !important;
   box-shadow: 0 0 8px rgba(0, 240, 255, 0.3);
@@ -40,7 +41,7 @@ const CSS = `:root { --t3x-pink: #ff3cac; --t3x-cyan: #00f0ff; --t3x-yellow: #ff
 .chat-markdown th { color: var(--t3x-cyan); border-bottom: 1px solid var(--t3x-cyan); }
 
 [data-slot="composer-host"] {
-  background: rgba(10, 5, 24, 0.85) !important;
+  background: ${fill("rgba(10, 5, 24, 0.85)")} !important;
   border: 1px solid var(--t3x-cyan) !important;
   border-radius: 4px !important;
   box-shadow: 0 0 9px rgba(0, 240, 255, 0.45) !important;

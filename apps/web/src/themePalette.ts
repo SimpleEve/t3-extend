@@ -32,7 +32,11 @@ import {
 
 import { m } from "./i18n/messages";
 import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
-import { parseThemeLook, sanitizeThemeLook } from "@t3tools/shared/forkThemeLook"; // fork: theme look
+import {
+  parseThemeLook,
+  sanitizeThemeLook,
+  themeLookBackgroundBlur,
+} from "@t3tools/shared/forkThemeLook"; // fork: theme look
 import { THEME_PRESET_SEEDS, type ThemePresetSeed } from "./fork/themeStudio/presets"; // fork: theme presets
 import { applyThemeLook } from "./fork/themeStudio/themeLook"; // fork: theme look
 import { applyThemeBackground } from "./themeBackground";
@@ -1784,6 +1788,7 @@ export function applyThemeColorPreview(
   appearance: ThemeAppearance,
   css?: string,
   look?: ThemeLook, // fork: theme look
+  backgroundThemeId?: string, // fork: a copy still shows the picture beside the theme it came from
 ): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -1797,7 +1802,7 @@ export function applyThemeColorPreview(
   applyContextChipVariables(root, colors);
   applyThemeCss(css);
   applyThemeLook(look); // fork: theme look
-  applyThemeBackground(undefined, look?.background); // fork: a stored image
+  applyThemeBackground(backgroundThemeId, look?.background, themeLookBackgroundBlur(look)); // fork: a stored image
   setThemePreviewAppearance(appearance);
 }
 
@@ -1811,7 +1816,11 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
   const palette = getThemeDefinition(theme);
   applyThemeCss(palette?.css);
   applyThemeLook(palette?.look); // fork: theme look
-  applyThemeBackground(palette?.id, palette?.look?.background); // fork: a stored image
+  applyThemeBackground(
+    palette?.id,
+    palette?.look?.background,
+    themeLookBackgroundBlur(palette?.look),
+  ); // fork: a stored image
 
   if (palette) {
     root.dataset.themeId = palette.id;

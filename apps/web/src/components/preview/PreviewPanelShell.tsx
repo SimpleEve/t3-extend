@@ -150,6 +150,7 @@ function PreviewPanelShellFrame(
   }, [collapsible, open, hostRef]);
   return (
     <div
+      data-panel-wrapper
       ref={attachHost}
       onFocus={rememberFocusOrigin}
       onBlur={(event) => {

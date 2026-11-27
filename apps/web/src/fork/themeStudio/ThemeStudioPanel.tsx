@@ -1,8 +1,13 @@
 import { HexValueInput } from "./HexValueInput";
-import { THEME_LOOK_LIMITS, type ChatWidth } from "@t3tools/contracts";
+import {
+  THEME_BACKGROUND_DEFAULTS,
+  THEME_BACKGROUND_FITS,
+  THEME_BACKGROUND_POSITIONS,
+  THEME_LOOK_LIMITS,
+  type ChatWidth,
+  type ThemeLook,
+} from "@t3tools/contracts";
 import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
-import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowRightIcon,
@@ -20,7 +25,6 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { isFontFamilyAvailable, isMonospaceFamily } from "../../appearanceFonts";
 import { useT } from "../../hooks/useT";
 import { cn } from "../../lib/utils";
-import { localEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { loadStoredThemeBackground } from "../../themeBackground";
 import {
   type ThemeColorRole,
@@ -57,7 +61,7 @@ import { HalvesNotice } from "./HalvesNotice";
 import { MySchemes } from "./MySchemes";
 import { SaveSchemeDialog, UnsavedSwitchDialog } from "./SchemeDialogs";
 import { THEME_BACKGROUND_ACCEPT, type BackgroundRefusal } from "./backgroundUpload.logic";
-import { themeBackgroundUpload, uploadThemeBackground } from "./backgroundUpload";
+import { uploadThemeBackground } from "./backgroundUpload";
 import {
   curatedFamilies,
   familyOfStack,
@@ -97,6 +101,7 @@ function LookSlider({
   value,
   onChange,
   disabled = false,
+  off = false,
 }: {
   id: string;
   title: string;
@@ -112,9 +117,11 @@ function LookSlider({
   value: number | undefined;
   onChange: (value: number | undefined) => void;
   disabled?: boolean;
+  /** There is nothing for the setting to act on, so it reads "Off" instead of its value. */
+  off?: boolean;
 }) {
   const t = useT();
-  const shown = disabled ? limit.min : (value ?? limit.default);
+  const shown = off ? limit.min : (value ?? limit.default);
   return (
     <SettingsRow
       id={id}
@@ -124,6 +131,7 @@ function LookSlider({
         value !== undefined ? (
           <SettingResetButton
             ariaLabel={t("Reset {label} to default", { label: t(title) })}
+            disabled={disabled}
             onClick={() => onChange(undefined)}
           />
         ) : null
@@ -134,7 +142,7 @@ function LookSlider({
             className="min-w-14 rounded-md bg-muted px-2 py-1 text-center font-mono text-xs font-medium tabular-nums text-foreground"
             htmlFor={`${id}-range`}
           >
-            {disabled ? t("Off") : `${shown}${unit}`}
+            {off ? t("Off") : `${shown}${unit}`}
           </output>
           <input
             aria-label={t(title)}
@@ -145,7 +153,8 @@ function LookSlider({
             min={limit.min}
             onChange={(event) => {
               const next = Number(event.currentTarget.value);
-              if (Number.isInteger(next)) onChange(next);
+              // The default is "not set", the same as the reset button.
+              if (Number.isInteger(next)) onChange(next === limit.default ? undefined : next);
             }}
             step={limit.step}
             style={sliderStyle((shown - limit.min) / (limit.max - limit.min))}
@@ -659,8 +668,6 @@ function LayoutSection({ studio }: { studio: Studio }) {
   );
 }
 
-const NO_UPLOAD_PERMISSION = Atom.make(false);
-
 /** The stored picture's thumbnail. A picture published beside the theme has none; the box stays empty. */
 function BackgroundThumb({ hash }: { hash: string | undefined }) {
   const [loaded, setLoaded] = useState<{ hash: string; url: string } | null>(null);
@@ -697,15 +704,165 @@ function BackgroundThumb({ hash }: { hash: string | undefined }) {
   );
 }
 
+const BACKGROUND_FIT_LABELS: Record<(typeof THEME_BACKGROUND_FITS)[number], string> = {
+  cover: "Fill",
+  contain: "Fit inside",
+  stretch: "Stretch",
+  tile: "Tile",
+  center: "Original size",
+};
+
+const BACKGROUND_POSITION_LABELS: Record<(typeof THEME_BACKGROUND_POSITIONS)[number], string> = {
+  "top-left": "Top left",
+  top: "Top",
+  "top-right": "Top right",
+  left: "Left",
+  center: "Center",
+  right: "Right",
+  "bottom-left": "Bottom left",
+  bottom: "Bottom",
+  "bottom-right": "Bottom right",
+};
+
+/** A setting with a few named values. Choosing the default clears it, so a theme only keeps what it changes. */
+function LookChoice<T extends string>({
+  id,
+  title,
+  description,
+  options,
+  labels,
+  value,
+  defaultValue,
+  onChange,
+  disabled,
+}: {
+  id: string;
+  title: string;
+  description: string;
+  options: ReadonlyArray<T>;
+  labels: Record<T, string>;
+  value: T | undefined;
+  defaultValue: T;
+  onChange: (value: T | undefined) => void;
+  disabled: boolean;
+}) {
+  const t = useT();
+  return (
+    <SettingsRow
+      id={id}
+      title={title}
+      description={description}
+      resetAction={
+        value !== undefined ? (
+          <SettingResetButton
+            ariaLabel={t("Reset {label} to default", { label: t(title) })}
+            disabled={disabled}
+            onClick={() => onChange(undefined)}
+          />
+        ) : null
+      }
+      control={
+        <div className="w-full sm:w-52">
+          <Select
+            disabled={disabled}
+            value={value ?? defaultValue}
+            onValueChange={(next) => {
+              const choice = options.find((option) => option === next);
+              if (choice !== undefined) onChange(choice === defaultValue ? undefined : choice);
+            }}
+          >
+            <SelectTrigger size="sm" aria-label={t(title)}>
+              <SelectValue>{t(labels[value ?? defaultValue])}</SelectValue>
+            </SelectTrigger>
+            <SelectPopup align="end" alignItemWithTrigger={false}>
+              {options.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {t(labels[option])}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        </div>
+      }
+    />
+  );
+}
+
+/** How far an arrow key moves through the nine anchors, which read left to right, top to bottom. */
+const POSITION_ARROW_STEPS: Readonly<Record<string, number>> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+  ArrowUp: -3,
+  ArrowDown: 3,
+};
+
+/**
+ * Nine anchors laid out like the picture they place. A radio group: one stop in the Tab order, the
+ * arrow keys move and choose, as native radios do.
+ */
+function PositionGrid({
+  value,
+  onChange,
+  disabled,
+  label,
+}: {
+  value: NonNullable<ThemeLook["backgroundPosition"]>;
+  onChange: (value: NonNullable<ThemeLook["backgroundPosition"]>) => void;
+  disabled: boolean;
+  label: string;
+}) {
+  const t = useT();
+  const buttons = useRef<Array<HTMLButtonElement | null>>([]);
+  const count = THEME_BACKGROUND_POSITIONS.length;
+  return (
+    <div
+      aria-label={label}
+      className="grid grid-cols-3 gap-1 rounded-md border border-border/70 bg-muted/40 p-1"
+      onKeyDown={(event) => {
+        const step = POSITION_ARROW_STEPS[event.key];
+        if (step === undefined || disabled) return;
+        event.preventDefault();
+        const current = THEME_BACKGROUND_POSITIONS.indexOf(value);
+        const next = (current + step + count) % count;
+        const target = THEME_BACKGROUND_POSITIONS[next];
+        if (target === undefined) return;
+        onChange(target);
+        buttons.current[next]?.focus();
+      }}
+      role="radiogroup"
+    >
+      {THEME_BACKGROUND_POSITIONS.map((position, index) => {
+        const selected = position === value;
+        return (
+          <button
+            aria-checked={selected}
+            aria-label={t(BACKGROUND_POSITION_LABELS[position], undefined, "image position")}
+            className={cn(
+              "size-5 rounded-xs border border-border/70 bg-background outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50",
+              selected && "border-primary bg-primary",
+            )}
+            disabled={disabled}
+            key={position}
+            onClick={() => onChange(position)}
+            ref={(element) => {
+              buttons.current[index] = element;
+            }}
+            role="radio"
+            tabIndex={selected ? 0 : -1}
+            type="button"
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 function BackgroundSection({ studio }: { studio: Studio }) {
   const t = useT();
-  const stored = studio.working.look?.background;
-  const environmentId = useAtomValue(localEnvironmentIdAtom);
-  const canUpload = useAtomValue(
-    environmentId === null
-      ? NO_UPLOAD_PERMISSION
-      : themeBackgroundUpload.createUploadUrl.permissionAtom(environmentId),
-  );
+  const look = studio.working.look;
+  const stored = look?.background;
+  const locked = studio.backgroundLocked || !studio.background;
+  const canUpload = studio.canUpload;
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [refusal, setRefusal] = useState<BackgroundRefusal | null>(null);
@@ -801,36 +958,101 @@ function BackgroundSection({ studio }: { studio: Studio }) {
               {t("This connection cannot add images to this server.")}
             </p>
           )}
+          {studio.backgroundLocked ? (
+            <p className="text-muted-foreground">
+              {t(
+                "This image comes with the theme file, and this connection cannot add it to the studio's image library. Set the image options in the theme file.",
+              )}
+            </p>
+          ) : null}
+          {studio.transferring ? (
+            <p aria-live="polite" className="text-muted-foreground">
+              {t("Adding the image to the studio's image library…")}
+            </p>
+          ) : null}
+          {studio.transferFailed ? (
+            <p aria-live="polite" className="text-destructive">
+              {t(
+                "The theme's image could not be added to the studio's image library, so this copy has no background image. Choose an image to add one.",
+              )}
+            </p>
+          ) : null}
         </div>
       </SettingsRow>
       <LookSlider
-        description={
-          stored === undefined && studio.background
-            ? t(
-                "This image comes with the theme file. Set look.backgroundOpacity in the theme to change it.",
-              )
-            : t("How much of the image shows through. Lower keeps text readable.")
-        }
-        // A file beside the theme belongs to that theme's id; editing here copies the theme to a new id and loses it.
-        disabled={stored === undefined}
+        description={t("How much of the image shows through. Lower keeps text readable.")}
+        disabled={locked}
         id="theme-studio-background-opacity"
         limit={THEME_LOOK_LIMITS.backgroundOpacity}
+        off={!studio.background}
         onChange={(value) => studio.setLook("backgroundOpacity", value)}
         title={t("Image opacity")}
         unit="%"
-        value={studio.working.look?.backgroundOpacity}
+        value={look?.backgroundOpacity}
+      />
+      <LookSlider
+        description={t("Softens the image so text stands out.")}
+        disabled={locked}
+        id="theme-studio-background-blur"
+        limit={THEME_LOOK_LIMITS.backgroundBlur}
+        off={!studio.background}
+        onChange={(value) => studio.setLook("backgroundBlur", value)}
+        title={t("Image blur")}
+        unit=" px"
+        value={look?.backgroundBlur}
+      />
+      <LookChoice
+        defaultValue={THEME_BACKGROUND_DEFAULTS.fit}
+        description={t(
+          "How the image fills the window. Fill crops the edges; Fit inside shows all of it.",
+        )}
+        disabled={locked}
+        id="theme-studio-background-fit"
+        labels={BACKGROUND_FIT_LABELS}
+        onChange={(value) => studio.setLook("backgroundFit", value)}
+        options={THEME_BACKGROUND_FITS}
+        title={t("Image fit")}
+        value={look?.backgroundFit}
+      />
+      <SettingsRow
+        id="theme-studio-background-position"
+        title={t("Image position")}
+        description={t("Which part of the image stays in view, or where tiles start.")}
+        resetAction={
+          look?.backgroundPosition !== undefined ? (
+            <SettingResetButton
+              ariaLabel={t("Reset {label} to default", { label: t("Image position") })}
+              disabled={locked}
+              onClick={() => studio.setLook("backgroundPosition", undefined)}
+            />
+          ) : null
+        }
+        control={
+          <PositionGrid
+            disabled={locked}
+            label={t("Image position")}
+            onChange={(value) =>
+              studio.setLook(
+                "backgroundPosition",
+                value === THEME_BACKGROUND_DEFAULTS.position ? undefined : value,
+              )
+            }
+            value={look?.backgroundPosition ?? THEME_BACKGROUND_DEFAULTS.position}
+          />
+        }
       />
       <LookSlider
         description={t(
-          "Makes the sidebar, header and composer see-through and blurs what is behind them. Only with a background image.",
+          "How much of the image shows through the sidebar, header, composer, messages and cards. 0 keeps them solid. Only with a background image.",
         )}
-        disabled={!studio.background}
+        disabled={locked}
         id="theme-studio-glass"
         limit={THEME_LOOK_LIMITS.glass}
+        off={!studio.background}
         onChange={(value) => studio.setLook("glass", value)}
-        title={t("Panel glass")}
+        title={t("Interface transparency")}
         unit="%"
-        value={studio.working.look?.glass}
+        value={look?.glass}
       />
     </SettingsSection>
   );
@@ -882,6 +1104,7 @@ function StudioHeader({ studio }: { studio: Studio }) {
   return (
     <div
       className="sticky top-0 z-10 -mx-1 rounded-xl border border-border/60 bg-background px-3 py-2.5 sm:px-4"
+      data-solid-surface
       data-theme-studio-header
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

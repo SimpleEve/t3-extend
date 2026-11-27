@@ -1,4 +1,5 @@
 import type { ThemePresetSeed } from "../presets";
+import { fill } from "./fill";
 
 // fork: Retro windows. Grey bevelled panels on a teal desktop. Every popup (dialogs, menus,
 // popovers, selects, tooltips, toasts) gets the same bevel, so nothing looks borrowed from
@@ -53,7 +54,7 @@ const CSS = `:root {
 [data-chat-header] [data-slot="badge"], [data-chat-header] [data-slot="badge"] * { color: #000000 !important; }
 
 [data-workspace-area="conversation"] {
-  background: #ffffff !important;
+  background: ${fill("#ffffff")} !important;
   border-right: 6px solid var(--t3x-w-desk);
   border-bottom: 6px solid var(--t3x-w-desk);
   box-shadow: var(--t3x-w-sunken);
@@ -68,7 +69,7 @@ const CSS = `:root {
 [data-thread-item] [data-sidebar-row][aria-current="page"], [data-thread-item] [data-sidebar-row][aria-current="page"] * { color: #ffffff !important; }
 
 [data-message-role="user"] [data-user-message-bubble] {
-  background: #ffffe1 !important;
+  background: ${fill("#ffffe1")} !important;
   color: #000000 !important;
   border: 1px solid #000000 !important;
   border-radius: 0 !important;
@@ -82,7 +83,7 @@ const CSS = `:root {
 .chat-markdown :is(th, td) { padding: 4px 10px !important; }
 
 [data-slot="composer-host"], [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"] {
-  background: #ffffff !important;
+  background: ${fill("#ffffff")} !important;
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: var(--t3x-w-sunken) !important;
@@ -123,7 +124,7 @@ const CSS = `:root {
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: var(--t3x-w-raised) !important;
-  background: var(--t3x-w-face) !important;
+  background: ${fill("var(--t3x-w-face)")} !important;
 }
 [data-slot="tooltip-popup"] { background: #ffffe1 !important; border-width: 1px !important; box-shadow: none !important; }
 [data-slot="dialog-header"] { background: var(--t3x-w-title); color: #ffffff; margin: -1px -1px 0; padding: 4px 8px; }

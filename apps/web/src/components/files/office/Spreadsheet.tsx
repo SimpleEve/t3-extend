@@ -768,6 +768,7 @@ function SpreadsheetGrid(props: {
       </div>
       {notice ? (
         <div
+          data-solid-surface
           role="status"
           className="absolute inset-x-3 bottom-3 rounded-md bg-background p-2 text-xs text-foreground shadow-md"
         >

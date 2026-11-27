@@ -107,6 +107,7 @@ function MicrophoneRow(props: {
   return (
     <li
       ref={setNodeRef}
+      data-solid-surface={isDragging ? "" : undefined}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
         // Phones put the marker and controls on a second line so names stay readable.

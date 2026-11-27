@@ -1,4 +1,5 @@
 import type { ThemePresetSeed } from "../presets";
+import { fill } from "./fill";
 
 // fork: Manuscript. Lined paper with a red margin; replies in a typewriter face, the user's
 // own messages in red pen. The tilt is small and only on the user's bubble.
@@ -46,14 +47,14 @@ const CSS = `:root { --t3x-pen: #b0281e; --t3x-paper-line: #b9d0e6; --t3x-margin
 .chat-markdown code { background: rgba(255, 243, 168, 0.6) !important; }
 .chat-markdown .chat-markdown-codeblock code { background: transparent !important; }
 .chat-markdown-codeblock {
-  background: rgba(255, 255, 255, 0.75) !important;
+  background: ${fill("rgba(255, 255, 255, 0.75)")} !important;
   border: 1px solid #d8cfba !important;
   border-radius: 2px !important;
 }
-.chat-markdown table { background: rgba(251, 247, 236, 0.92); }
+.chat-markdown table { background: ${fill("rgba(251, 247, 236, 0.92)")}; }
 
 [data-slot="composer-host"] {
-  background: rgba(251, 247, 236, 0.96) !important;
+  background: ${fill("rgba(251, 247, 236, 0.96)")} !important;
   border: 0 !important;
   border-bottom: 1px solid #2a2a2a !important;
   border-radius: 0 !important;

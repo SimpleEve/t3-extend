@@ -571,7 +571,8 @@ export interface GhosttyTerminalSurfaceOptions {
 }
 
 export class GhosttyTerminalSurface {
-  readonly canvas: HTMLCanvasElement;
+  // fork: replaced when a see-through look needs a canvas with alpha (see matchCanvasToTheme)
+  canvas: HTMLCanvasElement;
   readonly input: HTMLTextAreaElement;
   readonly scrollbar: HTMLDivElement;
   /** The drawn grid: the shared PTY grid, clamped per axis to the measured one. */
@@ -582,7 +583,8 @@ export class GhosttyTerminalSurface {
   private measuredCols = 1;
   private measuredRows = 1;
   private sharedGrid: { readonly cols: number; readonly rows: number } | null = null;
-  private readonly context: CanvasRenderingContext2D;
+  private context: CanvasRenderingContext2D;
+  private canvasHasAlpha: boolean;
   private readonly core: GhosttyTerminalCore;
   private readonly options: GhosttyTerminalSurfaceOptions;
   private visible: boolean;
@@ -699,6 +701,7 @@ export class GhosttyTerminalSurface {
     this.scrollbar = scrollbar;
     this.scrollbarThumb = scrollbarThumb;
     this.context = context;
+    this.canvasHasAlpha = context.getContextAttributes?.().alpha === true;
     this.core = core;
     this.mouseAnyEventTracking = core.isMouseAnyEventTracking();
     this.metrics = metrics;
@@ -752,10 +755,15 @@ export class GhosttyTerminalSurface {
     updateAccessibleNames();
     mount.replaceChildren(canvas, input, scrollbar);
 
-    const context = canvas.getContext("2d", { alpha: false });
+    // fork: a see-through theme needs a canvas with alpha so the default background can stay unpainted;
+    // the choice is fixed when the canvas is created.
+    const translucent = options.theme.translucentBackground === true;
+    const context = canvas.getContext("2d", { alpha: translucent });
     if (!context) throw new Error("Canvas 2D is unavailable");
-    context.fillStyle = `rgb(${options.theme.background.r}, ${options.theme.background.g}, ${options.theme.background.b})`;
-    context.fillRect(0, 0, canvas.width, canvas.height);
+    if (!translucent) {
+      context.fillStyle = `rgb(${options.theme.background.r}, ${options.theme.background.g}, ${options.theme.background.b})`;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }
     const stopObservingI18n = subscribeI18n(updateAccessibleNames);
     try {
       const fontSize = terminalFontSize(options.font?.size);
@@ -847,8 +855,38 @@ export class GhosttyTerminalSurface {
     if (this.disposed) return;
     this.theme = theme;
     this.core.setTheme(theme);
+    this.matchCanvasToTheme();
     this.forceFullRender = true;
     this.requestRender();
+  }
+
+  /**
+   * fork: a canvas made without alpha cannot show what is behind it, and the choice cannot change
+   * afterwards. When the look turns see-through while the terminal is open, a new canvas takes its place.
+   */
+  private matchCanvasToTheme(): void {
+    if (this.theme.translucentBackground !== true || this.canvasHasAlpha) return;
+    const previous = this.canvas;
+    const next = document.createElement("canvas");
+    next.className = previous.className;
+    next.style.touchAction = previous.style.touchAction;
+    next.style.cursor = previous.style.cursor;
+    next.setAttribute("aria-hidden", "true");
+    const context = next.getContext("2d", { alpha: true });
+    if (context === null) return;
+    this.unbindCanvasEvents();
+    previous.replaceWith(next);
+    // A canvas keeps its backing store until it is garbage collected; shrinking it frees that at once.
+    previous.width = 0;
+    previous.height = 0;
+    this.canvas = next;
+    this.context = context;
+    this.canvasHasAlpha = true;
+    this.canvasConfigured = false;
+    this.pendingCanvasConfiguration = null;
+    this.bindCanvasEvents();
+    this.forceFullRender = true;
+    this.fit();
   }
 
   refreshLinkActivation(): void {
@@ -1924,6 +1962,30 @@ export class GhosttyTerminalSurface {
     this.scrollViewport(delta);
   };
 
+  private bindCanvasEvents(): void {
+    this.canvas.addEventListener("pointerdown", this.onPointerDown);
+    this.canvas.addEventListener("pointermove", this.onPointerMove);
+    this.canvas.addEventListener("pointerleave", this.onPointerLeave);
+    this.canvas.addEventListener("pointerup", this.onPointerUp);
+    this.canvas.addEventListener("pointercancel", this.onPointerUp);
+    this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
+    this.canvas.addEventListener("mousedown", this.onMouseDown);
+    this.canvas.addEventListener("mouseup", this.onMouseUp);
+    this.canvas.addEventListener("contextmenu", this.onContextMenu);
+  }
+
+  private unbindCanvasEvents(): void {
+    this.canvas.removeEventListener("pointerdown", this.onPointerDown);
+    this.canvas.removeEventListener("pointermove", this.onPointerMove);
+    this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
+    this.canvas.removeEventListener("pointerup", this.onPointerUp);
+    this.canvas.removeEventListener("pointercancel", this.onPointerUp);
+    this.canvas.removeEventListener("wheel", this.onWheel);
+    this.canvas.removeEventListener("mousedown", this.onMouseDown);
+    this.canvas.removeEventListener("mouseup", this.onMouseUp);
+    this.canvas.removeEventListener("contextmenu", this.onContextMenu);
+  }
+
   private installEvents(): void {
     this.input.addEventListener("keydown", this.onKeyDown);
     this.input.addEventListener("keyup", this.onKeyUp);
@@ -1937,15 +1999,7 @@ export class GhosttyTerminalSurface {
     this.input.addEventListener("copy", this.onCopyEvent);
     this.input.addEventListener("compositionstart", this.onCompositionStart);
     this.input.addEventListener("compositionend", this.onCompositionEnd);
-    this.canvas.addEventListener("pointerdown", this.onPointerDown);
-    this.canvas.addEventListener("pointermove", this.onPointerMove);
-    this.canvas.addEventListener("pointerleave", this.onPointerLeave);
-    this.canvas.addEventListener("pointerup", this.onPointerUp);
-    this.canvas.addEventListener("pointercancel", this.onPointerUp);
-    this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
-    this.canvas.addEventListener("mousedown", this.onMouseDown);
-    this.canvas.addEventListener("mouseup", this.onMouseUp);
-    this.canvas.addEventListener("contextmenu", this.onContextMenu);
+    this.bindCanvasEvents();
     this.scrollbar.addEventListener("pointerdown", this.onScrollbarPointerDown);
     this.scrollbar.addEventListener("pointermove", this.onScrollbarPointerMove);
     this.scrollbar.addEventListener("pointerup", this.onScrollbarPointerUp);
@@ -1967,15 +2021,7 @@ export class GhosttyTerminalSurface {
     this.input.removeEventListener("copy", this.onCopyEvent);
     this.input.removeEventListener("compositionstart", this.onCompositionStart);
     this.input.removeEventListener("compositionend", this.onCompositionEnd);
-    this.canvas.removeEventListener("pointerdown", this.onPointerDown);
-    this.canvas.removeEventListener("pointermove", this.onPointerMove);
-    this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
-    this.canvas.removeEventListener("pointerup", this.onPointerUp);
-    this.canvas.removeEventListener("pointercancel", this.onPointerUp);
-    this.canvas.removeEventListener("wheel", this.onWheel);
-    this.canvas.removeEventListener("mousedown", this.onMouseDown);
-    this.canvas.removeEventListener("mouseup", this.onMouseUp);
-    this.canvas.removeEventListener("contextmenu", this.onContextMenu);
+    this.unbindCanvasEvents();
     this.scrollbar.removeEventListener("pointerdown", this.onScrollbarPointerDown);
     this.scrollbar.removeEventListener("pointermove", this.onScrollbarPointerMove);
     this.scrollbar.removeEventListener("pointerup", this.onScrollbarPointerUp);
@@ -2150,6 +2196,7 @@ export class GhosttyTerminalSurface {
       previousCursorY: this.renderedCursorY,
       focused: this.focused,
       hoveredLinkRange: this.hoveredLink?.range ?? null,
+      clearBackground: this.theme.translucentBackground === true && this.canvasHasAlpha,
       ...(this.theme.selectionBackground !== undefined
         ? { selectionBackground: this.theme.selectionBackground }
         : {}),

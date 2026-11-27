@@ -18,11 +18,13 @@ import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
 import {
   MAX_STORED_THEME_BACKGROUNDS,
+  adoptPublishedThemeBackground,
   findStoredThemeBackground,
   sniffThemeBackground,
   storeThemeBackground,
   themeBackgroundDirectory,
 } from "./ThemeBackgroundStore.ts";
+import { adoptPublishedThemeBackgroundRpc } from "./adopt.ts";
 import {
   THEME_BACKGROUND_UPLOAD_ROUTE_PREFIX,
   issueThemeBackgroundUploadUrl,
@@ -70,43 +72,54 @@ describe("sniffThemeBackground", () => {
 });
 
 describe("storeThemeBackground", () => {
-  it("names the file by the hash of its bytes and stores the same picture once", () => {
-    const themesDir = makeThemesDir();
-    const first = storeThemeBackground(themesDir, PNG);
-    expect(first).toEqual({ ok: true, hash: sha256(PNG) });
-    const stored = findStoredThemeBackground(themesDir, sha256(PNG));
-    expect(stored).toEqual({
-      path: NodePath.join(themeBackgroundDirectory(themesDir), `${sha256(PNG)}.png`),
-      mimeType: "image/png",
-    });
-    expect(NodeFS.readFileSync(stored!.path)).toEqual(PNG);
-    expect(storeThemeBackground(themesDir, PNG)).toEqual(first);
-    expect(NodeFS.readdirSync(themeBackgroundDirectory(themesDir))).toEqual([`${sha256(PNG)}.png`]);
-  });
+  it.effect("names the file by the hash of its bytes and stores the same picture once", () =>
+    Effect.gen(function* () {
+      const themesDir = makeThemesDir();
+      const first = yield* storeThemeBackground(themesDir, PNG);
+      expect(first).toEqual({ ok: true, hash: sha256(PNG) });
+      const stored = findStoredThemeBackground(themesDir, sha256(PNG));
+      expect(stored).toEqual({
+        path: NodePath.join(themeBackgroundDirectory(themesDir), `${sha256(PNG)}.png`),
+        mimeType: "image/png",
+      });
+      expect(NodeFS.readFileSync(stored!.path)).toEqual(PNG);
+      expect(yield* storeThemeBackground(themesDir, PNG)).toEqual(first);
+      expect(NodeFS.readdirSync(themeBackgroundDirectory(themesDir))).toEqual([
+        `${sha256(PNG)}.png`,
+      ]);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
-  it("keeps pictures apart by their bytes and finds each by its own type", () => {
-    const themesDir = makeThemesDir();
-    storeThemeBackground(themesDir, JPEG);
-    storeThemeBackground(themesDir, WEBP);
-    expect(findStoredThemeBackground(themesDir, sha256(JPEG))?.mimeType).toBe("image/jpeg");
-    expect(findStoredThemeBackground(themesDir, sha256(WEBP))?.mimeType).toBe("image/webp");
-    expect(findStoredThemeBackground(themesDir, sha256(PNG))).toBeNull();
-  });
+  it.effect("keeps pictures apart by their bytes and finds each by its own type", () =>
+    Effect.gen(function* () {
+      const themesDir = makeThemesDir();
+      yield* storeThemeBackground(themesDir, JPEG);
+      yield* storeThemeBackground(themesDir, WEBP);
+      expect(findStoredThemeBackground(themesDir, sha256(JPEG))?.mimeType).toBe("image/jpeg");
+      expect(findStoredThemeBackground(themesDir, sha256(WEBP))?.mimeType).toBe("image/webp");
+      expect(findStoredThemeBackground(themesDir, sha256(PNG))).toBeNull();
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
-  it("refuses what is not an image and what is too large, and writes nothing", () => {
-    const themesDir = makeThemesDir();
-    expect(storeThemeBackground(themesDir, Buffer.from("not an image"))).toMatchObject({
-      ok: false,
-      status: 415,
-    });
-    expect(storeThemeBackground(themesDir, Buffer.alloc(0))).toMatchObject({
-      ok: false,
-      status: 413,
-    });
-    const huge = Buffer.concat([PNG, Buffer.alloc(THEME_BACKGROUND_MAX_BYTES)]);
-    expect(storeThemeBackground(themesDir, huge)).toMatchObject({ ok: false, status: 413 });
-    expect(NodeFS.existsSync(themeBackgroundDirectory(themesDir))).toBe(false);
-  });
+  it.effect("refuses what is not an image and what is too large, and writes nothing", () =>
+    Effect.gen(function* () {
+      const themesDir = makeThemesDir();
+      expect(yield* storeThemeBackground(themesDir, Buffer.from("not an image"))).toMatchObject({
+        ok: false,
+        status: 415,
+      });
+      expect(yield* storeThemeBackground(themesDir, Buffer.alloc(0))).toMatchObject({
+        ok: false,
+        status: 413,
+      });
+      const huge = Buffer.concat([PNG, Buffer.alloc(THEME_BACKGROUND_MAX_BYTES)]);
+      expect(yield* storeThemeBackground(themesDir, huge)).toMatchObject({
+        ok: false,
+        status: 413,
+      });
+      expect(NodeFS.existsSync(themeBackgroundDirectory(themesDir))).toBe(false);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
   it("only looks up a name that is a hash, so a path never leaves the directory", () => {
     const themesDir = makeThemesDir();
@@ -115,17 +128,110 @@ describe("storeThemeBackground", () => {
     expect(findStoredThemeBackground(themesDir, "A".repeat(64))).toBeNull();
   });
 
-  it("stops keeping new pictures at the cap, and still accepts one it already has", () => {
-    const themesDir = makeThemesDir();
-    const directory = themeBackgroundDirectory(themesDir);
-    NodeFS.mkdirSync(directory, { recursive: true });
-    for (let index = 0; index < MAX_STORED_THEME_BACKGROUNDS; index += 1) {
-      NodeFS.writeFileSync(NodePath.join(directory, `${String(index).padStart(64, "0")}.png`), PNG);
-    }
-    expect(storeThemeBackground(themesDir, JPEG)).toMatchObject({ ok: false, status: 507 });
-    NodeFS.writeFileSync(NodePath.join(directory, `${sha256(WEBP)}.webp`), WEBP);
-    expect(storeThemeBackground(themesDir, WEBP)).toEqual({ ok: true, hash: sha256(WEBP) });
-  });
+  it.effect("stops keeping new pictures at the cap, and still accepts one it already has", () =>
+    Effect.gen(function* () {
+      const themesDir = makeThemesDir();
+      const directory = themeBackgroundDirectory(themesDir);
+      NodeFS.mkdirSync(directory, { recursive: true });
+      for (let index = 0; index < MAX_STORED_THEME_BACKGROUNDS; index += 1) {
+        NodeFS.writeFileSync(
+          NodePath.join(directory, `${String(index).padStart(64, "0")}.png`),
+          PNG,
+        );
+      }
+      expect(yield* storeThemeBackground(themesDir, JPEG)).toMatchObject({
+        ok: false,
+        status: 507,
+      });
+      NodeFS.writeFileSync(NodePath.join(directory, `${sha256(WEBP)}.webp`), WEBP);
+      expect(yield* storeThemeBackground(themesDir, WEBP)).toEqual({
+        ok: true,
+        hash: sha256(WEBP),
+      });
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+});
+
+describe("adoptPublishedThemeBackground", () => {
+  const publish = (themesDir: string, themeId: string, extension: string, bytes: Uint8Array) =>
+    NodeFS.writeFileSync(NodePath.join(themesDir, `${themeId}.${extension}`), bytes);
+
+  it.effect(
+    "stores the picture beside a theme under the hash of its bytes, the same one an upload gets",
+    () =>
+      Effect.gen(function* () {
+        const themesDir = makeThemesDir();
+        publish(themesDir, "nightfall", "png", PNG);
+        const adopted = yield* adoptPublishedThemeBackground(themesDir, "nightfall");
+        expect(adopted).toEqual({ ok: true, hash: sha256(PNG) });
+        expect(findStoredThemeBackground(themesDir, sha256(PNG))?.mimeType).toBe("image/png");
+        // The published file is left where it is, and a later upload of the same bytes finds it stored.
+        expect(NodeFS.existsSync(NodePath.join(themesDir, "nightfall.png"))).toBe(true);
+        expect(yield* storeThemeBackground(themesDir, PNG)).toEqual(adopted);
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "answers with the same hash when it is adopted again or by another theme, and stores one file",
+    () =>
+      Effect.gen(function* () {
+        const themesDir = makeThemesDir();
+        publish(themesDir, "nightfall", "png", PNG);
+        publish(themesDir, "dawn", "png", PNG);
+        const first = yield* adoptPublishedThemeBackground(themesDir, "nightfall");
+        expect(yield* adoptPublishedThemeBackground(themesDir, "nightfall")).toEqual(first);
+        expect(yield* adoptPublishedThemeBackground(themesDir, "dawn")).toEqual(first);
+        expect(NodeFS.readdirSync(themeBackgroundDirectory(themesDir))).toHaveLength(1);
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("says so when the theme has no picture beside it", () =>
+    Effect.gen(function* () {
+      const themesDir = makeThemesDir();
+      NodeFS.writeFileSync(NodePath.join(themesDir, "plain.json"), "{}");
+      expect(yield* adoptPublishedThemeBackground(themesDir, "plain")).toEqual({
+        ok: false,
+        reason: "not-found",
+      });
+      expect(NodeFS.existsSync(themeBackgroundDirectory(themesDir))).toBe(false);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("refuses a file that is not an image, whatever its name says", () =>
+    Effect.gen(function* () {
+      const themesDir = makeThemesDir();
+      publish(themesDir, "fake", "png", Buffer.from("GIF89a...."));
+      expect(yield* adoptPublishedThemeBackground(themesDir, "fake")).toEqual({
+        ok: false,
+        reason: "invalid",
+      });
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("stops at the cap for a new picture, and still adopts one that is already stored", () =>
+    Effect.gen(function* () {
+      const themesDir = makeThemesDir();
+      const directory = themeBackgroundDirectory(themesDir);
+      NodeFS.mkdirSync(directory, { recursive: true });
+      for (let index = 0; index < MAX_STORED_THEME_BACKGROUNDS; index += 1) {
+        NodeFS.writeFileSync(
+          NodePath.join(directory, `${String(index).padStart(64, "0")}.png`),
+          PNG,
+        );
+      }
+      publish(themesDir, "fresh", "jpg", JPEG);
+      expect(yield* adoptPublishedThemeBackground(themesDir, "fresh")).toEqual({
+        ok: false,
+        reason: "full",
+      });
+      NodeFS.writeFileSync(NodePath.join(directory, `${sha256(WEBP)}.webp`), WEBP);
+      publish(themesDir, "known", "webp", WEBP);
+      expect(yield* adoptPublishedThemeBackground(themesDir, "known")).toEqual({
+        ok: true,
+        hash: sha256(WEBP),
+      });
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 });
 
 const layerTest = AssetSigner.layer.pipe(
@@ -229,5 +335,24 @@ describe("theme background upload", () => {
       expect(yield* validateThemeBackgroundUploadToken(`${payload}.${signature}x`)).toBeNull();
       expect(yield* validateThemeBackgroundUploadToken("garbage")).toBeNull();
     }).pipe(Effect.provide(layerTest)),
+  );
+});
+
+describe("theme background adopt RPC", () => {
+  it.effect(
+    "answers with the hash of the picture beside the theme, and a tagged error when there is none",
+    () =>
+      Effect.gen(function* () {
+        const config = yield* ServerConfig.ServerConfig;
+        NodeFS.mkdirSync(config.environmentThemesDir, { recursive: true });
+        NodeFS.writeFileSync(NodePath.join(config.environmentThemesDir, "sumi.png"), PNG);
+        expect(yield* adoptPublishedThemeBackgroundRpc({ themeId: "sumi" as never })).toEqual({
+          hash: sha256(PNG),
+        });
+        const missing = yield* adoptPublishedThemeBackgroundRpc({
+          themeId: "nothing" as never,
+        }).pipe(Effect.flip);
+        expect(missing).toMatchObject({ _tag: "ThemeBackgroundAdoptError", reason: "not-found" });
+      }).pipe(Effect.provide(layerTest)),
   );
 });

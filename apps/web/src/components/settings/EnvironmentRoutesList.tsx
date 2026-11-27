@@ -172,6 +172,7 @@ function SortableRouteRow({
   return (
     <li
       ref={setNodeRef}
+      data-solid-surface={isDragging ? "" : undefined}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
         "flex items-center gap-2 py-2",

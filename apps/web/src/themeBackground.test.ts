@@ -9,6 +9,11 @@ vi.mock(
       executeAtomQuery: query,
     }) as never,
 );
+const render = vi.hoisted(() => vi.fn());
+vi.mock(
+  import("./fork/themeStudio/backgroundBlur"),
+  () => ({ renderBlurredBackground: render }) as never,
+);
 vi.mock(import("./state/primaryEnvironment"), async () => {
   const { Atom } = await import("effect/reactivity");
   return { localEnvironmentIdAtom: Atom.make(EnvironmentId.make("host")) } as never;
@@ -38,7 +43,11 @@ vi.mock(
 );
 
 import { assetEnvironment } from "./state/assets";
-import { applyThemeBackground, startThemeBackground } from "./themeBackground";
+import {
+  applyThemeBackground,
+  handOverLoadedBackground,
+  startThemeBackground,
+} from "./themeBackground";
 import {
   CUSTOM_THEMES_STORAGE_KEY,
   getThemeDefinition,
@@ -213,6 +222,130 @@ describe("theme backgrounds", () => {
     expect(
       t.properties.get(BACKGROUND)?.startsWith(`linear-gradient(${veil}, ${veil}), url("blob:`),
     ).toBe(true);
+  });
+
+  // fork: the look's backgroundBlur
+  describe("blur", () => {
+    const hash = "a".repeat(64);
+    const view = { px: 8, space: "view" } as const;
+
+    async function shownBlurred(t: ReturnType<typeof setup>) {
+      t.fetchBackground.mockImplementation(loaded);
+      render.mockReset();
+      let made = 0;
+      render.mockImplementation(async () => ({
+        blob: new Blob([`blurred-${++made}`], { type: "image/webp" }),
+        displaySize: null,
+      }));
+      applyThemeBackground("mine", hash, view);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+
+    it("renders a blurred copy once and shows it instead of the sharp picture", async () => {
+      using t = setup();
+      await shownBlurred(t);
+      expect(render).toHaveBeenCalledTimes(1);
+      expect(render.mock.calls[0]?.slice(1, 3)).toEqual([8, "view"]);
+      expect(t.properties.get(BACKGROUND)).toMatch(/url\("blob:/);
+
+      // The same picture and blur again, or a preview that is left, does not render again.
+      applyThemeBackground("mine", hash, view);
+      applyThemeBackground(undefined, undefined);
+      applyThemeBackground("mine", hash, view);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(render).toHaveBeenCalledTimes(1);
+      expect(t.fetchBackground).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for a slider drag to rest, keeps the old picture meanwhile, and renders only the last blur", async () => {
+      using t = setup();
+      await shownBlurred(t);
+      const before = t.properties.get(BACKGROUND);
+
+      for (const px of [9, 10, 11, 12]) {
+        applyThemeBackground("mine", hash, { px, space: "view" });
+        await vi.advanceTimersByTimeAsync(50);
+      }
+      expect(render).toHaveBeenCalledTimes(1);
+      expect(t.properties.get(BACKGROUND)).toBe(before);
+
+      await vi.advanceTimersByTimeAsync(200);
+      expect(render).toHaveBeenCalledTimes(2);
+      expect(render.mock.calls[1]?.[1]).toBe(12);
+      expect(t.properties.get(BACKGROUND)).not.toBe(before);
+    });
+
+    it("frees the previous picture's URL each time one is shown, and drops a render that is no longer wanted", async () => {
+      using t = setup();
+      const revoke = vi.spyOn(URL, "revokeObjectURL");
+      await shownBlurred(t);
+      const revoked = revoke.mock.calls.length;
+      let finish: (result: unknown) => void = () => {};
+      render.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+
+      applyThemeBackground("mine", hash, { px: 15, space: "view" });
+      await vi.advanceTimersByTimeAsync(300);
+      applyThemeBackground("mine", hash, { px: 0, space: "view" });
+      expect(revoke.mock.calls.length).toBeGreaterThan(revoked);
+      const sharp = t.properties.get(BACKGROUND);
+      finish({ blob: new Blob(["late"], { type: "image/webp" }), displaySize: null });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.properties.get(BACKGROUND)).toBe(sharp);
+      revoke.mockRestore();
+    });
+
+    it("shows a blurred copy that was made smaller at the picture's own size, and not a full-size one", async () => {
+      using t = setup();
+      t.fetchBackground.mockImplementation(loaded);
+      render.mockReset();
+      render.mockResolvedValueOnce({
+        blob: new Blob(["small"], { type: "image/webp" }),
+        displaySize: { width: 6000, height: 4000 },
+      });
+      applyThemeBackground("mine", hash, { px: 8, space: "image" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.properties.get("--theme-background-natural")).toBe("6000px 4000px");
+
+      render.mockReset();
+      applyThemeBackground("mine", hash, { px: 0, space: "image" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.properties.has("--theme-background-natural")).toBe(false);
+    });
+
+    it("shows the sharp picture when blurring fails", async () => {
+      using t = setup();
+      t.fetchBackground.mockImplementation(loaded);
+      render.mockReset();
+      render.mockRejectedValue(new Error("no canvas"));
+      applyThemeBackground("mine", hash, view);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.properties.get(BACKGROUND)).toMatch(/url\("blob:/);
+    });
+  });
+
+  // fork: the studio keeps a theme's published picture as a stored one
+  it("keeps showing and does not download again when the published picture becomes a stored one", async () => {
+    using t = setup();
+    t.fetchBackground.mockImplementation(loaded);
+    applyThemeBackground("nightfall");
+    await vi.advanceTimersByTimeAsync(0);
+    const shown = t.properties.get(BACKGROUND);
+    expect(shown).toMatch(/url\("blob:/);
+
+    const hash = "9".repeat(64);
+    handOverLoadedBackground("nightfall", hash);
+    applyThemeBackground(undefined, hash);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(t.properties.get(BACKGROUND)).toBe(shown);
+    expect(t.fetchBackground).toHaveBeenCalledTimes(1);
+
+    // Another picture, or the theme again without the hash, still loads as before.
+    applyThemeBackground(undefined, undefined);
+    expect(t.properties.has(BACKGROUND)).toBe(false);
+    applyThemeBackground(undefined, hash);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.properties.get(BACKGROUND)).toMatch(/url\("blob:/);
+    expect(t.fetchBackground).toHaveBeenCalledTimes(1);
   });
 
   it("prefers a stored image over the one published beside the theme", async () => {

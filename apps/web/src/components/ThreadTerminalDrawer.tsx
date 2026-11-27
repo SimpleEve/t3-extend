@@ -402,6 +402,14 @@ export function terminalThemeFromApp(mountElement?: HTMLElement | null): Ghostty
     ),
     palette: TERMINAL_PALETTES[isDark ? "dark" : "light"],
     selectionBackground: terminalSelection,
+    // fork: a theme with a background image and interface transparency lets the picture through, but
+    // only under #root: a terminal mounted outside it (a sheet) sits on a solid fill.
+    translucentBackground:
+      document.documentElement.hasAttribute("data-theme-background") &&
+      document.documentElement.hasAttribute("data-theme-glass") &&
+      (mountElement === undefined ||
+        mountElement === null ||
+        mountElement.closest("#root") !== null),
   };
 }
 
@@ -1209,7 +1217,8 @@ function TerminalSessionViewport({
       });
       themeObserver.observe(document.documentElement, {
         attributes: true,
-        attributeFilter: ["class", "style"],
+        // fork: the theme background and glass marks decide whether the canvas is see-through
+        attributeFilter: ["class", "style", "data-theme-background", "data-theme-glass"],
       });
       setupCleanups.push(() => themeObserver.disconnect());
 
@@ -1899,6 +1908,7 @@ export default function ThreadTerminalDrawer({
         {...(!isPanel && visible ? terminalArea : {})}
         data-thread-terminal-drawer
         data-terminal-owner={isPanel ? "right-panel" : "drawer"}
+        data-panel-wrapper={isPanel ? "" : undefined}
         className={cn(
           "relative flex min-w-0 flex-col overflow-hidden bg-background",
           isPanel ? "h-full flex-1" : "z-45 shrink-0 border-t border-border/80",
@@ -1929,6 +1939,7 @@ export default function ThreadTerminalDrawer({
       {...(!isPanel && visible ? terminalArea : {})}
       data-thread-terminal-drawer
       data-terminal-owner={isPanel ? "right-panel" : "drawer"}
+      data-panel-wrapper={isPanel ? "" : undefined}
       className={cn(
         "relative flex min-w-0 flex-col overflow-hidden bg-background",
         isPanel ? "h-full flex-1" : "z-45 shrink-0 border-t border-border/80",

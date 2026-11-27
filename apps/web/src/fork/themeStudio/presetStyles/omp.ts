@@ -1,4 +1,5 @@
 import type { ThemePresetSeed } from "../presets";
+import { fill } from "./fill";
 
 // fork: omp (oh-my-pi 19.0.1): dark is its `titanium` theme, light is its `light` theme. Light text
 // colors are a little deeper than omp's, same hue, to reach 4.5:1 on its grey and tinted grounds.
@@ -60,7 +61,7 @@ const CSS = `:root {
 [data-message-role="user"] [data-user-message-bubble] {
   max-width: none;
   width: 100%;
-  background: var(--t3x-omp-user) !important;
+  background: ${fill("var(--t3x-omp-user)")} !important;
   color: var(--t3x-omp-text) !important;
   border: 0 !important;
   border-radius: 0 !important;
@@ -89,7 +90,7 @@ const CSS = `:root {
   border-radius: 3px !important;
 }
 .chat-markdown-codeblock-header {
-  background: var(--t3x-omp-widget);
+  background: ${fill("var(--t3x-omp-widget)")};
   border-bottom: 1px solid var(--t3x-omp-border);
   padding-bottom: 6px !important;
   color: var(--t3x-omp-muted) !important;
@@ -109,13 +110,13 @@ const CSS = `:root {
   margin: 3px -7px;
   width: calc(100% + 14px) !important;
   padding: 3px 8px !important;
-  background: var(--t3x-omp-tool-pending);
+  background: ${fill("var(--t3x-omp-tool-pending)")};
   border: 1px solid var(--t3x-omp-card-border);
   border-radius: 4px !important;
 }
 [data-tool-status="running"] { border-color: var(--t3x-omp-accent); }
-[data-tool-status="success"] { background: var(--t3x-omp-tool-success); }
-[data-tool-status="error"] { background: var(--t3x-omp-tool-error); border-color: var(--t3x-omp-error); }
+[data-tool-status="success"] { background: ${fill("var(--t3x-omp-tool-success)")}; }
+[data-tool-status="error"] { background: ${fill("var(--t3x-omp-tool-error)")}; border-color: var(--t3x-omp-error); }
 [data-tool-status] [data-work-log-details] {
   border-top: 1px solid var(--t3x-omp-card-border);
   margin-top: 4px;

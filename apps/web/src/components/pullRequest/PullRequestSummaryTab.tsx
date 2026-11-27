@@ -459,6 +459,7 @@ export function PullRequestSection({
       data-pull-request-summary-section={name ?? ""}
     >
       <div
+        data-solid-surface
         ref={headingRef}
         className="sticky top-0 z-10 flex w-full items-center bg-background pr-4"
       >
