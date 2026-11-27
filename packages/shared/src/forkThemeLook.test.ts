@@ -16,6 +16,10 @@ const schemaAccepts = Schema.is(ThemeLook);
 const HASH = "a".repeat(64);
 
 describe("parseThemeLook", () => {
+  it("names a setting that was dropped as unsupported", () => {
+    expect(() => parseThemeLook({ backgroundScope: "window" })).toThrow(/not a supported/);
+  });
+
   it("accepts every field and treats an empty look as none", () => {
     const look = {
       fontUi: '"PingFang SC", system-ui',
@@ -30,7 +34,6 @@ describe("parseThemeLook", () => {
       backgroundBlur: 8,
       backgroundFit: "contain",
       backgroundPosition: "bottom-right",
-      backgroundScope: "window",
     };
     expect(parseThemeLook(look)).toEqual(look);
     expect(schemaAccepts(look)).toBe(true);
@@ -50,7 +53,6 @@ describe("parseThemeLook", () => {
     ["background blur as text", { backgroundBlur: "8" }],
     ["unknown fit", { backgroundFit: "zoom" }],
     ["unknown anchor", { backgroundPosition: "middle" }],
-    ["unknown scope", { backgroundScope: "everywhere" }],
     ["unknown chat width", { chatWidth: "huge" }],
     ["font stack that loads a file", { fontUi: "url(https://example.com/a.woff)" }],
     ["font stack with a declaration", { fontCode: "Menlo; color: red" }],
@@ -97,16 +99,12 @@ describe("sanitizeThemeLook", () => {
     expect(sanitizeThemeLook({ backgroundOpacity: -3 })).toEqual({ backgroundOpacity: 0 });
     expect(sanitizeThemeLook({ backgroundOpacity: "30" })).toBeUndefined();
     expect(sanitizeThemeLook({ backgroundBlur: 99.4 })).toEqual({ backgroundBlur: 20 });
-    expect(
-      sanitizeThemeLook({
-        backgroundFit: "tile",
-        backgroundPosition: "top",
-        backgroundScope: "window",
-      }),
-    ).toEqual({ backgroundFit: "tile", backgroundPosition: "top", backgroundScope: "window" });
-    expect(
-      sanitizeThemeLook({ backgroundFit: "zoom", backgroundPosition: 3, backgroundScope: "all" }),
-    ).toBeUndefined();
+    expect(sanitizeThemeLook({ backgroundFit: "tile", backgroundPosition: "top" })).toEqual({
+      backgroundFit: "tile",
+      backgroundPosition: "top",
+    });
+    expect(sanitizeThemeLook({ backgroundFit: "zoom", backgroundPosition: 3 })).toBeUndefined();
+    expect(sanitizeThemeLook({ backgroundScope: "window" })).toBeUndefined();
     expect(sanitizeThemeLook(null)).toBeUndefined();
     expect(sanitizeThemeLook({ chatWidth: "huge" })).toBeUndefined();
   });
@@ -145,10 +143,14 @@ describe("look values", () => {
 });
 
 describe("themeLookCssVariables", () => {
-  it("clears every variable when there is no look", () => {
-    expect(Object.values(themeLookCssVariables(undefined)).every((value) => value === null)).toBe(
-      true,
+  it("clears every variable when there is no look, except the default see-through interface", () => {
+    const set = Object.entries(themeLookCssVariables(undefined)).filter(
+      ([, value]) => value !== null,
     );
+    expect(set.map(([name]) => name).sort()).toEqual([
+      "--theme-surface-alpha",
+      "--theme-surface-blur",
+    ]);
   });
 
   it("writes the shape variables and scales shadows by strength", () => {
@@ -177,12 +179,21 @@ describe("themeLookCssVariables", () => {
     expect(themeLookCssVariables({ radius: 0 })["--control-radius"]).toBe("0rem");
   });
 
-  it("derives panel opacity and blur from glass, and none from zero", () => {
-    expect(themeLookCssVariables({ glass: 40 })).toMatchObject({
-      "--theme-panel-alpha": "60%",
-      "--theme-panel-blur": "10px",
+  it("derives how opaque the fills are and how much the large panels blur from glass, with a default when unset", () => {
+    expect(THEME_LOOK_LIMITS.glass.default).toBe(25);
+    expect(themeLookCssVariables({ glass: 30 })).toMatchObject({
+      "--theme-surface-alpha": "70%",
+      "--theme-surface-blur": "15px",
     });
-    expect(themeLookCssVariables({ glass: 0 })["--theme-panel-alpha"]).toBeNull();
+    expect(themeLookCssVariables(undefined)).toMatchObject({
+      "--theme-surface-alpha": "75%",
+      "--theme-surface-blur": "13px",
+    });
+    expect(themeLookCssVariables({ glass: 0 })).toMatchObject({
+      "--theme-surface-alpha": "100%",
+      "--theme-surface-blur": "0px",
+    });
+    expect(themeLookCssVariables({ glass: 100 })["--theme-surface-blur"]).toBe("16px");
   });
 
   it("covers a background image with the background color, by 100 minus its opacity", () => {

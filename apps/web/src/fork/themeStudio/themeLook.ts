@@ -1,4 +1,4 @@
-import type { ThemeLook } from "@t3tools/contracts";
+import { THEME_LOOK_LIMITS, type ThemeLook } from "@t3tools/contracts";
 import { useSyncExternalStore } from "react";
 import {
   THEME_LOOK_VARIABLES,
@@ -31,10 +31,9 @@ export function applyThemeLook(look: ThemeLook | undefined): void {
     if (value === null) root.style.removeProperty(name);
     else root.style.setProperty(name, value);
   }
-  if (look?.glass) root.dataset.themeGlass = "";
+  // Marks a see-through interface, the only time the large panels blur what is behind them.
+  if ((look?.glass ?? THEME_LOOK_LIMITS.glass.default) > 0) root.dataset.themeGlass = "";
   else delete root.dataset.themeGlass;
-  if (look?.backgroundScope === "window") root.dataset.themeScope = "window";
-  else delete root.dataset.themeScope;
 
   if (themeLooksEqual(activeLook, look)) return;
   activeLook = look;

@@ -122,7 +122,7 @@ describe("searchSettings", () => {
     for (const word of [
       "玻璃",
       "毛玻璃",
-      "面板毛玻璃",
+      "界面半透明",
       "圆角",
       "密度",
       "间距",
@@ -155,11 +155,12 @@ describe("searchSettings", () => {
 
   it("matches normalized title substrings", () => {
     expect(searchSettings("  WORD   WRAP  ", ITEMS).map((item) => item.id)).toEqual(["word-wrap"]);
-    // fork: the theme studio also has panel glass
+    // fork: the theme studio also has the interface transparency
     expect(searchSettings("glass").map((item) => item.id)).toEqual([
       "setting-glass-opacity",
       "theme-studio",
     ]);
+    expect(searchSettings("半透明")[0]?.id).toBe("theme-studio");
     // fork: the studio's image opacity slider
     expect(searchSettings("veil")[0]?.id).toBe("theme-studio");
     expect(searchSettings("图片不透明度")[0]?.id).toBe("theme-studio");

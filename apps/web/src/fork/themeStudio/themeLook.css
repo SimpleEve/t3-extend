@@ -1,21 +1,16 @@
 /*
- * fork: what a theme look does with a background image (the app marks the document with
- * data-theme-background while one is shown) and with the glass setting. Static: no transitions.
- * The image shows whether or not glass is on; glass only makes panels translucent and blurs them.
- * Fit, anchor and scope come from the look: size, repeat and position variables, and data-theme-scope.
- */
-/*
- * Every layer is positioned on the viewport, so the image lines up behind the sidebar and the chat.
- * The root part has to count: the dark body rule (`html.dark body { background }`) resets the image.
- * The picture is painted on the body, and on one more layer: the conversation, or, when panels are
- * see-through, the whole chat column, so the header has it behind it too. Never on both: a picture
- * with transparent areas would show the veil of each layer stacked.
+ * fork: what a theme does with a background image (the app marks the document with
+ * data-theme-background while one is shown) and with the look's glass value, how see-through the
+ * interface is. Static: no transitions.
+ *
+ * The picture is painted on the body and on the chat column, both positioned on the viewport, so it
+ * lines up behind the sidebar, the chat and the side panels. The root part has to count: the dark
+ * body rule (`html.dark body { background }`) resets the image. Everything the app fills is then
+ * made see-through at the token level, below #root, so the pop-ups the app portals to the body keep
+ * their own solid look.
  */
 :root[data-theme-background] body,
-:root[data-theme-background]:not([data-theme-glass], [data-theme-scope="window"])
-  [data-workspace-area="conversation"],
-:root:is([data-theme-glass], [data-theme-scope="window"])[data-theme-background]
-  [data-chat-column] {
+:root[data-theme-background] [data-chat-column] {
   background-image: var(--theme-background-image);
   background-position: var(--theme-background-position, center);
   background-size: var(--theme-background-size, cover);
@@ -23,94 +18,157 @@
   background-attachment: fixed;
 }
 
-/* The column paints the picture, so the conversation inside it must not cover it with the page color. */
-:root:is([data-theme-glass], [data-theme-scope="window"])[data-theme-background]
-  [data-workspace-area="conversation"] {
+/*
+ * The fills. Each token is the theme's own color at the look's opacity, taken from the theme's
+ * variables, since a token cannot be defined by itself. The sidebar owns a palette of its own, so it
+ * is covered too. The wrappers that only cover the window with
+ * the page color are cleared: they would paint the page color over the picture, and two see-through
+ * layers stacked are more opaque than either.
+ */
+:root[data-theme-background][data-theme-id] :is(#root, [data-app-sidebar]) {
+  --theme-surface-fill: var(--theme-surface-alpha, 80%);
+  --theme-muted-lift: min(70%, calc((100% - var(--theme-surface-fill)) * 2.6));
+  --background: color-mix(in srgb, var(--app-theme-canvas) var(--theme-surface-fill), transparent);
+  --app-chrome-background: color-mix(
+    in srgb,
+    var(--app-theme-chrome) var(--theme-surface-fill),
+    transparent
+  );
+  --toolbar-background: color-mix(
+    in srgb,
+    var(--app-theme-toolbar) var(--theme-surface-fill),
+    transparent
+  );
+  --card: color-mix(in srgb, var(--app-theme-surface) var(--theme-surface-fill), transparent);
+  --surface-raised: color-mix(
+    in srgb,
+    var(--app-theme-surface-raised) var(--theme-surface-fill),
+    transparent
+  );
+  --secondary: color-mix(
+    in srgb,
+    var(--app-theme-secondary) var(--theme-surface-fill),
+    transparent
+  );
+  --muted: color-mix(in srgb, var(--app-theme-muted) var(--theme-surface-fill), transparent);
+  --accent: color-mix(
+    in srgb,
+    var(--app-theme-accent-surface) var(--theme-surface-fill),
+    transparent
+  );
+  --message-surface: color-mix(
+    in srgb,
+    var(--app-theme-message-surface) var(--theme-surface-fill),
+    transparent
+  );
+  --code-background: color-mix(
+    in srgb,
+    var(--app-theme-code-background) var(--theme-surface-fill),
+    transparent
+  );
+  --sidebar: color-mix(in srgb, var(--app-theme-sidebar) var(--theme-surface-fill), transparent);
+  --sidebar-stage-fade: var(--sidebar);
+  --sidebar-control-surface: color-mix(
+    in srgb,
+    var(--app-theme-sidebar-control-surface) var(--theme-surface-fill),
+    transparent
+  );
+  --sidebar-row-hover: color-mix(
+    in srgb,
+    var(--app-theme-sidebar-row-hover) var(--theme-surface-fill),
+    transparent
+  );
+  --sidebar-row-active: color-mix(
+    in srgb,
+    var(--app-theme-sidebar-row-active) var(--theme-surface-fill),
+    transparent
+  );
+  --sidebar-row-selected: color-mix(
+    in srgb,
+    var(--app-theme-sidebar-row-selected) var(--theme-surface-fill),
+    transparent
+  );
+
+  /*
+   * Muted text sits on whatever the picture is, so it is lifted toward the main text color the
+   * more see-through the fills are. Stock muted text is about 4.1:1 on a solid panel.
+   */
+  --contrast-muted-foreground: color-mix(
+    in oklab,
+    var(--contrast-foreground) var(--theme-muted-lift),
+    var(--app-theme-muted-foreground)
+  );
+  --contrast-secondary-label: color-mix(
+    in oklab,
+    var(--contrast-foreground) var(--theme-muted-lift),
+    var(--app-theme-secondary-label)
+  );
+  --contrast-placeholder: color-mix(
+    in oklab,
+    var(--contrast-foreground) var(--theme-muted-lift),
+    var(--app-theme-placeholder)
+  );
+  --contrast-icon-muted: color-mix(
+    in oklab,
+    var(--contrast-foreground) var(--theme-muted-lift),
+    var(--app-theme-icon-muted)
+  );
+  --contrast-sidebar-muted-foreground: color-mix(
+    in oklab,
+    var(--contrast-sidebar-foreground) var(--theme-muted-lift),
+    var(--app-theme-sidebar-muted-foreground)
+  );
+}
+
+:root[data-theme-background]
+  :is(
+    [data-slot="sidebar-inset"],
+    [data-slot="sidebar-inset"] > div,
+    [data-workspace-area]:not([data-app-sidebar])
+  ) {
   background-color: transparent;
 }
 
 /*
- * Image over the whole window: the sidebar and header are see-through without glass, and the
- * composer, which floats over the messages, a good deal less so, with a small blur to keep the
- * messages behind it from showing through its text.
+ * A side panel is wrapped in several layers that all carry the page color. On a solid page that is
+ * invisible, but with see-through fills they stack and the picture disappears. The cell paints the
+ * one fill; the plain wrappers inside it are cleared, while a sticky or floating layer keeps its own
+ * so the content scrolling under it stays out of the way.
  */
-:root[data-theme-scope="window"] {
-  --theme-window-alpha: 80%;
-  --theme-window-composer-alpha: 90%;
-  --theme-window-composer-blur: 8px;
-}
-
-:root:is([data-theme-glass], [data-theme-scope="window"])[data-theme-background]
-  [data-slot="sidebar-inner"] {
-  background-color: color-mix(
-    in srgb,
-    var(--sidebar) var(--theme-panel-alpha, var(--theme-window-alpha, 100%)),
-    transparent
-  ) !important;
-  -webkit-backdrop-filter: blur(var(--theme-panel-blur, 0px)) saturate(1.1);
-  backdrop-filter: blur(var(--theme-panel-blur, 0px)) saturate(1.1);
-}
-
-:root:is([data-theme-glass], [data-theme-scope="window"])[data-theme-background]
-  [data-chat-header] {
-  background-color: color-mix(
-    in srgb,
-    var(--background) var(--theme-panel-alpha, var(--theme-window-alpha, 100%)),
-    transparent
-  ) !important;
-  -webkit-backdrop-filter: blur(var(--theme-panel-blur, 0px)) saturate(1.1);
-  backdrop-filter: blur(var(--theme-panel-blur, 0px)) saturate(1.1);
-}
-
-:root:is([data-theme-glass], [data-theme-scope="window"])[data-theme-background]
-  [data-slot="composer-host"] {
-  background-color: color-mix(
-    in srgb,
-    var(--background) var(--theme-panel-alpha, var(--theme-window-composer-alpha, 100%)),
-    transparent
-  ) !important;
-  -webkit-backdrop-filter: blur(var(--theme-panel-blur, var(--theme-window-composer-blur, 0px)))
-    saturate(1.1);
-  backdrop-filter: blur(var(--theme-panel-blur, var(--theme-window-composer-blur, 0px)))
-    saturate(1.1);
+:root[data-theme-background]
+  [data-right-panel-cell]
+  .bg-background:not([class*="sticky"], [class*="absolute"], [class*="fixed"], [class*="z-"]) {
+  background-color: transparent;
 }
 
 /*
- * Muted text on a see-through panel sits on whatever the picture is, so it is lifted toward the main
- * text color. Stock muted text is about 4.1:1 on a solid panel; over a bright picture it would be less.
+ * The diff and file views paint their code surface from the code background, which is already
+ * see-through here. Inside a side panel that has its own fill it would be a second layer, so the
+ * panel's fill is the only one the picture has to get through.
  */
-:root:is([data-theme-glass], [data-theme-scope="window"])[data-theme-background]
-  :is([data-slot="sidebar-inner"], [data-chat-header], [data-slot="composer-host"]) {
-  --contrast-muted-foreground: color-mix(
-    in oklab,
-    var(--contrast-foreground) var(--theme-muted-lift, 50%),
-    var(--muted-foreground)
-  );
-  --contrast-secondary-label: color-mix(
-    in oklab,
-    var(--contrast-foreground) var(--theme-muted-lift, 50%),
-    var(--secondary-label)
-  );
-  --contrast-placeholder: color-mix(
-    in oklab,
-    var(--contrast-foreground) var(--theme-muted-lift, 50%),
-    var(--placeholder)
-  );
-  --contrast-icon-muted: color-mix(
-    in oklab,
-    var(--contrast-foreground) var(--theme-muted-lift, 50%),
-    var(--icon-muted)
-  );
-  --contrast-sidebar-muted-foreground: color-mix(
-    in oklab,
-    var(--contrast-sidebar-foreground) var(--theme-muted-lift, 50%),
-    var(--sidebar-muted-foreground)
-  );
+:root[data-theme-background]
+  [data-right-panel-cell]
+  :is(.diff-render-surface, .file-preview-virtualizer)
+  diffs-container {
+  --diffs-bg: transparent !important;
+  --diffs-light-bg: transparent !important;
+  --diffs-dark-bg: transparent !important;
+  background-color: transparent !important;
 }
 
-/* Without glass the sidebar and header have nothing to blur, so they carry no backdrop filter at all. */
-:root[data-theme-scope="window"]:not([data-theme-glass])[data-theme-background]
-  :is([data-slot="sidebar-inner"], [data-chat-header]) {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+/* Only the large panels blur what is behind them; messages and cards are plain see-through fills. */
+:root[data-theme-background][data-theme-glass]
+  :is([data-slot="sidebar-inner"], [data-chat-header], [data-right-panel-cell]) {
+  -webkit-backdrop-filter: blur(var(--theme-surface-blur, 0px)) saturate(1.1);
+  backdrop-filter: blur(var(--theme-surface-blur, 0px)) saturate(1.1);
+}
+
+/*
+ * The composer paints its own glass from the app's glass-opacity and glass-blur, which are the
+ * user's Appearance setting and also drive menus and dialogs. Here it follows the look instead, so
+ * it is as see-through as the rest of the interface and blurs like the other large panels.
+ */
+:root[data-theme-background][data-theme-id] [data-slot="composer-shell"] {
+  --glass-opacity: var(--theme-surface-fill);
+  --glass-blur: var(--theme-surface-blur, 0px);
 }

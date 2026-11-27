@@ -3,7 +3,6 @@ import {
   THEME_BACKGROUND_DEFAULTS,
   THEME_BACKGROUND_FITS,
   THEME_BACKGROUND_POSITIONS,
-  THEME_BACKGROUND_SCOPES,
   THEME_LOOK_LIMITS,
   type ChatWidth,
   type ThemeLook,
@@ -713,11 +712,6 @@ const BACKGROUND_FIT_LABELS: Record<(typeof THEME_BACKGROUND_FITS)[number], stri
   center: "Original size",
 };
 
-const BACKGROUND_SCOPE_LABELS: Record<(typeof THEME_BACKGROUND_SCOPES)[number], string> = {
-  chat: "Chat only",
-  window: "Whole window",
-};
-
 const BACKGROUND_POSITION_LABELS: Record<(typeof THEME_BACKGROUND_POSITIONS)[number], string> = {
   "top-left": "Top left",
   top: "Top",
@@ -1047,29 +1041,16 @@ function BackgroundSection({ studio }: { studio: Studio }) {
           />
         }
       />
-      <LookChoice
-        defaultValue={THEME_BACKGROUND_DEFAULTS.scope}
-        description={t(
-          "Whole window also lets the image show behind the sidebar, header and composer.",
-        )}
-        disabled={locked}
-        id="theme-studio-background-scope"
-        labels={BACKGROUND_SCOPE_LABELS}
-        onChange={(value) => studio.setLook("backgroundScope", value)}
-        options={THEME_BACKGROUND_SCOPES}
-        title={t("Image area")}
-        value={look?.backgroundScope}
-      />
       <LookSlider
         description={t(
-          "Makes the sidebar, header and composer see-through and blurs what is behind them. Only with a background image.",
+          "How much of the image shows through the sidebar, header, composer, messages and cards. 0 keeps them solid. Only with a background image.",
         )}
         disabled={locked}
         id="theme-studio-glass"
         limit={THEME_LOOK_LIMITS.glass}
         off={!studio.background}
         onChange={(value) => studio.setLook("glass", value)}
-        title={t("Panel glass")}
+        title={t("Interface transparency")}
         unit="%"
         value={look?.glass}
       />

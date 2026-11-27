@@ -108,7 +108,7 @@ export default {
     "“{theme}”指定了聊天宽度，使用它期间下面的聊天宽度不生效。",
 
   "Background image": "背景图",
-  "Panel glass": "面板毛玻璃",
+  "Interface transparency": "界面半透明",
   "Image opacity": "图片不透明度",
   "How much of the image shows through. Lower keeps text readable.":
     "图片透出多少。调低一些，文字更容易看清。",
@@ -134,11 +134,6 @@ export default {
   "image position|Bottom left": "左下",
   "image position|Bottom": "下",
   "image position|Bottom right": "右下",
-  "Image area": "图片范围",
-  "Chat only": "仅对话区",
-  "Whole window": "整个窗口",
-  "Whole window also lets the image show behind the sidebar, header and composer.":
-    "整个窗口会让图片也透到侧栏、页眉和输入框后面。",
   "This image comes with the theme file, and this connection cannot add it to the studio's image library. Set the image options in the theme file.":
     "这张图片随主题文件提供，当前连接不能把它收进工作室的图片库。请在主题文件里设置图片选项。",
   "Adding the image to the studio's image library…": "正在把图片收进工作室的图片库…",
@@ -159,8 +154,8 @@ export default {
   "Could not upload the image. Check the connection and try again.":
     "无法上传图片。请检查连接后重试。",
   "This connection cannot add images to this server.": "这个连接没有权限向这台服务器添加图片。",
-  "Makes the sidebar, header and composer see-through and blurs what is behind them. Only with a background image.":
-    "让侧边栏、标题栏和输入框半透明，并模糊它们后面的内容。只在有背景图时生效。",
+  "How much of the image shows through the sidebar, header, composer, messages and cards. 0 keeps them solid. Only with a background image.":
+    "背景图透过侧栏、页眉、输入框、消息和卡片露出多少。0 表示保持实心。只在有背景图时生效。",
 
   "Add CSS": "添加 CSS",
   "Show CSS": "显示 CSS",

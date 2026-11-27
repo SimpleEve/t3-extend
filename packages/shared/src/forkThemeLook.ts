@@ -3,7 +3,6 @@ import {
   THEME_BACKGROUND_FITS,
   THEME_BACKGROUND_HASH_PATTERN,
   THEME_BACKGROUND_POSITIONS,
-  THEME_BACKGROUND_SCOPES,
   THEME_LOOK_FONT_STACK_MAX_LENGTH,
   THEME_LOOK_FONT_STACK_PATTERN,
   THEME_LOOK_KEYS,
@@ -19,7 +18,6 @@ const CHOICES = {
   chatWidth: ["comfortable", "wide", "full"],
   backgroundFit: THEME_BACKGROUND_FITS,
   backgroundPosition: THEME_BACKGROUND_POSITIONS,
-  backgroundScope: THEME_BACKGROUND_SCOPES,
 } as const;
 type ChoiceLookKey = keyof typeof CHOICES;
 const CHOICE_KEYS = Object.keys(CHOICES) as ReadonlyArray<ChoiceLookKey>;
@@ -140,7 +138,6 @@ const DEFAULT_LOOK_VALUES: Readonly<Partial<Record<ThemeLookKey, string | number
   backgroundBlur: THEME_LOOK_LIMITS.backgroundBlur.default,
   backgroundFit: THEME_BACKGROUND_DEFAULTS.fit,
   backgroundPosition: THEME_BACKGROUND_DEFAULTS.position,
-  backgroundScope: THEME_BACKGROUND_DEFAULTS.scope,
 };
 
 /** What a look says about one setting, with a value equal to the default read as not said. */
@@ -201,6 +198,8 @@ function themeLookShadowValue(
     .join(", ");
 }
 
+const THEME_SURFACE_BLUR_MAX = 16;
+
 export const THEME_BACKGROUND_VEIL_VARIABLE = "--theme-background-veil";
 
 /**
@@ -218,8 +217,8 @@ export const THEME_LOOK_VARIABLES = [
   "--radius-grow",
   "--control-radius",
   "--spacing",
-  "--theme-panel-alpha",
-  "--theme-panel-blur",
+  "--theme-surface-alpha",
+  "--theme-surface-blur",
   THEME_BACKGROUND_VEIL_VARIABLE,
   "--theme-background-position",
   "--theme-background-size",
@@ -272,7 +271,7 @@ export function themeBackgroundBlurSpace(fit: ThemeLook["backgroundFit"]): "view
 export function themeLookCssVariables(
   look: ThemeLook | undefined,
 ): Readonly<Record<(typeof THEME_LOOK_VARIABLES)[number], string | null>> {
-  const glass = look?.glass;
+  const glass = look?.glass ?? THEME_LOOK_LIMITS.glass.default;
   return {
     "--radius": look?.radius === undefined ? null : `${look.radius / 16}rem`,
     // 1 from the stock radius up and shrinking to 0 below it, so the sizes around --radius close
@@ -284,8 +283,10 @@ export function themeLookCssVariables(
         ? null
         : String(Math.min(1, look.radius / THEME_LOOK_LIMITS.radius.default)),
     "--spacing": look?.density === undefined ? null : `${(0.25 * look.density) / 100}rem`,
-    "--theme-panel-alpha": glass === undefined || glass === 0 ? null : `${100 - glass}%`,
-    "--theme-panel-blur": glass === undefined || glass === 0 ? null : `${Math.round(glass / 4)}px`,
+    // How opaque the interface's fills are, and the blur of the few large panels (sidebar, header,
+    // composer, side panels) that keep the picture behind them readable. Only read with a background.
+    "--theme-surface-alpha": `${100 - glass}%`,
+    "--theme-surface-blur": `${Math.min(THEME_SURFACE_BLUR_MAX, Math.round(glass / 2))}px`,
     // Unset stays null: the image's own fallback applies the default.
     [THEME_BACKGROUND_VEIL_VARIABLE]:
       look?.backgroundOpacity === undefined ? null : themeBackgroundVeil(look.backgroundOpacity),
