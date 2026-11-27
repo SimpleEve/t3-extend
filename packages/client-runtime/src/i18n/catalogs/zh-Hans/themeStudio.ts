@@ -109,6 +109,11 @@ export default {
 
   "Background image": "背景图",
   "Panel glass": "面板毛玻璃",
+  "Image opacity": "图片不透明度",
+  "How much of the image shows through. Lower keeps text readable.":
+    "图片透出多少。调低一些，文字更容易看清。",
+  "This image comes with the theme file. Set look.backgroundOpacity in the theme to change it.":
+    "这张图片随主题文件一起提供。要调整不透明度，请在主题文件里设置 look.backgroundOpacity。",
   "Published with this theme as a file beside it. Choose an image to use another.":
     "随这个主题以文件形式发布。想换一张，直接选择图片。",
   "Choose a JPEG, PNG or WebP of up to 16 MB. It is stored on this server.":

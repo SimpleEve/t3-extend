@@ -97,8 +97,8 @@ show your installed fonts, each in its own face, and you can type to search them
 open one, your browser may ask to see your installed fonts. If it does not, or cannot, the list
 shows the common fonts your device has. The code font list only has fixed-width fonts. Fonts have to
 be installed on your device; a theme never downloads one. Font sizes are not part of a theme: they
-stay in **Settings → Appearance → Typography**, and the studio links there. **Panel glass** makes the sidebar, header and composer see-through and blurs what is behind them. It only
-has an effect while the theme has a [background image](#background-image).
+stay in **Settings → Appearance → Typography**, and the studio links there. **Image opacity** sets how much of the [background image](#background-image) shows through; the rest is covered by the theme's background color, so lower keeps text readable (30% unless you change it). **Panel glass** makes the sidebar, header and composer see-through and blurs what is behind them. It only
+has an effect while the theme has a background image.
 
 ### Custom CSS
 
@@ -177,7 +177,7 @@ the studio's **Fonts** and **Layout** sections set:
 
 Every field is optional, and the numeric fields are whole numbers: `radius` 0 to 24 (px), `density` 80 to 120 (% of normal
 spacing), `shadow` 0 to 200 (% of normal), `glass` 0 to 100 (% see-through, with a background
-image) and `chatWidth` `comfortable`, `wide` or `full`. `background` is the 64-digit hash of an
+image), `backgroundOpacity` 0 to 100 (% of the background image that shows through, 30 when left out) and `chatWidth` `comfortable`, `wide` or `full`. `background` is the 64-digit hash of an
 image stored with the studio's **Choose image…**; leave it to the studio. Font names are separated by commas and may
 not contain `;`, `(`, `{` or `/`. Mobile ignores a look. A theme file with an out-of-range value is
 not published.
@@ -200,13 +200,17 @@ image is missing until you choose it again. Mobile ignores a theme's look, backg
 
 A published theme can also have a background image by file: save a JPEG, PNG, or WebP file of up to
 16 MB beside the theme file, `nightfall.jpg` beside `nightfall.json`, or ask an agent, for example
-"use ~/Pictures/wallpaper.jpg as T3 Code's background". The theme's CSS decides where the image
-shows:
+"use ~/Pictures/wallpaper.jpg as T3 Code's background". The app paints the image behind the chat
+and shows 30% of it by default; set `backgroundOpacity` in the theme's look to change that (the
+studio's **Image opacity** slider only works on an image you chose in the studio). The theme's CSS
+can also put the image somewhere else, as the value of `background` or `background-image`:
 
 ```css
-[data-workspace-area="conversation"] {
-  background: var(--theme-background-image) center / cover no-repeat;
+[data-chat-header] {
+  background-image: var(--theme-background-image);
 }
 ```
 
-Delete the image file to remove it. An image chosen in the studio wins over a file beside the theme.
+`--theme-background-image` already has the opacity applied, as a layer of the background color over
+the picture, so write any background color after it. Delete the image file to remove it. An image chosen in the
+studio wins over a file beside the theme.

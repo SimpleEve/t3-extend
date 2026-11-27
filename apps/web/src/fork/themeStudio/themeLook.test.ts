@@ -32,6 +32,7 @@ describe("theme look in theme files", () => {
       radius: 0,
       density: 90,
       chatWidth: "full",
+      backgroundOpacity: 45,
     } as const;
     const theme = parseThemeFile({ ...FILE, look, basedOn: "studio-terminal" });
     expect(theme.look).toEqual(look);
@@ -169,13 +170,22 @@ describe("applying a look", () => {
       },
     });
     try {
-      applyThemeLook({ radius: 0, density: 85, glass: 40, shadow: 0 });
+      applyThemeLook({ radius: 0, density: 85, glass: 40, shadow: 0, backgroundOpacity: 15 });
       expect(style.get("--radius")).toBe("0rem");
       expect(style.get("--spacing")).toBe("0.2125rem");
       expect(style.get("--theme-panel-alpha")).toBe("60%");
       expect(style.get("--shadow-md")).toContain("0.000");
       expect(dataset).toHaveProperty("themeGlass");
-      expect(getActiveThemeLook()).toEqual({ radius: 0, density: 85, glass: 40, shadow: 0 });
+      expect(style.get("--theme-background-veil")).toBe(
+        "color-mix(in srgb, var(--background) 85%, transparent)",
+      );
+      expect(getActiveThemeLook()).toEqual({
+        radius: 0,
+        density: 85,
+        glass: 40,
+        shadow: 0,
+        backgroundOpacity: 15,
+      });
 
       applyThemeLook(undefined);
       expect([...style.keys()]).toEqual([]);

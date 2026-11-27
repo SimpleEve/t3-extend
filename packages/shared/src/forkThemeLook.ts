@@ -12,7 +12,7 @@ import {
 // the theme file importer and the sliders agree on one set of numbers.
 
 const CHAT_WIDTHS: ReadonlySet<string> = new Set(["comfortable", "wide", "full"]);
-const NUMERIC_KEYS = ["radius", "density", "shadow", "glass"] as const;
+const NUMERIC_KEYS = ["radius", "density", "shadow", "glass", "backgroundOpacity"] as const;
 type NumericLookKey = (typeof NUMERIC_KEYS)[number];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -154,6 +154,17 @@ function themeLookShadowValue(
     .join(", ");
 }
 
+export const THEME_BACKGROUND_VEIL_VARIABLE = "--theme-background-veil";
+
+/**
+ * The layer drawn over a background image: the theme's background color, as opaque as the image
+ * is hidden. `--theme-background-image` carries it, so everything that paints the image gets it.
+ */
+export function themeBackgroundVeil(opacity: number = THEME_LOOK_LIMITS.backgroundOpacity.default) {
+  const visible = clampThemeLookNumber("backgroundOpacity", opacity);
+  return `color-mix(in srgb, var(--background) ${100 - visible}%, transparent)`;
+}
+
 /** Every variable a look can set on the document root besides fonts, so applying one can clear the rest. */
 export const THEME_LOOK_VARIABLES = [
   "--radius",
@@ -162,6 +173,7 @@ export const THEME_LOOK_VARIABLES = [
   "--spacing",
   "--theme-panel-alpha",
   "--theme-panel-blur",
+  THEME_BACKGROUND_VEIL_VARIABLE,
   ...THEME_LOOK_SHADOW_VARIABLES,
 ] as const;
 
@@ -183,6 +195,9 @@ export function themeLookCssVariables(
     "--spacing": look?.density === undefined ? null : `${(0.25 * look.density) / 100}rem`,
     "--theme-panel-alpha": glass === undefined || glass === 0 ? null : `${100 - glass}%`,
     "--theme-panel-blur": glass === undefined || glass === 0 ? null : `${Math.round(glass / 4)}px`,
+    // Unset stays null: the image's own fallback applies the default.
+    [THEME_BACKGROUND_VEIL_VARIABLE]:
+      look?.backgroundOpacity === undefined ? null : themeBackgroundVeil(look.backgroundOpacity),
     ...Object.fromEntries(
       THEME_LOOK_SHADOW_VARIABLES.map((variable) => [
         variable,

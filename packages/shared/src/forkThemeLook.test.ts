@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   parseThemeLook,
   sanitizeThemeLook,
+  themeBackgroundVeil,
   themeLookCssVariables,
   themeLooksEqual,
   withThemeLookValue,
@@ -24,6 +25,7 @@ describe("parseThemeLook", () => {
       chatWidth: "wide",
       glass: 40,
       background: HASH,
+      backgroundOpacity: 25,
     };
     expect(parseThemeLook(look)).toEqual(look);
     expect(schemaAccepts(look)).toBe(true);
@@ -37,6 +39,8 @@ describe("parseThemeLook", () => {
     ["density too small", { density: THEME_LOOK_LIMITS.density.min - 1 }],
     ["fractional shadow", { shadow: 99.5 }],
     ["glass as text", { glass: "40" }],
+    ["background opacity above 100", { backgroundOpacity: 105 }],
+    ["fractional background opacity", { backgroundOpacity: 32.5 }],
     ["unknown chat width", { chatWidth: "huge" }],
     ["font stack that loads a file", { fontUi: "url(https://example.com/a.woff)" }],
     ["font stack with a declaration", { fontCode: "Menlo; color: red" }],
@@ -70,6 +74,9 @@ describe("sanitizeThemeLook", () => {
       }),
     ).toEqual({ fontUi: "Georgia, serif", radius: 24, density: 80 });
     expect(sanitizeThemeLook({ background: HASH })).toEqual({ background: HASH });
+    expect(sanitizeThemeLook({ backgroundOpacity: 140 })).toEqual({ backgroundOpacity: 100 });
+    expect(sanitizeThemeLook({ backgroundOpacity: -3 })).toEqual({ backgroundOpacity: 0 });
+    expect(sanitizeThemeLook({ backgroundOpacity: "30" })).toBeUndefined();
     expect(sanitizeThemeLook(null)).toBeUndefined();
     expect(sanitizeThemeLook({ chatWidth: "huge" })).toBeUndefined();
   });
@@ -82,6 +89,8 @@ describe("look values", () => {
     expect(themeLooksEqual(withRadius, { radius: 2 })).toBe(true);
     expect(themeLooksEqual(withRadius, { radius: 3 })).toBe(false);
     expect(themeLooksEqual(undefined, {})).toBe(true);
+    expect(themeLooksEqual({ backgroundOpacity: 30 }, { backgroundOpacity: 35 })).toBe(false);
+    expect(themeLooksEqual({ backgroundOpacity: 30 }, undefined)).toBe(false);
     expect(withThemeLookValue(withRadius, "radius", undefined)).toBeUndefined();
   });
 });
@@ -125,5 +134,24 @@ describe("themeLookCssVariables", () => {
       "--theme-panel-blur": "10px",
     });
     expect(themeLookCssVariables({ glass: 0 })["--theme-panel-alpha"]).toBeNull();
+  });
+
+  it("covers a background image with the background color, by 100 minus its opacity", () => {
+    expect(themeLookCssVariables({ backgroundOpacity: 10 })["--theme-background-veil"]).toBe(
+      "color-mix(in srgb, var(--background) 90%, transparent)",
+    );
+    expect(themeLookCssVariables({ backgroundOpacity: 100 })["--theme-background-veil"]).toBe(
+      "color-mix(in srgb, var(--background) 0%, transparent)",
+    );
+    expect(themeLookCssVariables({ backgroundOpacity: 0 })["--theme-background-veil"]).toBe(
+      "color-mix(in srgb, var(--background) 100%, transparent)",
+    );
+  });
+
+  it("leaves the veil to its default of 30% visible when the look sets none", () => {
+    expect(themeLookCssVariables({ radius: 4 })["--theme-background-veil"]).toBeNull();
+    expect(THEME_LOOK_LIMITS.backgroundOpacity.default).toBe(30);
+    expect(themeBackgroundVeil()).toBe("color-mix(in srgb, var(--background) 70%, transparent)");
+    expect(themeBackgroundVeil(250)).toBe("color-mix(in srgb, var(--background) 0%, transparent)");
   });
 });

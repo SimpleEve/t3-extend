@@ -1,11 +1,14 @@
 /*
- * fork: what a theme look's glass setting does. It needs a background image (the app marks the
- * document with data-theme-background while one is shown) and is static: no transitions.
- * Panels become translucent and blur what is behind them; with no image nothing here applies.
+ * fork: what a theme look does with a background image (the app marks the document with
+ * data-theme-background while one is shown) and with the glass setting. Static: no transitions.
+ * The image shows whether or not glass is on; glass only makes panels translucent and blurs them.
  */
-/* Both layers are positioned on the viewport, so the image lines up behind the sidebar and the chat. */
-:root[data-theme-glass][data-theme-background] body,
-:root[data-theme-glass][data-theme-background] [data-workspace-area="conversation"] {
+/*
+ * Both layers are positioned on the viewport, so the image lines up behind the sidebar and the chat.
+ * The root part has to count: the dark body rule (`html.dark body { background }`) resets the image.
+ */
+:root[data-theme-background] body,
+:root[data-theme-background] [data-workspace-area="conversation"] {
   background-image: var(--theme-background-image);
   background-position: center;
   background-size: cover;

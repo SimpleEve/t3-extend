@@ -111,7 +111,7 @@ describe("theme backgrounds", () => {
       await vi.advanceTimersByTimeAsync(1);
     }
     expect(t.fetchBackground).toHaveBeenCalledTimes(5);
-    expect(t.properties.get(BACKGROUND)).toMatch(/^url\("blob:/);
+    expect(t.properties.get(BACKGROUND)).toMatch(/url\("blob:/);
   });
 
   it("loads the background once when the browser comes back online after retries stop", async () => {
@@ -124,7 +124,7 @@ describe("theme backgrounds", () => {
     t.fetchBackground.mockImplementation(loaded);
     t.browser.dispatchEvent(new Event("online"));
     await vi.advanceTimersByTimeAsync(0);
-    expect(t.properties.get(BACKGROUND)).toMatch(/^url\("blob:/);
+    expect(t.properties.get(BACKGROUND)).toMatch(/url\("blob:/);
 
     t.browser.dispatchEvent(new Event("online"));
     await vi.advanceTimersByTimeAsync(30_000);
@@ -137,7 +137,7 @@ describe("theme backgrounds", () => {
     applyThemeBackground("nightfall");
     await vi.advanceTimersByTimeAsync(0);
     const shown = t.properties.get(BACKGROUND);
-    expect(shown).toMatch(/^url\("blob:/);
+    expect(shown).toMatch(/url\("blob:/);
 
     document.documentElement.dataset.themeId = THEME_PREVIEW_ID;
     t.browser.dispatchEvent(new Event("online"));
@@ -186,20 +186,33 @@ describe("theme backgrounds", () => {
       environmentId: "host",
       input: { resource: { _tag: "theme-background-image", hash } },
     });
-    expect(t.properties.get(BACKGROUND)).toMatch(/^url\("blob:/);
+    expect(t.properties.get(BACKGROUND)).toMatch(/url\("blob:/);
 
     // A preset previewed in between has none; leaving it shows the image again without a download.
     applyThemeBackground(undefined, undefined);
     expect(t.properties.has(BACKGROUND)).toBe(false);
     applyThemeBackground("mine", hash);
     await vi.advanceTimersByTimeAsync(0);
-    expect(t.properties.get(BACKGROUND)).toMatch(/^url\("blob:/);
+    expect(t.properties.get(BACKGROUND)).toMatch(/url\("blob:/);
     expect(t.fetchBackground).toHaveBeenCalledTimes(1);
 
     // Another image replaces it, and the old one does not show while the new one loads.
     t.fetchBackground.mockImplementation(() => new Promise(() => {}));
     applyThemeBackground("mine", "d".repeat(64));
     expect(t.properties.has(BACKGROUND)).toBe(false);
+  });
+
+  // fork: the look's backgroundOpacity
+  it("puts the theme's veil over the image, at 30% visible until the look says otherwise", async () => {
+    using t = setup();
+    t.fetchBackground.mockImplementation(loaded);
+    applyThemeBackground("mine", "f".repeat(64));
+    await vi.advanceTimersByTimeAsync(0);
+    const veil =
+      "var(--theme-background-veil, color-mix(in srgb, var(--background) 70%, transparent))";
+    expect(
+      t.properties.get(BACKGROUND)?.startsWith(`linear-gradient(${veil}, ${veil}), url("blob:`),
+    ).toBe(true);
   });
 
   it("prefers a stored image over the one published beside the theme", async () => {
