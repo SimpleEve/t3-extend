@@ -97,8 +97,8 @@ show your installed fonts, each in its own face, and you can type to search them
 open one, your browser may ask to see your installed fonts. If it does not, or cannot, the list
 shows the common fonts your device has. The code font list only has fixed-width fonts. Fonts have to
 be installed on your device; a theme never downloads one. Font sizes are not part of a theme: they
-stay in **Settings → Appearance → Typography**, and the studio links there. **Panel glass** makes the sidebar, header and composer see-through and blurs what is behind them. It only
-has an effect while the theme has a [background image](#background-image).
+stay in **Settings → Appearance → Typography**, and the studio links there. **Image opacity** sets how much of the [background image](#background-image) shows through; the rest is covered by the theme's background color, so lower keeps text readable (30% unless you change it). **Panel glass** makes the sidebar, header and composer see-through and blurs what is behind them. It only
+has an effect while the theme has a background image.
 
 ### Custom CSS
 
@@ -177,7 +177,7 @@ the studio's **Fonts** and **Layout** sections set:
 
 Every field is optional, and the numeric fields are whole numbers: `radius` 0 to 24 (px), `density` 80 to 120 (% of normal
 spacing), `shadow` 0 to 200 (% of normal), `glass` 0 to 100 (% see-through, with a background
-image) and `chatWidth` `comfortable`, `wide` or `full`. `background` is the 64-digit hash of an
+image), `backgroundOpacity` 0 to 100 (% of the background image that shows through, 30 when left out) and `chatWidth` `comfortable`, `wide` or `full`. `background` is the 64-digit hash of an
 image stored with the studio's **Choose image…**; leave it to the studio. Font names are separated by commas and may
 not contain `;`, `(`, `{` or `/`. Mobile ignores a look. A theme file with an out-of-range value is
 not published.

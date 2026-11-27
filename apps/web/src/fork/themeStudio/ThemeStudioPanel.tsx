@@ -804,6 +804,16 @@ function BackgroundSection({ studio }: { studio: Studio }) {
         </div>
       </SettingsRow>
       <LookSlider
+        description={t("How much of the image shows through. Lower keeps text readable.")}
+        disabled={!studio.background}
+        id="theme-studio-background-opacity"
+        limit={THEME_LOOK_LIMITS.backgroundOpacity}
+        onChange={(value) => studio.setLook("backgroundOpacity", value)}
+        title={t("Image opacity")}
+        unit="%"
+        value={studio.working.look?.backgroundOpacity}
+      />
+      <LookSlider
         description={t(
           "Makes the sidebar, header and composer see-through and blurs what is behind them. Only with a background image.",
         )}

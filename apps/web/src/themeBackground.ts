@@ -1,6 +1,7 @@
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
+import { THEME_BACKGROUND_VEIL_VARIABLE, themeBackgroundVeil } from "@t3tools/shared/forkThemeLook"; // fork: theme look
 
 import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
 import { assetEnvironment } from "./state/assets";
@@ -23,10 +24,17 @@ let requested: { themeId: string | undefined; hash: string | undefined } = {
 // fork: the last image downloaded. A preview that is left again must not download a large image twice.
 let lastLoaded: { key: string; image: Blob } | null = null;
 
+// fork: the image under the theme's background-colored veil (the look's backgroundOpacity). A
+// plain gradient layer has no size of its own, so it fills whatever box the image is painted on.
+function backgroundLayers(url: string): string {
+  const veil = `var(${THEME_BACKGROUND_VEIL_VARIABLE}, ${themeBackgroundVeil()})`;
+  return `linear-gradient(${veil}, ${veil}), url("${url}")`;
+}
+
 function show(nextUrl: string | null): void {
   const root = document.documentElement;
   if (nextUrl === null) root.style.removeProperty(THEME_BACKGROUND_VARIABLE);
-  else root.style.setProperty(THEME_BACKGROUND_VARIABLE, `url("${nextUrl}")`);
+  else root.style.setProperty(THEME_BACKGROUND_VARIABLE, backgroundLayers(nextUrl)); // fork: theme look
   if (nextUrl === null) delete root.dataset.themeBackground; // fork: theme look
   else root.dataset.themeBackground = ""; // fork: theme look
   if (objectUrl !== null) URL.revokeObjectURL(objectUrl);
