@@ -66,6 +66,11 @@
     var(--app-theme-code-background) var(--theme-surface-fill),
     transparent
   );
+  --terminal-background: color-mix(
+    in srgb,
+    var(--app-theme-terminal-background) var(--theme-surface-fill),
+    transparent
+  );
   --sidebar: color-mix(in srgb, var(--app-theme-sidebar) var(--theme-surface-fill), transparent);
   --sidebar-stage-fade: var(--sidebar);
   --sidebar-control-surface: color-mix(
@@ -142,23 +147,61 @@
 }
 
 /*
- * The diff and file views paint their code surface from the code background, which is already
- * see-through here. Inside a side panel that has its own fill it would be a second layer, so the
- * panel's fill is the only one the picture has to get through.
+ * The terminal paints its own background on every pane and on the wrapper around the panes, over the
+ * panel that already carries the fill. Left as they are, three see-through layers stack up to a solid one.
+ * The panel's fill shows through; the canvas leaves its default background unpainted (see
+ * translucentBackground in the terminal theme).
+ */
+:root[data-theme-background] [class~="bg-(--terminal-background)"] {
+  background-color: transparent;
+}
+
+/*
+ * The diff and file views derive every surface from the code background: the body, the row tints, the
+ * red and green lines, the gutter. Inside a side panel, which already has its own see-through fill, that
+ * background is made transparent, so the picture only has to get through the panel's fill, and the
+ * tints stay legible because they mix from transparent instead of from white. The sticky file header is
+ * the one layer that content scrolls under, so it keeps a lighter fill of its own and blurs like the
+ * panel does (see --diffs-header-surface and --diffs-header-blur in StyledDiffCodeView).
  */
 :root[data-theme-background]
   [data-right-panel-cell]
   :is(.diff-render-surface, .file-preview-virtualizer)
   diffs-container {
-  --diffs-bg: transparent !important;
-  --diffs-light-bg: transparent !important;
-  --diffs-dark-bg: transparent !important;
+  --code-background: transparent;
+  --diffs-header-surface: color-mix(
+    in srgb,
+    var(--app-theme-canvas) calc(var(--theme-surface-fill) * 0.4),
+    transparent
+  );
+  --diffs-header-blur: blur(var(--theme-surface-blur, 0px)) saturate(1.1);
   background-color: transparent !important;
 }
 
 /* Only the large panels blur what is behind them; messages and cards are plain see-through fills. */
 :root[data-theme-background][data-theme-glass]
-  :is([data-slot="sidebar-inner"], [data-chat-header], [data-right-panel-cell]) {
+  :is([data-slot="sidebar-inner"], [data-chat-header]) {
+  -webkit-backdrop-filter: blur(var(--theme-surface-blur, 0px)) saturate(1.1);
+  backdrop-filter: blur(var(--theme-surface-blur, 0px)) saturate(1.1);
+}
+
+/*
+ * A side panel holds the sticky diff headers, which blur too. A backdrop filter on the panel itself would
+ * make it the backdrop root of everything inside, so each header would blur only the panel's own fill and
+ * paint it a second time, whitening the panel. The panel's blur is a layer behind its content instead,
+ * which leaves the picture, the fill and the scrolling content all in the headers' backdrop.
+ */
+:root[data-theme-background][data-theme-glass] [data-right-panel-cell] {
+  position: relative;
+  isolation: isolate;
+}
+
+:root[data-theme-background][data-theme-glass] [data-right-panel-cell]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   -webkit-backdrop-filter: blur(var(--theme-surface-blur, 0px)) saturate(1.1);
   backdrop-filter: blur(var(--theme-surface-blur, 0px)) saturate(1.1);
 }

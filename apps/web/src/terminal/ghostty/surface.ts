@@ -752,10 +752,15 @@ export class GhosttyTerminalSurface {
     updateAccessibleNames();
     mount.replaceChildren(canvas, input, scrollbar);
 
-    const context = canvas.getContext("2d", { alpha: false });
+    // fork: a see-through theme needs a canvas with alpha so the default background can stay unpainted;
+    // the choice is fixed when the canvas is created.
+    const translucent = options.theme.translucentBackground === true;
+    const context = canvas.getContext("2d", { alpha: translucent });
     if (!context) throw new Error("Canvas 2D is unavailable");
-    context.fillStyle = `rgb(${options.theme.background.r}, ${options.theme.background.g}, ${options.theme.background.b})`;
-    context.fillRect(0, 0, canvas.width, canvas.height);
+    if (!translucent) {
+      context.fillStyle = `rgb(${options.theme.background.r}, ${options.theme.background.g}, ${options.theme.background.b})`;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }
     const stopObservingI18n = subscribeI18n(updateAccessibleNames);
     try {
       const fontSize = terminalFontSize(options.font?.size);
@@ -2150,6 +2155,9 @@ export class GhosttyTerminalSurface {
       previousCursorY: this.renderedCursorY,
       focused: this.focused,
       hoveredLinkRange: this.hoveredLink?.range ?? null,
+      clearBackground:
+        this.theme.translucentBackground === true &&
+        this.context.getContextAttributes?.().alpha === true,
       ...(this.theme.selectionBackground !== undefined
         ? { selectionBackground: this.theme.selectionBackground }
         : {}),

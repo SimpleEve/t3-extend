@@ -21,7 +21,7 @@ import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { extractTerminalLinks } from "../terminal-links";
 import { expect, it, vi } from "vite-plus/test";
 import { act, fakeTimers, render } from "../../test/render";
-import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
+import ThreadTerminalDrawer, { terminalThemeFromApp } from "./ThreadTerminalDrawer";
 
 const fixture = vi.hoisted(() => ({
   statusByThreadId: new Map<string, "starting" | "running" | "exited">(),
@@ -684,4 +684,19 @@ it("resends a failed resize once in each writable session", async () => {
     input: { threadId: threadRef.threadId, terminalId: "term-1", cols: 57, rows: 41 },
   };
   expect(resizes).toEqual([resize, resize, resize]);
+});
+
+// fork: a background image with interface transparency lets the picture through the terminal
+it("marks the terminal background translucent only while a theme background and glass are on", () => {
+  const root = document.documentElement;
+  try {
+    expect(terminalThemeFromApp().translucentBackground).toBe(false);
+    root.dataset.themeBackground = "";
+    expect(terminalThemeFromApp().translucentBackground).toBe(false);
+    root.dataset.themeGlass = "";
+    expect(terminalThemeFromApp().translucentBackground).toBe(true);
+  } finally {
+    delete root.dataset.themeBackground;
+    delete root.dataset.themeGlass;
+  }
 });

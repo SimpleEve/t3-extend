@@ -402,6 +402,10 @@ export function terminalThemeFromApp(mountElement?: HTMLElement | null): Ghostty
     ),
     palette: TERMINAL_PALETTES[isDark ? "dark" : "light"],
     selectionBackground: terminalSelection,
+    // fork: a theme with a background image and interface transparency lets the picture through
+    translucentBackground:
+      document.documentElement.hasAttribute("data-theme-background") &&
+      document.documentElement.hasAttribute("data-theme-glass"),
   };
 }
 

@@ -84,6 +84,8 @@ export interface GhosttyTheme {
   readonly cursor: GhosttyColor;
   readonly palette?: readonly GhosttyColor[];
   readonly selectionBackground?: string;
+  /** fork: the surface behind the canvas is see-through, so the default background is left unpainted. */
+  readonly translucentBackground?: boolean;
 }
 
 export interface GhosttyCell {
