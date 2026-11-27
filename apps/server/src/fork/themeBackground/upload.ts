@@ -104,5 +104,5 @@ export const storeThemeBackgroundUpload = Effect.fn("ThemeBackgroundUpload.store
       detail: `Body was ${received} bytes, expected ${claims.sizeBytes}.`,
     } satisfies StoreThemeBackgroundResult;
   }
-  return storeThemeBackground(environmentThemesDir, Buffer.concat(chunks));
+  return yield* storeThemeBackground(environmentThemesDir, Buffer.concat(chunks));
 });

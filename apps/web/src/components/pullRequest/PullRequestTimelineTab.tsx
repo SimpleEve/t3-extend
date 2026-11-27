@@ -131,7 +131,7 @@ function TimelineMarker({
   return (
     <span
       className={cn(
-        "absolute left-0 top-1/2 z-10 flex size-8 -translate-y-1/2 items-center justify-center bg-background",
+        "absolute left-0 top-1/2 z-10 flex size-8 -translate-y-1/2 items-center justify-center bg-background solid-surface",
         className,
       )}
     >

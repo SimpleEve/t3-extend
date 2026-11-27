@@ -138,7 +138,7 @@ export default function VirtualTablePreview(props: {
               role="row"
               className="relative z-10 flex min-h-[29px] shrink-0 border-b border-border bg-muted/60 font-medium backdrop-blur"
             >
-              <div className="sticky left-0 z-10 w-14 shrink-0 border-r border-border bg-background" />
+              <div className="sticky left-0 z-10 w-14 shrink-0 border-r border-border bg-background solid-surface" />
               <div style={{ width: offset(firstColumn), flexShrink: 0 }} />
               {columns.map((column) => (
                 <SharedTooltipTrigger
@@ -222,7 +222,7 @@ function RowPage(
           >
             <div
               role={props.source ? undefined : "rowheader"}
-              className={`${props.source ? "sticky left-0" : "relative"} z-1 shrink-0 border-r border-border bg-background px-2 py-1.5 text-right font-normal text-muted-foreground tabular-nums select-none`}
+              className={`${props.source ? "sticky left-0" : "relative"} z-1 shrink-0 border-r border-border bg-background solid-surface px-2 py-1.5 text-right font-normal text-muted-foreground tabular-nums select-none`}
               style={{
                 width: props.rowHeader,
                 transform: props.source ? undefined : "translateX(var(--preview-scroll-left, 0px))",

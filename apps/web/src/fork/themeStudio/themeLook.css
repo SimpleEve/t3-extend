@@ -3,14 +3,13 @@
  * data-theme-background while one is shown) and with the look's glass value, how see-through the
  * interface is. Static: no transitions.
  *
- * The picture is painted on the body and on the chat column, both positioned on the viewport, so it
- * lines up behind the sidebar, the chat and the side panels. The root part has to count: the dark
- * body rule (`html.dark body { background }`) resets the image. Everything the app fills is then
- * made see-through at the token level, below #root, so the pop-ups the app portals to the body keep
- * their own solid look.
+ * The picture is painted once, on the body, positioned on the viewport, so it lines up behind the
+ * sidebar, the chat and the side panels. The root part has to count: the dark body rule
+ * (`html.dark body { background }`) resets the image. Everything the app fills is then made
+ * see-through at the token level, below #root, so the pop-ups the app portals to the body keep their
+ * own solid look.
  */
-:root[data-theme-background] body,
-:root[data-theme-background] [data-chat-column] {
+:root[data-theme-background] body {
   background-image: var(--theme-background-image);
   background-position: var(--theme-background-position, center);
   background-size: var(--theme-background-size, cover);
@@ -24,9 +23,20 @@
  * is covered too. The wrappers that only cover the window with
  * the page color are cleared: they would paint the page color over the picture, and two see-through
  * layers stacked are more opaque than either.
+ *
+ * A layer whose job is to hide what is under it (a full-screen view, a loading cover, a sticky bar, a
+ * dragged row) is marked solid-surface and gets the same tokens at a fill of 100%.
  */
 :root[data-theme-background][data-theme-id] :is(#root, [data-app-sidebar]) {
   --theme-surface-fill: var(--theme-surface-alpha, 80%);
+}
+
+:root[data-theme-background][data-theme-id] [class~="solid-surface"] {
+  --theme-surface-fill: 100%;
+}
+
+:root[data-theme-background][data-theme-id]
+  :is(#root, [data-app-sidebar], [class~="solid-surface"]) {
   --theme-muted-lift: min(70%, calc((100% - var(--theme-surface-fill)) * 2.6));
   --background: color-mix(in srgb, var(--app-theme-canvas) var(--theme-surface-fill), transparent);
   --app-chrome-background: color-mix(
@@ -95,61 +105,110 @@
   );
 
   /*
-   * Muted text sits on whatever the picture is, so it is lifted toward the main text color the
-   * more see-through the fills are. Stock muted text is about 4.1:1 on a solid panel.
+   * Muted text sits on whatever the picture is, so it is lifted toward the main text color the more
+   * see-through the fills are. Each starts from what Appearance's contrast setting makes of the stock
+   * color (the formula of --contrast-* in index.css, with the theme's solid ground in place of the
+   * page token that is see-through here), so that setting still moves it. Stock muted text is about
+   * 4.1:1 on a solid panel.
    */
   --contrast-muted-foreground: color-mix(
     in oklab,
     var(--contrast-foreground) var(--theme-muted-lift),
-    var(--app-theme-muted-foreground)
+    color-mix(
+      in oklab,
+      color-mix(
+        in oklab,
+        var(--muted-foreground) var(--appearance-contrast-base),
+        var(--app-theme-canvas)
+      ),
+      var(--appearance-contrast-target) var(--appearance-contrast-boost)
+    )
   );
   --contrast-secondary-label: color-mix(
     in oklab,
     var(--contrast-foreground) var(--theme-muted-lift),
-    var(--app-theme-secondary-label)
+    color-mix(
+      in oklab,
+      color-mix(
+        in oklab,
+        var(--secondary-label) var(--appearance-contrast-base),
+        var(--app-theme-canvas)
+      ),
+      var(--appearance-contrast-target) var(--appearance-contrast-boost)
+    )
   );
   --contrast-placeholder: color-mix(
     in oklab,
     var(--contrast-foreground) var(--theme-muted-lift),
-    var(--app-theme-placeholder)
+    color-mix(
+      in oklab,
+      color-mix(
+        in oklab,
+        var(--placeholder) var(--appearance-contrast-base),
+        var(--app-theme-canvas)
+      ),
+      var(--appearance-contrast-target) var(--appearance-contrast-boost)
+    )
   );
   --contrast-icon-muted: color-mix(
     in oklab,
     var(--contrast-foreground) var(--theme-muted-lift),
-    var(--app-theme-icon-muted)
+    color-mix(
+      in oklab,
+      color-mix(
+        in oklab,
+        var(--icon-muted) var(--appearance-contrast-base),
+        var(--app-theme-canvas)
+      ),
+      var(--appearance-contrast-target) var(--appearance-contrast-boost)
+    )
   );
   --contrast-sidebar-muted-foreground: color-mix(
     in oklab,
     var(--contrast-sidebar-foreground) var(--theme-muted-lift),
-    var(--app-theme-sidebar-muted-foreground)
+    color-mix(
+      in oklab,
+      color-mix(
+        in oklab,
+        var(--sidebar-muted-foreground) var(--appearance-contrast-base),
+        var(--app-theme-sidebar)
+      ),
+      var(--appearance-contrast-target) var(--appearance-contrast-boost)
+    )
   );
 }
 
+/*
+ * Wrappers that only cover the window with the page color. The terminal drawer is a [data-workspace-area]
+ * too, but it is a panel with a fill of its own, like the right panel.
+ */
 :root[data-theme-background]
   :is(
     [data-slot="sidebar-inset"],
     [data-slot="sidebar-inset"] > div,
-    [data-workspace-area]:not([data-app-sidebar])
+    [data-workspace-area]:not([data-app-sidebar], [data-thread-terminal-drawer])
   ) {
   background-color: transparent;
 }
 
 /*
  * A side panel is wrapped in several layers that all carry the page color. On a solid page that is
- * invisible, but with see-through fills they stack and the picture disappears. The cell paints the
- * one fill; the plain wrappers inside it are cleared, while a sticky or floating layer keeps its own
- * so the content scrolling under it stays out of the way.
+ * invisible, but with see-through fills they stack and the picture disappears. The cell paints the one
+ * fill; the wrappers that are only that page color carry the panel-wrapper class and are cleared. A
+ * layer that must keep a fill (sticky, floating, covering) simply does not carry it. In the utilities
+ * layer so a variant on the same element, such as a hover or selected color, can still win. Only under
+ * #root: a panel in the narrow-window sheet is outside it and has solid tokens.
  */
-:root[data-theme-background]
-  [data-right-panel-cell]
-  .bg-background:not([class*="sticky"], [class*="absolute"], [class*="fixed"], [class*="z-"]) {
-  background-color: transparent;
+@layer utilities {
+  :root[data-theme-background] #root [data-right-panel-cell] .panel-wrapper {
+    background-color: transparent;
+  }
 }
 
 /*
  * The terminal paints its own background on every pane and on the wrapper around the panes, over the
- * panel that already carries the fill. Left as they are, three see-through layers stack up to a solid one.
- * The panel's fill shows through; the canvas leaves its default background unpainted (see
+ * panel that already carries the fill. Left as they are, three see-through layers stack up to a solid
+ * one. The panel's fill shows through; the canvas leaves its default background unpainted (see
  * translucentBackground in the terminal theme).
  */
 :root[data-theme-background] [class~="bg-(--terminal-background)"] {
@@ -160,18 +219,21 @@
  * The diff and file views derive every surface from the code background: the body, the row tints, the
  * red and green lines, the gutter. Inside a side panel, which already has its own see-through fill, that
  * background is made transparent, so the picture only has to get through the panel's fill, and the
- * tints stay legible because they mix from transparent instead of from white. The sticky file header is
- * the one layer that content scrolls under, so it keeps a lighter fill of its own and blurs like the
- * panel does (see --diffs-header-surface and --diffs-header-blur in StyledDiffCodeView).
+ * tints stay legible because they mix from transparent instead of from white. This is only for a
+ * see-through interface; without it the diff keeps its code background. The sticky file header is the
+ * one layer that content scrolls under, so it keeps a fill of its own and blurs like the panel does
+ * (see --diffs-header-surface and --diffs-header-blur in StyledDiffCodeView). Its fill follows the
+ * panel's: 100% when the panel is solid, and it thins out twice as fast as the panel does.
  */
-:root[data-theme-background]
+:root[data-theme-background][data-theme-glass]
+  #root
   [data-right-panel-cell]
   :is(.diff-render-surface, .file-preview-virtualizer)
   diffs-container {
   --code-background: transparent;
   --diffs-header-surface: color-mix(
     in srgb,
-    var(--app-theme-canvas) calc(var(--theme-surface-fill) * 0.4),
+    var(--app-theme-canvas) max(0%, calc(100% - (100% - var(--theme-surface-fill)) * 2)),
     transparent
   );
   --diffs-header-blur: blur(var(--theme-surface-blur, 0px)) saturate(1.1);
@@ -180,7 +242,11 @@
 
 /* Only the large panels blur what is behind them; messages and cards are plain see-through fills. */
 :root[data-theme-background][data-theme-glass]
-  :is([data-slot="sidebar-inner"], [data-chat-header]) {
+  :is(
+    [data-slot="sidebar-inner"],
+    [data-chat-header],
+    [data-thread-terminal-drawer][data-terminal-owner="drawer"]
+  ) {
   -webkit-backdrop-filter: blur(var(--theme-surface-blur, 0px)) saturate(1.1);
   backdrop-filter: blur(var(--theme-surface-blur, 0px)) saturate(1.1);
 }
@@ -190,13 +256,18 @@
  * make it the backdrop root of everything inside, so each header would blur only the panel's own fill and
  * paint it a second time, whitening the panel. The panel's blur is a layer behind its content instead,
  * which leaves the picture, the fill and the scrolling content all in the headers' backdrop.
+ *
+ * The cell becomes a positioned, isolated box for this. Two things follow: an absolutely positioned
+ * descendant is placed against the cell, and a z-index inside the cell no longer competes with layers
+ * outside it. Anything that has to escape the cell belongs in a portal, as the app's pop-ups already are.
+ * Only under #root: the narrow-window sheet is outside it, solid, and has nothing to blur.
  */
-:root[data-theme-background][data-theme-glass] [data-right-panel-cell] {
+:root[data-theme-background][data-theme-glass] #root [data-right-panel-cell] {
   position: relative;
   isolation: isolate;
 }
 
-:root[data-theme-background][data-theme-glass] [data-right-panel-cell]::before {
+:root[data-theme-background][data-theme-glass] #root [data-right-panel-cell]::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -209,9 +280,19 @@
 /*
  * The composer paints its own glass from the app's glass-opacity and glass-blur, which are the
  * user's Appearance setting and also drive menus and dialogs. Here it follows the look instead, so
- * it is as see-through as the rest of the interface and blurs like the other large panels.
+ * it is as see-through as the rest of the interface and blurs like the other large panels. It never
+ * goes fully clear, or the box to type in would disappear.
  */
 :root[data-theme-background][data-theme-id] [data-slot="composer-shell"] {
-  --glass-opacity: var(--theme-surface-fill);
+  --glass-opacity: max(var(--theme-surface-fill), 20%);
   --glass-blur: var(--theme-surface-blur, 0px);
+}
+
+/*
+ * Glass utilities (buttons, alerts, the composer's context bar) mix the page token with the
+ * Appearance glass opacity. Under #root the page token is already see-through, so the two multiply;
+ * at the top of the range that is no fill at all. They mix from the solid ground instead.
+ */
+:root[data-theme-background][data-theme-id] :is(.surface-glass, .alert-glass) {
+  --background: var(--app-theme-canvas);
 }

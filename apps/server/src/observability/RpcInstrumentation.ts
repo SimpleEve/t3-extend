@@ -92,7 +92,7 @@ const RPC_AGGREGATES = {
   [FORK_PUSH_WS_METHODS.sendTest]: "push",
   ...FORK_DEVICE_KEYS_RPC_AGGREGATES, // fork: self-hosted pairing
   [FORK_THEME_BACKGROUND_WS_METHODS.createUploadUrl]: "server", // fork: theme background upload
-  [FORK_THEME_BACKGROUND_WS_METHODS.adoptPublished]: "server", // fork: theme background upload
+  [FORK_THEME_BACKGROUND_WS_METHODS.adoptPublished]: "server", // fork: theme background adopt
   [WS_METHODS.peerLinksSubscribeThread]: "peerLinks",
   [WS_METHODS.peerLinksThreadHistoryPage]: "peerLinks",
   [WS_METHODS.peerLinksThreadItem]: "peerLinks",

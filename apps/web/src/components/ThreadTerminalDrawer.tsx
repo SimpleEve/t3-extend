@@ -1213,7 +1213,8 @@ function TerminalSessionViewport({
       });
       themeObserver.observe(document.documentElement, {
         attributes: true,
-        attributeFilter: ["class", "style"],
+        // fork: the theme background and glass marks decide whether the canvas is see-through
+        attributeFilter: ["class", "style", "data-theme-background", "data-theme-glass"],
       });
       setupCleanups.push(() => themeObserver.disconnect());
 
@@ -1905,7 +1906,7 @@ export default function ThreadTerminalDrawer({
         data-terminal-owner={isPanel ? "right-panel" : "drawer"}
         className={cn(
           "relative flex min-w-0 flex-col overflow-hidden bg-background",
-          isPanel ? "h-full flex-1" : "z-45 shrink-0 border-t border-border/80",
+          isPanel ? "h-full flex-1 panel-wrapper" : "z-45 shrink-0 border-t border-border/80",
         )}
         style={isPanel ? undefined : { height: `var(${DRAG_HEIGHT_PROPERTY}, ${drawerHeight}px)` }}
       >
@@ -1935,7 +1936,7 @@ export default function ThreadTerminalDrawer({
       data-terminal-owner={isPanel ? "right-panel" : "drawer"}
       className={cn(
         "relative flex min-w-0 flex-col overflow-hidden bg-background",
-        isPanel ? "h-full flex-1" : "z-45 shrink-0 border-t border-border/80",
+        isPanel ? "h-full flex-1 panel-wrapper" : "z-45 shrink-0 border-t border-border/80",
       )}
       style={isPanel ? undefined : { height: `var(${DRAG_HEIGHT_PROPERTY}, ${drawerHeight}px)` }}
     >

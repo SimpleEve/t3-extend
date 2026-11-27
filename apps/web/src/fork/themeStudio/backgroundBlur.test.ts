@@ -262,6 +262,67 @@ describe("readImageSize", () => {
     expect(readImageSize(lossy)).toEqual({ width: 1600, height: 1200 });
   });
 
+  describe("a JPEG with an EXIF orientation", () => {
+    /** A JPEG whose APP1 segment carries one orientation entry, followed by a 6000 by 4000 frame header. */
+    const jpegWithOrientation = (orientation: number, little: boolean) => {
+      const word = (value: number) =>
+        little ? [value & 0xff, value >> 8] : [value >> 8, value & 0xff];
+      const long = (value: number) => (little ? [value, 0, 0, 0] : [0, 0, 0, value]);
+      const tiff = [
+        ...(little ? [0x49, 0x49] : [0x4d, 0x4d]),
+        ...word(42),
+        ...long(8),
+        ...word(1),
+        ...word(0x0112),
+        ...word(3),
+        ...long(1),
+        ...word(orientation),
+        0,
+        0,
+        ...long(0),
+      ];
+      const body = [...text("Exif"), 0, 0, ...tiff];
+      return Uint8Array.from([
+        0xff,
+        0xd8,
+        0xff,
+        0xe1,
+        (body.length + 2) >> 8,
+        (body.length + 2) & 0xff,
+        ...body,
+        0xff,
+        0xc0,
+        0x00,
+        0x11,
+        0x08,
+        0x0f,
+        0xa0,
+        0x17,
+        0x70,
+        0x03,
+        ...new Array(9).fill(0),
+      ]);
+    };
+
+    it.each([5, 6, 7, 8])("swaps the size for orientation %i", (orientation) => {
+      expect(readImageSize(jpegWithOrientation(orientation, false))).toEqual({
+        width: 4000,
+        height: 6000,
+      });
+      expect(readImageSize(jpegWithOrientation(orientation, true))).toEqual({
+        width: 4000,
+        height: 6000,
+      });
+    });
+
+    it.each([1, 2, 3, 4])("keeps the size for orientation %i", (orientation) => {
+      expect(readImageSize(jpegWithOrientation(orientation, false))).toEqual({
+        width: 6000,
+        height: 4000,
+      });
+    });
+  });
+
   it("walks past other JPEG segments to the frame header", () => {
     const jpeg = Uint8Array.from([
       0xff,

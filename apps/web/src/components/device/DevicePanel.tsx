@@ -257,7 +257,7 @@ export function DevicePanel(props: {
         <div
           className={cn(
             "shrink-0 bg-background",
-            loading && "absolute inset-x-0 top-0 z-10 max-h-[40%] overflow-y-auto",
+            loading ? "absolute inset-x-0 top-0 z-10 max-h-[40%] overflow-y-auto" : "panel-wrapper",
           )}
         >
           <div hidden={!!activeDevice}>

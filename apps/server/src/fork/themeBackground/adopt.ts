@@ -14,9 +14,7 @@ export const adoptPublishedThemeBackgroundRpc = Effect.fn("ThemeBackgroundAdopt.
   input: ThemeBackgroundAdoptPublishedInput,
 ) {
   const { environmentThemesDir } = yield* ServerConfig.ServerConfig;
-  const adopted = yield* Effect.sync(() =>
-    adoptPublishedThemeBackground(environmentThemesDir, input.themeId),
-  );
+  const adopted = yield* adoptPublishedThemeBackground(environmentThemesDir, input.themeId);
   if (!adopted.ok) return yield* new ThemeBackgroundAdoptError({ reason: adopted.reason });
   return { hash: adopted.hash };
 });

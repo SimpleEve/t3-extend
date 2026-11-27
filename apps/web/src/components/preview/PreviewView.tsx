@@ -1025,7 +1025,7 @@ export function PreviewView({
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col bg-background"
+      className="flex min-h-0 flex-1 flex-col bg-background panel-wrapper"
       data-thread-key={scopedThreadKey(threadRef)}
       data-preview-view
     >
@@ -1194,7 +1194,7 @@ export function PreviewView({
         ) : null}
         {desktopSlotShown ? null : pageOverlays}
         {navStatus._tag === "LoadFailed" && navStatus.download ? (
-          <div className="absolute inset-0 z-10 bg-background">
+          <div className="absolute inset-0 z-10 bg-background solid-surface">
             <ServerTabFileNotShown
               threadRef={threadRef}
               tabId={snapshot?.tabId ?? ""}
@@ -1203,7 +1203,7 @@ export function PreviewView({
             />
           </div>
         ) : navStatus._tag === "LoadFailed" ? (
-          <div className="absolute inset-0 z-10 bg-background">
+          <div className="absolute inset-0 z-10 bg-background solid-surface">
             <PreviewUnreachable
               url={navStatus.url}
               code={navStatus.code}

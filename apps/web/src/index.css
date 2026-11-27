@@ -391,6 +391,17 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+/* fork: markers read by themeLook.css; they set no look of their own. panel-wrapper is a plain
+   page-color wrapper inside a side panel, cleared so see-through fills do not stack; solid-surface
+   is a layer that hides what is under it and keeps solid tokens over a background image. */
+@utility panel-wrapper {
+  --fork-marker: panel-wrapper;
+}
+
+@utility solid-surface {
+  --fork-marker: solid-surface;
+}
+
 @utility surface-glass {
   background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));

@@ -3,7 +3,7 @@ import * as Rpc from "effect/rpc/Rpc";
 
 import { AuthSettingsWriteScope, EnvironmentAuthorizationError } from "./auth.ts";
 import { NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { THEME_BACKGROUND_MAX_BYTES } from "./forkThemeLook.ts";
+import { THEME_BACKGROUND_HASH_PATTERN, THEME_BACKGROUND_MAX_BYTES } from "./forkThemeLook.ts";
 import { EnvironmentThemeId } from "./server.ts";
 
 // fork: a background image chosen in the theme studio lives on the environment, so every device
@@ -34,7 +34,7 @@ export type ThemeBackgroundCreateUploadUrlResult = typeof ThemeBackgroundCreateU
 
 /** What the upload route answers with once the image is stored. */
 export const ThemeBackgroundUploadResult = Schema.Struct({
-  hash: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)),
+  hash: Schema.String.check(Schema.isPattern(THEME_BACKGROUND_HASH_PATTERN)),
 });
 export type ThemeBackgroundUploadResult = typeof ThemeBackgroundUploadResult.Type;
 
@@ -57,7 +57,7 @@ export const ThemeBackgroundAdoptPublishedInput = Schema.Struct({
 export type ThemeBackgroundAdoptPublishedInput = typeof ThemeBackgroundAdoptPublishedInput.Type;
 
 export const ThemeBackgroundAdoptPublishedResult = Schema.Struct({
-  hash: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)),
+  hash: Schema.String.check(Schema.isPattern(THEME_BACKGROUND_HASH_PATTERN)),
 });
 export type ThemeBackgroundAdoptPublishedResult = typeof ThemeBackgroundAdoptPublishedResult.Type;
 

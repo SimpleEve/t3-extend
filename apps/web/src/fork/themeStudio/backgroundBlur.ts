@@ -64,7 +64,30 @@ const le24 = (b: Uint8Array, at: number) =>
 const ascii = (b: Uint8Array, at: number, text: string) =>
   [...text].every((char, index) => b[at + index] === char.charCodeAt(0));
 
-/** Reads the size out of a PNG, JPEG or WebP header; null for anything else or a header cut short. */
+/** The EXIF orientation (1 to 8) in a JPEG's APP1 segment, which starts at `at`; 1 when there is none. */
+function exifOrientation(b: Uint8Array, at: number): number {
+  const tiff = at + 10;
+  if (!ascii(b, at + 4, "Exif") || b[at + 8] !== 0) return 1;
+  const little = b[tiff] === 0x49;
+  const u16e = (offset: number) =>
+    little ? (b[offset] ?? 0) | ((b[offset + 1] ?? 0) << 8) : u16(b, offset);
+  const ifd = tiff + (little ? u16e(tiff + 4) | (u16e(tiff + 6) << 16) : u32(b, tiff + 4));
+  const count = u16e(ifd);
+  for (let entry = 0; entry < count; entry += 1) {
+    const base = ifd + 2 + entry * 12;
+    if (u16e(base) === 0x0112) {
+      const value = u16e(base + 8);
+      return value >= 1 && value <= 8 ? value : 1;
+    }
+  }
+  return 1;
+}
+
+/**
+ * Reads the size out of a PNG, JPEG or WebP header; null for anything else or a header cut short.
+ * A JPEG turned by its EXIF orientation (5 to 8) reports the size it is shown at, which is the size a
+ * browser decodes it to.
+ */
 export function readImageSize(bytes: Uint8Array): { width: number; height: number } | null {
   // PNG: the IHDR chunk follows the signature.
   if (bytes[0] === 0x89 && ascii(bytes, 1, "PNG") && bytes.length >= 24) {
@@ -94,6 +117,7 @@ export function readImageSize(bytes: Uint8Array): { width: number; height: numbe
   // JPEG: walk the segments to the first start-of-frame marker.
   if (bytes[0] === 0xff && bytes[1] === 0xd8) {
     let at = 2;
+    let orientation = 1;
     while (at + 9 < bytes.length) {
       if (bytes[at] !== 0xff) return null;
       const marker = bytes[at + 1] ?? 0;
@@ -108,8 +132,11 @@ export function readImageSize(bytes: Uint8Array): { width: number; height: numbe
         marker !== 0xc8 &&
         marker !== 0xcc
       ) {
-        return { width: u16(bytes, at + 7), height: u16(bytes, at + 5) };
+        const width = u16(bytes, at + 7);
+        const height = u16(bytes, at + 5);
+        return orientation >= 5 ? { width: height, height: width } : { width, height };
       }
+      if (marker === 0xe1 && orientation === 1) orientation = exifOrientation(bytes, at);
       at += 2 + u16(bytes, at + 2);
     }
   }

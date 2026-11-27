@@ -83,6 +83,7 @@ describe("GhosttyTerminalSurface visibility", () => {
 
     class TerminalTestElement extends EventTarget {
       style: Record<string, string> = {};
+      className = "";
       parentElement: TerminalTestElement | null = null;
       clientWidth = 168;
       clientHeight = 104;
@@ -103,7 +104,12 @@ describe("GhosttyTerminalSurface visibility", () => {
       remove() {
         this.parentElement = null;
       }
-      getContext() {
+      replaceWith(next: TerminalTestElement) {
+        next.parentElement = this.parentElement;
+        this.parentElement = null;
+      }
+      getContext(_type: string, attributes?: { alpha: boolean }) {
+        contextRequests.push(attributes);
         return context;
       }
       focus() {
@@ -125,6 +131,8 @@ describe("GhosttyTerminalSurface visibility", () => {
     }
 
     const canvas = new TerminalTestElement();
+    const contextRequests: Array<{ alpha: boolean } | undefined> = [];
+    let canvasesMade = 0;
     const mount = new TerminalTestElement();
     const context = {
       canvas,
@@ -136,6 +144,7 @@ describe("GhosttyTerminalSurface visibility", () => {
       restore() {},
       save() {},
       setTransform() {},
+      clearRect: (...args: number[]) => paint("clearRect", args),
       fillRect: (...args: number[]) => paint("fillRect", args),
       strokeRect: (...args: number[]) => paint("strokeRect", args),
       fillText: (...args: [string, number, number, number?]) => paint("fillText", args),
@@ -147,7 +156,8 @@ describe("GhosttyTerminalSurface visibility", () => {
     };
     const fakeDocument = {
       activeElement: null as TerminalTestElement | null,
-      createElement: (tag: string) => (tag === "canvas" ? canvas : new TerminalTestElement()),
+      createElement: (tag: string) =>
+        tag === "canvas" && canvasesMade++ === 0 ? canvas : new TerminalTestElement(),
       fonts: Object.assign(new EventTarget(), { load: async () => [], add() {} }),
     };
     vi.stubGlobal("document", fakeDocument);
@@ -187,6 +197,7 @@ describe("GhosttyTerminalSurface visibility", () => {
 
     return {
       canvas,
+      contextRequests,
       mount,
       frames,
       paint,
@@ -272,6 +283,47 @@ describe("GhosttyTerminalSurface visibility", () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  // fork: a see-through look needs a canvas with alpha, which cannot be changed once it is made
+  describe("a see-through look", () => {
+    const theme = {
+      foreground: { r: 255, g: 255, b: 255 },
+      background: { r: 0, g: 0, b: 0 },
+      cursor: { r: 255, g: 255, b: 255 },
+    };
+
+    it("starts with a canvas that has alpha, and an opaque one otherwise", async () => {
+      const opaque = createHarness();
+      await opaque.create();
+      expect(opaque.contextRequests).toEqual([{ alpha: false }]);
+
+      const clear = createHarness();
+      await clear.create({ theme: { ...theme, translucentBackground: true } });
+      expect(clear.contextRequests).toEqual([{ alpha: true }]);
+    });
+
+    it("swaps in a canvas with alpha when the look turns see-through while the terminal is open", async () => {
+      const harness = createHarness();
+      const surface = await harness.create();
+      const opaque = surface.canvas;
+
+      surface.setTheme({ ...theme, translucentBackground: true });
+      expect(surface.canvas).not.toBe(opaque);
+      expect(harness.contextRequests.at(-1)).toEqual({ alpha: true });
+
+      const swapped = surface.canvas;
+      surface.setTheme({ ...theme, translucentBackground: true });
+      expect(surface.canvas).toBe(swapped);
+    });
+
+    it("keeps its canvas when the look is not see-through", async () => {
+      const harness = createHarness();
+      const surface = await harness.create();
+      const opaque = surface.canvas;
+      surface.setTheme({ ...theme, background: { r: 10, g: 10, b: 10 } });
+      expect(surface.canvas).toBe(opaque);
+    });
   });
 
   it("preserves shell Ctrl+A and ordinary application navigation", async () => {

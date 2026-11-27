@@ -1,4 +1,5 @@
 import type { ThemePresetSeed } from "../presets";
+import { fill } from "./fill";
 
 // fork: Mochi. A soft, friendly look of our own: cream paper, candy pink, lilac, big round corners
 // and rounded line icons. The user's message is a lilac bubble. It has a dark pair (plum).
@@ -29,7 +30,7 @@ const CSS = `:root {
 [data-chat-header] { border-bottom: 2px dotted var(--t3x-m-line) !important; }
 
 [data-message-role="user"] [data-user-message-bubble] {
-  background: var(--t3x-m-lilac) !important;
+  background: ${fill("var(--t3x-m-lilac)")} !important;
   color: var(--t3x-m-ink) !important;
   border: 2px solid var(--t3x-m-line) !important;
   border-radius: 22px 22px 6px 22px !important;

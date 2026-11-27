@@ -789,7 +789,7 @@ export function ServerBrowserSurface(props: {
     >
       <div
         className={cn(
-          "visible relative z-20 flex shrink-0 items-center justify-between gap-2 border-border bg-background px-2 py-1",
+          "visible relative z-20 flex shrink-0 items-center justify-between gap-2 border-border bg-background panel-wrapper px-2 py-1",
           controlPosition === "bottom" ? "order-last border-t" : "border-b",
         )}
       >
@@ -896,7 +896,7 @@ export function ServerBrowserSurface(props: {
           </Menu>
         ) : null}
         {visible && framesStalled && !pdfUrl ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center">
+          <div className="absolute inset-0 flex items-center justify-center bg-background solid-surface p-4 text-center">
             <p role="alert" className="max-w-sm text-sm text-muted-foreground">
               <T>
                 The server's browser loaded this page but is not drawing it. Try reloading, or open
@@ -907,7 +907,7 @@ export function ServerBrowserSurface(props: {
         ) : null}
         {fileChooser && control?.controller === "you" ? (
           <div
-            className="absolute inset-x-2 top-2 z-10 flex flex-col gap-2 rounded-lg border border-border bg-background p-3 shadow-lg"
+            className="absolute inset-x-2 top-2 z-10 flex flex-col gap-2 rounded-lg border border-border bg-background solid-surface p-3 shadow-lg"
             role="dialog"
             aria-label={gt("Choose files for the page")}
           >
@@ -942,7 +942,7 @@ export function ServerBrowserSurface(props: {
         ) : null}
         {control?.dialog ? (
           <div
-            className="absolute inset-x-2 top-2 z-10 flex flex-col gap-2 rounded-lg border border-border bg-background p-3 shadow-lg"
+            className="absolute inset-x-2 top-2 z-10 flex flex-col gap-2 rounded-lg border border-border bg-background solid-surface p-3 shadow-lg"
             role="dialog"
             aria-label={gt("Browser dialog")}
           >
@@ -987,7 +987,7 @@ export function ServerBrowserSurface(props: {
         ) : null}
       </div>
       {visible && hostSetup ? (
-        <div className="visible absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-background p-4 text-center">
+        <div className="visible absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-background solid-surface p-4 text-center">
           <p role="alert" className="max-w-sm text-sm text-muted-foreground">
             {previewStreamHostSetupMessage(hostSetup, resolve)}
           </p>
@@ -999,7 +999,7 @@ export function ServerBrowserSurface(props: {
       ) : null}
       {visible && hostInstalling && !hostSetup ? (
         // fork: install progress
-        <div className="visible absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-background p-4 text-center">
+        <div className="visible absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-background solid-surface p-4 text-center">
           <Spinner size="md" tone="muted" />
           <p role="status" className="max-w-sm text-sm text-muted-foreground">
             {previewStreamHostInstallingMessage(hostInstalling, resolve)}
@@ -1008,7 +1008,7 @@ export function ServerBrowserSurface(props: {
       ) : null}
       {visible && accessDenied ? (
         // The page can be invisible beneath an empty or unreachable state; reconnect must remain reachable.
-        <div className="visible absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-background p-3 text-center">
+        <div className="visible absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-background solid-surface p-3 text-center">
           <p role="alert" className="text-xs text-muted-foreground">
             <T>Browser connection was refused.</T>
           </p>

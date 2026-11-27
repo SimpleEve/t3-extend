@@ -1,4 +1,5 @@
 import type { ThemePresetSeed } from "../presets";
+import { fill } from "./fill";
 
 // fork: Brutalist. Thick black borders, hard offset shadows, clashing flat blocks.
 const MONO =
@@ -9,11 +10,11 @@ const CSS = `:root { --t3x-yellow: #ffe500; --t3x-pink: #ff5ca8; --t3x-mint: #7c
 .chat-markdown, .composer-tiptap { font-weight: 500; }
 
 [data-slot="sidebar-inner"] { border-right: 3px solid #000; --primary: #000000; }
-[data-thread-details-card], [data-assistant-outputs] { border: 3px solid #000 !important; border-radius: 0 !important; box-shadow: var(--t3x-shadow) !important; background: #fff !important; }
+[data-thread-details-card], [data-assistant-outputs] { border: 3px solid #000 !important; border-radius: 0 !important; box-shadow: var(--t3x-shadow) !important; background: ${fill("#fff")} !important; }
 [data-thread-item] [data-sidebar-row] {
   border: 2px solid #000 !important;
   border-radius: 0 !important;
-  background: #fff !important;
+  background: ${fill("#fff")} !important;
   margin-bottom: 4px;
   font-weight: 700;
 }
@@ -31,14 +32,14 @@ const CSS = `:root { --t3x-yellow: #ffe500; --t3x-pink: #ff5ca8; --t3x-mint: #7c
 }
 
 [data-message-role="user"] [data-user-message-bubble] {
-  background: var(--t3x-yellow) !important;
+  background: ${fill("var(--t3x-yellow)")} !important;
   border: 3px solid #000 !important;
   border-radius: 0 !important;
   box-shadow: var(--t3x-shadow) !important;
   font-weight: 700;
 }
 [data-message-role="assistant"] .chat-markdown {
-  background: #fff;
+  background: ${fill("#fff")};
   border: 3px solid #000;
   box-shadow: var(--t3x-shadow);
   padding: 12px 16px;
@@ -53,12 +54,12 @@ const CSS = `:root { --t3x-yellow: #ffe500; --t3x-pink: #ff5ca8; --t3x-mint: #7c
 .chat-markdown :is(th, td) { padding: 6px 12px !important; }
 
 [data-slot="composer-host"] {
-  background: #fff !important;
+  background: ${fill("#fff")} !important;
   border: 3px solid #000 !important;
   border-radius: 0 !important;
   box-shadow: var(--t3x-shadow) !important;
 }
-[data-slot="composer-host"]:focus-within { background: var(--t3x-yellow) !important; }
+[data-slot="composer-host"]:focus-within { background: ${fill("var(--t3x-yellow)")} !important; }
 
 [data-slot="button"], [data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"] {
   border: 2px solid #000 !important;

@@ -769,7 +769,7 @@ function SpreadsheetGrid(props: {
       {notice ? (
         <div
           role="status"
-          className="absolute inset-x-3 bottom-3 rounded-md bg-background p-2 text-xs text-foreground shadow-md"
+          className="absolute inset-x-3 bottom-3 rounded-md bg-background solid-surface p-2 text-xs text-foreground shadow-md"
         >
           {notice}
         </div>
