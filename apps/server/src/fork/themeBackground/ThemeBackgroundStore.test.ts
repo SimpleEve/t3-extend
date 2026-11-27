@@ -18,11 +18,13 @@ import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
 import {
   MAX_STORED_THEME_BACKGROUNDS,
+  adoptPublishedThemeBackground,
   findStoredThemeBackground,
   sniffThemeBackground,
   storeThemeBackground,
   themeBackgroundDirectory,
 } from "./ThemeBackgroundStore.ts";
+import { adoptPublishedThemeBackgroundRpc } from "./adopt.ts";
 import {
   THEME_BACKGROUND_UPLOAD_ROUTE_PREFIX,
   issueThemeBackgroundUploadUrl,
@@ -128,6 +130,71 @@ describe("storeThemeBackground", () => {
   });
 });
 
+describe("adoptPublishedThemeBackground", () => {
+  const publish = (themesDir: string, themeId: string, extension: string, bytes: Uint8Array) =>
+    NodeFS.writeFileSync(NodePath.join(themesDir, `${themeId}.${extension}`), bytes);
+
+  it("stores the picture beside a theme under the hash of its bytes, the same one an upload gets", () => {
+    const themesDir = makeThemesDir();
+    publish(themesDir, "nightfall", "png", PNG);
+    const adopted = adoptPublishedThemeBackground(themesDir, "nightfall");
+    expect(adopted).toEqual({ ok: true, hash: sha256(PNG) });
+    expect(findStoredThemeBackground(themesDir, sha256(PNG))?.mimeType).toBe("image/png");
+    // The published file is left where it is, and a later upload of the same bytes finds it stored.
+    expect(NodeFS.existsSync(NodePath.join(themesDir, "nightfall.png"))).toBe(true);
+    expect(storeThemeBackground(themesDir, PNG)).toEqual(adopted);
+  });
+
+  it("answers with the same hash when it is adopted again or by another theme, and stores one file", () => {
+    const themesDir = makeThemesDir();
+    publish(themesDir, "nightfall", "png", PNG);
+    publish(themesDir, "dawn", "png", PNG);
+    const first = adoptPublishedThemeBackground(themesDir, "nightfall");
+    expect(adoptPublishedThemeBackground(themesDir, "nightfall")).toEqual(first);
+    expect(adoptPublishedThemeBackground(themesDir, "dawn")).toEqual(first);
+    expect(NodeFS.readdirSync(themeBackgroundDirectory(themesDir))).toHaveLength(1);
+  });
+
+  it("says so when the theme has no picture beside it", () => {
+    const themesDir = makeThemesDir();
+    NodeFS.writeFileSync(NodePath.join(themesDir, "plain.json"), "{}");
+    expect(adoptPublishedThemeBackground(themesDir, "plain")).toEqual({
+      ok: false,
+      reason: "not-found",
+    });
+    expect(NodeFS.existsSync(themeBackgroundDirectory(themesDir))).toBe(false);
+  });
+
+  it("refuses a file that is not an image, whatever its name says", () => {
+    const themesDir = makeThemesDir();
+    publish(themesDir, "fake", "png", Buffer.from("GIF89a...."));
+    expect(adoptPublishedThemeBackground(themesDir, "fake")).toEqual({
+      ok: false,
+      reason: "invalid",
+    });
+  });
+
+  it("stops at the cap for a new picture, and still adopts one that is already stored", () => {
+    const themesDir = makeThemesDir();
+    const directory = themeBackgroundDirectory(themesDir);
+    NodeFS.mkdirSync(directory, { recursive: true });
+    for (let index = 0; index < MAX_STORED_THEME_BACKGROUNDS; index += 1) {
+      NodeFS.writeFileSync(NodePath.join(directory, `${String(index).padStart(64, "0")}.png`), PNG);
+    }
+    publish(themesDir, "fresh", "jpg", JPEG);
+    expect(adoptPublishedThemeBackground(themesDir, "fresh")).toEqual({
+      ok: false,
+      reason: "full",
+    });
+    NodeFS.writeFileSync(NodePath.join(directory, `${sha256(WEBP)}.webp`), WEBP);
+    publish(themesDir, "known", "webp", WEBP);
+    expect(adoptPublishedThemeBackground(themesDir, "known")).toEqual({
+      ok: true,
+      hash: sha256(WEBP),
+    });
+  });
+});
+
 const layerTest = AssetSigner.layer.pipe(
   Layer.provideMerge(ServerSecretStore.layer),
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-theme-bg-upload-" })),
@@ -229,5 +296,24 @@ describe("theme background upload", () => {
       expect(yield* validateThemeBackgroundUploadToken(`${payload}.${signature}x`)).toBeNull();
       expect(yield* validateThemeBackgroundUploadToken("garbage")).toBeNull();
     }).pipe(Effect.provide(layerTest)),
+  );
+});
+
+describe("theme background adopt RPC", () => {
+  it.effect(
+    "answers with the hash of the picture beside the theme, and a tagged error when there is none",
+    () =>
+      Effect.gen(function* () {
+        const config = yield* ServerConfig.ServerConfig;
+        NodeFS.mkdirSync(config.environmentThemesDir, { recursive: true });
+        NodeFS.writeFileSync(NodePath.join(config.environmentThemesDir, "sumi.png"), PNG);
+        expect(yield* adoptPublishedThemeBackgroundRpc({ themeId: "sumi" as never })).toEqual({
+          hash: sha256(PNG),
+        });
+        const missing = yield* adoptPublishedThemeBackgroundRpc({
+          themeId: "nothing" as never,
+        }).pipe(Effect.flip);
+        expect(missing).toMatchObject({ _tag: "ThemeBackgroundAdoptError", reason: "not-found" });
+      }).pipe(Effect.provide(layerTest)),
   );
 });

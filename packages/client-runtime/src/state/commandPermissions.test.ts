@@ -710,8 +710,14 @@ describe("push command permissions", () => {
 });
 
 // fork: theme background upload
-describe("theme background upload permissions", () => {
-  const method = FORK_THEME_BACKGROUND_WS_METHODS.createUploadUrl;
+describe.each([
+  ["upload", FORK_THEME_BACKGROUND_WS_METHODS.createUploadUrl, { sizeBytes: 1 }],
+  [
+    "adopting the published picture",
+    FORK_THEME_BACKGROUND_WS_METHODS.adoptPublished,
+    { themeId: "x" },
+  ],
+] as const)("theme background %s permissions", (_name, method, payload) => {
   const granting = (scopes: NonNullable<AuthSessionState["scopes"]>): AuthSessionState => ({
     ...grant(false),
     scopes,
@@ -719,7 +725,7 @@ describe("theme background upload permissions", () => {
   });
 
   it("asks for the settings write grant", () => {
-    expect(clientRpcRequiredScopes(method, { sizeBytes: 1 })).toEqual([AuthSettingsWriteScope]);
+    expect(clientRpcRequiredScopes(method, payload)).toEqual([AuthSettingsWriteScope]);
   });
 
   it.effect("needs that grant on the environment it is sent to", () =>

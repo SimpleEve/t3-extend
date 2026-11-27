@@ -3,7 +3,13 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import { THEME_BACKGROUND_HASH_PATTERN, THEME_BACKGROUND_MAX_BYTES } from "@t3tools/contracts";
+import {
+  THEME_BACKGROUND_HASH_PATTERN,
+  THEME_BACKGROUND_MAX_BYTES,
+  type THEME_BACKGROUND_ADOPT_REASONS,
+} from "@t3tools/contracts";
+
+import { findThemeBackground } from "../../environmentTheme.ts";
 
 // fork: background images chosen in the theme studio. They are stored once per picture, named by
 // the SHA-256 of their bytes, in `backgrounds/` inside the environment's themes directory. A theme's
@@ -119,4 +125,33 @@ export function storeThemeBackground(
     if (findStoredThemeBackground(themesDir, hash) !== null) return { ok: true, hash };
     return { ok: false, status: 500, detail: "Failed to store the background image." };
   }
+}
+
+export type AdoptPublishedThemeBackgroundResult =
+  | { readonly ok: true; readonly hash: string }
+  | { readonly ok: false; readonly reason: (typeof THEME_BACKGROUND_ADOPT_REASONS)[number] };
+
+/**
+ * Stores the picture published beside `themeId` as a background of its own, keyed by its bytes.
+ * The same picture adopted again is the same hash. It takes the same checks, and counts toward the
+ * same cap, as an upload, because the bytes go through the same store.
+ */
+export function adoptPublishedThemeBackground(
+  themesDir: string,
+  themeId: string,
+): AdoptPublishedThemeBackgroundResult {
+  const published = findThemeBackground(themesDir, themeId);
+  if (published === null) return { ok: false, reason: "not-found" };
+  let bytes: Uint8Array;
+  try {
+    bytes = NodeFS.readFileSync(published.path);
+  } catch {
+    return { ok: false, reason: "not-found" };
+  }
+  const stored = storeThemeBackground(themesDir, bytes);
+  if (stored.ok) return stored;
+  return {
+    ok: false,
+    reason: stored.status === 507 ? "full" : stored.status === 500 ? "failed" : "invalid",
+  };
 }
