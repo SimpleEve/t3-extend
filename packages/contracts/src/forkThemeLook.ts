@@ -16,6 +16,8 @@ export const THEME_LOOK_LIMITS = {
   shadow: { min: 0, max: 200, step: 10, default: 100 },
   /** Percent translucency of panels. Only has an effect while a background image is shown. */
   glass: { min: 0, max: 100, step: 5, default: 0 },
+  /** Percent of the background image that shows through; the rest is covered by the theme's own background color. */
+  backgroundOpacity: { min: 0, max: 100, step: 5, default: 30 },
 } as const;
 
 /** The most a background image may weigh; the server refuses more, and the studio checks first. */
@@ -56,6 +58,7 @@ export const ThemeLook = Schema.Struct({
   glass: Schema.optional(ranged(THEME_LOOK_LIMITS.glass)),
   /** Hash of an image the environment stores for this theme's background. */
   background: Schema.optional(ThemeLookBackground),
+  backgroundOpacity: Schema.optional(ranged(THEME_LOOK_LIMITS.backgroundOpacity)),
 });
 export type ThemeLook = typeof ThemeLook.Type;
 
@@ -85,6 +88,7 @@ export const THEME_LOOK_KEYS = [
   "chatWidth",
   "glass",
   "background",
+  "backgroundOpacity",
 ] as const satisfies ReadonlyArray<keyof ThemeLook>;
 export type ThemeLookKey = (typeof THEME_LOOK_KEYS)[number];
 function isThemeLookKey(key: string): key is ThemeLookKey {
