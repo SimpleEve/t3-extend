@@ -255,9 +255,11 @@ export function DevicePanel(props: {
     <PreviewPanelShell mode={props.mode}>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
+          data-panel-wrapper={loading ? undefined : ""}
+          data-solid-surface={loading ? "" : undefined}
           className={cn(
             "shrink-0 bg-background",
-            loading ? "absolute inset-x-0 top-0 z-10 max-h-[40%] overflow-y-auto" : "panel-wrapper",
+            loading && "absolute inset-x-0 top-0 z-10 max-h-[40%] overflow-y-auto",
           )}
         >
           <div hidden={!!activeDevice}>

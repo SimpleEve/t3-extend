@@ -402,10 +402,14 @@ export function terminalThemeFromApp(mountElement?: HTMLElement | null): Ghostty
     ),
     palette: TERMINAL_PALETTES[isDark ? "dark" : "light"],
     selectionBackground: terminalSelection,
-    // fork: a theme with a background image and interface transparency lets the picture through
+    // fork: a theme with a background image and interface transparency lets the picture through, but
+    // only under #root: a terminal mounted outside it (a sheet) sits on a solid fill.
     translucentBackground:
       document.documentElement.hasAttribute("data-theme-background") &&
-      document.documentElement.hasAttribute("data-theme-glass"),
+      document.documentElement.hasAttribute("data-theme-glass") &&
+      (mountElement === undefined ||
+        mountElement === null ||
+        mountElement.closest("#root") !== null),
   };
 }
 
@@ -1904,9 +1908,10 @@ export default function ThreadTerminalDrawer({
         {...(!isPanel && visible ? terminalArea : {})}
         data-thread-terminal-drawer
         data-terminal-owner={isPanel ? "right-panel" : "drawer"}
+        data-panel-wrapper={isPanel ? "" : undefined}
         className={cn(
           "relative flex min-w-0 flex-col overflow-hidden bg-background",
-          isPanel ? "h-full flex-1 panel-wrapper" : "z-45 shrink-0 border-t border-border/80",
+          isPanel ? "h-full flex-1" : "z-45 shrink-0 border-t border-border/80",
         )}
         style={isPanel ? undefined : { height: `var(${DRAG_HEIGHT_PROPERTY}, ${drawerHeight}px)` }}
       >
@@ -1934,9 +1939,10 @@ export default function ThreadTerminalDrawer({
       {...(!isPanel && visible ? terminalArea : {})}
       data-thread-terminal-drawer
       data-terminal-owner={isPanel ? "right-panel" : "drawer"}
+      data-panel-wrapper={isPanel ? "" : undefined}
       className={cn(
         "relative flex min-w-0 flex-col overflow-hidden bg-background",
-        isPanel ? "h-full flex-1 panel-wrapper" : "z-45 shrink-0 border-t border-border/80",
+        isPanel ? "h-full flex-1" : "z-45 shrink-0 border-t border-border/80",
       )}
       style={isPanel ? undefined : { height: `var(${DRAG_HEIGHT_PROPERTY}, ${drawerHeight}px)` }}
     >

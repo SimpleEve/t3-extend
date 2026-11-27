@@ -459,8 +459,9 @@ export function PullRequestSection({
       data-pull-request-summary-section={name ?? ""}
     >
       <div
+        data-solid-surface
         ref={headingRef}
-        className="sticky top-0 z-10 flex w-full items-center bg-background solid-surface pr-4"
+        className="sticky top-0 z-10 flex w-full items-center bg-background pr-4"
       >
         <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-1.5 px-4 py-3 text-left text-xs font-medium text-muted-foreground hover:text-foreground">
           <span>{title}</span>

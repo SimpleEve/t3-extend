@@ -81,6 +81,12 @@ export type StoreThemeBackgroundResult =
   | { readonly ok: true; readonly hash: string }
   | { readonly ok: false; readonly status: number; readonly detail: string };
 
+const refused = (status: number, detail: string): StoreThemeBackgroundResult => ({
+  ok: false,
+  status,
+  detail,
+});
+
 /** Hashed off the event loop: a picture can be 16 MB. */
 const sha256Hex = (bytes: Uint8Array) =>
   Effect.promise(async () =>
@@ -97,20 +103,13 @@ export const storeThemeBackground = Effect.fn("ThemeBackgroundStore.store")(func
   bytes: Uint8Array,
 ) {
   if (bytes.byteLength === 0 || bytes.byteLength > THEME_BACKGROUND_MAX_BYTES) {
-    return {
-      ok: false,
-      status: 413,
-      detail: `A background image must be up to ${THEME_BACKGROUND_MAX_BYTES / (1024 * 1024)} MB.`,
-    } satisfies StoreThemeBackgroundResult as StoreThemeBackgroundResult;
+    return refused(
+      413,
+      `A background image must be up to ${THEME_BACKGROUND_MAX_BYTES / (1024 * 1024)} MB.`,
+    );
   }
   const type = sniffThemeBackground(bytes);
-  if (type === null) {
-    return {
-      ok: false,
-      status: 415,
-      detail: "A background image must be a JPEG, PNG or WebP.",
-    } satisfies StoreThemeBackgroundResult as StoreThemeBackgroundResult;
-  }
+  if (type === null) return refused(415, "A background image must be a JPEG, PNG or WebP.");
   const hash = yield* sha256Hex(bytes);
   return commitThemeBackground(themesDir, bytes, hash, type.extension);
 });
@@ -160,22 +159,21 @@ export type AdoptPublishedThemeBackgroundResult =
  * The same picture adopted again is the same hash. It takes the same checks, and counts toward the
  * same cap, as an upload, because the bytes go through the same store.
  */
+const notAdopted = (
+  reason: (typeof THEME_BACKGROUND_ADOPT_REASONS)[number],
+): AdoptPublishedThemeBackgroundResult => ({ ok: false, reason });
+
 export const adoptPublishedThemeBackground = Effect.fn("ThemeBackgroundStore.adoptPublished")(
   function* (themesDir: string, themeId: string) {
     const published = findThemeBackground(themesDir, themeId);
-    if (published === null) {
-      return { ok: false, reason: "not-found" } as AdoptPublishedThemeBackgroundResult;
-    }
+    if (published === null) return notAdopted("not-found");
     const fs = yield* FileSystem.FileSystem;
     const bytes = yield* fs.readFile(published.path).pipe(Effect.option);
-    if (Option.isNone(bytes)) {
-      return { ok: false, reason: "not-found" } as AdoptPublishedThemeBackgroundResult;
-    }
+    if (Option.isNone(bytes)) return notAdopted("not-found");
     const stored = yield* storeThemeBackground(themesDir, bytes.value);
-    if (stored.ok) return stored as AdoptPublishedThemeBackgroundResult;
-    return {
-      ok: false,
-      reason: stored.status === 507 ? "full" : stored.status === 500 ? "failed" : "invalid",
-    } as AdoptPublishedThemeBackgroundResult;
+    if (stored.ok) return stored;
+    return notAdopted(
+      stored.status === 507 ? "full" : stored.status === 500 ? "failed" : "invalid",
+    );
   },
 );

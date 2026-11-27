@@ -25,18 +25,17 @@
  * layers stacked are more opaque than either.
  *
  * A layer whose job is to hide what is under it (a full-screen view, a loading cover, a sticky bar, a
- * dragged row) is marked solid-surface and gets the same tokens at a fill of 100%.
+ * dragged row) is marked data-solid-surface and gets the same tokens at a fill of 100%.
  */
 :root[data-theme-background][data-theme-id] :is(#root, [data-app-sidebar]) {
   --theme-surface-fill: var(--theme-surface-alpha, 80%);
 }
 
-:root[data-theme-background][data-theme-id] [class~="solid-surface"] {
+:root[data-theme-background][data-theme-id] [data-solid-surface] {
   --theme-surface-fill: 100%;
 }
 
-:root[data-theme-background][data-theme-id]
-  :is(#root, [data-app-sidebar], [class~="solid-surface"]) {
+:root[data-theme-background][data-theme-id] :is(#root, [data-app-sidebar], [data-solid-surface]) {
   --theme-muted-lift: min(70%, calc((100% - var(--theme-surface-fill)) * 2.6));
   --background: color-mix(in srgb, var(--app-theme-canvas) var(--theme-surface-fill), transparent);
   --app-chrome-background: color-mix(
@@ -194,13 +193,16 @@
 /*
  * A side panel is wrapped in several layers that all carry the page color. On a solid page that is
  * invisible, but with see-through fills they stack and the picture disappears. The cell paints the one
- * fill; the wrappers that are only that page color carry the panel-wrapper class and are cleared. A
- * layer that must keep a fill (sticky, floating, covering) simply does not carry it. In the utilities
- * layer so a variant on the same element, such as a hover or selected color, can still win. Only under
- * #root: a panel in the narrow-window sheet is outside it and has solid tokens.
+ * fill; the wrappers that are only that page color carry data-panel-wrapper and are cleared. A layer
+ * that must keep a fill (sticky, floating, covering) simply does not carry it. Only under #root: a panel
+ * in the narrow-window sheet is outside it and has solid tokens.
+ *
+ * The scope is in :where(), so the rule is as specific as the bg-background utility it overrides and wins
+ * by coming later in the same layer, while a variant on the same element (hover:bg-accent,
+ * aria-selected:bg-accent) is more specific and still wins over it.
  */
 @layer utilities {
-  :root[data-theme-background] #root [data-right-panel-cell] .panel-wrapper {
+  :where(:root[data-theme-background] #root [data-right-panel-cell]) [data-panel-wrapper] {
     background-color: transparent;
   }
 }
@@ -211,7 +213,7 @@
  * one. The panel's fill shows through; the canvas leaves its default background unpainted (see
  * translucentBackground in the terminal theme).
  */
-:root[data-theme-background] [class~="bg-(--terminal-background)"] {
+:root[data-theme-background] #root [class~="bg-(--terminal-background)"] {
   background-color: transparent;
 }
 
@@ -289,10 +291,11 @@
 }
 
 /*
- * Glass utilities (buttons, alerts, the composer's context bar) mix the page token with the
- * Appearance glass opacity. Under #root the page token is already see-through, so the two multiply;
- * at the top of the range that is no fill at all. They mix from the solid ground instead.
+ * Glass utilities (buttons, alerts, the composer's context bar) mix the page token with the Appearance
+ * glass opacity. Under #root the page token is already see-through, so the two multiply; at the top of
+ * the range that is no fill at all. They take a solid ground from --glass-ground instead, which only
+ * they read: restoring --background itself would change it for their children too.
  */
 :root[data-theme-background][data-theme-id] :is(.surface-glass, .alert-glass) {
-  --background: var(--app-theme-canvas);
+  --glass-ground: var(--app-theme-canvas);
 }

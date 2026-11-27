@@ -315,6 +315,36 @@ describe("readImageSize", () => {
       });
     });
 
+    // The APP1 segment starts at byte 2: the Exif tag at 6, the TIFF header at 12 (byte order, 42, IFD offset).
+    it.each([
+      ["a wrong byte order mark", (b: Uint8Array) => (b[12] = 0x41)],
+      ["a wrong magic number", (b: Uint8Array) => (b[15] = 43)],
+      ["a missing Exif tag", (b: Uint8Array) => (b[8] = 0x76)],
+      ["a nonzero byte after the Exif tag", (b: Uint8Array) => (b[11] = 1)],
+      ["an IFD offset that points out of the segment", (b: Uint8Array) => (b[19] = 200)],
+      ["an IFD offset that points into the header", (b: Uint8Array) => (b[19] = 2)],
+    ])("does not swap the size for %s", (_name, damage) => {
+      const jpeg = jpegWithOrientation(6, false);
+      damage(jpeg);
+      expect(readImageSize(jpeg)).toEqual({ width: 6000, height: 4000 });
+    });
+
+    it("reads the Exif block after an XMP block in front of it", () => {
+      const exif = jpegWithOrientation(6, false).subarray(2);
+      const xmpBody = [...text("http://ns.adobe.com/xap/1.0/"), 0, ...text("<x:xmpmeta/>")];
+      const jpeg = Uint8Array.from([
+        0xff,
+        0xd8,
+        0xff,
+        0xe1,
+        (xmpBody.length + 2) >> 8,
+        (xmpBody.length + 2) & 0xff,
+        ...xmpBody,
+        ...exif,
+      ]);
+      expect(readImageSize(jpeg)).toEqual({ width: 4000, height: 6000 });
+    });
+
     it.each([1, 2, 3, 4])("keeps the size for orientation %i", (orientation) => {
       expect(readImageSize(jpegWithOrientation(orientation, false))).toEqual({
         width: 6000,

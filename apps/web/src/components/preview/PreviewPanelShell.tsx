@@ -150,6 +150,7 @@ function PreviewPanelShellFrame(
   }, [collapsible, open, hostRef]);
   return (
     <div
+      data-panel-wrapper
       ref={attachHost}
       onFocus={rememberFocusOrigin}
       onBlur={(event) => {
@@ -161,7 +162,7 @@ function PreviewPanelShellFrame(
       onMouseDown={props.onMouseDown}
       onMouseUp={props.onMouseUp}
       className={cn(
-        "relative flex h-full min-h-0 min-w-0 max-w-full flex-col self-stretch bg-background panel-wrapper",
+        "relative flex h-full min-h-0 min-w-0 max-w-full flex-col self-stretch bg-background",
         isInline
           ? maximized
             ? // Maximizing meets the sidebar border or window edge; omit the duplicate border.

@@ -700,3 +700,24 @@ it("marks the terminal background translucent only while a theme background and 
     delete root.dataset.themeGlass;
   }
 });
+
+it("keeps a terminal mounted outside #root opaque, since its surroundings are solid there", () => {
+  const root = document.documentElement;
+  const inside = document.createElement("div");
+  inside.id = "root";
+  const mountInside = document.createElement("div");
+  inside.append(mountInside);
+  const outside = document.createElement("div");
+  document.body.append(inside, outside);
+  try {
+    root.dataset.themeBackground = "";
+    root.dataset.themeGlass = "";
+    expect(terminalThemeFromApp(mountInside).translucentBackground).toBe(true);
+    expect(terminalThemeFromApp(outside).translucentBackground).toBe(false);
+  } finally {
+    delete root.dataset.themeBackground;
+    delete root.dataset.themeGlass;
+    inside.remove();
+    outside.remove();
+  }
+});

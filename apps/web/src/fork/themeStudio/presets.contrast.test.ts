@@ -283,13 +283,16 @@ describe("preset colors", () => {
   // picture is, so at the default fill the text has to read on it over the darkest and the lightest picture.
   describe("over a background image at the default fill of 75%", () => {
     const fill = 75;
-    it.each(TOOL_CARD_CASES)("$name keeps the tool card's text readable", ({ colors, ground }) => {
-      const unreadable = (["#000000", "#ffffff"] as const).flatMap((behind) => {
-        const ratio = contrast(colors.text, overBackground(ground!, fill, behind));
-        return ratio >= 4.5 ? [] : [`text on ${ground} over ${behind}: ${ratio.toFixed(2)}`];
-      });
-      expect(unreadable).toEqual([]);
-    });
+    it.each(TOOL_CARD_CASES)(
+      "$name keeps the tool card's main text color readable",
+      ({ colors, ground }) => {
+        const unreadable = (["#000000", "#ffffff"] as const).flatMap((behind) => {
+          const ratio = contrast(colors.text, overBackground(ground!, fill, behind));
+          return ratio >= 4.5 ? [] : [`text on ${ground} over ${behind}: ${ratio.toFixed(2)}`];
+        });
+        expect(unreadable).toEqual([]);
+      },
+    );
   });
 
   it("finds the tool card grounds of every preset that paints them", () => {

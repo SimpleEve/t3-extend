@@ -107,11 +107,12 @@ function MicrophoneRow(props: {
   return (
     <li
       ref={setNodeRef}
+      data-solid-surface={isDragging ? "" : undefined}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
         // Phones put the marker and controls on a second line so names stay readable.
         "grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2 py-1.5 ps-3 pe-1.5 @min-[32rem]/settings-row:grid-cols-[1rem_auto_minmax(0,1fr)_auto_auto]",
-        isDragging && "relative z-10 rounded-lg bg-background solid-surface shadow-md",
+        isDragging && "relative z-10 rounded-lg bg-background shadow-md",
       )}
     >
       <span className="text-xs tabular-nums text-muted-foreground">{props.position}</span>

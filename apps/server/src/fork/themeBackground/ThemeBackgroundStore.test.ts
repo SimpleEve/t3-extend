@@ -71,7 +71,7 @@ describe("sniffThemeBackground", () => {
   });
 });
 
-describe("storeThemeBackground", async () => {
+describe("storeThemeBackground", () => {
   it.effect("names the file by the hash of its bytes and stores the same picture once", () =>
     Effect.gen(function* () {
       const themesDir = makeThemesDir();
@@ -152,7 +152,7 @@ describe("storeThemeBackground", async () => {
   );
 });
 
-describe("adoptPublishedThemeBackground", async () => {
+describe("adoptPublishedThemeBackground", () => {
   const publish = (themesDir: string, themeId: string, extension: string, bytes: Uint8Array) =>
     NodeFS.writeFileSync(NodePath.join(themesDir, `${themeId}.${extension}`), bytes);
 

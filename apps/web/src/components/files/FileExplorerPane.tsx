@@ -44,6 +44,7 @@ export function FileExplorerPane({
 
   return (
     <aside
+      data-panel-wrapper
       ref={(host) => {
         const row = host?.parentElement;
         if (!row || !resizable) return;
@@ -65,7 +66,7 @@ export function FileExplorerPane({
       }}
       aria-label={gt("File explorer")}
       className={cn(
-        "relative flex min-h-0 min-w-0 shrink-0 bg-background panel-wrapper",
+        "relative flex min-h-0 min-w-0 shrink-0 bg-background",
         resizable ? "border-l border-border/60" : "flex-1",
       )}
       style={

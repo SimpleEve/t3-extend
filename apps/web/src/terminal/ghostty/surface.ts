@@ -866,14 +866,19 @@ export class GhosttyTerminalSurface {
    */
   private matchCanvasToTheme(): void {
     if (this.theme.translucentBackground !== true || this.canvasHasAlpha) return;
+    const previous = this.canvas;
     const next = document.createElement("canvas");
-    next.className = this.canvas.className;
-    next.style.touchAction = this.canvas.style.touchAction;
+    next.className = previous.className;
+    next.style.touchAction = previous.style.touchAction;
+    next.style.cursor = previous.style.cursor;
     next.setAttribute("aria-hidden", "true");
     const context = next.getContext("2d", { alpha: true });
     if (context === null) return;
     this.unbindCanvasEvents();
-    this.canvas.replaceWith(next);
+    previous.replaceWith(next);
+    // A canvas keeps its backing store until it is garbage collected; shrinking it frees that at once.
+    previous.width = 0;
+    previous.height = 0;
     this.canvas = next;
     this.context = context;
     this.canvasHasAlpha = true;

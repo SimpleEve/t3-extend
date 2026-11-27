@@ -64,17 +64,25 @@ const le24 = (b: Uint8Array, at: number) =>
 const ascii = (b: Uint8Array, at: number, text: string) =>
   [...text].every((char, index) => b[at + index] === char.charCodeAt(0));
 
-/** The EXIF orientation (1 to 8) in a JPEG's APP1 segment, which starts at `at`; 1 when there is none. */
+/**
+ * The EXIF orientation (1 to 8) in a JPEG's APP1 segment, which starts at `at`; 1 when there is none or
+ * the block is not a well-formed one. Everything read stays inside the segment.
+ */
 function exifOrientation(b: Uint8Array, at: number): number {
+  const end = at + 2 + u16(b, at + 2);
   const tiff = at + 10;
-  if (!ascii(b, at + 4, "Exif") || b[at + 8] !== 0) return 1;
-  const little = b[tiff] === 0x49;
+  if (!ascii(b, at + 4, "Exif") || b[at + 8] !== 0 || b[at + 9] !== 0) return 1;
+  const little = b[tiff] === 0x49 && b[tiff + 1] === 0x49;
+  if (!little && !(b[tiff] === 0x4d && b[tiff + 1] === 0x4d)) return 1;
   const u16e = (offset: number) =>
     little ? (b[offset] ?? 0) | ((b[offset + 1] ?? 0) << 8) : u16(b, offset);
-  const ifd = tiff + (little ? u16e(tiff + 4) | (u16e(tiff + 6) << 16) : u32(b, tiff + 4));
+  if (u16e(tiff + 2) !== 42) return 1;
+  const ifd = tiff + (little ? u16e(tiff + 4) + u16e(tiff + 6) * 65536 : u32(b, tiff + 4));
+  if (ifd < tiff + 8 || ifd + 2 > end) return 1;
   const count = u16e(ifd);
   for (let entry = 0; entry < count; entry += 1) {
     const base = ifd + 2 + entry * 12;
+    if (base + 12 > end) return 1;
     if (u16e(base) === 0x0112) {
       const value = u16e(base + 8);
       return value >= 1 && value <= 8 ? value : 1;

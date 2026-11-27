@@ -310,6 +310,8 @@ describe("GhosttyTerminalSurface visibility", () => {
 
       surface.setTheme({ ...theme, translucentBackground: true });
       expect(surface.canvas).not.toBe(opaque);
+      expect(opaque.width).toBe(0);
+      expect(opaque.height).toBe(0);
       expect(harness.contextRequests.at(-1)).toEqual({ alpha: true });
 
       const swapped = surface.canvas;
