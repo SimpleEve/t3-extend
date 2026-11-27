@@ -205,8 +205,8 @@ A published theme can also have a background image by file: save a JPEG, PNG, or
 16 MB beside the theme file, `nightfall.jpg` beside `nightfall.json`, or ask an agent, for example
 "use ~/Pictures/wallpaper.jpg as T3 Code's background". The app paints the image behind the chat
 and shows 30% of it by default; set `backgroundOpacity` in the theme's look to change that (the
-studio's image settings copy a picture that sits beside the theme to the server the first time you
-change something, so your copy keeps it). The theme's CSS
+first time you change something in the studio, it moves the picture that sits beside the theme into
+the studio's image library, so your copy keeps it). The theme's CSS
 can also put the image somewhere else, as the value of `background` or `background-image`:
 
 ```css

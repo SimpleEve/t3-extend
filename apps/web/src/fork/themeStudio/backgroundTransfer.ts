@@ -1,85 +1,97 @@
 import { create } from "zustand";
 
 import { getCustomThemes, updateCustomTheme } from "../../themePalette";
-import { loadPublishedThemeBackground } from "../../themeBackground";
+import { handOverLoadedBackground } from "../../themeBackground";
+import { adoptPublishedThemeBackground } from "./backgroundUpload";
 import { withSchemeLook } from "./studio.logic";
 import { useThemeStudioDraft } from "./themeStudioStore";
-import { uploadThemeBackground, type BackgroundUploadOutcome } from "./backgroundUpload";
 
 // fork: a picture published beside a theme belongs to that theme's id, but editing it in the studio
-// makes a copy under a new id. The copy gets its own stored copy of the picture, so it keeps it.
+// makes a copy under a new id. The server keeps the picture in the studio's image library, and the
+// copy records its hash, so the copy keeps the picture.
 
 type TransferState = {
-  /** Copies whose picture is on its way to the server. */
-  readonly pending: ReadonlySet<string>;
+  /** Copies waiting for the server, and the theme whose picture each one is still shown with. */
+  readonly pending: ReadonlyMap<string, string>;
   /** Copies that could not get their picture. */
   readonly failed: ReadonlySet<string>;
+  readonly clearFailed: (forkId: string) => void;
 };
 
-export const useBackgroundTransfer = create<TransferState>(() => ({
-  pending: new Set(),
+export const useBackgroundTransfer = create<TransferState>((set) => ({
+  pending: new Map(),
   failed: new Set(),
+  clearFailed: (forkId) =>
+    set((state) => {
+      if (!state.failed.has(forkId)) return state;
+      const failed = new Set(state.failed);
+      failed.delete(forkId);
+      return { failed };
+    }),
 }));
 
-function mark(forkId: string, next: "pending" | "failed" | "done") {
+function settle(forkId: string, failed: boolean) {
   useBackgroundTransfer.setState((state) => {
-    const pending = new Set(state.pending);
-    const failed = new Set(state.failed);
+    const pending = new Map(state.pending);
+    const next = new Set(state.failed);
     pending.delete(forkId);
-    failed.delete(forkId);
-    if (next === "pending") pending.add(forkId);
-    if (next === "failed") failed.add(forkId);
-    return { pending, failed };
+    if (failed) next.add(forkId);
+    else next.delete(forkId);
+    return { pending, failed: next };
   });
 }
 
-/** Puts the stored picture on the copy while it is still a draft, and on it once it is saved. */
-function attach(forkId: string, hash: string): void {
-  useThemeStudioDraft
-    .getState()
-    .setDraft((draft) =>
-      draft?.id === forkId && draft.look?.background === undefined
-        ? withSchemeLook(draft, "background", hash)
-        : draft,
-    );
+/**
+ * Sets the stored picture on the copy while it is still a draft, and on it once it is saved.
+ * False when the copy is neither any more (the draft was dropped), or already has a picture of its own.
+ */
+function attach(forkId: string, hash: string): boolean {
+  let applied = false;
+  useThemeStudioDraft.getState().setDraft((draft) => {
+    if (draft?.id !== forkId || draft.look?.background !== undefined) return draft;
+    applied = true;
+    return withSchemeLook(draft, "background", hash);
+  });
   const saved = getCustomThemes().find((theme) => theme.id === forkId);
   if (saved !== undefined && saved.look?.background === undefined) {
     updateCustomTheme(withSchemeLook(saved, "background", hash));
+    applied = true;
   }
+  return applied;
 }
 
 export type BackgroundTransferDeps = {
-  readonly load: (themeId: string, signal: AbortSignal) => Promise<Blob | null>;
-  readonly upload: (file: File) => Promise<BackgroundUploadOutcome>;
+  readonly adopt: (
+    themeId: string,
+  ) => Promise<{ readonly ok: true; readonly hash: string } | { readonly ok: false }>;
 };
 
 const running = new Set<string>();
 
 /**
- * Downloads the picture published beside `sourceThemeId` and stores it through the studio's own
- * upload, then sets it as `look.background` of the copy `forkId`. A failure is shown by the studio.
+ * Has the server keep the picture beside `sourceThemeId` and sets it as `look.background` of the
+ * copy `forkId`. The preview keeps showing the source's picture until the hash arrives, and the
+ * picture it already loaded is handed to the hash, so nothing is downloaded twice.
  */
-export async function transferPublishedBackground(
+export async function adoptPublishedBackground(
   forkId: string,
   sourceThemeId: string,
-  deps: BackgroundTransferDeps = {
-    load: loadPublishedThemeBackground,
-    upload: uploadThemeBackground,
-  },
+  deps: BackgroundTransferDeps = { adopt: adoptPublishedThemeBackground },
 ): Promise<boolean> {
   if (running.has(forkId)) return false;
   running.add(forkId);
-  mark(forkId, "pending");
+  useBackgroundTransfer.setState((state) => ({
+    pending: new Map(state.pending).set(forkId, sourceThemeId),
+  }));
   try {
-    const image = await deps.load(sourceThemeId, new AbortController().signal);
-    if (image === null) throw new Error("The theme's picture could not be read.");
-    const outcome = await deps.upload(new File([image], "background", { type: image.type }));
-    if (!outcome.ok) throw new Error(`The picture was not stored: ${outcome.reason}.`);
-    attach(forkId, outcome.hash);
-    mark(forkId, "done");
+    const outcome = await deps.adopt(sourceThemeId);
+    if (!outcome.ok) throw new Error("The server did not keep the picture.");
+    handOverLoadedBackground(sourceThemeId, outcome.hash);
+    if (!attach(forkId, outcome.hash)) throw new Error("There is no copy to give the picture to.");
+    settle(forkId, false);
     return true;
   } catch {
-    mark(forkId, "failed");
+    settle(forkId, true);
     return false;
   } finally {
     running.delete(forkId);

@@ -125,24 +125,25 @@ export default {
   "Image position": "对齐位置",
   "Which part of the image stays in view, or where tiles start.":
     "图片留在视野里的哪一部分，平铺时从哪里开始。",
-  "Top left": "左上",
-  Top: "上",
-  "Top right": "右上",
-  Left: "左",
-  Center: "中",
-  Right: "右",
-  "Bottom left": "左下",
-  Bottom: "下",
-  "Bottom right": "右下",
+  "image position|Top left": "左上",
+  "image position|Top": "上",
+  "image position|Top right": "右上",
+  "image position|Left": "左",
+  "image position|Center": "中",
+  "image position|Right": "右",
+  "image position|Bottom left": "左下",
+  "image position|Bottom": "下",
+  "image position|Bottom right": "右下",
   "Image area": "图片范围",
   "Chat only": "仅对话区",
   "Whole window": "整个窗口",
   "Whole window also lets the image show behind the sidebar, header and composer.":
     "整个窗口会让图片也透到侧栏、页眉和输入框后面。",
-  "This image comes with the theme file, and this connection cannot copy it to the server. Set the image options in the theme file.":
-    "这张图片随主题文件提供，当前连接不能把它复制到服务器。请在主题文件里设置图片选项。",
-  "The theme's image could not be copied to this server, so this copy has no background image. Choose an image to add one.":
-    "没能把主题的图片复制到这台服务器，所以这份副本没有背景图。可以重新选一张。",
+  "This image comes with the theme file, and this connection cannot add it to the studio's image library. Set the image options in the theme file.":
+    "这张图片随主题文件提供，当前连接不能把它收进工作室的图片库。请在主题文件里设置图片选项。",
+  "Adding the image to the studio's image library…": "正在把图片收进工作室的图片库…",
+  "The theme's image could not be added to the studio's image library, so this copy has no background image. Choose an image to add one.":
+    "没能把主题的图片收进工作室的图片库，所以这份副本没有背景图。可以重新选一张。",
   "Published with this theme as a file beside it. Choose an image to use another.":
     "随这个主题以文件形式发布。想换一张，直接选择图片。",
   "Choose a JPEG, PNG or WebP of up to 16 MB. It is stored on this server.":

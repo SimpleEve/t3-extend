@@ -6,6 +6,8 @@
 const MAX_SIDE = 4096;
 /** A blur of N px is what N px looks like on a window this wide. */
 const VIEW_WIDTH = 1440;
+/** A blur wider than this many canvas pixels is done on a smaller canvas and stretched back. */
+const MAX_CANVAS_RADIUS = 8;
 const MEASURE_NAME = "theme-background-blur";
 
 type Ctx = {
@@ -13,6 +15,12 @@ type Ctx = {
   imageSmoothingEnabled: boolean;
   imageSmoothingQuality: "low" | "medium" | "high";
   drawImage: (image: unknown, ...rest: number[]) => void;
+  getImageData?: (
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ) => { data: ArrayLike<number> };
 };
 
 export type BlurSurface = {
@@ -25,22 +33,87 @@ export type BlurSurface = {
 };
 
 export type BlurEnvironment = {
-  decode: (image: Blob) => Promise<{
+  /** The picture's size from its header, without decoding it; null when the header says nothing. */
+  size: (image: Blob) => Promise<{ readonly width: number; readonly height: number } | null>;
+  /** Decodes at the given size when there is one, so a large picture is never held at full size. */
+  decode: (
+    image: Blob,
+    size?: { readonly width: number; readonly height: number },
+  ) => Promise<{
     readonly width: number;
     readonly height: number;
     readonly source: unknown;
     close: () => void;
   }>;
   surface: (width: number, height: number) => BlurSurface;
+  viewport: () => { readonly width: number; readonly height: number; readonly ratio: number };
 };
 
 export type BlurSpace = "view" | "image";
 
-function hasCanvasFilter(env: BlurEnvironment): boolean {
-  const probe = env.surface(1, 1);
-  const supported = typeof probe.ctx.filter === "string";
-  probe.free();
-  return supported;
+export type BlurredBackground = {
+  readonly blob: Blob;
+  /** Set when the picture was made smaller than it is and has to be shown at its own size. */
+  readonly displaySize: { readonly width: number; readonly height: number } | null;
+};
+
+const u16 = (b: Uint8Array, at: number) => ((b[at] ?? 0) << 8) | (b[at + 1] ?? 0);
+const u32 = (b: Uint8Array, at: number) => u16(b, at) * 65536 + u16(b, at + 2);
+const le24 = (b: Uint8Array, at: number) =>
+  (b[at] ?? 0) | ((b[at + 1] ?? 0) << 8) | ((b[at + 2] ?? 0) << 16);
+const ascii = (b: Uint8Array, at: number, text: string) =>
+  [...text].every((char, index) => b[at + index] === char.charCodeAt(0));
+
+/** Reads the size out of a PNG, JPEG or WebP header; null for anything else or a header cut short. */
+export function readImageSize(bytes: Uint8Array): { width: number; height: number } | null {
+  // PNG: the IHDR chunk follows the signature.
+  if (bytes[0] === 0x89 && ascii(bytes, 1, "PNG") && bytes.length >= 24) {
+    return { width: u32(bytes, 16), height: u32(bytes, 20) };
+  }
+  // WebP: a RIFF container around a VP8 (lossy), VP8L (lossless) or VP8X (extended) chunk.
+  if (ascii(bytes, 0, "RIFF") && ascii(bytes, 8, "WEBP")) {
+    if (ascii(bytes, 12, "VP8X") && bytes.length >= 30) {
+      return { width: le24(bytes, 24) + 1, height: le24(bytes, 27) + 1 };
+    }
+    if (ascii(bytes, 12, "VP8L") && bytes.length >= 25) {
+      const bits =
+        (bytes[21] ?? 0) |
+        ((bytes[22] ?? 0) << 8) |
+        ((bytes[23] ?? 0) << 16) |
+        ((bytes[24] ?? 0) << 24);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+    }
+    if (ascii(bytes, 12, "VP8 ") && bytes.length >= 30) {
+      return {
+        width: ((bytes[26] ?? 0) | ((bytes[27] ?? 0) << 8)) & 0x3fff,
+        height: ((bytes[28] ?? 0) | ((bytes[29] ?? 0) << 8)) & 0x3fff,
+      };
+    }
+    return null;
+  }
+  // JPEG: walk the segments to the first start-of-frame marker.
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let at = 2;
+    while (at + 9 < bytes.length) {
+      if (bytes[at] !== 0xff) return null;
+      const marker = bytes[at + 1] ?? 0;
+      if (marker === 0xff) {
+        at += 1;
+        continue;
+      }
+      if (
+        marker >= 0xc0 &&
+        marker <= 0xcf &&
+        marker !== 0xc4 &&
+        marker !== 0xc8 &&
+        marker !== 0xcc
+      ) {
+        return { width: u16(bytes, at + 7), height: u16(bytes, at + 5) };
+      }
+      at += 2 + u16(bytes, at + 2);
+    }
+  }
+  return null;
 }
 
 function browserSurface(width: number, height: number): BlurSurface {
@@ -83,8 +156,16 @@ function browserSurface(width: number, height: number): BlurSurface {
 }
 
 export const browserBlurEnvironment: BlurEnvironment = {
-  decode: async (image) => {
-    const bitmap = await createImageBitmap(image);
+  // A header is a few hundred bytes in front; a JPEG with a large EXIF block needs more.
+  size: async (image) => readImageSize(new Uint8Array(await image.slice(0, 262_144).arrayBuffer())),
+  decode: async (image, size) => {
+    const bitmap = await (size === undefined
+      ? createImageBitmap(image)
+      : createImageBitmap(image, {
+          resizeWidth: size.width,
+          resizeHeight: size.height,
+          resizeQuality: "high",
+        }));
     return {
       width: bitmap.width,
       height: bitmap.height,
@@ -93,54 +174,126 @@ export const browserBlurEnvironment: BlurEnvironment = {
     };
   },
   surface: browserSurface,
+  viewport: () => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+    ratio: window.devicePixelRatio || 1,
+  }),
 };
 
+function hasCanvasFilter(env: BlurEnvironment): boolean {
+  const probe = env.surface(1, 1);
+  const supported = typeof probe.ctx.filter === "string";
+  probe.free();
+  return supported;
+}
+
+/** Whether any part of the picture is see-through, looked for on a small copy that averages it. */
+function hasTransparency(env: BlurEnvironment, picture: BlurSurface): boolean {
+  const sample = env.surface(32, 32);
+  try {
+    sample.ctx.imageSmoothingEnabled = true;
+    sample.ctx.imageSmoothingQuality = "high";
+    sample.ctx.drawImage(picture.source, 0, 0, 32, 32);
+    const data = sample.ctx.getImageData?.(0, 0, 32, 32)?.data;
+    if (data === undefined) return true;
+    for (let index = 3; index < data.length; index += 4)
+      if ((data[index] ?? 255) < 255) return true;
+    return false;
+  } finally {
+    sample.free();
+  }
+}
+
+/** WebP keeps transparency and stays small. A browser that cannot encode it hands back a PNG instead. */
+async function encode(env: BlurEnvironment, picture: BlurSurface): Promise<Blob> {
+  const webp = await picture.toBlob("image/webp", 0.92);
+  if (webp.type === "image/webp") return webp;
+  return hasTransparency(env, picture) ? webp : picture.toBlob("image/jpeg", 0.92);
+}
+
 /**
- * `blur` px as seen at a 1440 px wide window for fitted pictures, or in the picture's own pixels
- * for ones shown at their own size. The picture's edge is extended before blurring, so it does not
- * fade to transparent (dark) at the borders.
+ * `blur` px is as seen on a 1440 px window, or in the picture's own pixels for one shown at its own
+ * size. The picture is decoded straight to about the size it needs, so a large one is never held
+ * whole. Null when `isStale` says the picture is no longer wanted once decoded.
  */
 export async function renderBlurredBackground(
   image: Blob,
   blur: number,
   space: BlurSpace,
   env: BlurEnvironment = browserBlurEnvironment,
-): Promise<Blob> {
+  isStale: () => boolean = () => false,
+): Promise<BlurredBackground | null> {
   const started = performance.now();
-  const decoded = await env.decode(image);
+  const header = await env.size(image);
+  // Without a header size the picture is decoded whole, once, to learn it.
+  const whole = header === null ? await env.decode(image) : null;
+  const natural = header ?? { width: whole?.width ?? 1, height: whole?.height ?? 1 };
+
+  let target: { width: number; height: number };
+  if (space === "view") {
+    const view = env.viewport();
+    const needed = Math.ceil(
+      Math.max(view.width, (view.height * natural.width) / natural.height) * view.ratio,
+    );
+    const width = Math.max(1, Math.min(natural.width, needed, MAX_SIDE));
+    target = { width, height: Math.max(1, Math.round((natural.height * width) / natural.width)) };
+  } else {
+    const fraction = Math.min(1, MAX_SIDE / Math.max(natural.width, natural.height));
+    target = {
+      width: Math.max(1, Math.round(natural.width * fraction)),
+      height: Math.max(1, Math.round(natural.height * fraction)),
+    };
+  }
+  // The radius in target pixels, then the smaller canvas a wide blur can be done on.
+  const targetRadius = Math.max(
+    0.5,
+    space === "view" ? (blur * target.width) / VIEW_WIDTH : (blur * target.width) / natural.width,
+  );
+  const shrink = Math.max(1, Math.floor(targetRadius / MAX_CANVAS_RADIUS));
+  const work = {
+    width: Math.max(1, Math.round(target.width / shrink)),
+    height: Math.max(1, Math.round(target.height / shrink)),
+  };
+  const radius = Math.max(0.5, targetRadius / shrink);
+
   const surfaces: BlurSurface[] = [];
   const make = (width: number, height: number) => {
     const surface = env.surface(width, height);
     surfaces.push(surface);
     return surface;
   };
+  let decoded = whole;
   try {
-    const scale = Math.min(1, MAX_SIDE / Math.max(decoded.width, decoded.height));
-    const w = Math.max(1, Math.round(decoded.width * scale));
-    const h = Math.max(1, Math.round(decoded.height * scale));
-    const radius = Math.max(0.5, space === "view" ? (blur * w) / VIEW_WIDTH : blur * scale);
+    decoded ??= await env.decode(
+      image,
+      work.width === natural.width && work.height === natural.height ? undefined : work,
+    );
+    if (isStale()) return null;
+    const source = decoded.source;
+    const sw = decoded.width;
+    const sh = decoded.height;
+    const w = work.width;
+    const h = work.height;
+
     const out = make(w, h);
     out.ctx.imageSmoothingEnabled = true;
     out.ctx.imageSmoothingQuality = "high";
-
     const filtered = hasCanvasFilter(env);
     if (filtered) {
       const margin = Math.ceil(radius * 3);
       const padded = make(w + 2 * margin, h + 2 * margin);
-      const dw = decoded.width;
-      const dh = decoded.height;
       const draw = padded.ctx.drawImage.bind(padded.ctx);
-      const src = decoded.source;
-      draw(src, 0, 0, dw, dh, margin, margin, w, h);
+      draw(source, 0, 0, sw, sh, margin, margin, w, h);
       // Each border pixel is stretched outward, so the blur has something to average with.
-      draw(src, 0, 0, 1, dh, 0, margin, margin, h);
-      draw(src, dw - 1, 0, 1, dh, margin + w, margin, margin, h);
-      draw(src, 0, 0, dw, 1, margin, 0, w, margin);
-      draw(src, 0, dh - 1, dw, 1, margin, margin + h, w, margin);
-      draw(src, 0, 0, 1, 1, 0, 0, margin, margin);
-      draw(src, dw - 1, 0, 1, 1, margin + w, 0, margin, margin);
-      draw(src, 0, dh - 1, 1, 1, 0, margin + h, margin, margin);
-      draw(src, dw - 1, dh - 1, 1, 1, margin + w, margin + h, margin, margin);
+      draw(source, 0, 0, 1, sh, 0, margin, margin, h);
+      draw(source, sw - 1, 0, 1, sh, margin + w, margin, margin, h);
+      draw(source, 0, 0, sw, 1, margin, 0, w, margin);
+      draw(source, 0, sh - 1, sw, 1, margin, margin + h, w, margin);
+      draw(source, 0, 0, 1, 1, 0, 0, margin, margin);
+      draw(source, sw - 1, 0, 1, 1, margin + w, 0, margin, margin);
+      draw(source, 0, sh - 1, 1, 1, 0, margin + h, margin, margin);
+      draw(source, sw - 1, sh - 1, 1, 1, margin + w, margin + h, margin, margin);
       const blurred = make(w + 2 * margin, h + 2 * margin);
       blurred.ctx.filter = `blur(${radius}px)`;
       blurred.ctx.drawImage(padded.source, 0, 0);
@@ -148,26 +301,31 @@ export async function renderBlurredBackground(
     } else {
       // No canvas filter (older Safari): shrinking and stretching back smooths about as well.
       const factor = Math.max(1, Math.round(radius * 1.2));
-      const sw = Math.max(1, Math.round(w / factor));
-      const sh = Math.max(1, Math.round(h / factor));
-      const small = make(sw, sh);
+      const smallWidth = Math.max(1, Math.round(w / factor));
+      const smallHeight = Math.max(1, Math.round(h / factor));
+      const small = make(smallWidth, smallHeight);
       small.ctx.imageSmoothingEnabled = true;
       small.ctx.imageSmoothingQuality = "high";
-      small.ctx.drawImage(decoded.source, 0, 0, decoded.width, decoded.height, 0, 0, sw, sh);
-      out.ctx.drawImage(small.source, 0, 0, sw, sh, 0, 0, w, h);
+      small.ctx.drawImage(source, 0, 0, sw, sh, 0, 0, smallWidth, smallHeight);
+      out.ctx.drawImage(small.source, 0, 0, smallWidth, smallHeight, 0, 0, w, h);
     }
 
-    const result = await out.toBlob("image/webp", 0.92);
+    const blob = await encode(env, out);
     if (typeof performance.measure === "function") {
       performance.measure(MEASURE_NAME, {
         start: started,
         end: performance.now(),
-        detail: { blur, space, width: w, height: h, filter: filtered },
+        detail: { blur, space, width: w, height: h, naturalWidth: natural.width, filter: filtered },
       });
     }
-    return result;
+    const smaller = w !== natural.width || h !== natural.height;
+    return {
+      blob,
+      displaySize:
+        space === "image" && smaller ? { width: natural.width, height: natural.height } : null,
+    };
   } finally {
-    decoded.close();
+    decoded?.close();
     for (const surface of surfaces) surface.free();
   }
 }

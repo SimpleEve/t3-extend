@@ -1,4 +1,5 @@
 import {
+  THEME_BACKGROUND_DEFAULTS,
   THEME_BACKGROUND_FITS,
   THEME_BACKGROUND_HASH_PATTERN,
   THEME_BACKGROUND_POSITIONS,
@@ -126,18 +127,41 @@ export function sanitizeThemeLook(value: unknown): ThemeLook | undefined {
   return Object.keys(look).length > 0 ? look : undefined;
 }
 
-export function themeLooksEqual(a: ThemeLook | undefined, b: ThemeLook | undefined): boolean {
-  return THEME_LOOK_KEYS.every((key) => a?.[key] === b?.[key]);
+/**
+ * The settings whose default is what the app does when the look says nothing, so setting one to its
+ * default changes nothing. (chatWidth and the fonts have no such value: unset follows the user's own.)
+ */
+const DEFAULT_LOOK_VALUES: Readonly<Partial<Record<ThemeLookKey, string | number>>> = {
+  radius: THEME_LOOK_LIMITS.radius.default,
+  density: THEME_LOOK_LIMITS.density.default,
+  shadow: THEME_LOOK_LIMITS.shadow.default,
+  glass: THEME_LOOK_LIMITS.glass.default,
+  backgroundOpacity: THEME_LOOK_LIMITS.backgroundOpacity.default,
+  backgroundBlur: THEME_LOOK_LIMITS.backgroundBlur.default,
+  backgroundFit: THEME_BACKGROUND_DEFAULTS.fit,
+  backgroundPosition: THEME_BACKGROUND_DEFAULTS.position,
+  backgroundScope: THEME_BACKGROUND_DEFAULTS.scope,
+};
+
+/** What a look says about one setting, with a value equal to the default read as not said. */
+function lookValue(look: ThemeLook | undefined, key: ThemeLookKey): string | number | undefined {
+  const value = look?.[key];
+  return value === DEFAULT_LOOK_VALUES[key] ? undefined : value;
 }
 
-/** Sets or clears one setting, and returns undefined when nothing is left. */
+/** Two looks are equal when they ask for the same thing, so an explicit default equals none. */
+export function themeLooksEqual(a: ThemeLook | undefined, b: ThemeLook | undefined): boolean {
+  return THEME_LOOK_KEYS.every((key) => lookValue(a, key) === lookValue(b, key));
+}
+
+/** Sets or clears one setting, and returns undefined when nothing is left. A default is cleared, not kept. */
 export function withThemeLookValue<K extends ThemeLookKey>(
   look: ThemeLook | undefined,
   key: K,
   value: ThemeLook[K] | undefined,
 ): ThemeLook | undefined {
   const next: { -readonly [P in ThemeLookKey]?: ThemeLook[P] } = { ...look };
-  if (value === undefined) delete next[key];
+  if (value === undefined || value === DEFAULT_LOOK_VALUES[key]) delete next[key];
   else next[key] = value;
   return Object.keys(next).length > 0 ? next : undefined;
 }
@@ -223,8 +247,9 @@ const BACKGROUND_FIT_CSS: Readonly<
   cover: { size: "cover", repeat: "no-repeat" },
   contain: { size: "contain", repeat: "no-repeat" },
   stretch: { size: "100% 100%", repeat: "no-repeat" },
-  tile: { size: "auto", repeat: "repeat" },
-  center: { size: "auto", repeat: "no-repeat" },
+  // `auto` is the picture's own size, unless the app shows a smaller copy (a blurred one) of it
+  tile: { size: "var(--theme-background-natural, auto)", repeat: "repeat" },
+  center: { size: "var(--theme-background-natural, auto)", repeat: "no-repeat" },
 };
 
 /** The blur a look asks of its background image, and the unit it is meant in. */

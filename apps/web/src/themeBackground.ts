@@ -2,7 +2,11 @@ import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import { THEME_BACKGROUND_VEIL_VARIABLE, themeBackgroundVeil } from "@t3tools/shared/forkThemeLook"; // fork: theme look
-import { renderBlurredBackground, type BlurSpace } from "./fork/themeStudio/backgroundBlur"; // fork: theme look
+import {
+  renderBlurredBackground,
+  type BlurredBackground,
+  type BlurSpace,
+} from "./fork/themeStudio/backgroundBlur"; // fork: theme look
 
 import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
 import { assetEnvironment } from "./state/assets";
@@ -16,6 +20,8 @@ const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000];
 
 // fork: a blurred copy of the image is made once and shown as a plain picture; see backgroundBlur.ts.
 export type BackgroundBlur = { readonly px: number; readonly space: BlurSpace };
+type DisplaySize = { readonly width: number; readonly height: number };
+const NATURAL_SIZE_VARIABLE = "--theme-background-natural";
 const NO_BLUR: BackgroundBlur = { px: 0, space: "view" };
 let shownKey: string | null = null;
 let loading: AbortController | null = null;
@@ -37,31 +43,52 @@ let lastLoaded: { key: string; image: Blob } | null = null;
 const BLUR_DEBOUNCE_MS = 200;
 let shownImageKey: string | null = null;
 let blurTimer: ReturnType<typeof setTimeout> | null = null;
-let lastBlurred: { key: string; image: Blob } | null = null;
+let lastBlurred: { key: string; result: BlurredBackground } | null = null;
 
 async function blurredBackground(displayKey: string, image: Blob, blur: BackgroundBlur) {
-  if (lastBlurred?.key === displayKey) return lastBlurred.image;
-  const rendered = await renderBlurredBackground(image, blur.px, blur.space);
-  lastBlurred = { key: displayKey, image: rendered };
-  return rendered;
+  if (lastBlurred?.key === displayKey) return lastBlurred.result;
+  const result = await renderBlurredBackground(
+    image,
+    blur.px,
+    blur.space,
+    undefined,
+    () => shownKey !== displayKey,
+  );
+  if (result !== null) lastBlurred = { key: displayKey, result };
+  return result;
+}
+
+/**
+ * The picture is decoded before it replaces the one on screen, so there is no empty frame between
+ * them. A picture that stopped being wanted while it decoded is dropped.
+ */
+async function reveal(displayKey: string, image: Blob, displaySize: DisplaySize | null) {
+  const url = URL.createObjectURL(image);
+  if (typeof Image !== "undefined") {
+    const probe = new Image();
+    probe.src = url;
+    await probe.decode().catch(() => undefined);
+  }
+  if (shownKey !== displayKey) {
+    URL.revokeObjectURL(url);
+    return;
+  }
+  show(url, displaySize);
 }
 
 /** Shows `image` at `blur`. Only the picture still wanted (`shownKey`) is ever shown. */
 function present(displayKey: string, image: Blob, blur: BackgroundBlur, debounce: boolean): void {
   if (blur.px === 0) {
-    show(URL.createObjectURL(image));
+    void reveal(displayKey, image, null);
     return;
   }
   const render = () => {
     blurTimer = null;
     blurredBackground(displayKey, image, blur).then(
-      (rendered) => {
-        if (shownKey === displayKey) show(URL.createObjectURL(rendered));
-      },
-      // No canvas to blur on: the picture is better sharp than missing.
-      () => {
-        if (shownKey === displayKey) show(URL.createObjectURL(image));
-      },
+      (rendered) =>
+        rendered === null ? undefined : reveal(displayKey, rendered.blob, rendered.displaySize),
+      // No canvas to blur on, or the picture was dropped meanwhile: the sharp one is better than none.
+      () => (shownKey === displayKey ? reveal(displayKey, image, null) : undefined),
     );
   };
   if (debounce) blurTimer = setTimeout(render, BLUR_DEBOUNCE_MS);
@@ -77,10 +104,14 @@ function backgroundLayers(url: string): string {
   return `linear-gradient(${veil}, ${veil}), url("${url}")`;
 }
 
-function show(nextUrl: string | null): void {
+function show(nextUrl: string | null, displaySize: DisplaySize | null = null): void {
   const root = document.documentElement;
   if (nextUrl === null) root.style.removeProperty(THEME_BACKGROUND_VARIABLE);
   else root.style.setProperty(THEME_BACKGROUND_VARIABLE, backgroundLayers(nextUrl)); // fork: theme look
+  // fork: a blurred copy made smaller than the picture is still shown at the picture's own size
+  if (displaySize === null) root.style.removeProperty(NATURAL_SIZE_VARIABLE);
+  else
+    root.style.setProperty(NATURAL_SIZE_VARIABLE, `${displaySize.width}px ${displaySize.height}px`);
   if (nextUrl === null) delete root.dataset.themeBackground; // fork: theme look
   else root.dataset.themeBackground = ""; // fork: theme look
   if (objectUrl !== null) URL.revokeObjectURL(objectUrl);
@@ -124,6 +155,26 @@ export async function loadPublishedThemeBackground(
 
 const storedKey = (environmentId: EnvironmentId, hash: string) =>
   JSON.stringify([environmentId, "stored", hash]);
+
+/**
+ * fork: the picture shown for the theme published as `themeId` is now also the stored picture
+ * `hash`, because the server kept it. What is loaded and shown is renamed, so it is neither
+ * downloaded again nor replaced on screen.
+ */
+export function handOverLoadedBackground(themeId: string, hash: string): void {
+  const environmentId = appAtomRegistry.get(localEnvironmentIdAtom);
+  const revision = appAtomRegistry
+    .get(themeServerEnvironmentThemesAtom)
+    ?.find((theme) => theme.id === themeId)?.background;
+  if (environmentId === null || revision === undefined) return;
+  const from = JSON.stringify([environmentId, themeId, revision]);
+  const to = storedKey(environmentId, hash);
+  const rename = (key: string) => (key.startsWith(from) ? to + key.slice(from.length) : key);
+  if (lastLoaded?.key === from) lastLoaded = { key: to, image: lastLoaded.image };
+  if (lastBlurred !== null) lastBlurred = { ...lastBlurred, key: rename(lastBlurred.key) };
+  if (shownKey !== null) shownKey = rename(shownKey);
+  if (shownImageKey === from) shownImageKey = to;
+}
 
 /** fork: the picture the theme studio stored under `hash`, for its thumbnail. */
 export async function loadStoredThemeBackground(

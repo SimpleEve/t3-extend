@@ -45,7 +45,7 @@ import {
   withSchemeLook,
 } from "./studio.logic";
 import { themeBackgroundUpload } from "./backgroundUpload";
-import { transferPublishedBackground, useBackgroundTransfer } from "./backgroundTransfer";
+import { adoptPublishedBackground, useBackgroundTransfer } from "./backgroundTransfer";
 import { copyName, themeDisplayLabel } from "./themeDisplayLabel";
 import { useThemeStudioDraft, useThemeStudioIntent } from "./themeStudioStore";
 
@@ -116,8 +116,14 @@ export function useThemeStudio() {
       ? NO_UPLOAD_PERMISSION
       : themeBackgroundUpload.createUploadUrl.permissionAtom(environmentId),
   );
+  const canAdopt = useAtomValue(
+    environmentId === null
+      ? NO_UPLOAD_PERMISSION
+      : themeBackgroundUpload.adoptPublished.permissionAtom(environmentId),
+  );
   const transferring = useBackgroundTransfer((state) => state.pending.has(working.id));
-  const transferFailed = useBackgroundTransfer((state) => state.failed.has(working.id));
+  const failedTransfer = useBackgroundTransfer((state) => state.failed.has(working.id));
+  const clearTransferFailed = useBackgroundTransfer((state) => state.clearFailed);
   // A picture published beside a theme is not stored in the look, and goes with the theme's id.
   const hasFileBackground = (theme: ThemeDefinition) =>
     theme.look?.background === undefined &&
@@ -126,13 +132,21 @@ export function useThemeStudio() {
   // A stored image chosen in the studio, one published beside the theme, or one on its way.
   const background =
     working.look?.background !== undefined || hasFileBackground(working) || transferring;
-  // The theme's picture cannot be copied for an edit, so this connection can only look at it.
-  const backgroundLocked = hasFileBackground(working) && !canUpload;
+  // The theme's picture cannot be kept for an edit, so this connection can only look at it.
+  const backgroundLocked = hasFileBackground(working) && !canAdopt;
+  // A copy that failed to get its picture says so until it has one, or has none to lose.
+  const transferFailed = failedTransfer && working.look?.background === undefined;
 
-  // An edit of a theme with a picture beside it starts a copy; the copy stores its own picture.
+  // The first edit of a theme with a picture beside it starts a copy; the server keeps the picture
+  // for that copy, and the copy records which one.
   const keepFileBackground = (forked: ThemeDefinition, source: ThemeDefinition) => {
-    if (forked.id !== source.id && hasFileBackground(source) && canUpload) {
-      void transferPublishedBackground(forked.id, source.id);
+    if (
+      forked.id !== source.id &&
+      forked.look?.background === undefined &&
+      hasFileBackground(source) &&
+      canAdopt
+    ) {
+      void adoptPublishedBackground(forked.id, source.id);
     }
   };
 
@@ -158,8 +172,11 @@ export function useThemeStudio() {
       const colors = schemeColors(scheme, editAppearance) ?? scheme.colors;
       return withSchemeColors(scheme, editAppearance, update(colors));
     });
-  const setLook = <K extends keyof ThemeLook>(key: K, value: ThemeLook[K] | undefined) =>
+  const setLook = <K extends keyof ThemeLook>(key: K, value: ThemeLook[K] | undefined) => {
+    // Choosing or removing a picture answers a failed copy of the theme's own.
+    if (key === "background") clearTransferFailed(working.id);
     edit((scheme) => withSchemeLook(scheme, key, value));
+  };
   const setCss = (css: string) => edit((scheme) => withSchemeCss(scheme, css));
 
   // A color edit also rewrites derived roles, so cancelling restores the whole draft.
@@ -172,6 +189,10 @@ export function useThemeStudio() {
   };
 
   const previewing = hovered ?? draft;
+  // While the server keeps a copy's picture, the preview goes on showing the one it came from.
+  const pendingSource = useBackgroundTransfer((state) =>
+    previewing === null ? undefined : state.pending.get(previewing.id),
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- paints the draft or hovered preset on the document as a live preview, and restores the stored theme when there is none
   useEffect(() => {
     if (previewing === null) {
@@ -186,8 +207,9 @@ export function useThemeStudio() {
       appearance,
       previewing.css,
       previewing.look,
+      pendingSource,
     );
-  }, [previewing, resolvedTheme]);
+  }, [previewing, resolvedTheme, pendingSource]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- leaving the page must not leave a preview painted
   useEffect(
     () => () => {
@@ -418,6 +440,7 @@ export function useThemeStudio() {
     preset,
     background,
     backgroundLocked,
+    transferring,
     transferFailed,
     canUpload,
     customThemes,

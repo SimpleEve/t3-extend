@@ -132,6 +132,7 @@ function LookSlider({
         value !== undefined ? (
           <SettingResetButton
             ariaLabel={t("Reset {label} to default", { label: t(title) })}
+            disabled={disabled}
             onClick={() => onChange(undefined)}
           />
         ) : null
@@ -153,7 +154,8 @@ function LookSlider({
             min={limit.min}
             onChange={(event) => {
               const next = Number(event.currentTarget.value);
-              if (Number.isInteger(next)) onChange(next);
+              // The default is "not set", the same as the reset button.
+              if (Number.isInteger(next)) onChange(next === limit.default ? undefined : next);
             }}
             step={limit.step}
             style={sliderStyle((shown - limit.min) / (limit.max - limit.min))}
@@ -760,6 +762,7 @@ function LookChoice<T extends string>({
         value !== undefined ? (
           <SettingResetButton
             ariaLabel={t("Reset {label} to default", { label: t(title) })}
+            disabled={disabled}
             onClick={() => onChange(undefined)}
           />
         ) : null
@@ -791,7 +794,18 @@ function LookChoice<T extends string>({
   );
 }
 
-/** Nine anchors laid out like the picture they place. */
+/** How far an arrow key moves through the nine anchors, which read left to right, top to bottom. */
+const POSITION_ARROW_STEPS: Readonly<Record<string, number>> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+  ArrowUp: -3,
+  ArrowDown: 3,
+};
+
+/**
+ * Nine anchors laid out like the picture they place. A radio group: one stop in the Tab order, the
+ * arrow keys move and choose, as native radios do.
+ */
 function PositionGrid({
   value,
   onChange,
@@ -804,18 +818,31 @@ function PositionGrid({
   label: string;
 }) {
   const t = useT();
+  const buttons = useRef<Array<HTMLButtonElement | null>>([]);
+  const count = THEME_BACKGROUND_POSITIONS.length;
   return (
     <div
       aria-label={label}
       className="grid grid-cols-3 gap-1 rounded-md border border-border/70 bg-muted/40 p-1"
+      onKeyDown={(event) => {
+        const step = POSITION_ARROW_STEPS[event.key];
+        if (step === undefined || disabled) return;
+        event.preventDefault();
+        const current = THEME_BACKGROUND_POSITIONS.indexOf(value);
+        const next = (current + step + count) % count;
+        const target = THEME_BACKGROUND_POSITIONS[next];
+        if (target === undefined) return;
+        onChange(target);
+        buttons.current[next]?.focus();
+      }}
       role="radiogroup"
     >
-      {THEME_BACKGROUND_POSITIONS.map((position) => {
+      {THEME_BACKGROUND_POSITIONS.map((position, index) => {
         const selected = position === value;
         return (
           <button
             aria-checked={selected}
-            aria-label={t(BACKGROUND_POSITION_LABELS[position])}
+            aria-label={t(BACKGROUND_POSITION_LABELS[position], undefined, "image position")}
             className={cn(
               "size-5 rounded-xs border border-border/70 bg-background outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50",
               selected && "border-primary bg-primary",
@@ -823,7 +850,11 @@ function PositionGrid({
             disabled={disabled}
             key={position}
             onClick={() => onChange(position)}
+            ref={(element) => {
+              buttons.current[index] = element;
+            }}
             role="radio"
+            tabIndex={selected ? 0 : -1}
             type="button"
           />
         );
@@ -936,14 +967,19 @@ function BackgroundSection({ studio }: { studio: Studio }) {
           {studio.backgroundLocked ? (
             <p className="text-muted-foreground">
               {t(
-                "This image comes with the theme file, and this connection cannot copy it to the server. Set the image options in the theme file.",
+                "This image comes with the theme file, and this connection cannot add it to the studio's image library. Set the image options in the theme file.",
               )}
+            </p>
+          ) : null}
+          {studio.transferring ? (
+            <p aria-live="polite" className="text-muted-foreground">
+              {t("Adding the image to the studio's image library…")}
             </p>
           ) : null}
           {studio.transferFailed ? (
             <p aria-live="polite" className="text-destructive">
               {t(
-                "The theme's image could not be copied to this server, so this copy has no background image. Choose an image to add one.",
+                "The theme's image could not be added to the studio's image library, so this copy has no background image. Choose an image to add one.",
               )}
             </p>
           ) : null}
@@ -976,7 +1012,7 @@ function BackgroundSection({ studio }: { studio: Studio }) {
         description={t(
           "How the image fills the window. Fill crops the edges; Fit inside shows all of it.",
         )}
-        disabled={locked || !studio.background}
+        disabled={locked}
         id="theme-studio-background-fit"
         labels={BACKGROUND_FIT_LABELS}
         onChange={(value) => studio.setLook("backgroundFit", value)}
@@ -992,13 +1028,14 @@ function BackgroundSection({ studio }: { studio: Studio }) {
           look?.backgroundPosition !== undefined ? (
             <SettingResetButton
               ariaLabel={t("Reset {label} to default", { label: t("Image position") })}
+              disabled={locked}
               onClick={() => studio.setLook("backgroundPosition", undefined)}
             />
           ) : null
         }
         control={
           <PositionGrid
-            disabled={locked || !studio.background}
+            disabled={locked}
             label={t("Image position")}
             onChange={(value) =>
               studio.setLook(
@@ -1015,7 +1052,7 @@ function BackgroundSection({ studio }: { studio: Studio }) {
         description={t(
           "Whole window also lets the image show behind the sidebar, header and composer.",
         )}
-        disabled={locked || !studio.background}
+        disabled={locked}
         id="theme-studio-background-scope"
         labels={BACKGROUND_SCOPE_LABELS}
         onChange={(value) => studio.setLook("backgroundScope", value)}

@@ -1,91 +1,178 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { renderBlurredBackground, type BlurEnvironment, type BlurSurface } from "./backgroundBlur";
+import {
+  readImageSize,
+  renderBlurredBackground,
+  type BlurEnvironment,
+  type BlurSurface,
+} from "./backgroundBlur";
 
 // fork: the canvas steps of the blur, on a recording stand-in for the canvas.
 
-function environment(options: { filter: boolean; width: number; height: number }) {
-  const surfaces: Array<{
-    width: number;
-    height: number;
-    draws: number[][];
-    ctx: { filter?: string };
-    freed: boolean;
-  }> = [];
+type Recorded = {
+  width: number;
+  height: number;
+  draws: number[][];
+  ctx: { filter?: string; getImageData?: () => { data: number[] } };
+  freed: boolean;
+  blobTypes: string[];
+};
+
+function environment(options: {
+  filter?: boolean;
+  width: number;
+  height: number;
+  headerKnown?: boolean;
+  view?: { width: number; height: number; ratio: number };
+  /** The types toBlob answers with, per call. */
+  encoded?: string[];
+  alpha?: number;
+}) {
+  const surfaces: Recorded[] = [];
   const close = vi.fn();
+  const decodes: Array<{ width: number; height: number } | undefined> = [];
+  const encoded = [...(options.encoded ?? ["image/webp"])];
   const env: BlurEnvironment = {
-    decode: async () => ({
-      width: options.width,
-      height: options.height,
-      source: "decoded",
-      close,
-    }),
+    size: async () =>
+      options.headerKnown === false ? null : { width: options.width, height: options.height },
+    decode: async (_image, size) => {
+      decodes.push(size);
+      return {
+        width: size?.width ?? options.width,
+        height: size?.height ?? options.height,
+        source: "decoded",
+        close,
+      };
+    },
+    viewport: () => options.view ?? { width: 1440, height: 900, ratio: 1 },
     surface: (width, height): BlurSurface => {
-      const record = {
+      const record: Recorded = {
         width,
         height,
-        draws: [] as number[][],
+        draws: [],
         ctx: {
-          // A canvas that cannot filter has no such property at all.
-          ...(options.filter ? { filter: "none" } : {}),
-          imageSmoothingEnabled: false,
-          imageSmoothingQuality: "low" as const,
-          drawImage: (_image: unknown, ...rest: number[]) => {
-            record.draws.push(rest);
-          },
+          ...(options.filter === false ? {} : { filter: "none" }),
+          getImageData: () => ({ data: [0, 0, 0, options.alpha ?? 255] }),
         },
         freed: false,
+        blobTypes: [],
       };
-      surfaces.push(record as never);
+      surfaces.push(record);
+      const ctx = {
+        ...record.ctx,
+        imageSmoothingEnabled: false,
+        imageSmoothingQuality: "low" as const,
+        drawImage: (_image: unknown, ...rest: number[]) => {
+          record.draws.push(rest);
+        },
+      };
+      record.ctx = ctx;
       return {
-        ctx: record.ctx as never,
+        ctx: ctx as never,
         source: `surface-${surfaces.length}`,
-        toBlob: async (type) => new Blob(["blurred"], { type }),
+        toBlob: async (type) => {
+          record.blobTypes.push(type);
+          return new Blob(["blurred"], { type: encoded.shift() ?? type });
+        },
         free: () => {
           record.freed = true;
         },
       };
     },
   };
-  return { env, surfaces, close };
+  return { env, surfaces, close, decodes };
 }
 
+const blurFilter = (surfaces: Recorded[]) =>
+  surfaces.find((surface) => surface.ctx.filter?.startsWith("blur"))?.ctx.filter;
+
 describe("renderBlurredBackground", () => {
-  it("blurs a padded copy with the canvas filter, crops it back, and gives every canvas back", async () => {
-    const { env, surfaces, close } = environment({ filter: true, width: 2880, height: 1620 });
+  it("decodes straight to about the window's size, blurs a padded copy, crops it back, and gives every canvas back", async () => {
+    // A 4000 px wide picture on a 1440 px window at 1x needs 1440 px, not 4000.
+    const { env, surfaces, close, decodes } = environment({ width: 4000, height: 2500 });
     const result = await renderBlurredBackground(new Blob(["x"]), 8, "view", env);
 
-    expect(result.type).toBe("image/webp");
-    // 8 px at a 1440 px window is 16 px on a picture twice as wide; the margin is three radii.
-    const [out, probe, padded, blurred] = surfaces;
-    expect(probe).toMatchObject({ width: 1, height: 1 });
-    expect(out).toMatchObject({ width: 2880, height: 1620 });
-    expect(padded).toMatchObject({ width: 2880 + 96, height: 1620 + 96 });
-    expect(blurred?.ctx.filter).toBe("blur(16px)");
+    expect(result?.blob.type).toBe("image/webp");
+    expect(result?.displaySize).toBeNull();
+    expect(decodes).toEqual([{ width: 1440, height: 900 }]);
+    // 8 px at a 1440 px window is 8 px on a 1440 px canvas; the margin is three radii.
+    const [out, , padded, blurred] = surfaces;
+    expect(out).toMatchObject({ width: 1440, height: 900 });
+    expect(padded).toMatchObject({ width: 1440 + 48, height: 900 + 48 });
+    expect(blurFilter(surfaces)).toBe("blur(8px)");
+    expect(blurred?.draws).toEqual([[0, 0]]);
     // The picture, four stretched edges and four corners are drawn before blurring.
     expect(padded?.draws).toHaveLength(9);
-    expect(padded?.draws[1]).toEqual([0, 0, 1, 1620, 0, 48, 48, 1620]);
-    // The blurred canvas is cropped back to the picture's own size.
-    expect(out?.draws).toEqual([[48, 48, 2880, 1620, 0, 0, 2880, 1620]]);
+    expect(padded?.draws[1]).toEqual([0, 0, 1, 900, 0, 24, 24, 900]);
+    expect(out?.draws).toEqual([[24, 24, 1440, 900, 0, 0, 1440, 900]]);
     expect(surfaces.every((surface) => surface.freed)).toBe(true);
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it("measures the radius in the picture's own pixels for one shown at its own size", async () => {
-    const { env, surfaces } = environment({ filter: true, width: 2000, height: 1000 });
-    await renderBlurredBackground(new Blob(["x"]), 5, "image", env);
-    expect(surfaces.find((surface) => surface.ctx.filter?.startsWith("blur"))?.ctx.filter).toBe(
-      "blur(5px)",
-    );
+  it("asks for more pixels on a denser screen, but never more than the picture has or 4096", async () => {
+    const dense = environment({
+      width: 6000,
+      height: 4000,
+      view: { width: 1440, height: 900, ratio: 2 },
+    });
+    await renderBlurredBackground(new Blob(["x"]), 4, "view", dense.env);
+    expect(dense.decodes).toEqual([{ width: 2880, height: 1920 }]);
+
+    const small = environment({ width: 800, height: 500 });
+    await renderBlurredBackground(new Blob(["x"]), 4, "view", small.env);
+    expect(small.decodes).toEqual([undefined]);
+
+    const huge = environment({
+      width: 6000,
+      height: 4000,
+      view: { width: 5000, height: 3000, ratio: 2 },
+    });
+    await renderBlurredBackground(new Blob(["x"]), 4, "view", huge.env);
+    expect(huge.decodes[0]?.width).toBe(4096);
   });
 
-  it("works on a smaller copy of a very large picture", async () => {
-    const { env, surfaces } = environment({ filter: true, width: 8192, height: 4096 });
-    await renderBlurredBackground(new Blob(["x"]), 10, "view", env);
-    expect(surfaces[0]).toMatchObject({ width: 4096, height: 2048 });
-    expect(surfaces.find((surface) => surface.ctx.filter?.startsWith("blur"))?.ctx.filter).toBe(
-      `blur(${(10 * 4096) / 1440}px)`,
-    );
+  it("does a wide blur on a smaller canvas and stretches it back, so memory and time stay bounded", async () => {
+    const { env, surfaces, decodes } = environment({
+      width: 2880,
+      height: 1800,
+      view: { width: 1440, height: 900, ratio: 2 },
+    });
+    await renderBlurredBackground(new Blob(["x"]), 20, "view", env);
+    // 20 px at 1440 is 40 px on 2880 canvas pixels: done on a canvas a fifth the size at 8 px.
+    expect(decodes).toEqual([{ width: 576, height: 360 }]);
+    expect(blurFilter(surfaces)).toBe("blur(8px)");
+  });
+
+  it("keeps the size of a picture shown at its own size, and says so when it had to be made smaller", async () => {
+    const own = environment({ width: 2000, height: 1000 });
+    const kept = await renderBlurredBackground(new Blob(["x"]), 5, "image", own.env);
+    expect(blurFilter(own.surfaces)).toBe("blur(5px)");
+    expect(kept?.displaySize).toBeNull();
+
+    const big = environment({ width: 6000, height: 4000 });
+    const shrunk = await renderBlurredBackground(new Blob(["x"]), 5, "image", big.env);
+    expect(big.decodes).toEqual([{ width: 4096, height: 2731 }]);
+    expect(shrunk?.displaySize).toEqual({ width: 6000, height: 4000 });
+  });
+
+  it("decodes the picture whole when its header cannot be read", async () => {
+    const { env, decodes, surfaces } = environment({
+      width: 1000,
+      height: 500,
+      headerKnown: false,
+    });
+    await renderBlurredBackground(new Blob(["x"]), 4, "view", env);
+    expect(decodes).toEqual([undefined]);
+    expect(surfaces.at(0)).toMatchObject({ width: 1000, height: 500 });
+  });
+
+  it("stops after decoding when the picture is no longer wanted, and still gives everything back", async () => {
+    const { env, surfaces, close } = environment({ width: 2000, height: 1000 });
+    await expect(
+      renderBlurredBackground(new Blob(["x"]), 4, "view", env, () => true),
+    ).resolves.toBeNull();
+    expect(surfaces.every((surface) => surface.freed)).toBe(true);
+    expect(close).toHaveBeenCalledTimes(1);
   });
 
   it("shrinks and stretches back when the canvas has no filter", async () => {
@@ -97,24 +184,125 @@ describe("renderBlurredBackground", () => {
     expect(surfaces.every((surface) => surface.freed)).toBe(true);
   });
 
+  it("falls back to JPEG for a picture without transparency when WebP cannot be encoded, and keeps the PNG when it has some", async () => {
+    // The browser answered the WebP request with a PNG.
+    const opaque = environment({ width: 1000, height: 500, encoded: ["image/png", "image/jpeg"] });
+    const jpeg = await renderBlurredBackground(new Blob(["x"]), 4, "view", opaque.env);
+    expect(jpeg?.blob.type).toBe("image/jpeg");
+
+    const see = environment({ width: 1000, height: 500, encoded: ["image/png"], alpha: 120 });
+    const png = await renderBlurredBackground(new Blob(["x"]), 4, "view", see.env);
+    expect(png?.blob.type).toBe("image/png");
+  });
+
   it("gives the canvases back when drawing fails", async () => {
-    const { env, surfaces, close } = environment({ filter: true, width: 100, height: 100 });
+    const { env, surfaces, close } = environment({ width: 100, height: 100 });
     const failing: BlurEnvironment = {
       ...env,
-      surface: (width, height) => {
-        const surface = env.surface(width, height);
-        return {
-          ...surface,
-          toBlob: async () => {
-            throw new Error("no blob");
-          },
-        };
-      },
+      surface: (width, height) => ({
+        ...env.surface(width, height),
+        toBlob: async () => {
+          throw new Error("no blob");
+        },
+      }),
     };
     await expect(renderBlurredBackground(new Blob(["x"]), 4, "view", failing)).rejects.toThrow(
       "no blob",
     );
     expect(surfaces.every((surface) => surface.freed)).toBe(true);
     expect(close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("readImageSize", () => {
+  const png = (width: number, height: number) => {
+    const bytes = new Uint8Array(33);
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+    new DataView(bytes.buffer).setUint32(16, width);
+    new DataView(bytes.buffer).setUint32(20, height);
+    return bytes;
+  };
+  const text = (value: string) => [...value].map((char) => char.charCodeAt(0));
+
+  it("reads a PNG", () => {
+    expect(readImageSize(png(6000, 4000))).toEqual({ width: 6000, height: 4000 });
+  });
+
+  it("reads the three WebP kinds", () => {
+    const riff = (chunk: string, payload: number[]) =>
+      Uint8Array.from([
+        ...text("RIFF"),
+        0,
+        0,
+        0,
+        0,
+        ...text("WEBP"),
+        ...text(chunk),
+        0,
+        0,
+        0,
+        0,
+        ...payload,
+      ]);
+    // VP8X stores width-1 and height-1 as 24-bit numbers after 4 flag bytes.
+    const extended = riff("VP8X", [0, 0, 0, 0, 0xff, 0x0f, 0, 0x8f, 0x07, 0]);
+    expect(readImageSize(extended)).toEqual({ width: 4096, height: 1936 });
+    // VP8L packs both into 14 bits each after a signature byte.
+    const bits = (3000 - 1) | ((2000 - 1) << 14);
+    const lossless = riff("VP8L", [
+      0x2f,
+      bits & 0xff,
+      (bits >> 8) & 0xff,
+      (bits >> 16) & 0xff,
+      (bits >>> 24) & 0xff,
+    ]);
+    expect(readImageSize(lossless)).toEqual({ width: 3000, height: 2000 });
+    // VP8 (lossy) has a 3-byte frame tag, a start code, then 14-bit width and height.
+    const lossy = riff("VP8 ", [0, 0, 0, 0x9d, 0x01, 0x2a, 0x40, 0x06, 0xb0, 0x04]);
+    expect(readImageSize(lossy)).toEqual({ width: 1600, height: 1200 });
+  });
+
+  it("walks past other JPEG segments to the frame header", () => {
+    const jpeg = Uint8Array.from([
+      0xff,
+      0xd8,
+      0xff,
+      0xe1,
+      0x00,
+      0x08,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0, // an EXIF-like segment of 8 bytes
+      0xff,
+      0xc0,
+      0x00,
+      0x11,
+      0x08,
+      0x0f,
+      0xa0,
+      0x17,
+      0x70,
+      0x03,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+    ]);
+    // Height 0x0fa0 = 4000, width 0x1770 = 6000.
+    expect(readImageSize(jpeg)).toEqual({ width: 6000, height: 4000 });
+  });
+
+  it("answers null for anything else or a header cut short", () => {
+    expect(readImageSize(Uint8Array.from(text("GIF89a....")))).toBeNull();
+    expect(readImageSize(Uint8Array.from([0x89, 0x50, 0x4e, 0x47]))).toBeNull();
+    expect(readImageSize(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 4]))).toBeNull();
   });
 });

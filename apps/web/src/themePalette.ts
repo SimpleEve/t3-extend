@@ -1788,6 +1788,7 @@ export function applyThemeColorPreview(
   appearance: ThemeAppearance,
   css?: string,
   look?: ThemeLook, // fork: theme look
+  backgroundThemeId?: string, // fork: a copy still shows the picture beside the theme it came from
 ): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -1801,7 +1802,7 @@ export function applyThemeColorPreview(
   applyContextChipVariables(root, colors);
   applyThemeCss(css);
   applyThemeLook(look); // fork: theme look
-  applyThemeBackground(undefined, look?.background, themeLookBackgroundBlur(look)); // fork: a stored image
+  applyThemeBackground(backgroundThemeId, look?.background, themeLookBackgroundBlur(look)); // fork: a stored image
   setThemePreviewAppearance(appearance);
 }
 

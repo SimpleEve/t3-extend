@@ -119,9 +119,28 @@ describe("look values", () => {
     expect(themeLooksEqual(withRadius, { radius: 2 })).toBe(true);
     expect(themeLooksEqual(withRadius, { radius: 3 })).toBe(false);
     expect(themeLooksEqual(undefined, {})).toBe(true);
-    expect(themeLooksEqual({ backgroundOpacity: 30 }, { backgroundOpacity: 35 })).toBe(false);
-    expect(themeLooksEqual({ backgroundOpacity: 30 }, undefined)).toBe(false);
+    expect(themeLooksEqual({ backgroundOpacity: 40 }, { backgroundOpacity: 35 })).toBe(false);
+    expect(themeLooksEqual({ backgroundOpacity: 40 }, undefined)).toBe(false);
     expect(withThemeLookValue(withRadius, "radius", undefined)).toBeUndefined();
+  });
+
+  it("does not keep a setting that is set to its default, and reads an explicit default as none", () => {
+    expect(
+      withThemeLookValue({ radius: 2 }, "radius", THEME_LOOK_LIMITS.radius.default),
+    ).toBeUndefined();
+    expect(withThemeLookValue({ backgroundBlur: 6 }, "backgroundBlur", 0)).toBeUndefined();
+    expect(withThemeLookValue({ radius: 2 }, "backgroundFit", "cover")).toEqual({ radius: 2 });
+    expect(withThemeLookValue(undefined, "backgroundPosition", "center")).toBeUndefined();
+    expect(withThemeLookValue(undefined, "backgroundOpacity", 30)).toBeUndefined();
+    expect(withThemeLookValue(undefined, "backgroundOpacity", 35)).toEqual({
+      backgroundOpacity: 35,
+    });
+    // A theme file that says the default out loud is the same look as one that does not.
+    expect(themeLooksEqual({ backgroundFit: "cover", radius: 8 }, undefined)).toBe(true);
+    expect(themeLooksEqual({ backgroundOpacity: 30 }, {})).toBe(true);
+    expect(themeLooksEqual({ backgroundFit: "contain" }, { backgroundFit: "cover" })).toBe(false);
+    // chatWidth has no default of its own: unset follows the user's setting.
+    expect(themeLooksEqual({ chatWidth: "comfortable" }, undefined)).toBe(false);
   });
 });
 
@@ -192,14 +211,14 @@ describe("themeLookCssVariables", () => {
       "--theme-background-position": null,
     });
     expect(themeLookCssVariables({ backgroundFit: "tile" })).toMatchObject({
-      "--theme-background-size": "auto",
+      "--theme-background-size": "var(--theme-background-natural, auto)",
       "--theme-background-repeat": "repeat",
     });
     expect(themeLookCssVariables({ backgroundFit: "stretch" })["--theme-background-size"]).toBe(
       "100% 100%",
     );
     expect(themeLookCssVariables({ backgroundFit: "center" })).toMatchObject({
-      "--theme-background-size": "auto",
+      "--theme-background-size": "var(--theme-background-natural, auto)",
       "--theme-background-repeat": "no-repeat",
     });
     expect(themeLookCssVariables({ backgroundPosition: "bottom-right" })).toMatchObject({

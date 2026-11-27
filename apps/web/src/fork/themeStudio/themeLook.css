@@ -5,13 +5,17 @@
  * Fit, anchor and scope come from the look: size, repeat and position variables, and data-theme-scope.
  */
 /*
- * Both layers are positioned on the viewport, so the image lines up behind the sidebar and the chat.
+ * Every layer is positioned on the viewport, so the image lines up behind the sidebar and the chat.
  * The root part has to count: the dark body rule (`html.dark body { background }`) resets the image.
+ * The picture is painted on the body, and on one more layer: the conversation, or, when panels are
+ * see-through, the whole chat column, so the header has it behind it too. Never on both: a picture
+ * with transparent areas would show the veil of each layer stacked.
  */
 :root[data-theme-background] body,
-:root[data-theme-background] [data-workspace-area="conversation"],
-/* The header sits on an opaque page color; with see-through panels it needs the picture behind it too. */
-:root:is([data-theme-glass], [data-theme-scope="window"])[data-theme-background] [data-chat-column] {
+:root[data-theme-background]:not([data-theme-glass], [data-theme-scope="window"])
+  [data-workspace-area="conversation"],
+:root:is([data-theme-glass], [data-theme-scope="window"])[data-theme-background]
+  [data-chat-column] {
   background-image: var(--theme-background-image);
   background-position: var(--theme-background-position, center);
   background-size: var(--theme-background-size, cover);
@@ -19,9 +23,21 @@
   background-attachment: fixed;
 }
 
-/* Image over the whole window: panels are see-through without glass, and not blurred, which keeps scrolling cheap. */
+/* The column paints the picture, so the conversation inside it must not cover it with the page color. */
+:root:is([data-theme-glass], [data-theme-scope="window"])[data-theme-background]
+  [data-workspace-area="conversation"] {
+  background-color: transparent;
+}
+
+/*
+ * Image over the whole window: the sidebar and header are see-through without glass, and the
+ * composer, which floats over the messages, a good deal less so, with a small blur to keep the
+ * messages behind it from showing through its text.
+ */
 :root[data-theme-scope="window"] {
-  --theme-window-alpha: 60%;
+  --theme-window-alpha: 80%;
+  --theme-window-composer-alpha: 90%;
+  --theme-window-composer-blur: 8px;
 }
 
 :root:is([data-theme-glass], [data-theme-scope="window"])[data-theme-background]
@@ -36,7 +52,7 @@
 }
 
 :root:is([data-theme-glass], [data-theme-scope="window"])[data-theme-background]
-  :is([data-chat-header], [data-slot="composer-host"]) {
+  [data-chat-header] {
   background-color: color-mix(
     in srgb,
     var(--background) var(--theme-panel-alpha, var(--theme-window-alpha, 100%)),
@@ -46,9 +62,55 @@
   backdrop-filter: blur(var(--theme-panel-blur, 0px)) saturate(1.1);
 }
 
-/* Without glass there is nothing to blur, so the panels carry no backdrop filter at all. */
-:root[data-theme-scope="window"]:not([data-theme-glass])[data-theme-background]
+:root:is([data-theme-glass], [data-theme-scope="window"])[data-theme-background]
+  [data-slot="composer-host"] {
+  background-color: color-mix(
+    in srgb,
+    var(--background) var(--theme-panel-alpha, var(--theme-window-composer-alpha, 100%)),
+    transparent
+  ) !important;
+  -webkit-backdrop-filter: blur(var(--theme-panel-blur, var(--theme-window-composer-blur, 0px)))
+    saturate(1.1);
+  backdrop-filter: blur(var(--theme-panel-blur, var(--theme-window-composer-blur, 0px)))
+    saturate(1.1);
+}
+
+/*
+ * Muted text on a see-through panel sits on whatever the picture is, so it is lifted toward the main
+ * text color. Stock muted text is about 4.1:1 on a solid panel; over a bright picture it would be less.
+ */
+:root:is([data-theme-glass], [data-theme-scope="window"])[data-theme-background]
   :is([data-slot="sidebar-inner"], [data-chat-header], [data-slot="composer-host"]) {
+  --contrast-muted-foreground: color-mix(
+    in oklab,
+    var(--contrast-foreground) var(--theme-muted-lift, 50%),
+    var(--muted-foreground)
+  );
+  --contrast-secondary-label: color-mix(
+    in oklab,
+    var(--contrast-foreground) var(--theme-muted-lift, 50%),
+    var(--secondary-label)
+  );
+  --contrast-placeholder: color-mix(
+    in oklab,
+    var(--contrast-foreground) var(--theme-muted-lift, 50%),
+    var(--placeholder)
+  );
+  --contrast-icon-muted: color-mix(
+    in oklab,
+    var(--contrast-foreground) var(--theme-muted-lift, 50%),
+    var(--icon-muted)
+  );
+  --contrast-sidebar-muted-foreground: color-mix(
+    in oklab,
+    var(--contrast-sidebar-foreground) var(--theme-muted-lift, 50%),
+    var(--sidebar-muted-foreground)
+  );
+}
+
+/* Without glass the sidebar and header have nothing to blur, so they carry no backdrop filter at all. */
+:root[data-theme-scope="window"]:not([data-theme-glass])[data-theme-background]
+  :is([data-slot="sidebar-inner"], [data-chat-header]) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
