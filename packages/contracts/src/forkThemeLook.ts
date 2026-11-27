@@ -18,6 +18,29 @@ export const THEME_LOOK_LIMITS = {
   glass: { min: 0, max: 100, step: 5, default: 0 },
   /** Percent of the background image that shows through; the rest is covered by the theme's own background color. */
   backgroundOpacity: { min: 0, max: 100, step: 5, default: 30 },
+  /** Blur of the background image in px, as seen at a 1440 px wide window. */
+  backgroundBlur: { min: 0, max: 20, step: 1, default: 0 },
+} as const;
+
+/** How a background image fills the window: crop to cover, show whole, stretch, tile, or keep its size. */
+export const THEME_BACKGROUND_FITS = ["cover", "contain", "stretch", "tile", "center"] as const;
+export const THEME_BACKGROUND_POSITIONS = [
+  "top-left",
+  "top",
+  "top-right",
+  "left",
+  "center",
+  "right",
+  "bottom-left",
+  "bottom",
+  "bottom-right",
+] as const;
+/** `chat` paints the image behind the conversation; `window` also lets it show behind the panels. */
+export const THEME_BACKGROUND_SCOPES = ["chat", "window"] as const;
+export const THEME_BACKGROUND_DEFAULTS = {
+  fit: "cover",
+  position: "center",
+  scope: "chat",
 } as const;
 
 /** The most a background image may weigh; the server refuses more, and the studio checks first. */
@@ -59,6 +82,10 @@ export const ThemeLook = Schema.Struct({
   /** Hash of an image the environment stores for this theme's background. */
   background: Schema.optional(ThemeLookBackground),
   backgroundOpacity: Schema.optional(ranged(THEME_LOOK_LIMITS.backgroundOpacity)),
+  backgroundBlur: Schema.optional(ranged(THEME_LOOK_LIMITS.backgroundBlur)),
+  backgroundFit: Schema.optional(Schema.Literals(THEME_BACKGROUND_FITS)),
+  backgroundPosition: Schema.optional(Schema.Literals(THEME_BACKGROUND_POSITIONS)),
+  backgroundScope: Schema.optional(Schema.Literals(THEME_BACKGROUND_SCOPES)),
 });
 export type ThemeLook = typeof ThemeLook.Type;
 
@@ -89,6 +116,10 @@ export const THEME_LOOK_KEYS = [
   "glass",
   "background",
   "backgroundOpacity",
+  "backgroundBlur",
+  "backgroundFit",
+  "backgroundPosition",
+  "backgroundScope",
 ] as const satisfies ReadonlyArray<keyof ThemeLook>;
 export type ThemeLookKey = (typeof THEME_LOOK_KEYS)[number];
 function isThemeLookKey(key: string): key is ThemeLookKey {

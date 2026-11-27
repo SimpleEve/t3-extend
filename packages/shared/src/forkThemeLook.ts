@@ -1,5 +1,8 @@
 import {
+  THEME_BACKGROUND_FITS,
   THEME_BACKGROUND_HASH_PATTERN,
+  THEME_BACKGROUND_POSITIONS,
+  THEME_BACKGROUND_SCOPES,
   THEME_LOOK_FONT_STACK_MAX_LENGTH,
   THEME_LOOK_FONT_STACK_PATTERN,
   THEME_LOOK_KEYS,
@@ -11,8 +14,25 @@ import {
 // fork: parsing and CSS for a theme's look. The limits live in contracts so the server schema,
 // the theme file importer and the sliders agree on one set of numbers.
 
-const CHAT_WIDTHS: ReadonlySet<string> = new Set(["comfortable", "wide", "full"]);
-const NUMERIC_KEYS = ["radius", "density", "shadow", "glass", "backgroundOpacity"] as const;
+const CHOICES = {
+  chatWidth: ["comfortable", "wide", "full"],
+  backgroundFit: THEME_BACKGROUND_FITS,
+  backgroundPosition: THEME_BACKGROUND_POSITIONS,
+  backgroundScope: THEME_BACKGROUND_SCOPES,
+} as const;
+type ChoiceLookKey = keyof typeof CHOICES;
+const CHOICE_KEYS = Object.keys(CHOICES) as ReadonlyArray<ChoiceLookKey>;
+const isChoiceKey = (key: string): key is ChoiceLookKey => key in CHOICES;
+const isChoice = (key: ChoiceLookKey, value: unknown): boolean =>
+  (CHOICES[key] as ReadonlyArray<unknown>).includes(value);
+const NUMERIC_KEYS = [
+  "radius",
+  "density",
+  "shadow",
+  "glass",
+  "backgroundOpacity",
+  "backgroundBlur",
+] as const;
 type NumericLookKey = (typeof NUMERIC_KEYS)[number];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -67,11 +87,14 @@ export function parseThemeLook(value: unknown): ThemeLook | undefined {
         throw new Error("The look background must be the 64-digit hash of a stored image.");
       }
       look[key] = entry;
-    } else if (key === "chatWidth") {
-      if (typeof entry !== "string" || !CHAT_WIDTHS.has(entry)) {
-        throw new Error('The look chatWidth must be "comfortable", "wide" or "full".');
+    } else if (isChoiceKey(key)) {
+      if (!isChoice(key, entry)) {
+        const names = CHOICES[key].map((name) => `"${name}"`);
+        throw new Error(
+          `The look ${key} must be ${names.slice(0, -1).join(", ")} or ${names.at(-1)}.`,
+        );
       }
-      look[key] = entry;
+      look[key] = entry as string;
     } else {
       const numericKey = key as NumericLookKey;
       if (!numberInRange(numericKey, entry)) {
@@ -91,8 +114,8 @@ export function sanitizeThemeLook(value: unknown): ThemeLook | undefined {
   if (isThemeLookFontStack(value.fontUi)) look.fontUi = value.fontUi;
   if (isThemeLookFontStack(value.fontCode)) look.fontCode = value.fontCode;
   if (isThemeLookBackground(value.background)) look.background = value.background;
-  if (typeof value.chatWidth === "string" && CHAT_WIDTHS.has(value.chatWidth)) {
-    look.chatWidth = value.chatWidth as ThemeLook["chatWidth"];
+  for (const key of CHOICE_KEYS) {
+    if (isChoice(key, value[key])) (look as Record<string, unknown>)[key] = value[key];
   }
   for (const key of NUMERIC_KEYS) {
     const entry = value[key];
@@ -174,8 +197,51 @@ export const THEME_LOOK_VARIABLES = [
   "--theme-panel-alpha",
   "--theme-panel-blur",
   THEME_BACKGROUND_VEIL_VARIABLE,
+  "--theme-background-position",
+  "--theme-background-size",
+  "--theme-background-repeat",
   ...THEME_LOOK_SHADOW_VARIABLES,
 ] as const;
+
+const BACKGROUND_POSITION_CSS: Readonly<
+  Record<(typeof THEME_BACKGROUND_POSITIONS)[number], string>
+> = {
+  "top-left": "left top",
+  top: "center top",
+  "top-right": "right top",
+  left: "left center",
+  center: "center",
+  right: "right center",
+  "bottom-left": "left bottom",
+  bottom: "center bottom",
+  "bottom-right": "right bottom",
+};
+
+const BACKGROUND_FIT_CSS: Readonly<
+  Record<(typeof THEME_BACKGROUND_FITS)[number], { size: string; repeat: string }>
+> = {
+  cover: { size: "cover", repeat: "no-repeat" },
+  contain: { size: "contain", repeat: "no-repeat" },
+  stretch: { size: "100% 100%", repeat: "no-repeat" },
+  tile: { size: "auto", repeat: "repeat" },
+  center: { size: "auto", repeat: "no-repeat" },
+};
+
+/** The blur a look asks of its background image, and the unit it is meant in. */
+export function themeLookBackgroundBlur(look: ThemeLook | undefined): {
+  readonly px: number;
+  readonly space: "view" | "image";
+} {
+  return {
+    px: look?.backgroundBlur ?? 0,
+    space: themeBackgroundBlurSpace(look?.backgroundFit),
+  };
+}
+
+/** Tiled and centered images keep their own size, so a blur radius means image pixels there. */
+export function themeBackgroundBlurSpace(fit: ThemeLook["backgroundFit"]): "view" | "image" {
+  return fit === "tile" || fit === "center" ? "image" : "view";
+}
 
 /** A null value means the variable must be removed so the app's own value shows. */
 export function themeLookCssVariables(
@@ -198,6 +264,14 @@ export function themeLookCssVariables(
     // Unset stays null: the image's own fallback applies the default.
     [THEME_BACKGROUND_VEIL_VARIABLE]:
       look?.backgroundOpacity === undefined ? null : themeBackgroundVeil(look.backgroundOpacity),
+    "--theme-background-position":
+      look?.backgroundPosition === undefined
+        ? null
+        : BACKGROUND_POSITION_CSS[look.backgroundPosition],
+    "--theme-background-size":
+      look?.backgroundFit === undefined ? null : BACKGROUND_FIT_CSS[look.backgroundFit].size,
+    "--theme-background-repeat":
+      look?.backgroundFit === undefined ? null : BACKGROUND_FIT_CSS[look.backgroundFit].repeat,
     ...Object.fromEntries(
       THEME_LOOK_SHADOW_VARIABLES.map((variable) => [
         variable,
