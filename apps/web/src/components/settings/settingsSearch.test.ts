@@ -160,6 +160,9 @@ describe("searchSettings", () => {
       "setting-glass-opacity",
       "theme-studio",
     ]);
+    // fork: the studio's image opacity slider
+    expect(searchSettings("veil")[0]?.id).toBe("theme-studio");
+    expect(searchSettings("图片不透明度")[0]?.id).toBe("theme-studio");
     expect(searchSettings("panel animations").map((item) => item.id)).toEqual(["panel-animations"]);
     expect(searchSettings("thè\u{1ab0}mes")[0]?.id).toBe("theme");
     const localeLowerCase = vi.spyOn(String.prototype, "toLocaleLowerCase").mockReturnValue("gıt");

@@ -24,8 +24,10 @@ let requested: { themeId: string | undefined; hash: string | undefined } = {
 // fork: the last image downloaded. A preview that is left again must not download a large image twice.
 let lastLoaded: { key: string; image: Blob } | null = null;
 
-// fork: the image under the theme's background-colored veil (the look's backgroundOpacity). A
-// plain gradient layer has no size of its own, so it fills whatever box the image is painted on.
+// fork: the image under a veil of the theme's background color (the look's backgroundOpacity).
+// The gradient layer has no size, so it fills the box the image is painted on. The veil uses the
+// root's --background, so a child that redefines it is not followed; transparent areas of an image
+// show the page color and look a little darker than set.
 function backgroundLayers(url: string): string {
   const veil = `var(${THEME_BACKGROUND_VEIL_VARIABLE}, ${themeBackgroundVeil()})`;
   return `linear-gradient(${veil}, ${veil}), url("${url}")`;

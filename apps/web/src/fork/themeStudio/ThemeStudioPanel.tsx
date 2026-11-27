@@ -804,8 +804,15 @@ function BackgroundSection({ studio }: { studio: Studio }) {
         </div>
       </SettingsRow>
       <LookSlider
-        description={t("How much of the image shows through. Lower keeps text readable.")}
-        disabled={!studio.background}
+        description={
+          stored === undefined && studio.background
+            ? t(
+                "This image comes with the theme file. Set look.backgroundOpacity in the theme to change it.",
+              )
+            : t("How much of the image shows through. Lower keeps text readable.")
+        }
+        // A file beside the theme belongs to that theme's id; editing here copies the theme to a new id and loses it.
+        disabled={stored === undefined}
         id="theme-studio-background-opacity"
         limit={THEME_LOOK_LIMITS.backgroundOpacity}
         onChange={(value) => studio.setLook("backgroundOpacity", value)}
