@@ -37,6 +37,7 @@ import { Route as ChatSettingsScheduledTasksRouteImport } from './routes/_chat.s
 import { Route as ChatSettingsProvidersRouteImport } from './routes/_chat.settings.providers'
 import { Route as ChatSettingsPromptShortcutsRouteImport } from './routes/_chat.settings.prompt-shortcuts'
 import { Route as ChatSettingsProjectsRouteImport } from './routes/_chat.settings.projects'
+import { Route as ChatSettingsPetRouteImport } from './routes/_chat.settings.pet'
 import { Route as ChatSettingsOpenSourceLicensesRouteImport } from './routes/_chat.settings.open-source-licenses'
 import { Route as ChatSettingsMaintenanceRouteImport } from './routes/_chat.settings.maintenance'
 import { Route as ChatSettingsLabsRouteImport } from './routes/_chat.settings.labs'
@@ -201,6 +202,11 @@ const ChatSettingsProjectsRoute = ChatSettingsProjectsRouteImport.update({
   path: '/projects',
   getParentRoute: () => ChatSettingsRoute,
 } as any)
+const ChatSettingsPetRoute = ChatSettingsPetRouteImport.update({
+  id: '/pet',
+  path: '/pet',
+  getParentRoute: () => ChatSettingsRoute,
+} as any)
 const ChatSettingsOpenSourceLicensesRoute =
   ChatSettingsOpenSourceLicensesRouteImport.update({
     id: '/open-source-licenses',
@@ -342,6 +348,7 @@ export interface FileRoutesByFullPath {
   '/settings/labs': typeof ChatSettingsLabsRoute
   '/settings/maintenance': typeof ChatSettingsMaintenanceRoute
   '/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
+  '/settings/pet': typeof ChatSettingsPetRoute
   '/settings/projects': typeof ChatSettingsProjectsRoute
   '/settings/prompt-shortcuts': typeof ChatSettingsPromptShortcutsRoute
   '/settings/providers': typeof ChatSettingsProvidersRoute
@@ -391,6 +398,7 @@ export interface FileRoutesByTo {
   '/settings/labs': typeof ChatSettingsLabsRoute
   '/settings/maintenance': typeof ChatSettingsMaintenanceRoute
   '/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
+  '/settings/pet': typeof ChatSettingsPetRoute
   '/settings/projects': typeof ChatSettingsProjectsRoute
   '/settings/prompt-shortcuts': typeof ChatSettingsPromptShortcutsRoute
   '/settings/providers': typeof ChatSettingsProvidersRoute
@@ -442,6 +450,7 @@ export interface FileRoutesById {
   '/_chat/settings/labs': typeof ChatSettingsLabsRoute
   '/_chat/settings/maintenance': typeof ChatSettingsMaintenanceRoute
   '/_chat/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
+  '/_chat/settings/pet': typeof ChatSettingsPetRoute
   '/_chat/settings/projects': typeof ChatSettingsProjectsRoute
   '/_chat/settings/prompt-shortcuts': typeof ChatSettingsPromptShortcutsRoute
   '/_chat/settings/providers': typeof ChatSettingsProvidersRoute
@@ -493,6 +502,7 @@ export interface FileRouteTypes {
     | '/settings/labs'
     | '/settings/maintenance'
     | '/settings/open-source-licenses'
+    | '/settings/pet'
     | '/settings/projects'
     | '/settings/prompt-shortcuts'
     | '/settings/providers'
@@ -542,6 +552,7 @@ export interface FileRouteTypes {
     | '/settings/labs'
     | '/settings/maintenance'
     | '/settings/open-source-licenses'
+    | '/settings/pet'
     | '/settings/projects'
     | '/settings/prompt-shortcuts'
     | '/settings/providers'
@@ -592,6 +603,7 @@ export interface FileRouteTypes {
     | '/_chat/settings/labs'
     | '/_chat/settings/maintenance'
     | '/_chat/settings/open-source-licenses'
+    | '/_chat/settings/pet'
     | '/_chat/settings/projects'
     | '/_chat/settings/prompt-shortcuts'
     | '/_chat/settings/providers'
@@ -818,6 +830,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatSettingsProjectsRouteImport
       parentRoute: typeof ChatSettingsRoute
     }
+    '/_chat/settings/pet': {
+      id: '/_chat/settings/pet'
+      path: '/pet'
+      fullPath: '/settings/pet'
+      preLoaderRoute: typeof ChatSettingsPetRouteImport
+      parentRoute: typeof ChatSettingsRoute
+    }
     '/_chat/settings/open-source-licenses': {
       id: '/_chat/settings/open-source-licenses'
       path: '/open-source-licenses'
@@ -979,6 +998,7 @@ interface ChatSettingsRouteChildren {
   ChatSettingsLabsRoute: typeof ChatSettingsLabsRoute
   ChatSettingsMaintenanceRoute: typeof ChatSettingsMaintenanceRoute
   ChatSettingsOpenSourceLicensesRoute: typeof ChatSettingsOpenSourceLicensesRoute
+  ChatSettingsPetRoute: typeof ChatSettingsPetRoute
   ChatSettingsProjectsRoute: typeof ChatSettingsProjectsRoute
   ChatSettingsPromptShortcutsRoute: typeof ChatSettingsPromptShortcutsRoute
   ChatSettingsProvidersRoute: typeof ChatSettingsProvidersRoute
@@ -1011,6 +1031,7 @@ const ChatSettingsRouteChildren: ChatSettingsRouteChildren = {
   ChatSettingsLabsRoute: ChatSettingsLabsRoute,
   ChatSettingsMaintenanceRoute: ChatSettingsMaintenanceRoute,
   ChatSettingsOpenSourceLicensesRoute: ChatSettingsOpenSourceLicensesRoute,
+  ChatSettingsPetRoute: ChatSettingsPetRoute,
   ChatSettingsProjectsRoute: ChatSettingsProjectsRoute,
   ChatSettingsPromptShortcutsRoute: ChatSettingsPromptShortcutsRoute,
   ChatSettingsProvidersRoute: ChatSettingsProvidersRoute,

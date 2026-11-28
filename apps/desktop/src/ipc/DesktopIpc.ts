@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import { isPetPageChannelAllowed } from "../fork/pet/petTrust.ts"; // fork: the pet windows run the app pages
 
 export interface DesktopIpcInvokeEvent {
   readonly sender: { readonly id: number };
@@ -16,7 +17,10 @@ export interface DesktopIpcSyncEvent extends DesktopIpcInvokeEvent {
   returnValue: unknown;
 }
 
-export type DesktopIpcSenderGuard = (event: DesktopIpcInvokeEvent) => Effect.Effect<boolean>;
+export type DesktopIpcSenderGuard = (
+  event: DesktopIpcInvokeEvent,
+  channel: string, // fork: the pet window may use only some channels
+) => Effect.Effect<boolean>;
 
 export type DesktopIpcHandleListener = (
   event: DesktopIpcInvokeEvent,
@@ -117,7 +121,8 @@ export const make = (
               runPromise(
                 Effect.gen(function* () {
                   yield* Effect.annotateCurrentSpan({ channel });
-                  if (!(yield* isTrustedSender(event))) {
+                  if (!(yield* isTrustedSender(event, channel))) {
+                    // fork: the pet window may use only some channels
                     return yield* new DesktopIpcUntrustedSenderError({ channel });
                   }
                   return yield* handler(raw, event);
@@ -154,7 +159,8 @@ export const make = (
                 Effect.gen(function* () {
                   yield* Effect.annotateCurrentSpan({ channel });
                   // Throwing here would surface as an uncaught main-process exception.
-                  if (!(yield* isTrustedSender(event))) {
+                  if (!(yield* isTrustedSender(event, channel))) {
+                    // fork: the pet window may use only some channels
                     yield* Effect.logWarning("Rejected sync IPC from an untrusted sender.");
                     return undefined;
                   }
@@ -184,13 +190,15 @@ export const layer = (ipcMain: DesktopIpcMain) =>
     DesktopIpc,
     Effect.gen(function* () {
       const electronWindow = yield* ElectronWindow.ElectronWindow;
-      return make(ipcMain, (event) =>
+      return make(ipcMain, (event, channel) =>
+        // fork: desktop pet
         Effect.map(
           electronWindow.main,
           (main) =>
-            Option.isSome(main) &&
-            main.value.webContents.id === event.sender.id &&
-            main.value.webContents.mainFrame === event.senderFrame,
+            (Option.isSome(main) && // fork: desktop pet
+              main.value.webContents.id === event.sender.id &&
+              main.value.webContents.mainFrame === event.senderFrame) || // fork: desktop pet
+            isPetPageChannelAllowed(event, channel), // fork: desktop pet
         ),
       );
     }),

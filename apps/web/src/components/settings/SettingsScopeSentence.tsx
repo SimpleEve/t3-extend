@@ -61,6 +61,7 @@ export const SETTINGS_DEVICE_ONLY_PATHS: ReadonlySet<string> = new Set([
   "/settings/about",
   // fork: prompt shortcuts live in one machine's settings and pick that machine on the page.
   "/settings/prompt-shortcuts",
+  "/settings/pet", // fork: desktop pet, one computer's window
 ]);
 
 // fork: prompt shortcuts pick their machine with the environment menu below.

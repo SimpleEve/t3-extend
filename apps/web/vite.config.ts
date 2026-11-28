@@ -254,7 +254,9 @@ function bootstrapTitlePlugin(): Plugin {
       // The same flag Vite exposes to the app as import.meta.env.DEV.
       development = !config.isProduction;
     },
-    transformIndexHtml(html) {
+    transformIndexHtml(html, context) {
+      // fork: the pet page keeps its own title instead of the official name.
+      if (context.filename.endsWith("pet.html")) return html;
       const stageLabel = resolveWebAppStageLabel({
         hostedAppChannel: configuredHostedAppChannel,
         development,
@@ -405,6 +407,11 @@ export default defineConfig(({ command }) => {
       sourcemap: buildSourcemap,
       ...(builtDev ? { watch: { exclude: rolldownWatchExclude } } : {}),
       rolldownOptions: {
+        // fork: the desktop pet's windows load pet.html, a page of their own.
+        input: {
+          index: `${import.meta.dirname}/index.html`,
+          pet: `${import.meta.dirname}/pet.html`,
+        },
         output: {
           // PDF.js resolves decoder modules and ICC data relative to wasmUrl.
           assetFileNames: (asset) =>

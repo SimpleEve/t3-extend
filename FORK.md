@@ -331,6 +331,26 @@ mobile（Android 和 iOS 的对话列表，Home 和平板侧栏共用）：
   - 旧服务端：Schema 解码会丢掉多余字段，不会报错，只是 `cadence` 被忽略，退回 1s / 3s，行为正确但没有省电。
 - 手机端不改：`UsageLimitsSection.tsx` / `ComposerUsageLimits.tsx` 已经显示每个窗口的剩余百分比和重置时间。
 
+## 桌宠（桌面版）
+
+代码在 `apps/desktop/src/fork/pet/`（窗口、托盘、资源包读写）、`apps/web/src/fork/pet/`（桌宠页面和设置页）、`packages/shared/src/pet*.ts`（资源包格式、窗口模式状态机、状态类型）、`packages/client-runtime/src/state/petStatus.ts`（状态汇总与"真发生了什么"的变化跟踪）。上游文件里的接线都带 `// fork:`。
+
+- **只有一个桌宠窗口**，同一个窗口承载桌宠和圆球两种形态（切换时按底部中心锚点改大小，不闪）。页面是单独的 `pet.html`，不加载聊天界面。
+- **状态来源**：主窗口开着时，由主窗口（`PetMainWindowCoordinator`）算好 `PetStatus` 经 IPC 推给桌宠页，桌宠页不加载连接运行时，也不对任何环境（包括远程）建连接。主窗口不在时（后台运行），桌宠页才懒加载 `petSelfSource` 自己连服务器；主窗口回来后，桌面进程会重载桌宠页，把它的连接全部释放。
+- **一次性反应和音效只对"看着发生的变化"触发**：`PetChangeTracker` 按线程记住上次的类别，第一次见到的线程、刚连上或重连的环境的整批线程都只记录不触发。
+- **主窗口关着时点桌宠**：主进程保存待跳转的动作，主窗口挂载后主动来取（只取一次；React 开发模式的重复挂载也不会丢）。
+- **焦点**：macOS 上 Electron 的任何窗口，普通窗口、`focusable:false`、`type:"panel"`、`acceptFirstMouse:false`、创建后再 `setFocusable(false)`、各种组合，被真实鼠标单击时都会让应用变成前台（最小的 Electron 空窗口也一样）。唯一管用的是 AppKit 私有方法 `NSWindow _setPreventsActivation:`，`macNonActivating.ts` 经 ffi-rs 调它（先 `respondsToSelector:` 判断，不可用就退回原样）。窗口每次重建都要重新调用。`type:"panel"` 的样式码已带 NonactivatingPanel 位，也没用。
+  - 判定方法：用真实鼠标事件（CGEvent，不是 CDP 合成的），先让 Finder 在前台，点击前后（0.4 秒、1.3 秒）读 `osascript -l JavaScript` 里 `$.NSWorkspace.sharedWorkspace.frontmostApplication`（JXA 的 `console.log` 走 stderr）。点击要落在角色不透明的像素上；落在透明处会穿透到下面的应用，那是别的应用在抢前台，不算。以前这里写“前台没变”是点在了透明区，结论不对。
+  - 点击行为（对齐 Codex Pets）：**单击桌宠一律激活主窗口**，有待办就跳到最高优先级线程，没有就只前置主窗口、停在当前页（`openApp`）；圆球单击展开列表，列表里点线程才激活。双击挥手（`reactions.doubleClick` 默认 `greet`，原来的 `jump` 只在“刚完成”时播）。移动超过阈值或按住约 300 毫秒（`HOLD_CANCELS_CLICK_MS`）再松手都不算单击，这是社区对 Codex 的主要抱怨。设置里有开关 `openAppOnClick`（默认开），关掉时单击只播 `reactions.click`（默认 `greet`），不激活应用。
+  - 拖动、右键、悬停、双击、按住松手、开关关掉后的单击都不改变前台应用，激活只经由我们自己的 `open-app` 路径；这靠 `_setPreventsActivation:` 保证，所以它要保留。真机结果（Finder 在前台，`.t3/desktop-pet/verify-p1-*.txt`）：hideOnFullscreen 开、关两种配置下，单击 → 前台变成 Extend；双击、拖动、按住 0.7 秒松手、右键 → 前台不变；开关关掉后单击、双击 → 前台不变；Finder 全屏时开着的配置里桌宠消失、关着的留在全屏里，退出全屏后都回来。
+  - 测的时候点击点要落在角色不透明的像素上，且桌宠不能贴边停靠（停靠时窗口大半在屏幕外，点到的是下面的应用）；双击要用一次发出两个按下/抬起、`clickState` 为 1 和 2 的真实事件，两次分开的单击不算。
+- **macOS 全屏**：panel 才能叠在别的应用的全屏之上，而 panel 又摘不掉这个能力。所以"有应用全屏时隐藏"开着时用普通窗口，关掉时用 panel，开关变了窗口会重建。实测：开着时 Finder 全屏里桌宠消失，关掉时桌宠留在全屏里。 加了不抢焦点的调用之后两种配置各复测一遍，结果不变。
+- **空闲 CPU：状态久不变就停在静止帧**：Chromium 每呈现一帧有固定开销，和画什么无关，所以省 CPU 只能少呈现帧。打包版里空闲行（约 4.7 帧/秒）一直动画时渲染进程 0.87%、GPU 进程 1.4%、主进程 0.3%（8–10 帧/秒的状态约 1.5% / 2.2%）；动画定时器放慢 2、4、8 倍，开销近似按比例下降；只把一个 2 像素的块每秒翻 4 次，开销几乎不变；一个最小的 Electron 空窗口每秒翻 4 次是 1.7%、8 次是 2.9%，透明与否、窗口大小都不影响；把 canvas 换成精灵图 `<img>` 加 `transform` 位移没有变好，所以没换。因此 `PetAnimator` 在同一状态持续 `PET_FREEZE_AFTER_MS`（30 秒）后停在该状态第一帧并取消所有帧定时器；指针来到桌宠上或按下（`wake()`）、状态变化、一次性反应、拖动或走动、形态切换（页面重载）都会恢复动画并重新计时；入睡动画照此处理（先播 30 秒再停在睡眠第一帧），走动和拖动状态不会停；减少动态效果下本来就是静帧。实测（打包版，对 `ps -o cputime=` 做差分，渲染 / GPU / 主进程）：空闲行动画中 1.00 / 1.60 / 0.20%，停帧后 0.08 / 0.00 / 0.24%；睡眠动画中 0.80 / 1.36 / 0.20%，睡眠停帧后 0.03 / 0.00 / 0.17%；停帧后 10 秒内 canvas `drawImage` 调用 0 次，`top -l 3 -s 1` 渲染和 GPU 进程都是 0.0。数据在 `.t3/desktop-pet/perf-p2-summary.md` 和 `perf-p2-freeze.md`。测量用 `top -l 3 -s 1 -stats pid,cpu,rsize -pid <桌宠渲染进程>` 或 `tools/cpuavg.sh`。
+- **Windows** 的全屏检测靠 `SHQueryUserNotificationState`（ffi-rs，每 3 秒一次），托盘、菜单和窗口层级都没在 Windows 真机上验过。
+- **IPC 权限**：桌宠窗口只能用 `petTrust.ts` 里白名单的几条上游通道（登录服务器所需），其余仍只给主窗口。
+- 用户导入的宠物放在数据目录的 `pets/`（开发版是 `pets-dev/`），内置的在 `apps/desktop/resources/pets/`；导入只读源文件夹，从不写 `~/.codex`，同 id 覆盖前会在设置页确认。
+- **设置存储位置**：桌宠设置和各显示器上的位置存在状态目录的 `pet-settings.json`，没有放进桌面设置文件。原因：位置会在拖动和走动后写入，和很少改动的桌面设置混在一个文件里会让两边互相拖慢；该文件损坏时只丢桌宠自己的设置。
+
 ## 自建连接
 
 用自己的 VPS（registry + frps + Caddy）代替 T3 Connect，电脑和手机互相连接，不经过官方 relay 和 Cloudflare。设计和每个决定的理由在 `research/self-host-device-keys.md`，不变的约束在 `docs/internals/self-hosted-devices.md`。

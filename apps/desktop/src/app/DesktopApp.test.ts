@@ -63,6 +63,7 @@ import * as DesktopLocalEnvironmentAuth from "../backend/DesktopLocalEnvironment
 import * as DesktopManagedPolicy from "./DesktopManagedPolicy.ts";
 import * as DesktopSelfHost from "../selfHost/DesktopSelfHost.ts"; // fork: self-hosted connection
 import * as DesktopBackgroundService from "../fork/backgroundService/DesktopBackgroundService.ts"; // fork: background service
+import * as DesktopPet from "../fork/pet/DesktopPet.ts"; // fork: desktop pet
 import * as DesktopPrimaryPaste from "./DesktopPrimaryPaste.ts";
 import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
 import * as DesktopSshPasswordPrompts from "../ssh/DesktopSshPasswordPrompts.ts";
@@ -231,6 +232,7 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
             pauseForApp: stub.record("service-pause").pipe(Effect.as({ kind: "stopped" as const })),
             resumeAfterApp: stub.record("service-resume"),
           }),
+          Layer.mock(DesktopPet.DesktopPet, { start: Effect.void }), // fork: desktop pet
           Layer.succeed(DesktopPrimaryPaste.DesktopPrimaryPaste, { enabled: true }),
           Layer.mock(DesktopSshEnvironment.DesktopSshEnvironment, {}),
           Layer.mock(DesktopSshPasswordPrompts.DesktopSshPasswordPrompts, {}),

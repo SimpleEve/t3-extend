@@ -45,6 +45,7 @@ import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts"
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { FORK } from "@t3tools/shared/forkIdentity"; // fork: identity
 import * as DesktopBackgroundService from "../fork/backgroundService/DesktopBackgroundService.ts"; // fork: background service
+import * as DesktopPet from "../fork/pet/DesktopPet.ts"; // fork: desktop pet
 import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
 import { getUiLocale, translate } from "@t3tools/client-runtime/i18n"; // fork: background service copy
@@ -463,6 +464,13 @@ const startup = Effect.gen(function* () {
   yield* linuxUrlHandler.register.pipe(Effect.forkScoped);
   yield* bootstrap(backendStarted).pipe(
     Effect.catchCause((cause) => fatalStartupCause("bootstrap", cause)),
+  );
+  // fork: the pet's windows load the app pages, so they come after the backend and main window.
+  // fork: a pet that cannot start must not take the app down with it.
+  yield* (yield* DesktopPet.DesktopPet).start.pipe(
+    Effect.catchCause((cause) =>
+      logBootstrapWarning("the desktop pet could not start", { cause: String(cause) }),
+    ),
   );
 }).pipe(Effect.withSpan("desktop.startup"));
 

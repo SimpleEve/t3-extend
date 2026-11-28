@@ -10,6 +10,7 @@ import { overlayModeForCommand } from "../components/CommandPalette.logic";
 import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "../components/CommandPaletteThemeItems";
 import { toastManager } from "../components/ui/toast";
 import { getThemeSnapshot, setAppearanceMode } from "../hooks/useTheme";
+import { getPetBridge } from "../fork/pet/petBridge"; // fork: desktop pet
 import { m } from "../i18n/messages";
 import { selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { type CommandHandler, type CommandScopeOptions, registerCommands } from "./dispatcher";
@@ -94,6 +95,19 @@ export function installCommandPaletteCommands(
         consume(event);
         if (event.repeat) return;
         void router.navigate({ to: "/settings/theme" }); // fork: the theme studio is the editor
+      },
+      // fork: desktop pet. Only the desktop app has a pet; elsewhere the key is left alone.
+      "pet.toggle": (event) => {
+        const bridge = getPetBridge();
+        if (bridge === undefined) return false;
+        consume(event);
+        if (!event.repeat) void bridge.toggle("visibility");
+      },
+      "pet.orb": (event) => {
+        const bridge = getPetBridge();
+        if (bridge === undefined) return false;
+        consume(event);
+        if (!event.repeat) void bridge.toggle("orb");
       },
       "usage.open": (event) => {
         consume(event);

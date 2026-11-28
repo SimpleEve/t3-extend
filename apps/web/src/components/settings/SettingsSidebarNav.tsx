@@ -22,6 +22,7 @@ import {
   MessagesSquareIcon,
   PanelsTopLeftIcon,
   ZapIcon, // fork: prompt shortcuts
+  PawPrintIcon, // fork: desktop pet
   KeyboardIcon,
   KeyRoundIcon,
   MicIcon,
@@ -105,6 +106,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/projects": PanelsTopLeftIcon,
   "/settings/keybindings": KeyboardIcon,
   "/settings/prompt-shortcuts": ZapIcon, // fork: prompt shortcuts
+  "/settings/pet": PawPrintIcon, // fork: desktop pet
   "/settings/snap-shot": SnapShotIcon,
   "/settings/providers": BotIcon,
   "/settings/threads": MessagesSquareIcon,
