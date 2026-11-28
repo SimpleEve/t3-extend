@@ -244,6 +244,10 @@ Cmd+Q、SIGTERM 触发的退出，在 `DesktopLifecycle.ts` 里最多等 25 秒�
 
 **每个账号的用量**（只在“读取额度”打开时）：只有当前账号能读到实时用量。其余账号的 access token 在不再是当前账号约一小时后过期，续期需要 agy 的 OAuth client secret，T3 没有，所以不为别的账号刷新 token、不起 agy、也不换 token 去探测，而是记住最后一次读数：`probeUsage` 经池的 `observeUsage` 包一层，读成功就把整份 `ServerProviderUsageLimits`（含 `checkedAt`）写到 `accounts/<id>/usage.json`（临时文件加 rename，读的几秒里账号被换走就不写）；删除账号或退出登录一并清掉。`ServerProviderAccount.usageLimits` 带出来，当前账号用实时读数，其余是快照。`collectLimitAccounts` 把有两个以上账号的 Antigravity 实例展开成每个账号一条（key 带账号 id，当前账号不和实例自己的读数重复计）；只有一个账号时仍是一条，但用 `saved[0].email` 命名，并在实时读数不可用时退回它的快照。快照里 `resetsAt` 已过的窗口读作已重置（0% 已用、无重置时间），`exhaustedUntil` 未到的账号读作 100% 已用、重置时间取 `exhaustedUntil`。快照超过 30 分钟（`paceIsMeaningful`）就不再画配速标记和图标，弹层写明读数可能过期。页脚的底栏颜色只看实例自己的实时读数，快照不影响。`useNowMinute()` 返回的是不带时区的 `YYYY-MM-DDTHH:mm`，要 `Date.parse(\`${…}Z\`)`，否则非 UTC 时区的"现在"会偏几个小时。
 
+**订阅档位**（`ServerProviderUsageLimits.plan`、`ServerProviderAccount.plan`、`LimitAccount.tier`）：每次额度读取成功之后，探测多问一次 `v1internal:loadCodeAssist`（只读，计量这种登录方式的那台主机；`antigravityUsageLimits.ts` 的 `readPlan`），按账号记 12 小时，没拿到档位或失败的 1 小时后再问，换账号、登录、退出登录都会清掉缓存。`antigravityPlan.ts` 取 `paidTier` 优先于 `currentTier`：已知 id 用 Google 的简称（`free-tier`→Free、`g1-pro-tier`→Pro、`g1-ultra-tier`→Ultra 等），其余用 `name` 去掉 "Google AI " 前缀，超过 24 个字符或为空就不显示，不猜。档位随读数存进 `usage.json`，所以不在使用中的账号也有；后台探测每读一次同样多问一次。读数没问到档位时 `observeUsage`/`finishProbe` 保留账号以前的档位。`antigravityServerAccounts` 把它放到 `ServerProviderAccount.plan`（不受 `withoutLiveReadingCopy` 影响，所以当前账号也有），“读取额度”关闭时和读数一起不列出。客户端只在 `PlanBadge`（web 和 mobile 的 `fork/PlanBadge.tsx`）里显示，用量页紧凑列表和 provider 设置的账号列表各一处；单账号的用量卡片里“Plan”那一行改成档位，未知时仍是登录方式的名称。
+
+**移除账号**：`pool.remove` 删槽位目录（token、`usage.json`、`probe.json`）、内存里的读数和探测状态，这部分一直是对的。曾经的残留来自 `ProviderRegistry.carrySavedAntigravityAccount`：新快照的登录状态是 `unknown`（比如接手的账号额度读取失败）而旧快照是 `authenticated` 时，它把旧快照的整个 `auth` 搬过来，旧的 `auth.accounts` 连同被移除账号和它的读数一起回到设置页和用量页。现在只搬登录状态，账号列表永远取新快照的。
+
 没处理的：同一实例里别的线程还在跑的 agy 进程仍持有旧账号，它们刷新 token 时可能把旧账号写回当前文件，下一次起 agy 前会按 `exhaustedUntil` 再换一次；这是同一个 token 文件被多个 agy 进程共用的固有问题。新增的 web 和 mobile 界面没有在真实客户端里跑过，只过了类型检查和相关的现有测试。
 
 ## Antigravity 后台命令续跑

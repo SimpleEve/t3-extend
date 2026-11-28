@@ -66,8 +66,10 @@ Signing in again with an email you already saved refreshes that account instead 
 
 Saved accounts are listed under **Account** in the instance's settings on web, desktop, and mobile.
 **Use** makes one the account new turns run on, and **Remove** deletes it. Both stop the instance's
-running threads first, because a running agent would otherwise write its own account back. **Sign
-out** removes every saved account. Accounts only join through Google's own sign-in; T3 does not
+running threads first, because a running agent would otherwise write its own account back. Removing
+an account deletes its saved sign-in and everything remembered about it, its quota readings
+included, so it no longer shows up in Usage or in this list. **Sign out** removes every saved
+account. Accounts only join through Google's own sign-in; T3 does not
 import them from anywhere else. The tokens stay in the instance's profile.
 
 Turn on **Switch accounts when quota runs out** to let T3 move on by itself. When a turn hits its
@@ -79,7 +81,10 @@ a single turn switches at most eight times. With the setting off, nothing change
 
 With [Read quota from Google](#antigravity-quota-is-not-read-by-default) on, **Usage > Limits**
 shows the account in use live and every other saved account as its last
-reading, with how old it is. Google can reset quota early, and a saved account's sign-in goes stale
+reading, with how old it is. Each account also carries a small badge with the subscription plan
+Google reports for it (for example **Free**, **Pro** or **Ultra**), here and in the account list.
+T3 asks Google for it once per account and again about every 12 hours; an account Google names no
+plan for shows no badge. Google can reset quota early, and a saved account's sign-in goes stale
 about an hour after it stops being used, so by default T3 reads one saved account that is not in use
 about every 45 minutes. While its saved sign-in is still good the quota is read with it directly.
 Once it has expired T3 starts agy briefly on a private copy of it to renew it, sends no prompt, so no
