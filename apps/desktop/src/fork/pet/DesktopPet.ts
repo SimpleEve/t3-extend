@@ -200,10 +200,14 @@ export const make = Effect.gen(function* () {
 
   const settingsPath = path.join(environment.stateDir, "pet-settings.json");
   const petsRoot = path.join(environment.baseDir, environment.isDevelopment ? "pets-dev" : "pets");
-  const builtinRoot = yield* assets.resolveResourcePath("pets").pipe(
-    Effect.map(Option.getOrNull),
+  // Probes a file: in a packaged app the resources sit in app.asar, where `exists` is false for a directory.
+  const builtinRoot = yield* assets.resolveResourcePath(`pets/${BUILTIN_PET_ID}/pet.json`).pipe(
+    Effect.map((file) =>
+      Option.getOrNull(Option.map(file, (found) => path.dirname(path.dirname(found)))),
+    ),
     Effect.orElseSucceed(() => null),
   );
+  if (builtinRoot === null) yield* logWarning("the built-in pet pack was not found");
   const store = new PetPackStore(builtinRoot, petsRoot);
 
   let settings: PetSettings = DEFAULT_PET_SETTINGS;
