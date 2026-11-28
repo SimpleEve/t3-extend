@@ -13,6 +13,7 @@ import {
   type PetPackPayload,
   type PetSettings,
   type PetStatusReport,
+  type PetWindowEnv,
   type PetWindowInit,
 } from "@t3tools/shared/desktopPet";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
@@ -41,6 +42,7 @@ import { getDesktopUrl } from "../../electron/ElectronProtocol.ts";
 import * as ElectronPowerMonitor from "../../electron/ElectronPowerMonitor.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import { isMainRendererSender } from "../../selfHost/selfHostIpc.ts";
+import { onLocaleChange } from "../../i18n/messages.ts";
 import * as DesktopWindow from "../../window/DesktopWindow.ts";
 import * as Channels from "./petChannels.ts";
 import { PetPackStore } from "./PetPackStore.ts";
@@ -217,6 +219,11 @@ export const make = Effect.gen(function* () {
     main()?.webContents.send(channel, payload);
   };
 
+  const currentEnv = (): PetWindowEnv => ({
+    language: getUiLocale(),
+    dark: Electron.nativeTheme.shouldUseDarkColors,
+  });
+
   const buildInit = (kind: PetShownMode): PetWindowInit | null =>
     currentPack === null
       ? null
@@ -226,6 +233,8 @@ export const make = Effect.gen(function* () {
           pack: currentPack,
           platform: environment.platform,
           visible: controller?.visibleKind === kind,
+          track: controller?.trackedKind() === kind,
+          env: currentEnv(),
         };
 
   const openSettings = () =>
@@ -259,6 +268,7 @@ export const make = Effect.gen(function* () {
     if (currentPack !== null) {
       controller?.broadcast({ type: "settings", settings, pack: currentPack });
     }
+    controller?.broadcast({ type: "env", env: currentEnv() });
     notifyMain(Channels.PET_SETTINGS_CHANGED_CHANNEL, settings);
     syncTray();
     return settings;
@@ -416,7 +426,8 @@ export const make = Effect.gen(function* () {
         unregister();
         if (!port.closing) controller?.windowGone(kind);
       });
-      const petUrl = `${getDesktopUrl(environment.isDevelopment)}#/desktop-pet?kind=${kind}`;
+      // A page of its own, so a pet window never loads the chat app.
+      const petUrl = `${getDesktopUrl(environment.isDevelopment)}pet.html?kind=${kind}`;
       const load = () => {
         if (window.isDestroyed()) return;
         void window.loadURL(petUrl).catch(() => undefined);
@@ -504,15 +515,15 @@ export const make = Effect.gen(function* () {
       handle(Channels.PET_SET_INTERACTIVE_CHANNEL, "pet", ({ raw, kind }) => {
         if (kind !== null && typeof raw === "boolean") controller?.setInteractive(kind, raw);
       });
-      handle(Channels.PET_DRAG_START_CHANNEL, "pet", ({ raw, kind }) => {
-        if (kind !== null && Array.isArray(raw) && finiteNumber(raw[0]) && finiteNumber(raw[1])) {
-          controller?.dragStart(kind, raw[0], raw[1]);
-        }
+      // The cursor is read here, in screen points, so page zoom cannot skew a drag.
+      handle(Channels.PET_DRAG_START_CHANNEL, "pet", ({ kind }) => {
+        if (kind === null) return;
+        const cursor = Electron.screen.getCursorScreenPoint();
+        controller?.dragStart(kind, cursor.x, cursor.y);
       });
-      handle(Channels.PET_DRAG_MOVE_CHANNEL, "pet", ({ raw }) => {
-        if (Array.isArray(raw) && finiteNumber(raw[0]) && finiteNumber(raw[1])) {
-          controller?.dragMove(raw[0], raw[1]);
-        }
+      handle(Channels.PET_DRAG_MOVE_CHANNEL, "pet", () => {
+        const cursor = Electron.screen.getCursorScreenPoint();
+        controller?.dragMove(cursor.x, cursor.y);
       });
       handle(Channels.PET_DRAG_END_CHANNEL, "pet", () => controller?.dragEnd());
       handle(Channels.PET_SET_CONTENT_SIZE_CHANNEL, "pet", ({ raw, kind }) => {
@@ -624,6 +635,18 @@ export const make = Effect.gen(function* () {
     for (const name of ["unlock-screen", "resume"] as const) {
       yield* power.onSimpleEvent(name, release("locked"));
     }
+    const onEnvChanged = () => controller?.broadcast({ type: "env", env: currentEnv() });
+    yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        Electron.nativeTheme.on("updated", onEnvChanged);
+        return onLocaleChange(onEnvChanged);
+      }),
+      (stopLocale) =>
+        Effect.sync(() => {
+          Electron.nativeTheme.removeListener("updated", onEnvChanged);
+          stopLocale();
+        }),
+    );
     const onDisplaysChanged = () => controller?.displaysChanged();
     yield* Effect.acquireRelease(
       Effect.sync(() => {

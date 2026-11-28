@@ -1,0 +1,588 @@
+// fork: desktop pet. The page each pet window shows: the sprite (or orb), its badge, the hover
+// bubble and the orb's thread list. It follows thread status with the same atoms the sidebar uses.
+import { useAtomValue } from "@effect/atom-react";
+import { setUiLocale } from "@t3tools/client-runtime/i18n";
+import {
+  type PetCategory,
+  type PetStatus,
+  type PetThreadEntry,
+  resolvePetStatusReaction,
+} from "@t3tools/client-runtime/state/petStatus";
+import type {
+  PetBridge,
+  PetPackPayload,
+  PetSettings,
+  PetWindowEnv,
+  PetWindowEvent,
+  PetWindowInit,
+} from "@t3tools/shared/desktopPet";
+import { resolvePetReaction, resolvePetStates, type PetStateId } from "@t3tools/shared/petPack";
+import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
+
+import { useT } from "~/hooks/useT";
+import { cn } from "~/lib/utils";
+import { observeResize } from "~/lib/observeResize";
+import { PetAnimator } from "./petAnimator";
+import { EMPTY_PET_STATUS_ATOM, petFilterKey, petStatusAtom } from "./petStatusAtom";
+import { usePetPointer } from "./usePetPointer";
+
+const PET_WINDOW_SIZE = { width: 240, height: 260 } as const;
+const ORB_WINDOW_SIZE = { width: 80, height: 80 } as const;
+const BUBBLE_WIDTH = 208;
+const LIST_WIDTH = 236;
+const LIST_MAX_HEIGHT = 260;
+const BUBBLE_GAP = 6;
+const OPAQUE_ALPHA = 24;
+
+const RING: Readonly<Record<PetCategory | "idle", string>> = {
+  waiting: "border-warning",
+  failed: "border-error",
+  review: "border-success",
+  working: "border-info",
+  idle: "border-muted-foreground/60",
+};
+
+function mimeOf(path: string) {
+  return path.toLowerCase().endsWith(".png") ? "image/png" : "image/webp";
+}
+
+function useObjectUrl(bytes: Uint8Array | null, mime: string): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a blob URL is created and released with the bytes it exposes
+  useEffect(() => {
+    if (bytes === null) {
+      // oxlint-disable-next-line react/set-state-in-effect -- the URL belongs to the bytes, so it clears when they do
+      setUrl(null);
+      return;
+    }
+    const next = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [bytes, mime]);
+  return url;
+}
+
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+function subscribeReducedMotion(listener: () => void) {
+  const query = window.matchMedia(REDUCED_MOTION_QUERY);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+const readReducedMotion = () => window.matchMedia(REDUCED_MOTION_QUERY).matches;
+
+function useCategoryLabels() {
+  const t = useT();
+  return {
+    waiting: t("Needs you"),
+    failed: t("Failed"),
+    review: t("Finished"),
+    working: t("Working"),
+  } satisfies Record<PetCategory, string>;
+}
+
+function Badge({ status }: { readonly status: PetStatus }) {
+  const { resident, counts } = status;
+  if (resident === "idle" || resident === "working") return null;
+  const base =
+    "absolute flex min-w-5 items-center justify-center rounded-full px-1 text-xs font-semibold leading-5 text-white shadow";
+  if (resident === "waiting") {
+    return (
+      <span className={cn(base, "-right-1 -top-1 bg-destructive")}>
+        {counts.waiting > 1 ? counts.waiting : "!"}
+      </span>
+    );
+  }
+  if (resident === "failed") {
+    return <span className={cn(base, "-right-1 -top-1 bg-destructive")}>×</span>;
+  }
+  return <span className={cn(base, "-right-1 -top-1 bg-success")}>✓</span>;
+}
+
+function Bubble({
+  status,
+  onOpen,
+  bubbleRef,
+}: {
+  readonly status: PetStatus;
+  readonly onOpen: (entry: PetThreadEntry) => void;
+  readonly bubbleRef: React.Ref<HTMLButtonElement>;
+}) {
+  const t = useT();
+  const labels = useCategoryLabels();
+  const top = status.top;
+  if (top === null) return null;
+  return (
+    <button
+      ref={bubbleRef}
+      type="button"
+      data-pet-hit=""
+      onClick={() => onOpen(top)}
+      style={{ width: BUBBLE_WIDTH }}
+      className="mb-1.5 cursor-pointer rounded-xl border border-border bg-popover px-3 py-2 text-left text-popover-foreground shadow-lg"
+    >
+      <span className="line-clamp-2 block text-sm font-medium leading-snug">{top.title}</span>
+      <span className="mt-1 block text-xs text-muted-foreground">
+        {labels[top.category]}
+        {status.others > 0 ? ` · ${t("and {count} more", { count: status.others })}` : ""}
+      </span>
+    </button>
+  );
+}
+
+/** Reports the window's size when a bubble or list makes it larger than the pet. */
+function useContentSize(
+  bridge: PetBridge,
+  base: { readonly width: number; readonly height: number },
+  element: HTMLElement | null,
+  width: number,
+) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the window's real size is outside the page, so the page reports what it needs
+  useEffect(() => {
+    if (element === null) {
+      bridge.setContentSize(null);
+      return;
+    }
+    const report = () =>
+      bridge.setContentSize({
+        width: Math.max(base.width, width),
+        height: base.height + element.offsetHeight + BUBBLE_GAP,
+      });
+    report();
+    const stop = observeResize(element, report);
+    return () => {
+      stop();
+      bridge.setContentSize(null);
+    };
+  }, [bridge, base, element, width]);
+}
+
+function usePetReactions(input: {
+  readonly status: PetStatus;
+  readonly visible: boolean;
+  readonly onReaction: (state: PetStateId) => void;
+}) {
+  const previous = useRef<PetStatus | null>(null);
+  const { status, visible, onReaction } = input;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- compares each status with the last one to fire a one-off animation
+  useEffect(() => {
+    const reaction = resolvePetStatusReaction(previous.current, status);
+    previous.current = status;
+    if (reaction !== null && visible) onReaction(reaction);
+  }, [status, visible, onReaction]);
+}
+
+function usePetSound(input: {
+  readonly bridge: PetBridge;
+  readonly pack: PetPackPayload;
+  readonly settings: PetSettings;
+  readonly status: PetStatus;
+  readonly visible: boolean;
+}) {
+  const { bridge, pack, settings, status, visible } = input;
+  const spoken = useRef<string>("idle");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- plays a sound when the pet's state changes
+  useEffect(() => {
+    const state = status.resident;
+    if (spoken.current === state) return;
+    spoken.current = state;
+    const path = pack.manifest.sounds[state];
+    if (!settings.sound || !visible || path === undefined) return;
+    void bridge.getPackFile(pack.manifest.id, path).then((bytes) => {
+      if (bytes === null) return;
+      const url = URL.createObjectURL(
+        new Blob([bytes as BlobPart], { type: path.endsWith(".ogg") ? "audio/ogg" : "audio/mpeg" }),
+      );
+      const audio = new Audio(url);
+      audio.addEventListener("ended", () => URL.revokeObjectURL(url));
+      audio.addEventListener("error", () => URL.revokeObjectURL(url));
+      void audio.play().catch(() => URL.revokeObjectURL(url));
+    });
+  }, [bridge, pack, settings.sound, status.resident, visible]);
+}
+
+interface WindowState {
+  readonly settings: PetSettings;
+  readonly pack: PetPackPayload;
+  readonly visible: boolean;
+  readonly track: boolean;
+  readonly env: PetWindowEnv;
+  readonly dragging: boolean;
+  readonly walk: "left" | "right" | null;
+  readonly docked: boolean;
+}
+
+function reduceWindowState(state: WindowState, event: PetWindowEvent): WindowState {
+  switch (event.type) {
+    case "settings":
+      return { ...state, settings: event.settings, pack: event.pack };
+    case "env":
+      return { ...state, env: event.env };
+    case "visibility":
+      return { ...state, visible: event.visible, track: event.track };
+    case "dock":
+      return { ...state, docked: event.edge !== null };
+    case "drag":
+      return { ...state, dragging: event.active };
+    case "walk":
+      return { ...state, walk: event.direction };
+  }
+}
+
+export function PetWindowApp({
+  bridge,
+  init,
+}: {
+  readonly bridge: PetBridge;
+  readonly init: PetWindowInit;
+}) {
+  const [state, setState] = useState<WindowState>({
+    settings: init.settings,
+    pack: init.pack,
+    visible: init.visible,
+    track: init.track,
+    env: init.env,
+    dragging: false,
+    walk: null,
+    docked: false,
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop process pushes window events over IPC
+  useEffect(
+    () => bridge.onEvent((event) => setState((current) => reduceWindowState(current, event))),
+    [bridge],
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the app's language and look live outside the page
+  useEffect(() => {
+    void setUiLocale(state.env.language);
+    document.documentElement.classList.toggle("dark", state.env.dark);
+  }, [state.env]);
+
+  const status = useAtomValue(
+    state.track ? petStatusAtom(petFilterKey(state.settings.projectFilter)) : EMPTY_PET_STATUS_ATOM,
+  );
+  const attention = status.counts.waiting + status.counts.failed + status.counts.review;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop process shows the count on its tray icon
+  useEffect(() => {
+    if (state.track) bridge.reportStatus({ resident: status.resident, attention });
+  }, [bridge, state.track, status.resident, attention]);
+
+  const common = { bridge, status, state };
+  // A hidden orb is unmounted, so an open list never greets the user the next time it shows.
+  if (init.kind === "pet") return <PetStage {...common} />;
+  return state.visible ? <PetOrb {...common} /> : null;
+}
+
+interface StageProps {
+  readonly bridge: PetBridge;
+  readonly status: PetStatus;
+  readonly state: WindowState;
+}
+
+function PetStage({ bridge, status, state }: StageProps) {
+  const { pack, visible, settings } = state;
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [animator, setAnimator] = useState<PetAnimator | null>(null);
+  const [bubbleElement, setBubbleElement] = useState<HTMLElement | null>(null);
+  const reducedMotion = useSyncExternalStore(subscribeReducedMotion, readReducedMotion);
+  const sheetUrl = useObjectUrl(pack.spritesheet, mimeOf(pack.manifest.atlas.image));
+  const [cellWidth, cellHeight] = pack.manifest.atlas.cell;
+  const pixelArt = pack.manifest.atlas.pixelArt;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- builds the canvas animator once the sheet image has loaded
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (sheetUrl === null || canvas === null) return;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (context === null) return;
+    let cancelled = false;
+    const image = new Image();
+    image.onload = () => {
+      if (cancelled) return;
+      const next = new PetAnimator(
+        {
+          draw: ({ row, column }) => {
+            context.imageSmoothingEnabled = !pixelArt;
+            context.clearRect(0, 0, cellWidth, cellHeight);
+            context.drawImage(
+              image,
+              column * cellWidth,
+              row * cellHeight,
+              cellWidth,
+              cellHeight,
+              0,
+              0,
+              cellWidth,
+              cellHeight,
+            );
+          },
+          setTimer: (run, ms) => {
+            const handle = setTimeout(run, ms);
+            return () => clearTimeout(handle);
+          },
+        },
+        resolvePetStates(pack.manifest),
+      );
+      setAnimator(next);
+    };
+    image.src = sheetUrl;
+    return () => {
+      cancelled = true;
+      setAnimator((current) => {
+        current?.stop();
+        return null;
+      });
+    };
+  }, [sheetUrl, pack.manifest, cellWidth, cellHeight, pixelArt]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts and stops the canvas timers with the window's visibility
+  useEffect(() => {
+    if (animator === null) return;
+    animator.setStill(reducedMotion);
+    if (visible) animator.start();
+    else animator.stop();
+    return () => animator.stop();
+  }, [animator, visible, reducedMotion]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the animator plays whatever state the threads put the pet in
+  useEffect(() => animator?.setResident(status.resident), [animator, status.resident]);
+
+  const held: PetStateId | null = state.dragging
+    ? "drag"
+    : state.walk !== null
+      ? state.walk === "left"
+        ? "move-left"
+        : "move-right"
+      : state.docked
+        ? "peek"
+        : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drags, walks and docking override the resident animation while they last
+  useEffect(() => {
+    if (animator === null) return;
+    if (held === null) animator.release();
+    else animator.hold(held);
+  }, [animator, held]);
+
+  usePetReactions({
+    status,
+    visible,
+    onReaction: (reaction) => animator?.react(reaction),
+  });
+  usePetSound({ bridge, pack, settings, status, visible });
+
+  const alphaAt = (event: PointerEvent<HTMLElement>) => {
+    const canvas = canvasRef.current;
+    if (canvas === null || event.target !== canvas) return 0;
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.floor(((event.clientX - rect.left) * canvas.width) / rect.width);
+    const y = Math.floor(((event.clientY - rect.top) * canvas.height) / rect.height);
+    if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return 0;
+    return (
+      canvas.getContext("2d", { willReadFrequently: true })?.getImageData(x, y, 1, 1).data[3] ?? 0
+    );
+  };
+  const isHit = (event: PointerEvent<HTMLElement>) =>
+    (event.target as Element).closest("[data-pet-hit]") !== null || alphaAt(event) > OPAQUE_ALPHA;
+
+  const openTop = () => {
+    if (status.top !== null) bridge.openThread(status.top);
+    else animator?.react(resolvePetReaction(pack.manifest, "click"));
+  };
+  const pointer = usePetPointer({
+    bridge,
+    isHit,
+    onClick: openTop,
+    onDoubleClick: () => animator?.react(resolvePetReaction(pack.manifest, "doubleClick")),
+  });
+
+  const showBubble = pointer.hovering && status.top !== null && !state.dragging;
+  useContentSize(bridge, PET_WINDOW_SIZE, showBubble ? bubbleElement : null, BUBBLE_WIDTH + 16);
+
+  return (
+    <div
+      className="flex h-full w-full select-none flex-col items-center justify-end"
+      {...pointer.handlers}
+    >
+      {showBubble ? (
+        <Bubble status={status} onOpen={bridge.openThread} bubbleRef={setBubbleElement} />
+      ) : null}
+      <div className="relative" style={{ width: cellWidth, height: cellHeight }}>
+        <canvas
+          ref={canvasRef}
+          width={cellWidth}
+          height={cellHeight}
+          className="block"
+          style={{
+            width: cellWidth,
+            height: cellHeight,
+            imageRendering: pixelArt ? "pixelated" : "auto",
+          }}
+        />
+        <Badge status={status} />
+      </div>
+    </div>
+  );
+}
+
+function OrbAvatar({
+  pack,
+  status,
+}: {
+  readonly pack: PetPackPayload;
+  readonly status: PetStatus;
+}) {
+  const orb = pack.manifest.orb;
+  const orbUrl = useObjectUrl(pack.orb, orb ? mimeOf(orb.image) : "image/webp");
+  const sheetUrl = useObjectUrl(pack.spritesheet, mimeOf(pack.manifest.atlas.image));
+  const SIZE = 52;
+  if (orb !== undefined && orbUrl !== null) {
+    const index = Math.max(
+      0,
+      orb.states.indexOf(status.resident) >= 0
+        ? orb.states.indexOf(status.resident)
+        : orb.states.indexOf("idle"),
+    );
+    const [width, height] = orb.cell;
+    return (
+      <div
+        className="rounded-full"
+        style={{
+          width: SIZE,
+          height: SIZE,
+          backgroundImage: `url(${orbUrl})`,
+          backgroundSize: `${width * orb.states.length * (SIZE / width)}px ${SIZE * (height / width)}px`,
+          backgroundPosition: `${-index * SIZE}px center`,
+          backgroundRepeat: "no-repeat",
+          imageRendering: pack.manifest.atlas.pixelArt ? "pixelated" : "auto",
+        }}
+      />
+    );
+  }
+  if (sheetUrl === null) return <div style={{ width: SIZE, height: SIZE }} />;
+  // The head of the idle pose's first frame, cropped to a circle.
+  const [cellWidth, cellHeight] = pack.manifest.atlas.cell;
+  const crop = cellWidth * 0.74;
+  const scale = SIZE / crop;
+  const [columns, rows] = pack.manifest.atlas.grid;
+  const idleRow = pack.manifest.states.idle?.row ?? 0;
+  return (
+    <div className="overflow-hidden rounded-full" style={{ width: SIZE, height: SIZE }}>
+      <div
+        style={{
+          width: cellWidth,
+          height: cellHeight,
+          backgroundImage: `url(${sheetUrl})`,
+          backgroundSize: `${cellWidth * columns}px ${cellHeight * rows}px`,
+          backgroundPosition: `0px ${-idleRow * cellHeight}px`,
+          imageRendering: pack.manifest.atlas.pixelArt ? "pixelated" : "auto",
+          transformOrigin: "top left",
+          transform: `scale(${scale}) translate(${-(cellWidth - crop) / 2}px, ${-cellHeight * 0.03}px)`,
+        }}
+      />
+    </div>
+  );
+}
+
+function OrbList({
+  status,
+  onOpen,
+  listRef,
+}: {
+  readonly status: PetStatus;
+  readonly onOpen: (entry: PetThreadEntry) => void;
+  readonly listRef: React.Ref<HTMLDivElement>;
+}) {
+  const t = useT();
+  const labels = useCategoryLabels();
+  const order: readonly PetCategory[] = ["waiting", "failed", "review", "working"];
+  return (
+    <div
+      ref={listRef}
+      data-pet-hit=""
+      style={{ width: LIST_WIDTH, maxHeight: LIST_MAX_HEIGHT }}
+      className="mb-1.5 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg"
+    >
+      {status.entries.length === 0 ? (
+        <p className="px-2 py-3 text-center text-sm text-muted-foreground">{t("All quiet")}</p>
+      ) : (
+        order.map((category) => {
+          const rows = status.entries.filter((entry) => entry.category === category);
+          if (rows.length === 0) return null;
+          return (
+            <div key={category} className="mb-1 last:mb-0">
+              <p className="px-2 pt-1 pb-0.5 text-xs font-medium text-muted-foreground">
+                {labels[category]}
+              </p>
+              {rows.map((entry) => (
+                <button
+                  key={entry.key}
+                  type="button"
+                  onClick={() => onOpen(entry)}
+                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-accent"
+                >
+                  <span
+                    className={cn("size-2 shrink-0 rounded-full border-2", RING[category])}
+                    aria-hidden
+                  />
+                  <span className="min-w-0 flex-1 truncate">{entry.title}</span>
+                </button>
+              ))}
+            </div>
+          );
+        })
+      )}
+    </div>
+  );
+}
+
+function PetOrb({ bridge, status, state }: StageProps) {
+  const { pack, visible, settings } = state;
+  const [listOpen, setListOpen] = useState(false);
+  const [listElement, setListElement] = useState<HTMLElement | null>(null);
+  const [bubbleElement, setBubbleElement] = useState<HTMLElement | null>(null);
+
+  const openEntry = (entry: PetThreadEntry) => {
+    setListOpen(false);
+    bridge.openThread(entry);
+  };
+  const pointer = usePetPointer({
+    bridge,
+    isHit: (event) => (event.target as Element).closest("[data-pet-hit]") !== null,
+    onClick: () => setListOpen((open) => !open),
+    onDoubleClick: () => {
+      setListOpen(false);
+      bridge.setMode("pet");
+    },
+  });
+  usePetSound({ bridge, pack, settings, status, visible });
+
+  const showBubble = pointer.hovering && !listOpen && status.top !== null && !state.dragging;
+  const extra = listOpen ? listElement : showBubble ? bubbleElement : null;
+  useContentSize(bridge, ORB_WINDOW_SIZE, extra, (listOpen ? LIST_WIDTH : BUBBLE_WIDTH) + 16);
+
+  return (
+    <div
+      className="flex h-full w-full select-none flex-col items-center justify-end"
+      {...pointer.handlers}
+    >
+      {listOpen ? (
+        <OrbList status={status} onOpen={openEntry} listRef={setListElement} />
+      ) : showBubble ? (
+        <Bubble status={status} onOpen={openEntry} bubbleRef={setBubbleElement} />
+      ) : null}
+      <div
+        data-pet-hit=""
+        className="relative flex size-[68px] shrink-0 items-center justify-center"
+      >
+        <div
+          className={cn(
+            "flex size-[68px] items-center justify-center rounded-full border-4 bg-popover shadow-lg",
+            RING[status.resident],
+          )}
+        >
+          <OrbAvatar pack={pack} status={status} />
+        </div>
+        <Badge status={status} />
+      </div>
+      <div style={{ height: (ORB_WINDOW_SIZE.height - 68) / 2 }} aria-hidden />
+    </div>
+  );
+}

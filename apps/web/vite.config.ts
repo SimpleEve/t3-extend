@@ -405,6 +405,11 @@ export default defineConfig(({ command }) => {
       sourcemap: buildSourcemap,
       ...(builtDev ? { watch: { exclude: rolldownWatchExclude } } : {}),
       rolldownOptions: {
+        // fork: the desktop pet's windows load pet.html, a page of their own.
+        input: {
+          index: `${import.meta.dirname}/index.html`,
+          pet: `${import.meta.dirname}/pet.html`,
+        },
         output: {
           // PDF.js resolves decoder modules and ICC data relative to wasmUrl.
           assetFileNames: (asset) =>

@@ -153,8 +153,8 @@ contextBridge.exposeInMainWorld(PetChannels.PET_BRIDGE_GLOBAL, {
   },
   setInteractive: (interactive) =>
     void petInvoke(PetChannels.PET_SET_INTERACTIVE_CHANNEL, interactive),
-  dragStart: (x, y) => void petInvoke(PetChannels.PET_DRAG_START_CHANNEL, [x, y]),
-  dragMove: (x, y) => void petInvoke(PetChannels.PET_DRAG_MOVE_CHANNEL, [x, y]),
+  dragStart: () => void petInvoke(PetChannels.PET_DRAG_START_CHANNEL),
+  dragMove: () => void petInvoke(PetChannels.PET_DRAG_MOVE_CHANNEL),
   dragEnd: () => void petInvoke(PetChannels.PET_DRAG_END_CHANNEL),
   setContentSize: (size) => void petInvoke(PetChannels.PET_SET_CONTENT_SIZE_CHANNEL, size),
   showMenu: () => void petInvoke(PetChannels.PET_SHOW_MENU_CHANNEL),

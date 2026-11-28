@@ -1,6 +1,5 @@
 // fork: desktop pet. What the desktop process, the pet windows, and the settings page tell one
-// another. The preload cannot import this at runtime, so the bridge name is mirrored in
-// apps/desktop/src/fork/pet/petChannels.ts.
+// another.
 import type { PetManifest, PetPackIssue } from "./petPack.ts";
 import type { PetEdge, PetMode, PetShownMode } from "./petWindow.ts";
 
@@ -94,18 +93,28 @@ export type PetImportResult =
   | { readonly ok: false; readonly reason: "invalid"; readonly issues: readonly PetPackIssue[] }
   | { readonly ok: false; readonly reason: "error"; readonly message: string };
 
+/** What a pet window cannot learn for itself: the app's language and light or dark look. */
+export interface PetWindowEnv {
+  readonly language: "en" | "zh-Hans";
+  readonly dark: boolean;
+}
+
 export interface PetWindowInit {
   readonly kind: PetShownMode;
   readonly settings: PetSettings;
   readonly pack: PetPackPayload;
   readonly platform: string;
   readonly visible: boolean;
+  /** Whether this window is the one that follows thread status, shown or not. */
+  readonly track: boolean;
+  readonly env: PetWindowEnv;
 }
 
 /** What the desktop process pushes to a pet window. */
 export type PetWindowEvent =
   | { readonly type: "settings"; readonly settings: PetSettings; readonly pack: PetPackPayload }
-  | { readonly type: "visibility"; readonly visible: boolean }
+  | { readonly type: "env"; readonly env: PetWindowEnv }
+  | { readonly type: "visibility"; readonly visible: boolean; readonly track: boolean }
   | { readonly type: "dock"; readonly edge: PetEdge | null }
   | { readonly type: "drag"; readonly active: boolean }
   | { readonly type: "walk"; readonly direction: "left" | "right" | null };
@@ -125,8 +134,9 @@ export interface PetBridge {
   readonly getInit: () => Promise<PetWindowInit | null>;
   readonly onEvent: (listener: (event: PetWindowEvent) => void) => () => void;
   readonly setInteractive: (interactive: boolean) => void;
-  readonly dragStart: (screenX: number, screenY: number) => void;
-  readonly dragMove: (screenX: number, screenY: number) => void;
+  /** The desktop process follows the cursor itself, so a drag needs no coordinates. */
+  readonly dragStart: () => void;
+  readonly dragMove: () => void;
   readonly dragEnd: () => void;
   /** Resizes the window around its bottom center for a bubble or list; null restores its size. */
   readonly setContentSize: (

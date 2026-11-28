@@ -203,10 +203,22 @@ describe("PetWindowController visibility", () => {
   it("tells each window whether it is the one on screen", () => {
     const t = setup();
     t.controller.start();
-    expect(t.windows.pet!.events).toContainEqual({ type: "visibility", visible: true });
-    expect(t.windows.orb!.events).toContainEqual({ type: "visibility", visible: false });
+    expect(t.windows.pet!.events).toContainEqual({
+      type: "visibility",
+      visible: true,
+      track: true,
+    });
+    expect(t.windows.orb!.events).toContainEqual({
+      type: "visibility",
+      visible: false,
+      track: false,
+    });
     t.controller.dispatch({ type: "hide" });
-    expect(t.windows.pet!.events.at(-1)).toEqual({ type: "visibility", visible: false });
+    expect(t.windows.pet!.events.at(-1)).toEqual({
+      type: "visibility",
+      visible: false,
+      track: true,
+    });
   });
 
   it("steps aside while the screen is locked or a fullscreen app is up, then returns", () => {
@@ -326,8 +338,14 @@ describe("PetWindowController drag and edges", () => {
     t.controller.start();
     const start = t.windows.pet!.bounds;
     dragTo(t, "pet", -(start.x - 10), 0);
-    expect(t.windows.pet!.bounds.x).toBe(0);
+    // Docked and idle, the pet leans in with 40% of it past the edge.
+    expect(t.windows.pet!.bounds.x).toBe(-96);
     expect(t.windows.pet!.events.at(-1)).toEqual({ type: "dock", edge: "left" });
+    t.controller.setInteractive("pet", true);
+    expect(t.windows.pet!.bounds.x).toBe(0);
+    t.controller.setInteractive("pet", false);
+    t.fire((timer) => !timer.repeat);
+    expect(t.windows.pet!.bounds.x).toBe(-96);
     dragTo(t, "pet", 800, 0);
     expect(t.windows.pet!.events.at(-1)).toEqual({ type: "dock", edge: null });
   });

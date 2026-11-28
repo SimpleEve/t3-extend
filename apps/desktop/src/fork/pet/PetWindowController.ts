@@ -112,6 +112,11 @@ export class PetWindowController {
     return this.shown;
   }
 
+  /** The window that keeps following thread status: the shown one, else the one shown last. */
+  trackedKind(): PetShownMode {
+    return this.shown ?? this.modeState.lastShown;
+  }
+
   get mode(): PetMode {
     return this.modeState.mode;
   }
@@ -146,16 +151,16 @@ export class PetWindowController {
     this.windows[kind]?.setIgnoreMouseEvents(!interactive);
     this.interactive[kind] = interactive;
     this.updateWalk();
-    if (kind !== "orb" || this.edge === null) return;
-    // A tucked orb slides out while the pointer is on it and back in shortly after it leaves.
+    if (this.edge === null) return;
+    // A tucked window slides out while the pointer is on it and back in shortly after it leaves.
     this.cancelRetuck?.();
     this.cancelRetuck = null;
     if (interactive) {
-      this.reposition("orb");
+      this.reposition(kind);
     } else {
       this.cancelRetuck = this.host.setTimeout(() => {
         this.cancelRetuck = null;
-        this.reposition("orb");
+        this.reposition(kind);
       }, RETUCK_DELAY_MS);
     }
   }
@@ -299,9 +304,9 @@ export class PetWindowController {
         ...rect,
         x: this.edge === "left" ? area.x : area.x + area.width - rect.width,
       };
-      const tucked =
-        kind === "orb" && content === null && !this.interactive.orb && this.drag === null;
-      if (tucked) rect = dockedOrbRect(rect, area, this.edge);
+      const tucked = content === null && !this.interactive[kind] && this.drag === null;
+      // The orb reads as a half circle; the pet leans in from the edge with most of itself showing.
+      if (tucked) rect = dockedOrbRect(rect, area, this.edge, kind === "orb" ? 0.5 : 0.4);
     }
     return rect;
   }
@@ -333,6 +338,7 @@ export class PetWindowController {
     }
     if (!this.ensureAnchor()) return;
     this.ensureWindows();
+    const tracked = visible ?? this.modeState.lastShown;
     const order: PetShownMode[] = visible === "orb" ? ["orb", "pet"] : ["pet", "orb"];
     for (const kind of order) {
       const window = this.windows[kind];
@@ -343,11 +349,11 @@ export class PetWindowController {
         window.setZoomFactor(this.zoomFor(kind));
         if (rect !== null) window.setBounds(rect);
         if (!window.isVisible()) window.show();
-        window.send({ type: "visibility", visible: true });
+        window.send({ type: "visibility", visible: true, track: true });
         window.send({ type: "dock", edge: this.edge });
       } else {
         if (window.isVisible()) window.hide();
-        window.send({ type: "visibility", visible: false });
+        window.send({ type: "visibility", visible: false, track: kind === tracked });
       }
     }
     this.shown = visible;
