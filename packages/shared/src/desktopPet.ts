@@ -2,7 +2,7 @@
 // another.
 import type { PetManifest, PetPackIssue } from "./petPack.ts";
 import type { PetStatusUpdate } from "./petStatus.ts";
-import type { PetEdge, PetMode, PetShownMode } from "./petWindow.ts";
+import type { PetEdge, PetMode, PetOrbCorner, PetShownMode } from "./petWindow.ts";
 
 /**
  * The pet's size as a multiple of its default, which is two thirds of the size the first builds
@@ -145,6 +145,8 @@ export interface PetWindowInit {
   readonly source: PetStatusSource;
   /** The latest status the main window handed over; empty before it has. */
   readonly update: PetStatusUpdate;
+  /** Where the orb sits in its window, which the page lays the orb and its bubble out by. */
+  readonly orbCorner: PetOrbCorner;
 }
 
 /** What the desktop process pushes to the pet window. */
@@ -159,6 +161,7 @@ export type PetWindowEvent =
   | { readonly type: "form"; readonly form: PetShownMode }
   | { readonly type: "visibility"; readonly visible: boolean }
   | { readonly type: "dock"; readonly edge: PetEdge | null }
+  | { readonly type: "orb"; readonly corner: PetOrbCorner }
   | { readonly type: "drag"; readonly active: boolean }
   | { readonly type: "walk"; readonly direction: "left" | "right" | null }
   | { readonly type: "source"; readonly source: PetStatusSource }

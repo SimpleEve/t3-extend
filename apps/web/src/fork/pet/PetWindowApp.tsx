@@ -20,7 +20,7 @@ import {
   type PetStatusUpdate,
   type PetThreadEntry,
 } from "@t3tools/shared/petStatus";
-import type { PetShownMode } from "@t3tools/shared/petWindow";
+import type { PetOrbCorner, PetShownMode } from "@t3tools/shared/petWindow";
 import {
   lazy,
   Suspense,
@@ -34,6 +34,7 @@ import {
 import { useT } from "~/hooks/useT";
 import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
+import { orbCropFromPixels, orbDrawRects } from "./orbCrop";
 import { OrbLife } from "./orbLife";
 import { PetAnimator } from "./petAnimator";
 import { createWheelCoalescer, createWheelStreamGate, petScaleFactorFromWheel } from "./petWheel";
@@ -137,10 +138,13 @@ function Bubble({
   status,
   onOpen,
   bubbleRef,
+  spacing = "mb-1.5",
 }: {
   readonly status: PetStatus;
   readonly onOpen: (entry: PetThreadEntry) => void;
   readonly bubbleRef: React.Ref<HTMLButtonElement>;
+  /** The gap on the side that faces the pet or orb. */
+  readonly spacing?: string;
 }) {
   const t = useT();
   const labels = useCategoryLabels();
@@ -153,7 +157,10 @@ function Bubble({
       data-pet-hit=""
       onClick={() => onOpen(top)}
       style={{ width: BUBBLE_WIDTH }}
-      className="mb-1.5 cursor-pointer rounded-xl border border-border bg-popover px-3 py-2 text-left text-popover-foreground shadow-lg"
+      className={cn(
+        spacing,
+        "cursor-pointer rounded-xl border border-border bg-popover px-3 py-2 text-left text-popover-foreground shadow-lg",
+      )}
     >
       <span className="line-clamp-2 block text-sm font-medium leading-snug">{top.title}</span>
       <span className="mt-1 block text-xs text-muted-foreground">
@@ -275,6 +282,7 @@ interface WindowState {
   readonly dragging: boolean;
   readonly walk: "left" | "right" | null;
   readonly docked: boolean;
+  readonly orbCorner: PetOrbCorner;
 }
 
 function reduceWindowState(state: WindowState, event: PetWindowEvent): WindowState {
@@ -289,6 +297,8 @@ function reduceWindowState(state: WindowState, event: PetWindowEvent): WindowSta
       return { ...state, visible: event.visible };
     case "dock":
       return { ...state, docked: event.edge !== null };
+    case "orb":
+      return { ...state, orbCorner: event.corner };
     case "drag":
       return { ...state, dragging: event.active };
     case "walk":
@@ -318,6 +328,7 @@ export function PetWindowApp({
     dragging: false,
     walk: null,
     docked: false,
+    orbCorner: init.orbCorner,
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop process pushes window events over IPC
   useEffect(
@@ -607,51 +618,68 @@ function OrbSheetAvatar({
       const side = Math.round(ORB_AVATAR * ratio);
       canvas.width = side;
       canvas.height = side;
-      // The head is the middle of the cell, a little below its top edge.
-      const crop = cellWidth * 0.74;
-      const left = (cellWidth - crop) / 2;
-      const top = cellHeight * 0.03;
+      const states = resolvePetStates(pack.manifest);
+      // One square for the whole pack, measured on the pet's resting frame: every frame the orb
+      // plays is cropped the same way, so the head stays put.
+      const measure = document.createElement("canvas");
+      measure.width = cellWidth;
+      measure.height = cellHeight;
+      const measureContext = measure.getContext("2d", { willReadFrequently: true });
+      if (measureContext === null) return;
+      measureContext.drawImage(
+        image,
+        0,
+        states.idle.row * cellHeight,
+        cellWidth,
+        cellHeight,
+        0,
+        0,
+        cellWidth,
+        cellHeight,
+      );
+      const crop = orbCropFromPixels(
+        measureContext.getImageData(0, 0, cellWidth, cellHeight).data,
+        cellWidth,
+        cellHeight,
+      );
+      const cell = { width: cellWidth, height: cellHeight };
+      const drawFrame = (
+        target: CanvasRenderingContext2D,
+        out: number,
+        { row, column }: { readonly row: number; readonly column: number },
+      ) => {
+        target.clearRect(0, 0, out, out);
+        const rects = orbDrawRects(crop, cell, out);
+        if (rects === null) return;
+        target.drawImage(
+          image,
+          column * cellWidth + rects.sx,
+          row * cellHeight + rects.sy,
+          rects.sw,
+          rects.sh,
+          rects.dx,
+          rects.dy,
+          rects.dw,
+          rects.dh,
+        );
+      };
       context.imageSmoothingEnabled = true;
       context.imageSmoothingQuality = "high";
       // What the orb would show of a frame, at the sheet's own resolution, for telling frames apart.
-      const probeSide = Math.round(crop);
+      const probeSide = Math.max(1, Math.round(crop.size));
       const probe = document.createElement("canvas");
       probe.width = probeSide;
       probe.height = probeSide;
       const probeContext = probe.getContext("2d", { willReadFrequently: true });
       const pixelsOf = (row: number, column: number) => {
         if (probeContext === null) return null;
-        probeContext.clearRect(0, 0, probeSide, probeSide);
-        probeContext.drawImage(
-          image,
-          column * cellWidth + left,
-          row * cellHeight + top,
-          crop,
-          crop,
-          0,
-          0,
-          probeSide,
-          probeSide,
-        );
+        drawFrame(probeContext, probeSide, { row, column });
         return probeContext.getImageData(0, 0, probeSide, probeSide).data;
       };
       setLife(
         new OrbLife(
           {
-            draw: ({ row, column }) => {
-              context.clearRect(0, 0, side, side);
-              context.drawImage(
-                image,
-                column * cellWidth + left,
-                row * cellHeight + top,
-                crop,
-                crop,
-                0,
-                0,
-                side,
-                side,
-              );
-            },
+            draw: (frame) => drawFrame(context, side, frame),
             setTimer: (run, ms) => {
               const handle = setTimeout(run, ms);
               return () => clearTimeout(handle);
@@ -667,7 +695,7 @@ function OrbSheetAvatar({
               return true;
             },
           },
-          resolvePetStates(pack.manifest),
+          states,
         ),
       );
     };
@@ -752,10 +780,13 @@ function OrbList({
   status,
   onOpen,
   listRef,
+  spacing,
 }: {
   readonly status: PetStatus;
   readonly onOpen: (entry: PetThreadEntry) => void;
   readonly listRef: React.Ref<HTMLDivElement>;
+  /** The gap on the side that faces the orb. */
+  readonly spacing: string;
 }) {
   const t = useT();
   const labels = useCategoryLabels();
@@ -765,7 +796,10 @@ function OrbList({
       ref={listRef}
       data-pet-hit=""
       style={{ width: LIST_WIDTH, maxHeight: LIST_MAX_HEIGHT }}
-      className="mb-1.5 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg"
+      className={cn(
+        spacing,
+        "overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg",
+      )}
     >
       {status.entries.length === 0 ? (
         <p className="px-2 py-3 text-center text-sm text-muted-foreground">{t("All quiet")}</p>
@@ -803,8 +837,6 @@ function OrbList({
 function PetOrb({ bridge, status, state }: StageProps) {
   const { pack } = state;
   const [listOpen, setListOpen] = useState(false);
-  const [listElement, setListElement] = useState<HTMLElement | null>(null);
-  const [bubbleElement, setBubbleElement] = useState<HTMLElement | null>(null);
 
   const openEntry = (entry: PetThreadEntry) => {
     setListOpen(false);
@@ -817,6 +849,9 @@ function PetOrb({ bridge, status, state }: StageProps) {
     onDoubleClick: () => {
       setListOpen(false);
       bridge.setMode("pet");
+    },
+    onDragChange: (dragging) => {
+      if (dragging) setListOpen(false);
     },
   });
 
@@ -845,20 +880,37 @@ function PetOrb({ bridge, status, state }: StageProps) {
   };
 
   const showBubble = pointer.hovering && !listOpen && status.top !== null && !state.dragging;
-  const extra = listOpen ? listElement : showBubble ? bubbleElement : null;
-  useContentSize(bridge, ORB_WINDOW_SIZE, extra, (listOpen ? LIST_WIDTH : BUBBLE_WIDTH) + 16);
+  // The window always has room for a bubble or the list, so nothing here reports a size: a window
+  // that resized while pointed at would paint the orb in the wrong place for a frame.
+  const { h, v } = state.orbCorner;
+  const inset = state.docked ? ORB_WINDOW_SIZE.width / 2 : 0;
+  const spacing = v === "bottom" ? "mb-1.5" : "mt-1.5";
+  const side = (
+    <div style={h === "left" ? { marginLeft: inset } : { marginRight: inset }}>
+      {listOpen ? (
+        <OrbList status={status} onOpen={openEntry} listRef={null} spacing={spacing} />
+      ) : showBubble ? (
+        <Bubble status={status} onOpen={openEntry} bubbleRef={null} spacing={spacing} />
+      ) : null}
+    </div>
+  );
 
   return (
-    <div className="flex h-full w-full select-none flex-col items-center justify-end" {...handlers}>
-      {listOpen ? (
-        <OrbList status={status} onOpen={openEntry} listRef={setListElement} />
-      ) : showBubble ? (
-        <Bubble status={status} onOpen={openEntry} bubbleRef={setBubbleElement} />
-      ) : null}
-      <div data-pet-hit="">
-        <OrbBody pack={pack} status={status} />
+    <div
+      className={cn(
+        "flex h-full w-full select-none flex-col",
+        h === "left" ? "items-start" : "items-end",
+        v === "bottom" ? "justify-end" : "justify-start",
+      )}
+      {...handlers}
+    >
+      {v === "bottom" ? side : null}
+      <div className="flex shrink-0 items-center justify-center" style={ORB_WINDOW_SIZE}>
+        <div data-pet-hit="">
+          <OrbBody pack={pack} status={status} />
+        </div>
       </div>
-      <div style={{ height: (ORB_WINDOW_SIZE.height - ORB_BOX) / 2 }} aria-hidden />
+      {v === "top" ? side : null}
     </div>
   );
 }

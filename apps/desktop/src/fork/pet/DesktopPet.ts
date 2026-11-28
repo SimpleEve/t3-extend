@@ -274,6 +274,7 @@ export const make = Effect.gen(function* () {
           env: currentEnv(),
           source,
           update: latestUpdate,
+          orbCorner: controller?.orbCorner ?? { h: "left", v: "bottom" },
         };
 
   /**
@@ -449,6 +450,9 @@ export const make = Effect.gen(function* () {
             backgroundColor: "#00000000",
             hasShadow: false,
             resizable: false,
+            // The orb's window is mostly room above its orb; without this macOS pins its top edge
+            // under the menu bar, and the orb could not be carried to the top of the screen.
+            enableLargerThanScreen: true,
             minimizable: false,
             maximizable: false,
             fullscreenable: false,

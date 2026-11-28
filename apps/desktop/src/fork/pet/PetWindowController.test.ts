@@ -3,7 +3,14 @@ import {
   type PetSettings,
   type PetWindowEvent,
 } from "@t3tools/shared/desktopPet";
-import type { PetMode, PetPlacements, PetRect, PetShownMode } from "@t3tools/shared/petWindow";
+import {
+  orbCellOf,
+  ORB_WINDOW_ROOM,
+  type PetMode,
+  type PetPlacements,
+  type PetRect,
+  type PetShownMode,
+} from "@t3tools/shared/petWindow";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -187,8 +194,10 @@ describe("PetWindowController visibility", () => {
     const before = t.window.bounds;
     t.controller.dispatch({ type: "collapse" });
     expect(t.created).toHaveLength(1);
-    const orb = t.window.bounds;
-    expect(t.window.events.at(-3)).toEqual({ type: "form", form: "orb" });
+    const orb = cellOf(t);
+    expect(t.window.events.some((event) => event.type === "form" && event.form === "orb")).toBe(
+      true,
+    );
     expect(orb.y + orb.height).toBe(before.y + before.height);
     expect(orb.x + orb.width / 2).toBeCloseTo(before.x + before.width / 2, 0);
     expect(t.modes).toEqual(["orb"]);
@@ -249,7 +258,9 @@ describe("PetWindowController visibility", () => {
     const t = setup({ mode: "orb" });
     t.controller.start();
     expect(t.window.events).toContainEqual({ type: "form", form: "orb" });
-    expect(t.window.bounds).toMatchObject({ width: 80, height: 80 });
+    // The window has room beside the orb for a bubble or the list from the start.
+    expect(t.window.bounds).toMatchObject(ORB_WINDOW_ROOM);
+    expect(cellOf(t)).toMatchObject({ width: 80, height: 80 });
   });
 
   it("scales the pet window and its page zoom together; the orb keeps one size", () => {
@@ -258,7 +269,7 @@ describe("PetWindowController visibility", () => {
     expect(t.window.bounds).toMatchObject({ width: 240, height: 260 });
     expect(t.window.zoom).toBe(1);
     t.controller.dispatch({ type: "collapse" });
-    expect(t.window.bounds).toMatchObject({ width: 80, height: 80 });
+    expect(t.window.bounds).toMatchObject(ORB_WINDOW_ROOM);
     expect(t.window.zoom).toBe(1);
   });
 
@@ -416,7 +427,7 @@ describe("PetWindowController hover resize", () => {
     const t = setup({ mode: "orb" });
     t.controller.start();
     t.controller.scaleBy(1.5);
-    expect(t.window.bounds).toMatchObject({ width: 80, height: 80 });
+    expect(t.window.bounds).toMatchObject(ORB_WINDOW_ROOM);
     t.controller.dispatch({ type: "expand" });
     expect(t.window.bounds).toMatchObject({ width: 240, height: 260 });
   });
@@ -519,13 +530,18 @@ describe("PetWindowController placement", () => {
   });
 });
 
-describe("PetWindowController drag and edges", () => {
-  function dragTo(t: ReturnType<typeof setup>, dx: number, dy: number) {
-    t.controller.dragStart(500, 500);
-    t.controller.dragMove(500 + dx, 500 + dy);
-    t.controller.dragEnd();
-  }
+/** The orb's own cell inside its window, from the corner the page was told it sits in. */
+function cellOf(t: ReturnType<typeof setup>) {
+  return orbCellOf(t.window.bounds, t.controller.orbCorner, 80);
+}
 
+function dragTo(t: ReturnType<typeof setup>, dx: number, dy: number) {
+  t.controller.dragStart(500, 500);
+  t.controller.dragMove(500 + dx, 500 + dy);
+  t.controller.dragEnd();
+}
+
+describe("PetWindowController drag and edges", () => {
   it("moves the window with the pointer, whatever the window's own start", () => {
     const t = setup();
     t.controller.start();
@@ -591,36 +607,198 @@ describe("PetWindowController drag and edges", () => {
     expect(Object.keys(t.saved.at(-1)!.byDisplay).sort()).toEqual(["main", "side"]);
   });
 
-  it("tucks a docked orb half out of the display and slides it in while hovered", () => {
+  it("tucks a docked orb half out of the display, and leaves it there when it is pointed at", () => {
     const t = setup({ mode: "orb" });
     t.controller.start();
-    const start = t.window.bounds;
+    const start = cellOf(t);
     dragTo(t, -(start.x - 5), 0);
     // Docked and idle: half the orb is past the edge.
-    expect(t.window.bounds.x).toBe(-40);
+    expect(cellOf(t).x).toBe(-40);
+    const docked = t.window.bounds;
     t.controller.setInteractive(true);
     expect(t.window.ignoring).toBe(false);
-    expect(t.window.bounds.x).toBe(0);
+    expect(t.window.bounds).toEqual(docked);
     t.controller.setInteractive(false);
     expect(t.window.ignoring).toBe(true);
-    expect(t.window.bounds.x).toBe(0);
     t.fire((timer) => !timer.repeat);
-    expect(t.window.bounds.x).toBe(-40);
+    expect(t.window.bounds).toEqual(docked);
+    expect(live(t)).toHaveLength(0);
   });
 
-  it("rests a dropped orb on the nearer edge however far it was dropped from it", () => {
+  it("leaves a dropped orb where it was dropped", () => {
+    const t = setup({ mode: "orb" });
+    t.controller.start();
+    const start = cellOf(t);
+    dragTo(t, 400 - start.x, -300);
+    expect(t.window.events.findLast((event) => event.type === "dock")).toEqual({
+      type: "dock",
+      edge: null,
+    });
+    expect(cellOf(t)).toEqual({ x: 400, y: start.y - 300, width: 80, height: 80 });
+    expect(t.saved.at(-1)?.byDisplay.main).toEqual({ x: 440, y: start.y - 300 + 80, edge: null });
+  });
+
+  it("docks an orb dropped within the threshold of an outer edge, and only then", () => {
+    const t = setup({ mode: "orb" });
+    t.controller.start();
+    const lastDock = () => t.window.events.findLast((event) => event.type === "dock");
+    dragTo(t, 20 - cellOf(t).x, 0);
+    expect(lastDock()).toEqual({ type: "dock", edge: "left" });
+    expect(cellOf(t).x).toBe(-40);
+    dragTo(t, 120 - cellOf(t).x, 0);
+    expect(lastDock()).toEqual({ type: "dock", edge: null });
+    expect(cellOf(t).x).toBe(120);
+    // The right edge of the main display continues into the side display: no dock there.
+    dragTo(t, 1400 - cellOf(t).x, 0);
+    expect(lastDock()).toEqual({ type: "dock", edge: null });
+  });
+
+  it("keeps a dropped orb inside the display", () => {
+    const t = setup({ mode: "orb" });
+    t.controller.start();
+    dragTo(t, -5_000, -5_000);
+    expect(cellOf(t).y).toBeGreaterThanOrEqual(25);
+    expect(cellOf(t).x).toBe(-40);
+  });
+
+  it("restores a free orb where it was left", () => {
+    const first = setup({ mode: "orb" });
+    first.controller.start();
+    dragTo(first, 400 - cellOf(first).x, -200);
+    const saved = first.saved.at(-1)!;
+    const second = setup({ mode: "orb" }, saved);
+    second.controller.start();
+    expect(second.window.bounds).toEqual(first.window.bounds);
+    expect(cellOf(second)).toEqual(cellOf(first));
+  });
+
+  it("carries the orb's whole window, so a drag moves it by exactly the pointer's travel", () => {
     const t = setup({ mode: "orb" });
     t.controller.start();
     const start = t.window.bounds;
-    // Dropped in the middle of the main display, nearer the left edge.
-    dragTo(t, 400 - start.x, 0);
-    expect(t.window.events.at(-1)).toEqual({ type: "dock", edge: "left" });
-    expect(t.window.bounds.x).toBe(-40);
-    // Dropped nearer the main display's right edge, which the side display continues from.
-    dragTo(t, 1300 - t.window.bounds.x, 0);
-    expect(t.window.events.at(-1)).toEqual({ type: "dock", edge: "left" });
+    t.controller.dragStart(500, 500);
+    t.controller.dragMove(530, 470);
+    expect(t.window.bounds).toMatchObject({ x: start.x + 30, y: start.y - 30 });
+    expect(t.window.bounds).toMatchObject({ width: start.width, height: start.height });
+  });
+});
+
+describe("PetWindowController orb does not move when pointed at", () => {
+  function hoverCycle(t: ReturnType<typeof setup>) {
+    const bounds = [t.window.bounds];
+    const cells = [cellOf(t)];
+    const record = () => {
+      bounds.push(t.window.bounds);
+      cells.push(cellOf(t));
+    };
+    t.controller.setInteractive(true);
+    record();
+    // What the page used to report when a bubble or the list opened and closed.
+    t.controller.setContentSize({ width: 224, height: 90 });
+    record();
+    t.controller.setContentSize({ width: 236, height: 300 });
+    record();
+    t.controller.setContentSize(null);
+    record();
+    t.controller.setInteractive(false);
+    record();
+    t.fire((timer) => !timer.repeat);
+    record();
+    return { bounds, cells };
+  }
+
+  it.each([
+    ["docked on the left", 5],
+    ["in the middle", 600],
+    ["near the right edge", 1350],
+    ["docked on the right", 1430],
+  ] as const)(
+    "never changes the window, so the circle stays exactly in place, %s",
+    (_name, target) => {
+      const t = setup({ mode: "orb" });
+      t.controller.start();
+      dragTo(t, target - cellOf(t).x, 0);
+      const { bounds, cells } = hoverCycle(t);
+      for (const rect of bounds) expect(rect).toEqual(bounds[0]);
+      for (const cell of cells) expect(cell).toEqual(cells[0]);
+    },
+  );
+
+  it("keeps the circle in place near the top of the display, with the bubble below it", () => {
+    const t = setup({ mode: "orb" });
+    t.controller.start();
+    dragTo(t, 600 - cellOf(t).x, 30 - cellOf(t).y);
+    expect(t.controller.orbCorner.v).toBe("top");
+    const { bounds, cells } = hoverCycle(t);
+    for (const rect of bounds) expect(rect).toEqual(bounds[0]);
+    expect(t.window.bounds.y).toBe(cells[0]!.y);
+    expect(t.window.bounds.height).toBe(ORB_WINDOW_ROOM.height);
   });
 
+  it("extends a docked orb's window into the display, from the orb's visible half", () => {
+    const t = setup({ mode: "orb" });
+    t.controller.start();
+    dragTo(t, 5 - cellOf(t).x, 0);
+    expect(t.controller.orbCorner).toEqual({ h: "left", v: "bottom" });
+    expect(t.window.bounds.x).toBe(-40);
+    expect(t.window.bounds.width).toBe(ORB_WINDOW_ROOM.width);
+  });
+
+  it("tells the page where the orb sits whenever that changes, and only then", () => {
+    const t = setup({ mode: "orb" });
+    t.controller.start();
+    const corners = () => t.window.events.filter((event) => event.type === "orb");
+    expect(t.controller.orbCorner).toEqual({ h: "right", v: "bottom" });
+    dragTo(t, 600 - cellOf(t).x, 0);
+    expect(corners().at(-1)).toEqual({ type: "orb", corner: { h: "left", v: "bottom" } });
+    const count = corners().length;
+    hoverCycle(t);
+    expect(corners()).toHaveLength(count);
+  });
+});
+
+describe("PetWindowController orb across displays", () => {
+  it("brings a free orb back onto the main display when its own display is unplugged", () => {
+    const t = setup(
+      { mode: "orb" },
+      { lastDisplayId: "side", byDisplay: { side: { x: 2000, y: 700, edge: null } } },
+    );
+    t.controller.start();
+    expect(cellOf(t).x).toBeGreaterThanOrEqual(1440);
+    t.displays.list = [t.displays.list[0]!];
+    t.controller.displaysChanged();
+    const cell = cellOf(t);
+    expect(cell.x + cell.width).toBeLessThanOrEqual(1440);
+    expect(cell.x).toBeGreaterThanOrEqual(0);
+    expect(cell.y).toBeGreaterThanOrEqual(25);
+    expect(t.window.bounds.x + t.window.bounds.width).toBeLessThanOrEqual(1440);
+  });
+
+  it("remembers a free orb on each display separately", () => {
+    const t = setup({ mode: "orb" });
+    t.controller.start();
+    dragTo(t, 600 - cellOf(t).x, 0);
+    dragTo(t, 1800 - cellOf(t).x, 0);
+    const saved = t.saved.at(-1)!;
+    expect(saved.byDisplay.main).toMatchObject({ edge: null });
+    expect(saved.byDisplay.side).toMatchObject({ edge: null });
+    expect(saved.lastDisplayId).toBe("side");
+  });
+});
+
+describe("PetWindowController orb dock threshold", () => {
+  it("is the same threshold the pet has", () => {
+    const t = setup({ mode: "orb" });
+    t.controller.start();
+    const lastDock = () => t.window.events.findLast((event) => event.type === "dock");
+    dragTo(t, 28 - cellOf(t).x, 0);
+    expect(lastDock()).toEqual({ type: "dock", edge: "left" });
+    dragTo(t, 29 - cellOf(t).x, 0);
+    expect(lastDock()).toEqual({ type: "dock", edge: null });
+  });
+});
+
+describe("PetWindowController pet drop", () => {
   it("does not rest a dropped pet on an edge it was not dropped near", () => {
     const t = setup();
     t.controller.start();
@@ -628,53 +806,52 @@ describe("PetWindowController drag and edges", () => {
     dragTo(t, 400 - start.x, 0);
     expect(t.window.events.at(-1)).toEqual({ type: "dock", edge: null });
   });
-
-  it("does not tuck an orb that is showing its list", () => {
-    const t = setup({ mode: "orb" });
-    t.controller.start();
-    const start = t.window.bounds;
-    dragTo(t, -(start.x - 5), 0);
-    t.controller.setContentSize({ width: 220, height: 160 });
-    expect(t.window.bounds.x).toBeGreaterThanOrEqual(0);
-    expect(t.window.bounds).toMatchObject({ width: Math.round(220 * t.window.zoom) });
-  });
 });
 
 describe("PetWindowController expanded content", () => {
-  it("grows around the bottom center for a list and goes back exactly", () => {
+  it("lets the pet's window grow around its bottom center for a bubble, and go back exactly", () => {
+    const t = setup();
+    t.controller.start();
+    const pet = t.window.bounds;
+    t.controller.setContentSize({ width: 240, height: 320 });
+    const grown = t.window.bounds;
+    expect(grown.y + grown.height).toBe(pet.y + pet.height);
+    t.controller.setContentSize(null);
+    expect(t.window.bounds).toEqual(pet);
+  });
+
+  it("keeps the orb's window the same whatever a bubble or list asks for", () => {
     const t = setup({ mode: "orb" });
     t.controller.start();
     const orb = t.window.bounds;
     t.controller.setContentSize({ width: 240, height: 200 });
-    const grown = t.window.bounds;
-    expect(grown.y + grown.height).toBe(orb.y + orb.height);
-    expect(grown.height).toBe(200);
-    t.controller.setContentSize(null);
+    expect(t.window.bounds).toEqual(orb);
+    t.controller.setContentSize({ width: 99_999, height: 99_999 });
     expect(t.window.bounds).toEqual(orb);
   });
 
-  it("keeps a wide list on screen near the right edge", () => {
+  it("keeps the orb's window on screen near the right edge", () => {
     const t = setup(
       { mode: "orb" },
       { lastDisplayId: "main", byDisplay: { main: { x: 1430, y: 700, edge: null } } },
     );
     t.controller.start();
-    t.controller.setContentSize({ width: 300, height: 100 });
     const bounds = t.window.bounds;
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(1440);
+    expect(cellOf(t).x + 80).toBeLessThanOrEqual(1440);
   });
 
   it("drops an open list when the form changes", () => {
-    const t = setup({ mode: "orb" });
+    const t = setup();
     t.controller.start();
-    t.controller.setContentSize({ width: 240, height: 200 });
-    t.controller.dispatch({ type: "expand" });
+    t.controller.setContentSize({ width: 240, height: 320 });
     t.controller.dispatch({ type: "collapse" });
-    expect(t.window.bounds.height).toBe(80);
+    t.controller.dispatch({ type: "expand" });
+    expect(t.window.bounds.height).toBe(173);
   });
 
   it("bounds a runaway size request", () => {
-    const t = setup({ mode: "orb" });
+    const t = setup();
     t.controller.start();
     t.controller.setContentSize({ width: 99_999, height: 99_999 });
     expect(t.window.bounds.width).toBeLessThanOrEqual(640);

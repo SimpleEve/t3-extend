@@ -6,6 +6,8 @@ import {
   clampRectToArea,
   displayForPoint,
   dockedOrbRect,
+  orbCornerFor,
+  orbWindowRect,
   initialPetModeState,
   isOuterEdge,
   normalizePetPlacements,
@@ -13,7 +15,6 @@ import {
   reducePetMode,
   resolvePlacement,
   snapToEdge,
-  snapToNearestOuterEdge,
   stepWalk,
   visiblePetWindow,
   type PetModeEvent,
@@ -383,36 +384,82 @@ describe("isOuterEdge", () => {
   });
 });
 
-describe("snapToNearestOuterEdge", () => {
-  const left = { id: "a", workArea: { x: 0, y: 0, width: 1000, height: 800 } };
-  const right = { id: "b", workArea: { x: 1000, y: 0, width: 1000, height: 800 } };
-  const orb = (x: number) => ({ x, y: 600, width: 80, height: 80 });
+describe("the orb's corner and window", () => {
+  const area = { x: 0, y: 25, width: 1440, height: 775 };
+  const cell = (x: number, y: number) => ({ x, y, width: 80, height: 80 });
 
-  it("rests an orb dropped anywhere on the nearer side edge", () => {
-    expect(snapToNearestOuterEdge(orb(300), left.workArea, [left])).toEqual({
-      rect: orb(0),
-      edge: "left",
-    });
-    expect(snapToNearestOuterEdge(orb(600), left.workArea, [left])).toEqual({
-      rect: orb(920),
-      edge: "right",
-    });
+  it("grows toward the side of the display that has more room", () => {
+    expect(orbCornerFor(cell(100, 600), null, area)).toEqual({ h: "left", v: "bottom" });
+    expect(orbCornerFor(cell(1200, 600), null, area)).toEqual({ h: "right", v: "bottom" });
+    expect(orbCornerFor(cell(1200, 60), null, area)).toEqual({ h: "right", v: "top" });
   });
 
-  it("takes the other side when the nearer one continues onto another display", () => {
-    // Nearer to the shared right edge of the left display, so it goes to the far left edge.
-    expect(snapToNearestOuterEdge(orb(800), left.workArea, [left, right])).toEqual({
-      rect: orb(0),
-      edge: "left",
-    });
+  it("grows into the display from a docked orb, whatever its middle says", () => {
+    expect(orbCornerFor(cell(-40, 600), "left", area).h).toBe("left");
+    expect(orbCornerFor(cell(1400, 600), "right", area).h).toBe("right");
   });
 
-  it("stays put when neither side is an outer edge", () => {
-    const middle = { id: "m", workArea: { x: 1000, y: 0, width: 1000, height: 800 } };
-    const far = { id: "f", workArea: { x: 2000, y: 0, width: 1000, height: 800 } };
-    expect(snapToNearestOuterEdge(orb(1300), middle.workArea, [left, middle, far])).toEqual({
-      rect: orb(1300),
-      edge: null,
+  it("keeps the cell where it is while the window grows from its corner", () => {
+    const bottomLeft = { h: "left", v: "bottom" } as const;
+    const grown = orbWindowRect({
+      cell: cell(100, 600),
+      corner: bottomLeft,
+      content: { width: 224, height: 200 },
+      area,
     });
+    expect(grown).toEqual({ x: 100, y: 480, width: 224, height: 200 });
+    const topRight = orbWindowRect({
+      cell: cell(1200, 60),
+      corner: { h: "right", v: "top" },
+      content: { width: 224, height: 200 },
+      area,
+    });
+    expect(topRight).toEqual({ x: 1056, y: 60, width: 224, height: 200 });
+  });
+
+  it("does not move the cell for any content size, in any corner", () => {
+    for (const corner of [
+      { h: "left", v: "bottom" },
+      { h: "right", v: "bottom" },
+      { h: "left", v: "top" },
+      { h: "right", v: "top" },
+    ] as const) {
+      const c = cell(700, 300);
+      for (const [width, height] of [
+        [80, 80],
+        [236, 120],
+        [236, 346],
+        [999, 999],
+      ] as const) {
+        const rect = orbWindowRect({ cell: c, corner, content: { width, height }, area });
+        const cellLeft = corner.h === "left" ? rect.x : rect.x + rect.width - c.width;
+        const cellTop = corner.v === "top" ? rect.y : rect.y + rect.height - c.height;
+        expect({ x: cellLeft, y: cellTop }).toEqual({ x: c.x, y: c.y });
+      }
+    }
+  });
+
+  it("is only as large as the room the display leaves on the growing side", () => {
+    const rect = orbWindowRect({
+      cell: cell(1300, 600),
+      corner: { h: "left", v: "bottom" },
+      content: { width: 300, height: 900 },
+      area,
+    });
+    expect(rect.x).toBe(1300);
+    expect(rect.x + rect.width).toBe(1440);
+    expect(rect.y).toBe(25);
+    expect(rect.y + rect.height).toBe(680);
+  });
+
+  it("is just the cell when there is no content", () => {
+    expect(
+      orbWindowRect({
+        cell: cell(-40, 600),
+        corner: { h: "left", v: "bottom" },
+        content: { width: 0, height: 0 },
+        area,
+      }),
+    ).toEqual(cell(-40, 600));
   });
 });

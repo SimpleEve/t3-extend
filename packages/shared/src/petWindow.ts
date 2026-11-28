@@ -220,29 +220,6 @@ export function snapToEdge(
 }
 
 /**
- * Settles a dropped orb against the nearest side edge of the desktop, however far away it is: an
- * orb always ends up resting on an edge. An edge another display continues past is skipped, so
- * the orb takes the other side, or stays where it is if neither side is an outer edge.
- */
-export function snapToNearestOuterEdge(
-  rect: PetRect,
-  area: PetRect,
-  displays: readonly PetDisplay[],
-): { readonly rect: PetRect; readonly edge: PetEdge | null } {
-  const clamped = clampRectToArea(rect, area);
-  const leftGap = clamped.x - area.x;
-  const rightGap = area.x + area.width - (clamped.x + clamped.width);
-  const order: readonly PetEdge[] = leftGap <= rightGap ? ["left", "right"] : ["right", "left"];
-  for (const edge of order) {
-    if (isOuterEdge(edge, area, displays, clamped)) {
-      const x = edge === "left" ? area.x : area.x + area.width - clamped.width;
-      return { rect: { ...clamped, x }, edge };
-    }
-  }
-  return { rect: clamped, edge: null };
-}
-
-/**
  * Whether a side edge of `area` is the outer edge of the desktop. An edge another display
  * continues past is no place to dock: a tucked window would show up on that display.
  */
@@ -342,5 +319,80 @@ export function normalizePetPlacements(raw: unknown): PetPlacements {
   return {
     lastDisplayId: typeof source.lastDisplayId === "string" ? source.lastDisplayId : null,
     byDisplay,
+  };
+}
+
+/**
+ * Where the orb sits in its window: `left` and `bottom` mean the window grows to the right and
+ * upward from it, away from that corner.
+ */
+export interface PetOrbCorner {
+  readonly h: "left" | "right";
+  readonly v: "top" | "bottom";
+}
+
+/**
+ * Which way a bubble or thread list grows from the orb's cell: toward the side of the display
+ * with more room, and always into the display from a docked orb. Decided when the orb is placed,
+ * never while it is hovered, so the orb has one fixed spot in its window.
+ */
+export function orbCornerFor(cell: PetRect, edge: PetEdge | null, area: PetRect): PetOrbCorner {
+  const h =
+    edge === "left"
+      ? "left"
+      : edge === "right"
+        ? "right"
+        : cell.x + cell.width / 2 - area.x < area.width / 2
+          ? "left"
+          : "right";
+  const above = cell.y - area.y;
+  const below = area.y + area.height - (cell.y + cell.height);
+  return { h, v: above >= below ? "bottom" : "top" };
+}
+
+/**
+ * The room an orb's window keeps beside it for a bubble or the thread list, so the window never
+ * has to change size when one opens: a window that resizes while it is pointed at paints its old
+ * content at the wrong place for a frame or two, which is a visible jump.
+ */
+export const ORB_WINDOW_ROOM = { width: 288, height: 346 } as const;
+
+/** The orb's own cell inside its window, from the corner it sits in. */
+export function orbCellOf(window: PetRect, corner: PetOrbCorner, side: number): PetRect {
+  return {
+    x: corner.h === "left" ? window.x : window.x + window.width - side,
+    y: corner.v === "top" ? window.y : window.y + window.height - side,
+    width: side,
+    height: side,
+  };
+}
+
+/**
+ * The orb's window: its cell stays exactly where it is and the window extends from the orb's
+ * corner toward the free side, up to the room the display has there.
+ */
+export function orbWindowRect(input: {
+  readonly cell: PetRect;
+  readonly corner: PetOrbCorner;
+  readonly content: { readonly width: number; readonly height: number };
+  readonly area: PetRect;
+}): PetRect {
+  const { cell, corner, content, area } = input;
+  const roomX = corner.h === "left" ? area.x + area.width - cell.x : cell.x + cell.width - area.x;
+  const roomY =
+    corner.v === "bottom" ? cell.y + cell.height - area.y : area.y + area.height - cell.y;
+  const width = Math.min(
+    Math.max(cell.width, Math.round(content.width)),
+    Math.max(cell.width, roomX),
+  );
+  const height = Math.min(
+    Math.max(cell.height, Math.round(content.height)),
+    Math.max(cell.height, roomY),
+  );
+  return {
+    x: corner.h === "left" ? cell.x : cell.x + cell.width - width,
+    y: corner.v === "bottom" ? cell.y + cell.height - height : cell.y,
+    width,
+    height,
   };
 }
