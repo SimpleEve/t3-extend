@@ -46,15 +46,16 @@ import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import { isMainRendererSender } from "../../selfHost/selfHostIpc.ts";
 import { onLocaleChange } from "../../i18n/messages.ts";
 import * as DesktopWindow from "../../window/DesktopWindow.ts";
+import { ElectronPetWindow } from "./ElectronPetWindow.ts";
 import { preventMacWindowActivation } from "./macNonActivating.ts";
 import * as Channels from "./petChannels.ts";
 import { PetPackStore } from "./PetPackStore.ts";
+import { createPetScaleSettle } from "./petScaleSettle.ts";
 import { isPetRendererSender, registerPetRenderer } from "./petTrust.ts";
 import {
   PetWindowController,
   type PetControllerListener,
   type PetHost,
-  type PetWindowPort,
 } from "./PetWindowController.ts";
 import { watchWindowsFullscreen } from "./windowsFullscreen.ts";
 
@@ -108,60 +109,6 @@ function attentionOf(update: PetStatusUpdate): number {
 
 const t = (source: string, params?: Readonly<Record<string, string | number>>) =>
   translate(getUiLocale(), source, params);
-
-class ElectronPetWindow implements PetWindowPort {
-  closing = false;
-  readonly window: Electron.BrowserWindow;
-  private readonly platform: NodeJS.Platform;
-  constructor(window: Electron.BrowserWindow, platform: NodeJS.Platform) {
-    this.window = window;
-    this.platform = platform;
-  }
-  getBounds() {
-    return this.window.getBounds();
-  }
-  setBounds(rect: Electron.Rectangle) {
-    if (!this.window.isDestroyed()) this.window.setBounds(rect, false);
-  }
-  show() {
-    if (this.window.isDestroyed()) return;
-    this.window.showInactive();
-    this.window.setAlwaysOnTop(true, this.platform === "darwin" ? "floating" : "pop-up-menu");
-  }
-  hide() {
-    if (!this.window.isDestroyed()) this.window.hide();
-  }
-  isVisible() {
-    return !this.window.isDestroyed() && this.window.isVisible();
-  }
-  setIgnoreMouseEvents(ignore: boolean) {
-    if (this.window.isDestroyed()) return;
-    // Forwarding keeps the page hearing mouse moves, so it can tell when the pointer reaches the pet.
-    if (ignore) this.window.setIgnoreMouseEvents(true, { forward: true });
-    else this.window.setIgnoreMouseEvents(false);
-  }
-  setVisibleOnFullScreen(visible: boolean) {
-    if (this.window.isDestroyed() || this.platform !== "darwin") return;
-    this.window.setVisibleOnAllWorkspaces(true, {
-      visibleOnFullScreen: visible,
-      // Electron's temporary UIElement transformation would remove the app from the Dock.
-      skipTransformProcessType: true,
-    });
-  }
-  setZoomFactor(factor: number) {
-    if (!this.window.isDestroyed()) this.window.webContents.setZoomFactor(factor);
-  }
-  reload() {
-    if (!this.window.isDestroyed()) this.window.webContents.reload();
-  }
-  send(event: unknown) {
-    if (!this.window.isDestroyed()) this.window.webContents.send(Channels.PET_EVENT_CHANNEL, event);
-  }
-  close() {
-    this.closing = true;
-    if (!this.window.isDestroyed()) this.window.destroy();
-  }
-}
 
 /** A damaged or missing file reads as nothing saved; the next save replaces it. */
 function parseSavedState(raw: string): { settings?: unknown; placements?: unknown } {
@@ -241,6 +188,20 @@ export const make = Effect.gen(function* () {
       )
       .catch(() => undefined);
   };
+
+  /** Saves a size the user set by hovering, and tells the settings page about it, once it settles. */
+  const scaleSettle = createPetScaleSettle(
+    (run, ms) => {
+      const handle = setTimeout(run, ms);
+      return () => clearTimeout(handle);
+    },
+    () => {
+      controller?.flushPlacement();
+      save();
+      notifyMain(Channels.PET_SETTINGS_CHANGED_CHANNEL, settings);
+    },
+  );
+  const flushScale = () => scaleSettle.flush();
 
   const load = Effect.gen(function* () {
     const raw = yield* fs.readFileString(settingsPath).pipe(Effect.orElseSucceed(() => ""));
@@ -344,6 +305,7 @@ export const make = Effect.gen(function* () {
         if (pack.manifest.id !== next.petId) settings = { ...settings, petId: pack.manifest.id };
       }
     }
+    flushScale();
     save();
     controller?.updateSettings(settings);
     // The sprite sheet is large, so it travels only when the pet in use changed.
@@ -463,6 +425,12 @@ export const make = Effect.gen(function* () {
       save();
     },
     visibleChanged: () => undefined,
+    scaleChanged: (scale) => {
+      // Kept at once, so a settings change in the middle of a gesture does not undo it; written
+      // and announced only when the gesture settles.
+      settings = { ...settings, scale };
+      scaleSettle.touch();
+    },
     statusChanged: (report) => {
       status = report;
       syncTray();
@@ -623,6 +591,9 @@ export const make = Effect.gen(function* () {
           }
         }
       });
+      handle(Channels.PET_SCALE_BY_CHANNEL, "pet", ({ raw }) => {
+        if (finiteNumber(raw)) controller?.scaleBy(raw);
+      });
       handle(Channels.PET_SHOW_MENU_CHANNEL, "pet", ({ event }) =>
         popupMenu(controller?.form ?? "pet", event.sender),
       );
@@ -755,6 +726,7 @@ export const make = Effect.gen(function* () {
     yield* installIpc;
     yield* Effect.addFinalizer(() =>
       Effect.promise(async () => {
+        flushScale();
         controller?.dispose();
         tray?.destroy();
         tray = null;

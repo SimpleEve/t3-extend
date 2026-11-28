@@ -14,13 +14,6 @@ import { useSearchableSetting } from "~/components/settings/settingsSearch";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
 import { useT } from "~/hooks/useT";
 import { cn } from "~/lib/utils";
@@ -28,9 +21,8 @@ import { useEnvironments } from "~/state/environments";
 import { useProjects } from "~/state/entities";
 import { describePetIssue } from "./petIssueText";
 import { getPetBridge } from "./petBridge";
+import { PetSizeSlider } from "./PetSizeSlider";
 import { usePetSettings } from "./usePetSettings";
-
-const SCALE_CHOICES = [0.5, 0.75, 1, 1.5] as const;
 
 function PackPreview({ pack }: { readonly pack: PetPackInfo }) {
   const [source, setSource] = useState<{ readonly url: string; readonly isSheet: boolean } | null>(
@@ -263,27 +255,12 @@ export function PetSettings() {
         <SettingsRow
           id={setting("pet-size").id}
           title={t("Size")}
+          description={t("You can also scroll or pinch over the pet to resize it.")}
           control={
-            <div className="w-full sm:w-40">
-              <Select
-                value={String(settings.scale)}
-                onValueChange={(value) => {
-                  const scale = SCALE_CHOICES.find((choice) => String(choice) === value);
-                  if (scale !== undefined) void pet.update({ scale });
-                }}
-              >
-                <SelectTrigger size="sm" className="w-full min-w-0" aria-label={t("Size")}>
-                  <SelectValue>{`${Math.round(settings.scale * 100)}%`}</SelectValue>
-                </SelectTrigger>
-                <SelectPopup align="end" alignItemWithTrigger={false}>
-                  {SCALE_CHOICES.map((choice) => (
-                    <SelectItem key={choice} value={String(choice)}>
-                      {`${Math.round(choice * 100)}%`}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            </div>
+            <PetSizeSlider
+              scale={settings.scale}
+              onCommit={(scale) => pet.update({ scale }) ?? Promise.resolve()}
+            />
           }
         />
         <SettingsRow

@@ -4,7 +4,14 @@
 // click-through already in place a swap is only a resize around the same bottom center. It talks
 // to the window through a small port, so the rules (mode changes, anchoring, drag, edge docking,
 // the stroll) are tested with fakes; the Electron adapter lives in DesktopPet.ts.
-import type { PetSettings, PetStatusReport, PetWindowEvent } from "@t3tools/shared/desktopPet";
+import {
+  clampPetScale,
+  PET_SCALE_MAX,
+  PET_SCALE_MIN,
+  type PetSettings,
+  type PetStatusReport,
+  type PetWindowEvent,
+} from "@t3tools/shared/desktopPet";
 import {
   anchorOf,
   boundsFromAnchor,
@@ -18,6 +25,8 @@ import {
   snapToEdge,
   snapToNearestOuterEdge,
   isOuterEdge,
+  ORB_SIDE,
+  PET_DESIGN_SIZE,
   stepWalk,
   visiblePetWindow,
   type PetDisplay,
@@ -64,13 +73,12 @@ export interface PetControllerListener {
   placementsChanged(placements: PetPlacements): void;
   visibleChanged(visible: PetShownMode | null): void;
   statusChanged(report: PetStatusReport): void;
+  /** The user resized the pet by hovering it; the controller already applied the size. */
+  scaleChanged(scale: number): void;
 }
 
 const WALK_TICK_MS = 33;
 const RETUCK_DELAY_MS = 600;
-/** The orb is designed on an 80 pixel square; its window zoom follows its real side. */
-const ORB_DESIGN_SIDE = 80;
-const PET_DESIGN_WIDTH = 240;
 const MAX_CONTENT_SIDE = 640;
 
 type Size = { readonly width: number; readonly height: number };
@@ -87,6 +95,8 @@ const CRASH_WINDOW_MS = 60_000;
 
 export class PetWindowController {
   private settings: PetSettings;
+  /** The size while a gesture is going on, kept unrounded; `settings.scale` is this, rounded. */
+  private liveScale: number;
   private modeState: PetModeState;
   private placements: PetPlacements;
   private window: PetWindowPort | undefined;
@@ -115,6 +125,7 @@ export class PetWindowController {
     this.host = host;
     this.listener = listener;
     this.settings = initial.settings;
+    this.liveScale = initial.settings.scale;
     this.placements = initial.placements;
     this.modeState = initialPetModeState(initial.settings.mode);
   }
@@ -141,6 +152,8 @@ export class PetWindowController {
   updateSettings(settings: PetSettings): void {
     const previous = this.settings;
     this.settings = settings;
+    // The size this controller set itself comes back here rounded; only a different one replaces it.
+    if (clampPetScale(this.liveScale) !== settings.scale) this.liveScale = settings.scale;
     this.crashTimes = [];
     // A panel is the only window macOS lets over a full screen app, and a panel cannot be told
     // to stay away from one, so the window is made again when the choice changes.
@@ -193,6 +206,49 @@ export class PetWindowController {
     this.reposition();
   }
 
+  /**
+   * Resizes the pet by a factor of its current size, around the bottom center it stands on. The
+   * window follows at once; the listener hears of it so the size is saved and shown in settings.
+   * The size is kept unrounded between events, so a slow pinch adds up instead of being rounded
+   * away, and growing then shrinking by the same amount lands on the same size.
+   */
+  scaleBy(factor: number): void {
+    if (!Number.isFinite(factor) || factor <= 0 || !this.settings.enabled) return;
+    const next = Math.min(PET_SCALE_MAX, Math.max(PET_SCALE_MIN, this.liveScale * factor));
+    if (next === this.liveScale) return;
+    this.liveScale = next;
+    const scale = clampPetScale(next);
+    this.settings = { ...this.settings, scale };
+    this.listener.scaleChanged(scale);
+    this.applySize();
+  }
+
+  /** Puts the window at the size the pet now has; a drag in progress gets it when it ends. */
+  private applySize(): void {
+    if (this.shown === null || this.window === undefined || this.drag !== null) return;
+    // The orb has one fixed size, so a new scale only changes the pet's window.
+    if (this.shown !== "pet") return;
+    const rect = this.rectFor("pet");
+    if (rect === null) return;
+    this.window.setZoomFactor(this.zoomFor("pet"));
+    this.window.setBounds(rect);
+    // The anchor stays exactly where it was, so many small steps cannot creep sideways. Only a
+    // pet pushed back into the screen by growing at its edge takes the place it ended up in, so
+    // shrinking it again does not send it back.
+    if (this.edge === null && this.anchor !== null) {
+      const unclamped = boundsFromAnchor(this.anchor, rect);
+      if (unclamped.x !== rect.x || unclamped.y !== rect.y) {
+        this.anchor = anchorOf(rect);
+        this.walkMoved = true;
+      }
+    }
+  }
+
+  /** Writes down a place the pet moved to without being dragged (pushed in by a resize, a stroll). */
+  flushPlacement(): void {
+    if (this.walkMoved) this.persistPlacement();
+  }
+
   dragStart(screenX: number, screenY: number): void {
     const window = this.window;
     if (window === undefined || this.shown === null) return;
@@ -216,6 +272,8 @@ export class PetWindowController {
     const window = this.window;
     this.drag = null;
     if (!drag || !window) return;
+    // A size set while the pet was being dragged is applied now.
+    if (this.shown !== null) window.setZoomFactor(this.zoomFor(this.shown));
     const dropped = window.getBounds();
     const displays = this.host.displays();
     const display = displayForPoint(anchorOf(dropped), displays);
@@ -319,7 +377,7 @@ export class PetWindowController {
       placements: this.placements,
       displays: this.host.displays(),
       primaryDisplayId: this.host.primaryDisplayId(),
-      size: petWindowSize("pet", this.settings.scale),
+      size: petWindowSize("pet", this.liveScale),
     });
     if (resolved === null) return false;
     this.displayId = resolved.displayId;
@@ -329,8 +387,8 @@ export class PetWindowController {
   }
 
   private zoomFor(kind: PetShownMode): number {
-    const size = petWindowSize(kind, this.settings.scale);
-    return size.width / (kind === "orb" ? ORB_DESIGN_SIDE : PET_DESIGN_WIDTH);
+    const size = petWindowSize(kind, this.liveScale);
+    return size.width / (kind === "orb" ? ORB_SIDE : PET_DESIGN_SIZE.width);
   }
 
   private rectFor(kind: PetShownMode): PetRect | null {
@@ -340,7 +398,7 @@ export class PetWindowController {
     const zoom = this.zoomFor(kind);
     const size =
       content === null
-        ? petWindowSize(kind, this.settings.scale)
+        ? petWindowSize(kind, this.liveScale)
         : { width: Math.round(content.width * zoom), height: Math.round(content.height * zoom) };
     const area = display.workArea;
     let rect = clampRectToArea(boundsFromAnchor(this.anchor, size), area);

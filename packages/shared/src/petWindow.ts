@@ -76,20 +76,25 @@ export interface PetPoint {
   readonly y: number;
 }
 
-const PET_BASE_SIZE = {
-  pet: { width: 240, height: 260 },
-  orb: { width: 80, height: 80 },
-} as const;
-const ORB_MIN_SIDE = 64;
-const ORB_MAX_SIDE = 96;
+/** The pet page is laid out on this canvas; the window zoom maps it onto the real window. */
+export const PET_DESIGN_SIZE = { width: 240, height: 260 } as const;
+/** The orb's page and window are both this square, whatever the pet's size. */
+export const ORB_SIDE = 80;
+/** At scale 1 the pet is drawn at this share of its design size. */
+const PET_DEFAULT_SHARE = 2 / 3;
 
+/**
+ * The window's size for a form. The pet follows the user's scale; the orb stays one fixed size,
+ * because its bubble and thread list are text that must stay readable and its docking geometry
+ * assumes one size.
+ */
 export function petWindowSize(kind: PetShownMode, scale: number) {
-  const base = PET_BASE_SIZE[kind];
-  if (kind === "orb") {
-    const side = Math.min(ORB_MAX_SIDE, Math.max(ORB_MIN_SIDE, Math.round(base.width * scale)));
-    return { width: side, height: side };
-  }
-  return { width: Math.round(base.width * scale), height: Math.round(base.height * scale) };
+  if (kind === "orb") return { width: ORB_SIDE, height: ORB_SIDE };
+  const factor = PET_DEFAULT_SHARE * scale;
+  return {
+    width: Math.round(PET_DESIGN_SIZE.width * factor),
+    height: Math.round(PET_DESIGN_SIZE.height * factor),
+  };
 }
 
 /** The bottom-center point windows keep fixed when they change size, so the pet stays put. */
@@ -185,10 +190,14 @@ export function resolvePlacement(input: {
       : fallback.id;
   const display = byId.get(savedId) ?? fallback;
   const saved = placements.byDisplay[display.id] ?? defaultPlacement(display.workArea, size);
-  const bounds = clampRectToArea(boundsFromAnchor(saved, size), display.workArea);
+  const wanted = boundsFromAnchor(saved, size);
+  const bounds = clampRectToArea(wanted, display.workArea);
+  // A saved anchor that fits is kept as it is: taking it back through the rounded window would
+  // move a window with an odd width by a point at every start.
+  const moved = bounds.x !== wanted.x || bounds.y !== wanted.y;
   return {
     displayId: display.id,
-    entry: { ...anchorOf(bounds), edge: saved.edge },
+    entry: { ...(moved ? anchorOf(bounds) : { x: saved.x, y: saved.y }), edge: saved.edge },
   };
 }
 

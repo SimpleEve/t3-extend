@@ -34,7 +34,9 @@ import {
 import { useT } from "~/hooks/useT";
 import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
+import { OrbLife } from "./orbLife";
 import { PetAnimator } from "./petAnimator";
+import { createWheelCoalescer, createWheelStreamGate, petScaleFactorFromWheel } from "./petWheel";
 import { usePetPointer } from "./usePetPointer";
 
 const PetSelfSource = lazy(() => import("./petSelfSource"));
@@ -56,6 +58,17 @@ const RING: Readonly<Record<PetCategory | "idle", string>> = {
   working: "border-info",
   idle: "border-muted-foreground/60",
 };
+
+/** The theme colour behind each status, as a CSS value the orb mixes its soft edges from. */
+const STATUS_COLOR: Readonly<Record<PetCategory | "idle", string>> = {
+  waiting: "var(--warning)",
+  failed: "var(--error)",
+  review: "var(--success)",
+  working: "var(--info)",
+  idle: "var(--muted-foreground)",
+};
+const mix = (color: string, percent: number) =>
+  `color-mix(in srgb, ${color} ${percent}%, transparent)`;
 
 function mimeOf(path: string) {
   return path.toLowerCase().endsWith(".png") ? "image/png" : "image/webp";
@@ -95,22 +108,29 @@ function useCategoryLabels() {
   } satisfies Record<PetCategory, string>;
 }
 
-function Badge({ status }: { readonly status: PetStatus }) {
+function PetBadge({
+  status,
+  className,
+}: {
+  readonly status: PetStatus;
+  /** Where it sits, and anything that sets it apart from what it overlaps. */
+  readonly className: string;
+}) {
   const { resident, counts } = status;
   if (resident === "idle" || resident === "working") return null;
   const base =
-    "absolute flex min-w-5 items-center justify-center rounded-full px-1 text-xs font-semibold leading-5 text-white shadow";
+    "absolute flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-semibold leading-none text-white shadow";
   if (resident === "waiting") {
     return (
-      <span className={cn(base, "right-3 top-5 bg-destructive")}>
+      <span className={cn(base, "bg-destructive", className)}>
         {counts.waiting > 1 ? counts.waiting : "!"}
       </span>
     );
   }
   if (resident === "failed") {
-    return <span className={cn(base, "right-3 top-5 bg-destructive")}>×</span>;
+    return <span className={cn(base, "bg-destructive", className)}>×</span>;
   }
-  return <span className={cn(base, "right-3 top-5 bg-success")}>✓</span>;
+  return <span className={cn(base, "bg-success", className)}>✓</span>;
 }
 
 function Bubble({
@@ -142,6 +162,38 @@ function Bubble({
       </span>
     </button>
   );
+}
+
+/**
+ * Resizes the pet on a wheel or pinch that starts once the pointer has rested on it (`allowed`),
+ * so a pointer passing over it during a scroll beneath does not. The listener is native to cancel
+ * a pinch's default; factors are multiplied and sent every few ms. `allowed` is stable.
+ */
+function useWheelResize(bridge: PetBridge, element: HTMLElement | null, allowed: () => boolean) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a wheel listener on the pet's own element needs preventDefault, which React's passive handler cannot do
+  useEffect(() => {
+    if (element === null) return;
+    const coalescer = createWheelCoalescer(
+      (factor) => bridge.scaleBy(factor),
+      (run, ms) => {
+        const handle = setTimeout(run, ms);
+        return () => clearTimeout(handle);
+      },
+    );
+    const accept = createWheelStreamGate(allowed);
+    const onWheel = (event: WheelEvent) => {
+      if (!accept(event.timeStamp)) return;
+      const factor = petScaleFactorFromWheel(event);
+      if (factor === null) return;
+      event.preventDefault();
+      coalescer.push(factor);
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      element.removeEventListener("wheel", onWheel);
+      coalescer.cancel();
+    };
+  }, [bridge, element, allowed]);
 }
 
 /** Reports the window's size when a bubble or list makes it larger than the pet. */
@@ -437,9 +489,12 @@ function PetStage({ bridge, status, update, state }: StageProps) {
 
   const showBubble = pointer.hovering && status.top !== null && !state.dragging;
   useContentSize(bridge, PET_WINDOW_SIZE, showBubble ? bubbleElement : null, BUBBLE_WIDTH + 16);
+  const [stageElement, setStageElement] = useState<HTMLElement | null>(null);
+  useWheelResize(bridge, stageElement, pointer.canResize);
 
   return (
     <div
+      ref={setStageElement}
       className="flex h-full w-full select-none flex-col items-center justify-end"
       {...pointer.handlers}
     >
@@ -458,9 +513,188 @@ function PetStage({ bridge, status, update, state }: StageProps) {
             imageRendering: pixelArt ? "pixelated" : "auto",
           }}
         />
-        <Badge status={status} />
+        <PetBadge status={status} className="right-3 top-5" />
       </div>
     </div>
+  );
+}
+
+/** The face inside the orb, in CSS pixels. */
+const ORB_AVATAR = 50;
+/** The room the orb's body, its edge and glow take on the 80 pixel window. */
+const ORB_BOX = 70;
+
+const DPR_QUERY = (ratio: number) => `(resolution: ${ratio}dppx)`;
+function subscribeDevicePixelRatio(listener: () => void) {
+  let query = window.matchMedia(DPR_QUERY(window.devicePixelRatio));
+  const changed = () => {
+    query.removeEventListener("change", changed);
+    query = window.matchMedia(DPR_QUERY(window.devicePixelRatio));
+    query.addEventListener("change", changed);
+    listener();
+  };
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+}
+const readDevicePixelRatio = () => window.devicePixelRatio;
+
+/** A pack's own orb strip: one still image per status, nothing to animate. */
+function OrbStripAvatar({
+  pack,
+  status,
+  orbUrl,
+}: {
+  readonly pack: PetPackPayload;
+  readonly status: PetStatus;
+  readonly orbUrl: string;
+}) {
+  const orb = pack.manifest.orb;
+  if (orb === undefined) return null;
+  const index = Math.max(
+    0,
+    orb.states.indexOf(status.resident) >= 0
+      ? orb.states.indexOf(status.resident)
+      : orb.states.indexOf("idle"),
+  );
+  const [width, height] = orb.cell;
+  return (
+    <div
+      className="rounded-full"
+      style={{
+        width: ORB_AVATAR,
+        height: ORB_AVATAR,
+        backgroundImage: `url(${orbUrl})`,
+        backgroundSize: `${width * orb.states.length * (ORB_AVATAR / width)}px ${ORB_AVATAR * (height / width)}px`,
+        backgroundPosition: `${-index * ORB_AVATAR}px center`,
+        backgroundRepeat: "no-repeat",
+        imageRendering: pack.manifest.atlas.pixelArt ? "pixelated" : "auto",
+      }}
+    />
+  );
+}
+
+/**
+ * The head of the pet's pose for the current status, cropped to a circle, drawn on a canvas at the
+ * display's own pixel density. It rests on the first frame and now and then plays its row once
+ * (see OrbLife), which is what makes it blink; every frame is a drawImage from a timer, so a
+ * resting orb costs one timer and no redraws.
+ */
+function OrbSheetAvatar({
+  pack,
+  status,
+  reducedMotion,
+}: {
+  readonly pack: PetPackPayload;
+  readonly status: PetStatus;
+  readonly reducedMotion: boolean;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [life, setLife] = useState<OrbLife | null>(null);
+  const sheetUrl = useObjectUrl(pack.spritesheet, mimeOf(pack.manifest.atlas.image));
+  const ratio = useSyncExternalStore(subscribeDevicePixelRatio, readDevicePixelRatio);
+  const [cellWidth, cellHeight] = pack.manifest.atlas.cell;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- builds the orb's canvas player once the sheet image has loaded
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (sheetUrl === null || canvas === null) return;
+    const context = canvas.getContext("2d");
+    if (context === null) return;
+    let cancelled = false;
+    const image = new Image();
+    image.onload = () => {
+      if (cancelled) return;
+      const side = Math.round(ORB_AVATAR * ratio);
+      canvas.width = side;
+      canvas.height = side;
+      // The head is the middle of the cell, a little below its top edge.
+      const crop = cellWidth * 0.74;
+      const left = (cellWidth - crop) / 2;
+      const top = cellHeight * 0.03;
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      // What the orb would show of a frame, at the sheet's own resolution, for telling frames apart.
+      const probeSide = Math.round(crop);
+      const probe = document.createElement("canvas");
+      probe.width = probeSide;
+      probe.height = probeSide;
+      const probeContext = probe.getContext("2d", { willReadFrequently: true });
+      const pixelsOf = (row: number, column: number) => {
+        if (probeContext === null) return null;
+        probeContext.clearRect(0, 0, probeSide, probeSide);
+        probeContext.drawImage(
+          image,
+          column * cellWidth + left,
+          row * cellHeight + top,
+          crop,
+          crop,
+          0,
+          0,
+          probeSide,
+          probeSide,
+        );
+        return probeContext.getImageData(0, 0, probeSide, probeSide).data;
+      };
+      setLife(
+        new OrbLife(
+          {
+            draw: ({ row, column }) => {
+              context.clearRect(0, 0, side, side);
+              context.drawImage(
+                image,
+                column * cellWidth + left,
+                row * cellHeight + top,
+                crop,
+                crop,
+                0,
+                0,
+                side,
+                side,
+              );
+            },
+            setTimer: (run, ms) => {
+              const handle = setTimeout(run, ms);
+              return () => clearTimeout(handle);
+            },
+            random: () => Math.random(),
+            sameFrame: (row, left, right) => {
+              const first = pixelsOf(row, left);
+              const second = pixelsOf(row, right);
+              if (first === null || second === null || first.length !== second.length) return false;
+              for (let index = 0; index < first.length; index += 1) {
+                if (first[index] !== second[index]) return false;
+              }
+              return true;
+            },
+          },
+          resolvePetStates(pack.manifest),
+        ),
+      );
+    };
+    image.src = sheetUrl;
+    return () => {
+      cancelled = true;
+      setLife(null);
+    };
+  }, [sheetUrl, pack.manifest, cellWidth, cellHeight, ratio]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the orb is only mounted while it is on screen, so its timers run exactly that long
+  useEffect(() => {
+    if (life === null) return;
+    life.setStill(reducedMotion);
+    life.start();
+    return () => life.stop();
+  }, [life, reducedMotion]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the orb shows the row of whatever state the threads put the pet in
+  useEffect(() => life?.setState(status.resident), [life, status.resident]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="block rounded-full"
+      style={{ width: ORB_AVATAR, height: ORB_AVATAR }}
+    />
   );
 }
 
@@ -471,54 +705,45 @@ function OrbAvatar({
   readonly pack: PetPackPayload;
   readonly status: PetStatus;
 }) {
+  const reducedMotion = useSyncExternalStore(subscribeReducedMotion, readReducedMotion);
   const orb = pack.manifest.orb;
   const orbUrl = useObjectUrl(pack.orb, orb ? mimeOf(orb.image) : "image/webp");
-  const sheetUrl = useObjectUrl(pack.spritesheet, mimeOf(pack.manifest.atlas.image));
-  const SIZE = 52;
-  if (orb !== undefined && orbUrl !== null) {
-    const index = Math.max(
-      0,
-      orb.states.indexOf(status.resident) >= 0
-        ? orb.states.indexOf(status.resident)
-        : orb.states.indexOf("idle"),
-    );
-    const [width, height] = orb.cell;
-    return (
-      <div
-        className="rounded-full"
-        style={{
-          width: SIZE,
-          height: SIZE,
-          backgroundImage: `url(${orbUrl})`,
-          backgroundSize: `${width * orb.states.length * (SIZE / width)}px ${SIZE * (height / width)}px`,
-          backgroundPosition: `${-index * SIZE}px center`,
-          backgroundRepeat: "no-repeat",
-          imageRendering: pack.manifest.atlas.pixelArt ? "pixelated" : "auto",
-        }}
-      />
+  if (orb !== undefined) {
+    return orbUrl === null ? (
+      <div style={{ width: ORB_AVATAR, height: ORB_AVATAR }} />
+    ) : (
+      <OrbStripAvatar pack={pack} status={status} orbUrl={orbUrl} />
     );
   }
-  if (sheetUrl === null) return <div style={{ width: SIZE, height: SIZE }} />;
-  // The head of the idle pose's first frame, cropped to a circle.
-  const [cellWidth, cellHeight] = pack.manifest.atlas.cell;
-  const crop = cellWidth * 0.74;
-  const scale = SIZE / crop;
-  const [columns, rows] = pack.manifest.atlas.grid;
-  const idleRow = pack.manifest.states.idle?.row ?? 0;
+  return <OrbSheetAvatar pack={pack} status={status} reducedMotion={reducedMotion} />;
+}
+
+/**
+ * The orb's body. A status shows as a thin edge in its colour with a faint glow, so it reads on
+ * a light or a dark desktop without the weight of a thick hoop; resting, it is plain.
+ */
+function OrbBody({ pack, status }: { readonly pack: PetPackPayload; readonly status: PetStatus }) {
+  const color = STATUS_COLOR[status.resident];
+  const active = status.resident !== "idle";
+  const rest = "0 1px 2px rgb(0 0 0 / 0.12), 0 4px 14px rgb(0 0 0 / 0.16)";
   return (
-    <div className="overflow-hidden rounded-full" style={{ width: SIZE, height: SIZE }}>
+    <div
+      className="relative flex shrink-0 items-center justify-center"
+      style={{ width: ORB_BOX, height: ORB_BOX }}
+    >
       <div
+        className="flex items-center justify-center rounded-full border border-border bg-popover"
         style={{
-          width: cellWidth,
-          height: cellHeight,
-          backgroundImage: `url(${sheetUrl})`,
-          backgroundSize: `${cellWidth * columns}px ${cellHeight * rows}px`,
-          backgroundPosition: `0px ${-idleRow * cellHeight}px`,
-          imageRendering: pack.manifest.atlas.pixelArt ? "pixelated" : "auto",
-          transformOrigin: "top left",
-          transform: `scale(${scale}) translate(${-(cellWidth - crop) / 2}px, ${-cellHeight * 0.03}px)`,
+          width: ORB_BOX - 6,
+          height: ORB_BOX - 6,
+          borderWidth: 1.5,
+          borderColor: active ? mix(color, 72) : undefined,
+          boxShadow: active ? `0 0 11px 1px ${mix(color, 30)}, ${rest}` : rest,
         }}
-      />
+      >
+        <OrbAvatar pack={pack} status={status} />
+      </div>
+      <PetBadge status={status} className="-top-0.5 -right-0.5 ring-2 ring-popover" />
     </div>
   );
 }
@@ -630,21 +855,10 @@ function PetOrb({ bridge, status, state }: StageProps) {
       ) : showBubble ? (
         <Bubble status={status} onOpen={openEntry} bubbleRef={setBubbleElement} />
       ) : null}
-      <div
-        data-pet-hit=""
-        className="relative flex size-[68px] shrink-0 items-center justify-center"
-      >
-        <div
-          className={cn(
-            "flex size-[68px] items-center justify-center rounded-full border-4 bg-popover shadow-lg",
-            RING[status.resident],
-          )}
-        >
-          <OrbAvatar pack={pack} status={status} />
-        </div>
-        <Badge status={status} />
+      <div data-pet-hit="">
+        <OrbBody pack={pack} status={status} />
       </div>
-      <div style={{ height: (ORB_WINDOW_SIZE.height - 68) / 2 }} aria-hidden />
+      <div style={{ height: (ORB_WINDOW_SIZE.height - ORB_BOX) / 2 }} aria-hidden />
     </div>
   );
 }

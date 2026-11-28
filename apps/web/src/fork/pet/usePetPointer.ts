@@ -8,7 +8,7 @@ import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 
 const DRAG_THRESHOLD_PX = 4;
 const DOUBLE_CLICK_MS = 260;
-const HOVER_DELAY_MS = 280;
+export const HOVER_DELAY_MS = 280;
 /** Letting go after holding this long is not a click. */
 export const HOLD_CANCELS_CLICK_MS = 300;
 
@@ -29,6 +29,10 @@ export function usePetPointer(options: PetPointerOptions) {
   const press = useRef<{ x: number; y: number; dragging: boolean; at: number } | null>(null);
   const pendingClick = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoverSettled = useRef(false);
+
+  // One function for the life of the pet, so a listener holding it never needs to be replaced.
+  const [canResize] = useState(() => () => hoverSettled.current && press.current === null);
 
   const setInteractive = (next: boolean) => {
     if (interactive.current === next) return;
@@ -38,11 +42,15 @@ export function usePetPointer(options: PetPointerOptions) {
   const stopHover = () => {
     if (hoverTimer.current !== null) clearTimeout(hoverTimer.current);
     hoverTimer.current = null;
+    hoverSettled.current = false;
     setHovering(false);
   };
   const startHover = () => {
     if (hoverTimer.current !== null) return;
-    hoverTimer.current = setTimeout(() => setHovering(true), HOVER_DELAY_MS);
+    hoverTimer.current = setTimeout(() => {
+      hoverSettled.current = true;
+      setHovering(true);
+    }, HOVER_DELAY_MS);
   };
 
   const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
@@ -120,6 +128,12 @@ export function usePetPointer(options: PetPointerOptions) {
   return {
     hovering,
     stopHover,
+    /**
+     * Whether a wheel over the pet is a resize: the pointer has rested on it for the hover delay
+     * and no press or drag is going on. A pointer only passing over it while the user scrolls
+     * something beneath (or still coasting after such a scroll) has not rested yet.
+     */
+    canResize,
     handlers: { onPointerMove, onPointerDown, onPointerUp, onPointerLeave, onContextMenu },
   };
 }
