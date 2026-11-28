@@ -46,6 +46,7 @@ import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import { isMainRendererSender } from "../../selfHost/selfHostIpc.ts";
 import { onLocaleChange } from "../../i18n/messages.ts";
 import * as DesktopWindow from "../../window/DesktopWindow.ts";
+import { preventMacWindowActivation } from "./macNonActivating.ts";
 import * as Channels from "./petChannels.ts";
 import { PetPackStore } from "./PetPackStore.ts";
 import { isPetRendererSender, registerPetRenderer } from "./petTrust.ts";
@@ -505,6 +506,8 @@ export const make = Effect.gen(function* () {
       const port = new ElectronPetWindow(window, environment.platform);
       const unregister = registerPetRenderer(window.webContents);
       window.setIgnoreMouseEvents(true, { forward: true });
+      // fork: a click on the pet must not make this app the frontmost one.
+      if (environment.platform === "darwin") void preventMacWindowActivation(window);
       window.setAlwaysOnTop(true, environment.platform === "darwin" ? "floating" : "pop-up-menu");
       window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       window.webContents.on("will-navigate", (event) => event.preventDefault());
