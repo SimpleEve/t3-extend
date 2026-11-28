@@ -2963,6 +2963,7 @@
   "cde2a4fd18e27557": "{count, plural, one {{count} Konto} other {{count} Konten}}",
   "82262b2afe125058": "No reading yet",
   "83f197b8db3c6c97": "Aktuell",
+  "efb8cdf9ad1c0fbb": "Abo-Tarif: {plan}",
   "4d71697ed52788cd": "{count, plural, one {{count} Thread} other {{count} Threads}} erledigt",
   "96f74e61e5e2394a": "{count, plural, one {{count} Thread} other {{count} Threads}} zurückgestellt",
   "158d77e7a872186e": "{count, plural, one {{count} Thread} other {{count} Threads}} losgelöst",

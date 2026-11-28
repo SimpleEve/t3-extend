@@ -28,6 +28,7 @@ import { SymbolView } from "../components/ui/AppSymbol";
 import { AppText as Text } from "../components/ui/AppText";
 import { cn } from "../lib/cn";
 import { AccountChip, PACE_LABEL } from "./accountChip";
+import { PlanBadge } from "./PlanBadge";
 import { refillLabel, resetLabels } from "../features/usage/UsageLimitsSection";
 import { useT } from "../hooks/useT";
 import {
@@ -303,6 +304,7 @@ function AccountBlock({
               </Text>
             </View>
           ) : null}
+          <PlanBadge plan={account.tier} />
           {refreshTarget === null ? null : (
             <RefreshAccountButton target={refreshTarget} controller={refresh} />
           )}

@@ -2962,6 +2962,7 @@
   "cde2a4fd18e27557": "{count, plural, one {{count} konto} other {{count} konton}}",
   "82262b2afe125058": "No reading yet",
   "83f197b8db3c6c97": "Aktuellt",
+  "efb8cdf9ad1c0fbb": "Prenumerationsplan: {plan}",
   "4d71697ed52788cd": "Markerade {count, plural, one {{count} tråd som klar} other {{count} trådar som klara}}",
   "96f74e61e5e2394a": "Snoozade {count, plural, one {{count} tråd} other {{count} trådar}}",
   "158d77e7a872186e": "Lossade {count, plural, one {{count} tråd} other {{count} trådar}}",

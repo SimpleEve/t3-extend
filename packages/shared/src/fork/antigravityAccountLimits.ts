@@ -138,12 +138,15 @@ export function mergeAntigravityAccounts(input: {
       ? `${environmentId}:${provider.instanceId}`
       : `${environmentId}:${provider.instanceId}:${account.id}`;
     const email = provider.auth.email ?? account.email;
+    // The account's own tier; the live reading names it too when the saved copy has not caught up.
+    const tier = account.plan ?? liveReading?.plan;
     merge(resolveKey({ driver: provider.driver, email, usageLimits: reading }) ?? key, {
       key,
       driver: provider.driver,
       displayName: lone ? provider.displayName?.trim() || null : null,
       email,
-      plan: provider.auth.label,
+      plan: tier ?? provider.auth.label,
+      tier,
       accentColor: provider.accentColor,
       environments,
       sourceLabel: null,
@@ -174,7 +177,10 @@ export function mergedAntigravityFields(
   previous: LimitAccount,
   next: LimitAccount,
   winner: LimitAccount,
-): Pick<LimitAccount, "snapshot" | "current" | "exhaustedUntil" | "refresh" | "probeFailure"> {
+): Pick<
+  LimitAccount,
+  "snapshot" | "current" | "exhaustedUntil" | "refresh" | "probeFailure" | "tier"
+> {
   const marks = [previous.exhaustedUntil, next.exhaustedUntil].filter(
     (mark): mark is number => mark !== undefined,
   );
@@ -184,6 +190,7 @@ export function mergedAntigravityFields(
     exhaustedUntil: marks.length > 0 ? Math.max(...marks) : undefined,
     refresh: winner.refresh ?? previous.refresh ?? next.refresh,
     probeFailure: winner.probeFailure,
+    tier: winner.tier ?? previous.tier ?? next.tier,
   };
 }
 

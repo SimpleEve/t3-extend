@@ -40,6 +40,7 @@ import { Badge } from "../components/ui/badge";
 import { PopoverTrigger } from "../components/ui/popover";
 import { useT } from "../hooks/useT";
 import { cn } from "../lib/utils";
+import { PlanBadge } from "./PlanBadge";
 import {
   ProbeFailureNote,
   RefreshAccountButton,
@@ -358,6 +359,7 @@ function AccountUsageRowItem({
               {gt("Current", { $context: "the account in use" })}
             </Badge>
           ) : null}
+          <PlanBadge plan={account.tier} />
           {refreshTarget === null ? null : (
             <span className="shrink-0">
               <RefreshAccountButton
