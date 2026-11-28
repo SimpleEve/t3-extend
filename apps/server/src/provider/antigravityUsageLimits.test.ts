@@ -86,6 +86,9 @@ const fixture = Effect.fn("AntigravityUsageTest.fixture")(function* (
     /** Reads the OS keyring instead of `keyringSecret`. */
     nativeKeyring?: boolean;
     proxyDispatcher?: Undici.Dispatcher | null; // fork:
+    /** What `loadCodeAssist` answers; without it the answer names no tier. */
+    codeAssist?: unknown; // fork:
+    codeAssistStatus?: number; // fork:
   } = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -128,6 +131,13 @@ const fixture = Effect.fn("AntigravityUsageTest.fixture")(function* (
         );
       }
       expect(request.headers.authorization).toBe("Bearer access-token");
+      // fork: the tier is asked for with the quota read, from the host that meters this sign-in.
+      if (request.url.endsWith(":loadCodeAssist")) {
+        return HttpClientResponse.fromWeb(
+          request,
+          Response.json(options.codeAssist ?? {}, { status: options.codeAssistStatus ?? 200 }),
+        );
+      }
       if (request.url.endsWith("/userinfo")) {
         const userId = typeof options.userId === "function" ? options.userId() : options.userId; // fork:
         return HttpClientResponse.fromWeb(
@@ -1161,5 +1171,75 @@ describe("Antigravity subscription limits", () => {
         expect(requests).toEqual([]);
       }
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  // fork: the account's subscription tier, as Google names it, rides along with the reading.
+  it.effect("reports the subscription tier Google names, the paid tier first", () =>
+    Effect.gen(function* () {
+      const paid = yield* fixture({
+        codeAssist: {
+          currentTier: { id: "free-tier", name: "Gemini Code Assist for individuals" },
+          paidTier: { id: "g1-pro-tier", name: "Google AI Pro" },
+        },
+      });
+      expect((yield* paid.probe).plan).toBe("Pro");
+      const free = yield* fixture({
+        codeAssist: {
+          currentTier: { id: "free-tier", name: "Gemini Code Assist for individuals" },
+        },
+      });
+      expect((yield* free.probe).plan).toBe("Free");
+      const other = yield* fixture({
+        codeAssist: { paidTier: { id: "g1-plus-tier", name: "Google AI Plus" } },
+      });
+      expect((yield* other.probe).plan).toBe("Plus");
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect(
+    "shows no tier when Google names none or cannot be asked, and still reports the quota",
+    () =>
+      Effect.gen(function* () {
+        const silent = yield* fixture();
+        const read = yield* silent.probe;
+        expect(read.plan).toBeUndefined();
+        expect(read.windows.length).toBeGreaterThan(0);
+        const failing = yield* fixture({
+          codeAssistStatus: 403,
+          codeAssist: { error: { status: "PERMISSION_DENIED" } },
+        });
+        const failed = yield* failing.probe;
+        expect(failed.plan).toBeUndefined();
+        expect(failed.windows.length).toBeGreaterThan(0);
+        expect(failed.unavailable).toBeUndefined();
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect(
+    "asks for the tier once per account, then again for another account or much later",
+    () =>
+      Effect.gen(function* () {
+        let user = "account-a";
+        const { probe, clear, requests, writeToken } = yield* fixture({
+          userId: () => user,
+          codeAssist: { paidTier: { id: "g1-ultra-tier", name: "Google AI Ultra" } },
+        });
+        const asked = () => requests.filter(({ url }) => url.endsWith(":loadCodeAssist")).length;
+        expect((yield* probe).plan).toBe("Ultra");
+        yield* probe;
+        yield* TestClock.adjust("30 minutes");
+        yield* probe;
+        expect(asked()).toBe(1);
+        yield* TestClock.adjust("12 hours");
+        yield* probe;
+        expect(asked()).toBe(2);
+        user = "account-b";
+        yield* writeToken("refresh-b");
+        yield* probe;
+        expect(asked()).toBe(3);
+        yield* clear;
+        yield* probe;
+        expect(asked()).toBe(4);
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 });

@@ -217,4 +217,48 @@ describe("the accounts a snapshot lists", () => {
       expect(off.find((account) => account.id === current!.id)?.exhaustedUntil).toBeDefined();
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
+
+  // fork: the tier Google names is remembered with the account, so it shows while the account is not in use.
+  it.effect("lists the tier of each account, and keeps it when a later reading could not ask", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(1_000_000);
+      const { pool } = yield* fixture(["a@example.com", "b@example.com"]);
+      const [current, other] = yield* pool.list;
+      const windows = [
+        { id: "gemini-5h", kind: "session" as const, label: "Gemini", usedPercent: 40 },
+      ];
+      yield* pool.observeUsage(
+        Effect.succeed({ checkedAt: "2026-01-01T00:00:00.000Z", windows, plan: "Pro" }),
+      );
+      const lease = (yield* pool.beginProbe(other!.id))!;
+      yield* pool.finishProbe(lease, {
+        _tag: "Read",
+        token: lease.token,
+        limits: { checkedAt: "2026-01-01T00:00:00.000Z", windows, plan: "Ultra" },
+      });
+      const planOf = (
+        listed: ReadonlyArray<{ id: string; plan?: string | undefined }>,
+        id: string,
+      ) => listed.find((account) => account.id === id)?.plan;
+      const listed = yield* antigravityServerAccounts(pool, { readUsageLimits: true });
+      expect(planOf(listed, current!.id)).toBe("Pro");
+      expect(planOf(listed, other!.id)).toBe("Ultra");
+
+      // A reading that could not ask for the tier leaves the earlier answer standing.
+      yield* pool.observeUsage(Effect.succeed({ checkedAt: "2026-01-02T00:00:00.000Z", windows }));
+      const again = (yield* pool.beginProbe(other!.id))!;
+      yield* pool.finishProbe(again, {
+        _tag: "Read",
+        token: again.token,
+        limits: { checkedAt: "2026-01-02T00:00:00.000Z", windows },
+      });
+      const later = yield* antigravityServerAccounts(pool, { readUsageLimits: true });
+      expect(planOf(later, current!.id)).toBe("Pro");
+      expect(planOf(later, other!.id)).toBe("Ultra");
+
+      // With quota reading off nothing read earlier is listed, the tier included.
+      const off = yield* antigravityServerAccounts(pool, { readUsageLimits: false });
+      expect(off.every((account) => account.plan === undefined)).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
 });

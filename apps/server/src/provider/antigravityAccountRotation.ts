@@ -48,6 +48,10 @@ export const antigravityServerAccounts = (
         ...(account.exhaustedUntil === null
           ? {}
           : { exhaustedUntil: DateTime.formatIso(DateTime.makeUnsafe(account.exhaustedUntil)) }),
+        // Kept apart from the reading: the account in use leaves its reading to the live one.
+        ...(account.usageLimits?.plan === undefined || !options.readUsageLimits
+          ? {}
+          : { plan: account.usageLimits.plan }),
         // The account in use is read live; every other one can be read on request.
         ...(account.current || !options.readUsageLimits ? {} : { refreshable: true }),
         ...(account.usageLimits === null || !options.readUsageLimits

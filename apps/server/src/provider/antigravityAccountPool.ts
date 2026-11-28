@@ -117,6 +117,13 @@ export type AntigravityProbeOutcome =
 
 export type AntigravityProbeResult = "saved" | "discarded" | "failed";
 
+/** A reading that could not ask for the tier does not forget the one an earlier reading of the account named. */
+const keepingKnownPlan = (
+  next: ServerProviderUsageLimits,
+  known: ServerProviderUsageLimits | null,
+): ServerProviderUsageLimits =>
+  next.plan !== undefined || known?.plan === undefined ? next : { ...next, plan: known.plan };
+
 /** `next`, plus the windows of `known` that it lacks. */
 const withKnownWindows = (
   next: ServerProviderUsageLimits,
@@ -575,8 +582,9 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
       Effect.gen(function* () {
         const now = yield* currentIdentity;
         if (now?.id !== before.id) return;
-        yield* writeAtomic(usagePath(before.id), `${encodeUsage(limits)}\n`);
-        readings.set(before.id, limits);
+        const remembered = keepingKnownPlan(limits, yield* usageOf(before.id));
+        yield* writeAtomic(usagePath(before.id), `${encodeUsage(remembered)}\n`);
+        readings.set(before.id, remembered);
       }),
     ).pipe(Effect.ignore);
     return limits;
@@ -642,10 +650,12 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
         const back = antigravityQuotaIsBack(earlier, outcome.limits);
         // While the account is marked spent, a window the new reading lacks keeps its last value, so a
         // later partial reading is still compared with everything the account had.
-        const limits =
+        const limits = keepingKnownPlan(
           marked && !back && earlier !== null
             ? withKnownWindows(outcome.limits, earlier)
-            : outcome.limits;
+            : outcome.limits,
+          earlier,
+        );
         yield* writeAtomic(usagePath(id), `${encodeUsage(limits)}\n`);
         readings.set(id, limits);
         yield* rememberProbe(id, { lastAttemptAt: now, failures: 0, failure: null });
