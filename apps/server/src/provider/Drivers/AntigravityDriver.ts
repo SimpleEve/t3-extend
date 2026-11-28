@@ -750,6 +750,7 @@ export const AntigravityDriver: ProviderDriver<
           sharedLogin, // fork:
           readCliLogin: cliLoginRead && cliLoginSource.share(cliLoginRead), // fork:
           proxyDispatcher,
+          readPlan: accountPool !== undefined, // fork: only an instance with saved accounts shows it
         }).pipe(
           Effect.provideService(FileSystem.FileSystem, fileSystem),
           Effect.provideService(Path.Path, path),

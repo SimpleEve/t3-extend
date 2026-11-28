@@ -1357,8 +1357,12 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         const idOf = (snapshot: ServerProvider, email: string) =>
           snapshot.auth.accounts?.find((account) => account.email === email)?.id ?? "";
         // The account in use carries the tier of its live reading; the others have none until they are read.
-        expect(before.usageLimits?.plan).toBe("Ultra");
+        // The tier travels once, on the account, not again inside any reading.
+        expect(before.usageLimits?.plan).toBeUndefined();
         expect(before.auth.accounts?.find((account) => account.current)?.plan).toBe("Ultra");
+        expect(
+          before.auth.accounts?.every((account) => account.usageLimits?.plan === undefined),
+        ).toBe(true);
 
         // A saved account that is not in use.
         yield* h.instance.auth!.removeMethod!(idOf(before, "a@example.com"));

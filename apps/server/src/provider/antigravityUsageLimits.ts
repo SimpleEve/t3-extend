@@ -7,6 +7,7 @@ import * as Clock from "effect/Clock";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber"; // fork:
 import * as FileSystem from "effect/FileSystem";
 import { identity } from "effect/Function"; // fork:
 import * as Option from "effect/Option";
@@ -27,7 +28,13 @@ import {
 } from "@t3tools/provider-core/server/usageLimits";
 import { CLI_LOGIN_EXPIRY_MARGIN_MS, type AntigravityCliLoginRead } from "./antigravityCliLogin.ts"; // fork:
 import { makeAntigravityProxyFetch } from "./antigravityNetworkProxy.ts"; // fork:
-import { antigravityPlanOf, CodeAssistAnswer } from "./antigravityPlan.ts"; // fork:
+import {
+  antigravityPlanOf,
+  antigravityPlatformName,
+  CodeAssistAnswer,
+  PLAN_REFRESH_MS,
+  PLAN_RETRY_MS,
+} from "./antigravityPlan.ts"; // fork:
 
 function antigravityUserAgent(platform: NodeJS.Platform, architecture: NodeJS.Architecture) {
   return `antigravity/hub/2.24.0 (aidev_client; os_type=${platform}; arch=${architecture}; cl=963137146)`;
@@ -63,11 +70,6 @@ const PROXY_UNUSABLE =
 const NO_QUOTA = "Antigravity did not return usable quota information.";
 const COULD_NOT_READ = "Could not read Antigravity limits. Refresh provider status to retry.";
 const SHORT_CODE = /^[A-Za-z_]{3,48}$/;
-// fork: the tier changes rarely, so it is asked once per account and then remembered; an answer with no
-// tier, or none at all, is asked again later, not every minute.
-const PLAN_REFRESH_MS = 12 * 60 * 60_000;
-const PLAN_RETRY_MS = 60 * 60_000;
-
 interface Failure {
   readonly label: string;
   readonly status?: number;
@@ -414,6 +416,11 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   readonly readCliLogin?: Effect.Effect<AntigravityCliLoginRead> | undefined;
   // fork: the instance's proxy. `undefined` goes out directly; `null` is a proxy this server cannot use.
   readonly proxyDispatcher?: Undici.Dispatcher | null | undefined;
+  // fork: also ask which subscription tier the account has. Only an instance that keeps saved accounts
+  // shows it, so every other one never sends the request.
+  readonly readPlan?: boolean;
+  // fork: a tier an earlier reading of this account found, so a new probe object need not ask again.
+  readonly knownPlan?: { readonly plan: string; readonly checkedAt: number } | undefined;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -432,7 +439,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     | { fingerprint: string; account: string; accessToken: string; expiresAt: number }
     | undefined;
   let generation = 0;
-  let cachedPlan: { account: string; plan: string | undefined; readAt: number } | undefined; // fork:
+  const planByAccount = new Map<string, { plan: string | undefined; readAt: number }>(); // fork:
   // fork: the account of the agy CLI sign-in last seen, keyed by its tokens, so userinfo is asked once.
   let cachedCliAccount: { fingerprint: string; account: string } | undefined;
 
@@ -448,48 +455,61 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       Effect.flatMap((response) => response.json),
       Effect.timeout("10 seconds"),
     );
-  // fork: the subscription tier Google reports for the account, from one read-only request to the
-  // host that meters this kind of sign-in. No tier, or any failure, is no label, never a guess.
+  // fork: the subscription tier, from the hosts in order until one names it; no tier is no label.
+  // Google only answers with a tier to an Antigravity User-Agent, so the metadata names that client too.
   const readPlan = Effect.fnUntraced(function* (args: {
     readonly accessToken: string;
     readonly account: string;
     readonly projectId: string | undefined;
+    readonly endpoints: ReadonlyArray<string>;
     readonly startedGeneration: number;
   }) {
     const now = yield* Clock.currentTimeMillis;
-    const known = cachedPlan;
+    const known =
+      planByAccount.get(args.account) ??
+      (input.knownPlan === undefined
+        ? undefined
+        : { plan: input.knownPlan.plan, readAt: input.knownPlan.checkedAt });
     if (
-      known?.account === args.account &&
+      known !== undefined &&
       now - known.readAt < (known.plan === undefined ? PLAN_RETRY_MS : PLAN_REFRESH_MS)
     ) {
-      return known.plan;
+      return known;
     }
-    const [endpoint] = ENDPOINTS[input.authMethod as keyof typeof ENDPOINTS];
-    const plan = yield* request(
-      HttpClientRequest.post(`${endpoint}/v1internal:loadCodeAssist`).pipe(
-        HttpClientRequest.setHeaders({
-          Authorization: `Bearer ${args.accessToken}`,
-          "User-Agent": antigravityUserAgent(platform, architecture),
-        }),
-        HttpClientRequest.bodyJsonUnsafe({
-          ...(args.projectId ? { cloudaicompanionProject: args.projectId } : {}),
-          metadata: {
-            ideType: "IDE_UNSPECIFIED",
-            platform: "PLATFORM_UNSPECIFIED",
-            pluginType: "GEMINI",
-          },
-        }),
-      ),
-    ).pipe(
-      Effect.flatMap(decodeCodeAssist),
-      Effect.map(antigravityPlanOf),
-      Effect.timeout("8 seconds"),
+    const body = {
+      ...(args.projectId ? { cloudaicompanionProject: args.projectId } : {}),
+      metadata: {
+        ideType: "ANTIGRAVITY",
+        platform: antigravityPlatformName(platform, architecture),
+        pluginType: "GEMINI",
+      },
+    };
+    const plan = yield* Effect.gen(function* () {
+      for (const endpoint of args.endpoints) {
+        const found = yield* request(
+          HttpClientRequest.post(`${endpoint}/v1internal:loadCodeAssist`).pipe(
+            HttpClientRequest.setHeaders({
+              Authorization: `Bearer ${args.accessToken}`,
+              "User-Agent": antigravityUserAgent(platform, architecture),
+            }),
+            HttpClientRequest.bodyJsonUnsafe(body),
+          ),
+        ).pipe(
+          Effect.flatMap(decodeCodeAssist),
+          Effect.map(antigravityPlanOf),
+          Effect.timeout("3 seconds"),
+          Effect.orElseSucceed((): string | undefined => undefined),
+        );
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    }).pipe(
+      Effect.timeout("5 seconds"),
       Effect.orElseSucceed((): string | undefined => undefined),
     );
-    if (generation === args.startedGeneration) {
-      cachedPlan = { account: args.account, plan, readAt: now };
-    }
-    return plan;
+    const result = { plan, readAt: now };
+    if (generation === args.startedGeneration) planByAccount.set(args.account, result);
+    return result;
   });
   const read = Effect.gen(function* () {
     const startedGeneration = generation;
@@ -636,6 +656,12 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       }
     }
     const endpoints = ENDPOINTS[input.authMethod];
+    // fork: asked alongside the quota, so it adds no wait of its own and a slow answer is cut off.
+    const planRead = input.readPlan
+      ? yield* Effect.forkChild(
+          readPlan({ accessToken, account, projectId, endpoints, startedGeneration }),
+        )
+      : undefined;
     // Merge endpoints because quota groups differ; the metered host's reading of a bucket wins.
     const fetchWindows = Effect.fn("AntigravityUsageProbe.fetchWindows")(function* <E>(
       operation: string,
@@ -728,12 +754,16 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         message: `${NO_QUOTA} (login: ${loginPath}; project: ${projectId ? "yes" : "no"}; ${details})`,
       });
     }
-    // fork: asked only after the quota is in hand, so it can never cost the reading.
-    const plan = yield* readPlan({ accessToken, account, projectId, startedGeneration });
+    const planOutcome = planRead === undefined ? undefined : yield* Fiber.join(planRead);
     return {
       ...makeUsageLimits({ checkedAt, windows }),
       credentialFingerprint: account,
-      ...(plan === undefined ? {} : { plan }),
+      ...(planOutcome?.plan === undefined
+        ? {}
+        : {
+            plan: planOutcome.plan,
+            planCheckedAt: DateTime.formatIso(DateTime.makeUnsafe(planOutcome.readAt)),
+          }),
     };
   });
   const probe = read.pipe(
@@ -761,7 +791,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     probe,
     clear: Effect.sync(() => {
       cached = undefined;
-      cachedPlan = undefined; // fork:
+      planByAccount.clear(); // fork:
       generation++;
     }),
   };

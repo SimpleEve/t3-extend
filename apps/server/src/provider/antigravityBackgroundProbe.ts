@@ -104,7 +104,10 @@ export const makeAntigravityAccountProber = Effect.fn("makeAntigravityAccountPro
       "list" | "beginProbe" | "cancelProbe" | "finishProbe"
     >;
     /** Renews a lent token and reads the account's quota. Never fails; a failure is an outcome. */
-    readonly read: (token: string) => Effect.Effect<AntigravityProbeOutcome>;
+    readonly read: (
+      token: string,
+      knownPlan?: AntigravityProbeLease["knownPlan"],
+    ) => Effect.Effect<AntigravityProbeOutcome>;
     /** Runs once after each read that changed what the account list shows. */
     readonly onProbed: Effect.Effect<void>;
     /** The instance's lifetime: leaving it stops a manual refresh that is still running. */
@@ -116,7 +119,7 @@ export const makeAntigravityAccountProber = Effect.fn("makeAntigravityAccountPro
     const timeout = input.timeout ?? ANTIGRAVITY_BACKGROUND_PROBE_TIMEOUT;
 
     const readAndFinish = Effect.fnUntraced(function* (lease: AntigravityProbeLease) {
-      const outcome = yield* input.read(lease.token).pipe(
+      const outcome = yield* input.read(lease.token, lease.knownPlan).pipe(
         Effect.timeoutOption(timeout),
         Effect.map((result): AntigravityProbeOutcome =>
           result._tag === "Some" ? result.value : { _tag: "Failed", reason: "timeout" },
@@ -314,7 +317,10 @@ export const makeAntigravityAccountReader = Effect.fn("makeAntigravityAccountRea
       );
     });
 
-    const read = Effect.fn("AntigravityAccountReader.read")(function* (token: string) {
+    const read = Effect.fn("AntigravityAccountReader.read")(function* (
+      token: string,
+      knownPlan?: AntigravityProbeLease["knownPlan"],
+    ) {
       const now = yield* Clock.currentTimeMillis;
       const needsAgy = !tokenStaysValid(token, now);
       yield* fs
@@ -338,6 +344,8 @@ export const makeAntigravityAccountReader = Effect.fn("makeAntigravityAccountRea
         profileDirectory: home,
         authMethod: input.auth.authMethod,
         proxyDispatcher: input.proxyDispatcher,
+        readPlan: true,
+        knownPlan,
       });
       const limits = yield* usage.probe;
       return limits.unavailable !== undefined || limits.windows.length === 0
@@ -345,8 +353,11 @@ export const makeAntigravityAccountReader = Effect.fn("makeAntigravityAccountRea
         : ({ _tag: "Read", token: renewed, limits } as const);
     });
 
-    return (token: string): Effect.Effect<AntigravityProbeOutcome> =>
-      read(token).pipe(
+    return (
+      token: string,
+      knownPlan?: AntigravityProbeLease["knownPlan"],
+    ): Effect.Effect<AntigravityProbeOutcome> =>
+      read(token, knownPlan).pipe(
         Effect.scoped,
         Effect.catch((reason): Effect.Effect<AntigravityProbeOutcome> =>
           Effect.succeed({ _tag: "Failed", reason }),
