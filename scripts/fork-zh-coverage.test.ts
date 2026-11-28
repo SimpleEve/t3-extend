@@ -33,6 +33,11 @@ const FEATURES: Readonly<Record<string, ReadonlyArray<string>>> = {
     "apps/web/src/fork/BackgroundServiceReporter.tsx",
   ],
   "theme studio": ["apps/web/src/fork/themeStudio"],
+  "desktop pet": [
+    "apps/web/src/fork/pet",
+    "apps/desktop/src/fork/pet/DesktopPet.ts",
+    "apps/web/src/routes/_chat.settings.pet.tsx",
+  ],
   "antigravity accounts": [
     "apps/web/src/fork/AntigravityAccounts.tsx",
     "apps/mobile/src/fork/AntigravityAccounts.tsx",

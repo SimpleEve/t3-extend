@@ -18,6 +18,7 @@ import { APP_DISPLAY_NAME, APP_VERSION } from "../branding";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
 import { CommandPalette } from "../components/CommandPalette";
 import { CustomSnoozeDialogHost } from "../components/CustomSnoozeDialog";
+import { PetMainWindowCoordinator } from "../fork/pet/PetMainWindowCoordinator"; // fork: desktop pet
 import { ThreadBookmarksDialogHost } from "../fork/bookmarks/ThreadBookmarksDialog"; // fork: message bookmarks
 import { PromptShortcutDialogHost } from "../fork/promptShortcuts/PromptShortcutDialog"; // fork: prompt shortcuts
 import { GuestShareDialogHost } from "../components/chat/GuestShareControls";
@@ -200,6 +201,7 @@ function RootRouteBranch() {
         </>
       ) : null}
       {isElectron ? <RunningThreadKeepAlive /> : null}
+      {isElectron ? <PetMainWindowCoordinator /> : null} {/* fork: desktop pet */}
       <RelayClientInstallDialog />
       <ConnectOnboardingDialog />
       <SshPasswordPromptDialog />

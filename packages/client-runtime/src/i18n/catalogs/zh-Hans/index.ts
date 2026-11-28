@@ -19,6 +19,7 @@ import mobilePush from "./mobilePush.ts";
 import mobileSettings from "./mobileSettings.ts";
 import mobileWorkspace from "./mobileWorkspace.ts";
 import outputs from "./outputs.ts"; // fork: outputs
+import pet from "./pet.ts"; // fork: desktop pet
 import pullRequest from "./pullRequest.ts";
 import rightPanelSplit from "./rightPanelSplit.ts"; // fork: split right panel
 import settings from "./settings.ts";
@@ -55,6 +56,7 @@ export const ZH_HANS_AREAS: Readonly<Record<string, Catalog>> = {
   mobileSettings,
   mobileWorkspace,
   outputs, // fork: outputs
+  pet, // fork: desktop pet
   pullRequest,
   rightPanelSplit, // fork: split right panel
   settings,

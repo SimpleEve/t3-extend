@@ -32,6 +32,7 @@ export type SettingsPath =
   | "/settings/diffs"
   | "/settings/keybindings"
   | "/settings/prompt-shortcuts" // fork: prompt shortcuts
+  | "/settings/pet" // fork: desktop pet
   | "/settings/snap-shot"
   | "/settings/providers"
   | "/settings/threads"
@@ -112,6 +113,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/diffs": msg("Diffs & pull requests"),
   "/settings/keybindings": msg("Keybindings"),
   "/settings/prompt-shortcuts": msg("Prompt shortcuts"), // fork: prompt shortcuts
+  "/settings/pet": msg("Desktop pet"), // fork: desktop pet
   "/settings/snap-shot": msg("SnapShots"),
   "/settings/providers": msg("Providers"),
   "/settings/threads": msg("Threads"),
@@ -158,6 +160,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/diffs",
       "/settings/keybindings",
       "/settings/prompt-shortcuts", // fork: prompt shortcuts
+      "/settings/pet", // fork: desktop pet
       "/settings/voice",
       "/settings/snap-shot",
     ],
@@ -187,15 +190,27 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   },
 ];
 
-const SETTINGS_NAV_GROUPS_WITHOUT_SECRETS = ALL_SETTINGS_NAV_GROUPS.map((group) => ({
-  ...group,
-  paths: group.paths.filter((path) => path !== "/settings/secrets"),
-}));
+const withoutPaths = (groups: typeof ALL_SETTINGS_NAV_GROUPS, hidden: readonly string[]) =>
+  groups.map((group) => ({
+    ...group,
+    paths: group.paths.filter((path) => !hidden.includes(path)),
+  }));
+
+// fork: the desktop pet page is only in the desktop app's sidebar.
+const HIDDEN_OUTSIDE_DESKTOP = isElectron ? [] : ["/settings/pet"];
+const SETTINGS_NAV_GROUPS_WITH_SECRETS = withoutPaths(
+  ALL_SETTINGS_NAV_GROUPS,
+  HIDDEN_OUTSIDE_DESKTOP,
+);
+const SETTINGS_NAV_GROUPS_WITHOUT_SECRETS = withoutPaths(ALL_SETTINGS_NAV_GROUPS, [
+  "/settings/secrets",
+  ...HIDDEN_OUTSIDE_DESKTOP,
+]);
 
 /** Sidebar groups; Secrets shows only when some environment's server enables secret providers. */
 export function settingsNavGroups(hasSecretProvidersEnvironment: boolean) {
   return hasSecretProvidersEnvironment
-    ? ALL_SETTINGS_NAV_GROUPS
+    ? SETTINGS_NAV_GROUPS_WITH_SECRETS
     : SETTINGS_NAV_GROUPS_WITHOUT_SECRETS;
 }
 
@@ -261,6 +276,65 @@ const SOURCE_CONTROL_HOST_LABELS = sourceControlClients.definitions
 const SOURCE_CONTROL_HOST_TERMS = sourceControlClients.definitions
   .flatMap((definition) => [definition.label, ...(definition.searchKeywords ?? [])])
   .join(" ");
+
+// fork: desktop pet. One entry per setting on the Desktop pet page; the page is desktop only.
+const PET_SEARCH_ITEMS = [
+  {
+    id: "desktop-pet",
+    title: msg("Show the desktop pet"),
+    to: "/settings/pet",
+    desktopOnly: true,
+    searchTerms: [
+      "desktop pet companion mascot lion asou orb avatar status agents threads tray",
+      "桌宠 宠物 吉祥物 阿守 狮子 圆球 状态 托盘 开关",
+    ],
+  },
+  {
+    id: "pet-size",
+    title: msg("Desktop pet size"),
+    to: "/settings/pet",
+    desktopOnly: true,
+    searchTerms: ["pet scale bigger smaller zoom", "桌宠 大小 缩放"],
+  },
+  {
+    id: "pet-wander",
+    title: msg("Pet walks around on its own"),
+    to: "/settings/pet",
+    desktopOnly: true,
+    searchTerms: ["pet wander stroll walk screen bottom", "桌宠 自己走动 散步"],
+  },
+  {
+    id: "pet-fullscreen",
+    title: msg("Hide the pet while an app is full screen"),
+    to: "/settings/pet",
+    desktopOnly: true,
+    searchTerms: ["pet fullscreen full screen hide game video presentation", "桌宠 全屏 隐藏"],
+  },
+  {
+    id: "pet-sound",
+    title: msg("Pet sounds"),
+    to: "/settings/pet",
+    desktopOnly: true,
+    searchTerms: ["pet sound audio mute", "桌宠 音效 声音 静音"],
+  },
+  {
+    id: "pet-choose",
+    title: msg("Choose or import a pet"),
+    to: "/settings/pet",
+    desktopOnly: true,
+    searchTerms: [
+      "pet pack import folder codex sprite character skin",
+      "桌宠 导入 资源包 角色 皮肤",
+    ],
+  },
+  {
+    id: "pet-projects",
+    title: msg("Projects the pet watches"),
+    to: "/settings/pet",
+    desktopOnly: true,
+    searchTerms: ["pet projects filter watch", "桌宠 项目 只看"],
+  },
+] as const;
 
 export const SETTINGS_SEARCH_ITEMS = [
   {
@@ -1176,6 +1250,7 @@ export const SETTINGS_SEARCH_ITEMS = [
       "提示词 快捷方式 快捷 模板 常用提示词 分号 展开 输入框 保存 新建 删除 编辑",
     ],
   },
+  ...PET_SEARCH_ITEMS, // fork: desktop pet
   {
     id: "agent-browser-access",
     title: msg("Agent browser access"),
@@ -1596,6 +1671,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/snap-shot": null,
   "/settings/keybindings": null,
   "/settings/prompt-shortcuts": null, // fork: prompt shortcuts
+  "/settings/pet": null, // fork: desktop pet
   "/settings/providers": null,
   "/settings/threads": null,
   "/settings/browser": null,

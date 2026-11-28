@@ -265,6 +265,7 @@ import {
 import { useCommandPaletteSettingsItems } from "./CommandPaletteSettingsItems";
 import { useCommandPaletteThemeItems } from "./CommandPaletteThemeItems";
 import { useCommandPaletteSidebarViewItems } from "./CommandPaletteSidebarViewItems"; // fork: sidebar views
+import { useCommandPalettePetItems } from "../fork/pet/PetPaletteItems"; // fork: desktop pet
 import { usePromptShortcutPaletteItems } from "../fork/promptShortcuts/PromptShortcutPaletteItems"; // fork: prompt shortcuts
 import { useYourServerPaletteItems } from "../fork/YourServerPaletteItems"; // fork: self-hosted devices
 import {
@@ -569,6 +570,7 @@ function OpenCommandPaletteDialog(props: {
   const providersByEnvironment = useEnvironmentProviders();
   const { changeThemeItem, changeAppearanceItem, themeEditorItem } = useCommandPaletteThemeItems();
   const sidebarViewItems = useCommandPaletteSidebarViewItems(); // fork: sidebar views
+  const petItems = useCommandPalettePetItems(); // fork: desktop pet
   const deviceItems = useYourServerPaletteItems(); // fork: self-hosted devices
   const promptShortcutItems = usePromptShortcutPaletteItems(
     activeThread?.environmentId ?? activeDraftThread?.environmentId ?? primaryEnvironmentId,
@@ -1723,6 +1725,7 @@ function OpenCommandPaletteDialog(props: {
 
   actionItems.push(themeEditorItem);
   actionItems.push(...sidebarViewItems); // fork: sidebar views
+  actionItems.push(...petItems); // fork: desktop pet
   actionItems.push(...deviceItems); // fork: self-hosted devices
   actionItems.push(...promptShortcutItems); // fork: prompt shortcuts
 
