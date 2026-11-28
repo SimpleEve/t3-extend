@@ -355,7 +355,16 @@ const carrySavedAntigravityAccount = (
   }
   const status =
     nextProvider.installed && nextProvider.status === "warning" ? "ready" : nextProvider.status;
-  return { auth: previousProvider.auth, status };
+  // fork: only the verified sign-in carries over. The saved accounts are read fresh on every snapshot,
+  // so the earlier list would bring back an account that was just removed, with its quota readings.
+  const { accounts: _earlierAccounts, ...earlierAuth } = previousProvider.auth;
+  return {
+    auth: {
+      ...earlierAuth,
+      ...(nextProvider.auth.accounts === undefined ? {} : { accounts: nextProvider.auth.accounts }),
+    },
+    status,
+  };
 };
 
 /** One failed check after a ready one is often transient, so its retained catalog stays offered. */
