@@ -153,7 +153,7 @@ export function AntigravityAccounts({
                     </Text>
                   </View>
                 ) : null}
-                <PlanBadge plan={row.plan} />
+                <PlanBadge plan={row.plan} textRole="footnote" />
               </View>
               <Text textRole="footnote" className="text-foreground-muted">
                 {status}

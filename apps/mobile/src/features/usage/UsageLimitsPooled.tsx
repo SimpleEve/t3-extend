@@ -40,6 +40,12 @@ import {
   paceIsMeaningful,
 } from "@t3tools/client-runtime/fork/antigravityAccounts/usageRows"; // fork:
 import { AccountUsageList } from "../../fork/AccountUsageList"; // fork:
+import {
+  poolUsageSummary,
+  usageProviderCollapseKey,
+} from "@t3tools/client-runtime/fork/usageCollapse/collapse"; // fork:
+import { FoldChevron, FoldSummary } from "../../fork/UsageFold"; // fork:
+import { useUsageCollapse } from "../../fork/useUsageCollapse"; // fork:
 import { usageProviderKind, useProviderColors } from "./usageProviders";
 
 const PACE_LABEL = {
@@ -495,6 +501,7 @@ export function UsageLimitsSection({
   const externalLinks = collectExternalUsageLinks(selected, m);
   const colors = useProviderColors();
   const gt = useGT();
+  const { collapsed: collapsedKeys, toggle: toggleFold } = useUsageCollapse(); // fork:
   return (
     <View className="gap-6">
       {pools.length === 0 &&
@@ -532,14 +539,33 @@ export function UsageLimitsSection({
       ))}
       {pools.map((pool) => {
         const windows = displayLimitWindows(pool);
+        const foldKey = usageProviderCollapseKey(pool.driver); // fork:
+        const folded = collapsedKeys.includes(foldKey); // fork:
+        const providerLabel = providerClients.get(pool.driver)?.label ?? pool.driver;
         return (
           <Fragment key={pool.driver}>
             <View className="gap-3">
               <View className="flex-row items-center gap-2 px-1">
-                <ProviderIcon provider={pool.driver} size={18} />
-                <Text className="text-base font-t3-medium text-foreground">
-                  {providerClients.get(pool.driver)?.label ?? pool.driver}
-                </Text>
+                {/* fork: the name row is one button that folds the block */}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={providerLabel}
+                  accessibilityState={{ expanded: !folded }}
+                  hitSlop={8}
+                  onPress={() => toggleFold(foldKey)}
+                  className="min-h-8 shrink-0 flex-row items-center gap-2"
+                >
+                  <FoldChevron open={!folded} />
+                  <ProviderIcon provider={pool.driver} size={18} />
+                  <Text className="text-base font-t3-medium text-foreground">{providerLabel}</Text>
+                  {listsAccountUsage(pool) ? (
+                    <Text className="text-xs tabular-nums text-foreground-muted">
+                      {gt("{count, plural, one {{count} account} other {{count} accounts}}", {
+                        count: pool.accounts.length,
+                      })}
+                    </Text>
+                  ) : null}
+                </Pressable>
                 {!listsAccountUsage(pool) && // fork:
                 pool.driver === "antigravity" &&
                 pool.accounts[0]?.email ? (
@@ -566,8 +592,9 @@ export function UsageLimitsSection({
                     ) : null}
                   </View>
                 ) : null}
+                {folded ? <FoldSummary summary={poolUsageSummary(pool)} /> : null}
               </View>
-              {listsAccountUsage(pool) ? (
+              {folded ? null : listsAccountUsage(pool) ? (
                 <AccountUsageList
                   pool={pool}
                   color={colors[usageProviderKind(pool.driver) ?? "codex"]}
@@ -577,7 +604,7 @@ export function UsageLimitsSection({
                   }
                 />
               ) : null}
-              {(listsAccountUsage(pool) ? [] : windows).map((window) => {
+              {(folded || listsAccountUsage(pool) ? [] : windows).map((window) => {
                 // fork:
                 const details =
                   pool.driver === "cursor"

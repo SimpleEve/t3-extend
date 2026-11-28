@@ -40,7 +40,13 @@ import { Badge } from "../components/ui/badge";
 import { PopoverTrigger } from "../components/ui/popover";
 import { useT } from "../hooks/useT";
 import { cn } from "../lib/utils";
+import {
+  accountRowsUsageSummary,
+  usageSectionCollapseKey,
+} from "@t3tools/client-runtime/fork/usageCollapse/collapse";
 import { PlanBadge } from "./PlanBadge";
+import { toggleUsageCollapsed, useUsageCollapsed } from "./usageCollapseStore";
+import { FoldChevron, FoldSummary } from "./UsageFold";
 import {
   ProbeFailureNote,
   RefreshAccountButton,
@@ -236,7 +242,7 @@ function FamilyGroup({
 
 const GROUPS_GRID = "grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-6 gap-y-1.5";
 const ROW_GRID =
-  "grid gap-x-6 gap-y-1.5 px-3 py-2 @2xl/accounts:grid-cols-[14rem_minmax(0,1fr)] @2xl/accounts:items-center";
+  "grid gap-x-6 gap-y-1.5 px-3 py-2 @2xl/accounts:grid-cols-[16rem_minmax(0,1fr)] @2xl/accounts:items-center";
 
 function PooledRow({
   windows,
@@ -354,12 +360,6 @@ function AccountUsageRowItem({
           >
             {name}
           </span>
-          {row.current ? (
-            <Badge size="sm" variant="secondary">
-              {gt("Current", { $context: "the account in use" })}
-            </Badge>
-          ) : null}
-          <PlanBadge plan={account.tier} />
           {refreshTarget === null ? null : (
             <span className="shrink-0">
               <RefreshAccountButton
@@ -370,7 +370,20 @@ function AccountUsageRowItem({
             </span>
           )}
         </div>
-        {note ? <span className="text-2xs text-muted-foreground tabular-nums">{note}</span> : null}
+        {/* The badges sit under the name, so a long e-mail keeps the whole row to itself. */}
+        {row.current || account.tier || note ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {row.current ? (
+              <Badge size="sm" variant="secondary">
+                {gt("Current", { $context: "the account in use" })}
+              </Badge>
+            ) : null}
+            <PlanBadge plan={account.tier} />
+            {note ? (
+              <span className="text-2xs text-muted-foreground tabular-nums">{note}</span>
+            ) : null}
+          </div>
+        ) : null}
         <ProbeFailureNote account={account} />
       </div>
       <div
@@ -412,29 +425,52 @@ function AccountUsageRowItem({
 /** Names the machine, or machines, whose accounts follow; the same accounts as one flat list otherwise. */
 function MachineSection({
   section,
+  driver,
   children,
 }: {
   readonly section: AccountUsageSection;
+  readonly driver: string;
   readonly children: ReactNode;
 }) {
   const gt = useGT();
   const t = useT();
   const headingId = useId();
+  const listId = useId();
+  const collapseKey = usageSectionCollapseKey(driver, section.key);
+  const collapsed = useUsageCollapsed(collapseKey);
   const count = section.rows.length;
   return (
     <li>
       <section aria-labelledby={headingId}>
-        <div className="flex min-w-0 items-baseline gap-2 border-b border-border/60 bg-muted/60 px-3 py-1.5">
-          <h4 id={headingId} className="min-w-0 truncate text-xs font-medium text-foreground">
-            {section.label}
-          </h4>
-          <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
-            {section.shared
-              ? t("On {count} machines", { count: section.machineCount })
-              : gt("{count, plural, one {{count} account} other {{count} accounts}}", { count })}
-          </span>
-        </div>
-        <ul className="flex flex-col divide-y divide-border/60">{children}</ul>
+        <h4
+          id={headingId}
+          className={cn(
+            "bg-muted/60 text-xs font-medium text-foreground",
+            !collapsed && "border-b border-border/60",
+          )}
+        >
+          <button
+            type="button"
+            aria-expanded={!collapsed}
+            aria-controls={listId}
+            onClick={() => toggleUsageCollapsed(collapseKey)}
+            className="flex w-full min-w-0 cursor-pointer items-baseline gap-2 px-3 py-1.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <span className="self-center">
+              <FoldChevron open={!collapsed} />
+            </span>
+            <span className="min-w-0 truncate">{section.label}</span>
+            <span className="shrink-0 text-2xs font-normal text-muted-foreground tabular-nums">
+              {section.shared
+                ? t("On {count} machines", { count: section.machineCount })
+                : gt("{count, plural, one {{count} account} other {{count} accounts}}", { count })}
+            </span>
+            {collapsed ? <FoldSummary summary={accountRowsUsageSummary(section.rows)} /> : null}
+          </button>
+        </h4>
+        <ul id={listId} className="flex flex-col divide-y divide-border/60">
+          {collapsed ? null : children}
+        </ul>
       </section>
     </li>
   );
@@ -477,7 +513,7 @@ export function AccountUsageList({
         return section.label === null ? (
           items
         ) : (
-          <MachineSection key={section.key} section={section}>
+          <MachineSection key={section.key} section={section} driver={pool.driver}>
             {items}
           </MachineSection>
         );

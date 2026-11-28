@@ -3,12 +3,27 @@ import { View } from "react-native";
 
 import { AppText as Text } from "../components/ui/AppText";
 
-/** Nothing for an account Google named no tier for: a tier is never guessed. */
-export function PlanBadge({ plan }: { readonly plan: string | null | undefined }) {
+/** Same size and shape as the "In use" / "Current" pill beside it; no badge for an unnamed tier. */
+export function PlanBadge({
+  plan,
+  textRole,
+}: {
+  readonly plan: string | null | undefined;
+  /** The text role the neighbouring pill uses, so both read at one size. */
+  readonly textRole?: "footnote";
+}) {
   if (!plan) return null;
   return (
-    <View className="max-w-24 shrink rounded border border-border px-1.5 py-0.5">
-      <Text numberOfLines={1} className="text-xs font-t3-medium text-foreground-muted">
+    <View className="max-w-24 shrink rounded bg-subtle px-1.5 py-0.5">
+      <Text
+        numberOfLines={1}
+        {...(textRole === undefined ? {} : { textRole })}
+        className={
+          textRole === undefined
+            ? "text-xs font-t3-medium text-foreground-muted"
+            : "text-foreground-muted"
+        }
+      >
         {plan}
       </Text>
     </View>
