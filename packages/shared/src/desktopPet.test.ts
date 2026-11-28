@@ -47,6 +47,7 @@ describe("normalizePetSettings", () => {
       scale: 1.5,
       wander: true,
       hideOnFullscreen: false,
+      openAppOnClick: true,
       sound: true,
       introDismissed: true,
       projectFilter: ["a:b", "c:d"],
