@@ -323,6 +323,15 @@ mobile（Android 和 iOS 的对话列表，Home 和平板侧栏共用）：
   - 旧服务端：Schema 解码会丢掉多余字段，不会报错，只是 `cadence` 被忽略，退回 1s / 3s，行为正确但没有省电。
 - 手机端不改：`UsageLimitsSection.tsx` / `ComposerUsageLimits.tsx` 已经显示每个窗口的剩余百分比和重置时间。
 
+## 桌宠（桌面版）
+
+代码在 `apps/desktop/src/fork/pet/`（窗口、托盘、资源包读写）、`apps/web/src/fork/pet/`（桌宠页面和设置页）、`packages/shared/src/pet*.ts`（资源包格式、窗口模式状态机）、`packages/client-runtime/src/state/petStatus.ts`（状态汇总）。上游文件里的接线都带 `// fork:`。
+
+- 桌宠窗口加载单独的 `pet.html`，不加载聊天界面；它自己连服务器、订阅线程并在本地汇总状态，只有"当前显示的那个"窗口订阅。
+- macOS 上"有应用全屏时隐藏"只对**不是 panel** 的窗口生效：panel 会带 `FullScreenAuxiliary`，`visibleOnFullScreen:false` 清不掉它。所以只有关掉这个开关时才用 panel；开关变了窗口会重建。
+- Windows 的全屏检测靠 `SHQueryUserNotificationState`（ffi-rs，每 3 秒一次），托盘、菜单和窗口层级都没在 Windows 真机上验过。
+- 用户导入的宠物放在数据目录的 `pets/`（开发版是 `pets-dev/`），内置的在 `apps/desktop/resources/pets/`；导入只读源文件夹，从不写 `~/.codex`。
+
 ## 自建连接
 
 用自己的 VPS（registry + frps + Caddy）代替 T3 Connect，电脑和手机互相连接，不经过官方 relay 和 Cloudflare。设计和每个决定的理由在 `research/self-host-device-keys.md`，不变的约束在 `docs/internals/self-hosted-devices.md`。
