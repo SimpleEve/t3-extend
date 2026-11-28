@@ -23,7 +23,10 @@ import {
   reducePetMode,
   resolvePlacement,
   snapToEdge,
-  snapToNearestOuterEdge,
+  orbCellOf,
+  orbCornerFor,
+  ORB_WINDOW_ROOM,
+  orbWindowRect,
   isOuterEdge,
   ORB_SIDE,
   PET_DESIGN_SIZE,
@@ -32,6 +35,7 @@ import {
   type PetDisplay,
   type PetEdge,
   type PetMode,
+  type PetOrbCorner,
   type PetModeEvent,
   type PetModeState,
   type PetPlacements,
@@ -103,6 +107,7 @@ export class PetWindowController {
   private anchor: PetPoint | null = null;
   private displayId: string | null = null;
   private edge: PetEdge | null = null;
+  private orbCornerState: PetOrbCorner = { h: "left", v: "bottom" };
   private contentSize: Size | null = null;
   private interactive = false;
   private drag: DragState | null = null;
@@ -138,6 +143,11 @@ export class PetWindowController {
   /** The form the window shows now, or last showed; what a page that loads now should start as. */
   get form(): PetShownMode {
     return this.shown ?? this.modeState.lastShown;
+  }
+
+  /** Where the orb sits in its window; the page lays the orb out by it. */
+  get orbCorner(): PetOrbCorner {
+    return this.orbCornerState;
   }
 
   get mode(): PetMode {
@@ -181,7 +191,8 @@ export class PetWindowController {
     this.window?.setIgnoreMouseEvents(!interactive);
     this.interactive = interactive;
     this.updateWalk();
-    if (this.edge === null) return;
+    // Only the pet slides out of its edge; the orb never moves when it is pointed at.
+    if (this.edge === null || this.shown !== "pet") return;
     // A tucked window slides out while the pointer is on it and back in shortly after it leaves.
     this.cancelRetuck?.();
     this.cancelRetuck = null;
@@ -250,8 +261,13 @@ export class PetWindowController {
   }
 
   dragStart(screenX: number, screenY: number): void {
+    if (this.window === undefined || this.shown === null) return;
+    // A bubble or list belongs to a resting pet: the window is the pet alone while it is carried.
+    if (this.contentSize !== null) {
+      this.contentSize = null;
+      this.reposition();
+    }
     const window = this.window;
-    if (window === undefined || this.shown === null) return;
     this.drag = { startX: screenX, startY: screenY, startBounds: window.getBounds() };
     this.broadcast({ type: "drag", active: true });
     this.updateWalk();
@@ -274,19 +290,18 @@ export class PetWindowController {
     if (!drag || !window) return;
     // A size set while the pet was being dragged is applied now.
     if (this.shown !== null) window.setZoomFactor(this.zoomFor(this.shown));
-    const dropped = window.getBounds();
+    const bounds = window.getBounds();
+    // The orb's window is mostly room for its bubble: it is the orb's own cell that is dropped.
+    const dropped =
+      this.shown === "orb" ? orbCellOf(bounds, this.orbCornerState, ORB_SIDE) : bounds;
     const displays = this.host.displays();
     const display = displayForPoint(anchorOf(dropped), displays);
     if (display !== null) {
-      // An orb always comes to rest on an edge; the pet only docks when dropped close to one.
-      const snapped =
-        this.shown === "orb"
-          ? snapToNearestOuterEdge(dropped, display.workArea, displays)
-          : snapToEdge(dropped, display.workArea);
+      // Either form stays where it is dropped, unless that is close to a side edge: then it docks.
+      const snapped = snapToEdge(dropped, display.workArea);
       const dockable =
         snapped.edge !== null &&
-        (this.shown === "orb" ||
-          isOuterEdge(snapped.edge, display.workArea, displays, snapped.rect));
+        isOuterEdge(snapped.edge, display.workArea, displays, snapped.rect);
       this.displayId = display.id;
       this.edge = dockable ? snapped.edge : null;
       this.anchor = anchorOf(dockable ? snapped.rect : clampRectToArea(dropped, display.workArea));
@@ -294,6 +309,7 @@ export class PetWindowController {
     }
     this.cancelRetuck?.();
     this.cancelRetuck = null;
+    this.refreshOrbCorner();
     this.reposition();
     this.broadcast({ type: "drag", active: false });
     this.broadcast({ type: "dock", edge: this.edge });
@@ -377,7 +393,7 @@ export class PetWindowController {
       placements: this.placements,
       displays: this.host.displays(),
       primaryDisplayId: this.host.primaryDisplayId(),
-      size: petWindowSize("pet", this.liveScale),
+      size: petWindowSize(this.form, this.liveScale),
     });
     if (resolved === null) return false;
     this.displayId = resolved.displayId;
@@ -391,9 +407,45 @@ export class PetWindowController {
     return size.width / (kind === "orb" ? ORB_SIDE : PET_DESIGN_SIZE.width);
   }
 
+  /** The orb alone, where it stands: no bubble, no list. */
+  private orbCell(): PetRect | null {
+    const display = this.currentDisplay();
+    if (this.anchor === null || display === null) return null;
+    const area = display.workArea;
+    let rect = clampRectToArea(boundsFromAnchor(this.anchor, petWindowSize("orb", 1)), area);
+    if (this.edge !== null) {
+      rect = { ...rect, x: this.edge === "left" ? area.x : area.x + area.width - rect.width };
+      // A docked orb is a half circle, and stays one whether or not it is pointed at.
+      if (this.drag === null) rect = dockedOrbRect(rect, area, this.edge, 0.5);
+    }
+    return rect;
+  }
+
+  /** Works out which way the orb's bubble grows; only a new place for the orb changes it. */
+  private refreshOrbCorner(): void {
+    const cell = this.orbCell();
+    const display = this.currentDisplay();
+    if (cell === null || display === null) return;
+    const next = orbCornerFor(cell, this.edge, display.workArea);
+    if (next.h === this.orbCornerState.h && next.v === this.orbCornerState.v) return;
+    this.orbCornerState = next;
+    this.broadcast({ type: "orb", corner: next });
+  }
+
   private rectFor(kind: PetShownMode): PetRect | null {
     const display = this.currentDisplay();
     if (this.anchor === null || display === null) return null;
+    if (kind === "orb") {
+      const cell = this.orbCell();
+      if (cell === null) return null;
+      // Room for a bubble or the list is always there, so pointing at the orb never resizes it.
+      return orbWindowRect({
+        cell,
+        corner: this.orbCornerState,
+        content: ORB_WINDOW_ROOM,
+        area: display.workArea,
+      });
+    }
     const content = this.contentSize;
     const zoom = this.zoomFor(kind);
     const size =
@@ -408,8 +460,8 @@ export class PetWindowController {
         x: this.edge === "left" ? area.x : area.x + area.width - rect.width,
       };
       const tucked = content === null && !this.interactive && this.drag === null;
-      // The orb reads as a half circle; the pet leans in from the edge with most of itself showing.
-      if (tucked) rect = dockedOrbRect(rect, area, this.edge, kind === "orb" ? 0.5 : 0.4);
+      // The pet leans in from the edge with most of itself showing.
+      if (tucked) rect = dockedOrbRect(rect, area, this.edge, 0.4);
     }
     return rect;
   }
@@ -447,6 +499,7 @@ export class PetWindowController {
       if (window.isVisible()) window.hide();
       window.send({ type: "visibility", visible: false });
     } else {
+      if (visible === "orb") this.refreshOrbCorner();
       const rect = this.rectFor(visible);
       window.setZoomFactor(this.zoomFor(visible));
       if (rect !== null) window.setBounds(rect);
