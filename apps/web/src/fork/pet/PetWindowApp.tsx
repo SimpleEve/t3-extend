@@ -1,30 +1,43 @@
-// fork: desktop pet. The page each pet window shows: the sprite (or orb), its badge, the hover
-// bubble and the orb's thread list. It follows thread status with the same atoms the sidebar uses.
-import { useAtomValue } from "@effect/atom-react";
+// fork: desktop pet. The page the pet window shows: the sprite or the orb, its badge, the hover
+// bubble and the orb's thread list. The status it draws is handed to it: by the main window while
+// that is open, and by a connection of its own (petSelfSource) only while it is not. Nothing here
+// loads the thread runtime, which is what keeps this page light.
 import { setUiLocale } from "@t3tools/client-runtime/i18n";
-import {
-  type PetCategory,
-  type PetStatus,
-  type PetThreadEntry,
-  resolvePetStatusReaction,
-} from "@t3tools/client-runtime/state/petStatus";
 import type {
   PetBridge,
   PetPackPayload,
   PetSettings,
+  PetStatusSource,
   PetWindowEnv,
   PetWindowEvent,
   PetWindowInit,
 } from "@t3tools/shared/desktopPet";
 import { resolvePetReaction, resolvePetStates, type PetStateId } from "@t3tools/shared/petPack";
-import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
+import {
+  PET_CATEGORIES,
+  type PetCategory,
+  type PetStatus,
+  type PetStatusUpdate,
+  type PetThreadEntry,
+} from "@t3tools/shared/petStatus";
+import type { PetShownMode } from "@t3tools/shared/petWindow";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type PointerEvent,
+} from "react";
 
 import { useT } from "~/hooks/useT";
 import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
 import { PetAnimator } from "./petAnimator";
-import { EMPTY_PET_STATUS_ATOM, petFilterKey, petStatusAtom } from "./petStatusAtom";
 import { usePetPointer } from "./usePetPointer";
+
+const PetSelfSource = lazy(() => import("./petSelfSource"));
 
 const PET_WINDOW_SIZE = { width: 240, height: 260 } as const;
 const ORB_WINDOW_SIZE = { width: 80, height: 80 } as const;
@@ -158,37 +171,34 @@ function useContentSize(
   }, [bridge, base, element, width]);
 }
 
-function usePetReactions(input: {
-  readonly status: PetStatus;
-  readonly visible: boolean;
-  readonly onReaction: (state: PetStateId) => void;
-}) {
-  const previous = useRef<PetStatus | null>(null);
-  const { status, visible, onReaction } = input;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- compares each status with the last one to fire a one-off animation
+/**
+ * Runs `act` once for each update that carries a reaction or a sound. The first update this
+ * component sees is only the starting point, so a page that loads or a form that is swapped in
+ * with a status already waiting does not act on it.
+ */
+function useOnUpdateEvent(update: PetStatusUpdate, act: (update: PetStatusUpdate) => void) {
+  const handled = useRef(update.seq);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fires a one-off animation or sound when the main window reports a real change
   useEffect(() => {
-    const reaction = resolvePetStatusReaction(previous.current, status);
-    previous.current = status;
-    if (reaction !== null && visible) onReaction(reaction);
-  }, [status, visible, onReaction]);
+    if (handled.current === update.seq) return;
+    handled.current = update.seq;
+    act(update);
+  }, [update, act]);
 }
 
 function usePetSound(input: {
   readonly bridge: PetBridge;
   readonly pack: PetPackPayload;
   readonly settings: PetSettings;
-  readonly status: PetStatus;
+  readonly update: PetStatusUpdate;
   readonly visible: boolean;
 }) {
-  const { bridge, pack, settings, status, visible } = input;
-  const spoken = useRef<string>("idle");
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- plays a sound when the pet's state changes
-  useEffect(() => {
-    const state = status.resident;
-    if (spoken.current === state) return;
-    spoken.current = state;
+  const { bridge, pack, settings, update, visible } = input;
+  useOnUpdateEvent(update, (heard) => {
+    const state = heard.sound;
+    if (state === null || !settings.sound || !visible) return;
     const path = pack.manifest.sounds[state];
-    if (!settings.sound || !visible || path === undefined) return;
+    if (path === undefined) return;
     void bridge.getPackFile(pack.manifest.id, path).then((bytes) => {
       if (bytes === null) return;
       const url = URL.createObjectURL(
@@ -199,15 +209,17 @@ function usePetSound(input: {
       audio.addEventListener("error", () => URL.revokeObjectURL(url));
       void audio.play().catch(() => URL.revokeObjectURL(url));
     });
-  }, [bridge, pack, settings.sound, status.resident, visible]);
+  });
 }
 
 interface WindowState {
   readonly settings: PetSettings;
   readonly pack: PetPackPayload;
+  readonly form: PetShownMode;
   readonly visible: boolean;
-  readonly track: boolean;
   readonly env: PetWindowEnv;
+  readonly source: PetStatusSource;
+  readonly update: PetStatusUpdate;
   readonly dragging: boolean;
   readonly walk: "left" | "right" | null;
   readonly docked: boolean;
@@ -216,17 +228,23 @@ interface WindowState {
 function reduceWindowState(state: WindowState, event: PetWindowEvent): WindowState {
   switch (event.type) {
     case "settings":
-      return { ...state, settings: event.settings, pack: event.pack };
+      return { ...state, settings: event.settings, pack: event.pack ?? state.pack };
     case "env":
       return { ...state, env: event.env };
+    case "form":
+      return { ...state, form: event.form };
     case "visibility":
-      return { ...state, visible: event.visible, track: event.track };
+      return { ...state, visible: event.visible };
     case "dock":
       return { ...state, docked: event.edge !== null };
     case "drag":
       return { ...state, dragging: event.active };
     case "walk":
       return { ...state, walk: event.direction };
+    case "source":
+      return { ...state, source: event.source };
+    case "status":
+      return { ...state, update: event.update };
   }
 }
 
@@ -240,9 +258,11 @@ export function PetWindowApp({
   const [state, setState] = useState<WindowState>({
     settings: init.settings,
     pack: init.pack,
+    form: init.form,
     visible: init.visible,
-    track: init.track,
     env: init.env,
+    source: init.source,
+    update: init.update,
     dragging: false,
     walk: null,
     docked: false,
@@ -258,29 +278,50 @@ export function PetWindowApp({
     document.documentElement.classList.toggle("dark", state.env.dark);
   }, [state.env]);
 
-  const status = useAtomValue(
-    state.track ? petStatusAtom(petFilterKey(state.settings.projectFilter)) : EMPTY_PET_STATUS_ATOM,
-  );
-  const attention = status.counts.waiting + status.counts.failed + status.counts.review;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop process shows the count on its tray icon
-  useEffect(() => {
-    if (state.track) bridge.reportStatus({ resident: status.resident, attention });
-  }, [bridge, state.track, status.resident, attention]);
+  const { update } = state;
+  const handleSelfUpdate = (next: PetStatusUpdate) =>
+    setState((current) => (current.update === next ? current : { ...current, update: next }));
+  usePetSound({
+    bridge,
+    pack: state.pack,
+    settings: state.settings,
+    update,
+    visible: state.visible,
+  });
 
-  const common = { bridge, status, state };
-  // A hidden orb is unmounted, so an open list never greets the user the next time it shows.
-  if (init.kind === "pet") return <PetStage {...common} />;
-  return state.visible ? <PetOrb {...common} /> : null;
+  const common = { bridge, status: update.status, update, state };
+  return (
+    <>
+      {state.source === "self" ? (
+        <Suspense fallback={null}>
+          <PetSelfSource
+            bridge={bridge}
+            projectFilter={state.settings.projectFilter}
+            onUpdate={handleSelfUpdate}
+          />
+        </Suspense>
+      ) : null}
+      {/* A hidden pet is unmounted: nothing is drawn, and an open list never greets the user the next time it shows. */}
+      {state.visible ? (
+        state.form === "pet" ? (
+          <PetStage {...common} />
+        ) : (
+          <PetOrb {...common} />
+        )
+      ) : null}
+    </>
+  );
 }
 
 interface StageProps {
   readonly bridge: PetBridge;
   readonly status: PetStatus;
+  readonly update: PetStatusUpdate;
   readonly state: WindowState;
 }
 
-function PetStage({ bridge, status, state }: StageProps) {
-  const { pack, visible, settings } = state;
+function PetStage({ bridge, status, update, state }: StageProps) {
+  const { pack, visible } = state;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [animator, setAnimator] = useState<PetAnimator | null>(null);
   const [bubbleElement, setBubbleElement] = useState<HTMLElement | null>(null);
@@ -363,12 +404,9 @@ function PetStage({ bridge, status, state }: StageProps) {
     else animator.hold(held);
   }, [animator, held]);
 
-  usePetReactions({
-    status,
-    visible,
-    onReaction: (reaction) => animator?.react(reaction),
+  useOnUpdateEvent(update, (heard) => {
+    if (heard.reaction !== null && visible) animator?.react(heard.reaction);
   });
-  usePetSound({ bridge, pack, settings, status, visible });
 
   const alphaAt = (event: PointerEvent<HTMLElement>) => {
     const canvas = canvasRef.current;
@@ -494,7 +532,7 @@ function OrbList({
 }) {
   const t = useT();
   const labels = useCategoryLabels();
-  const order: readonly PetCategory[] = ["waiting", "failed", "review", "working"];
+  const order: readonly PetCategory[] = PET_CATEGORIES;
   return (
     <div
       ref={listRef}
@@ -536,7 +574,7 @@ function OrbList({
 }
 
 function PetOrb({ bridge, status, state }: StageProps) {
-  const { pack, visible, settings } = state;
+  const { pack } = state;
   const [listOpen, setListOpen] = useState(false);
   const [listElement, setListElement] = useState<HTMLElement | null>(null);
   const [bubbleElement, setBubbleElement] = useState<HTMLElement | null>(null);
@@ -554,7 +592,6 @@ function PetOrb({ bridge, status, state }: StageProps) {
       bridge.setMode("pet");
     },
   });
-  usePetSound({ bridge, pack, settings, status, visible });
 
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelClose = () => {

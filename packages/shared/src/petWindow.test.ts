@@ -13,6 +13,7 @@ import {
   reducePetMode,
   resolvePlacement,
   snapToEdge,
+  snapToNearestOuterEdge,
   stepWalk,
   visiblePetWindow,
   type PetModeEvent,
@@ -358,5 +359,39 @@ describe("isOuterEdge", () => {
     const tall = { id: "d", workArea: { x: 1000, y: 0, width: 1000, height: 300 } };
     expect(isOuterEdge("right", left.workArea, [left, tall], rect)).toBe(true);
     expect(isOuterEdge("right", left.workArea, [left, tall, below], rect)).toBe(true);
+  });
+});
+
+describe("snapToNearestOuterEdge", () => {
+  const left = { id: "a", workArea: { x: 0, y: 0, width: 1000, height: 800 } };
+  const right = { id: "b", workArea: { x: 1000, y: 0, width: 1000, height: 800 } };
+  const orb = (x: number) => ({ x, y: 600, width: 80, height: 80 });
+
+  it("rests an orb dropped anywhere on the nearer side edge", () => {
+    expect(snapToNearestOuterEdge(orb(300), left.workArea, [left])).toEqual({
+      rect: orb(0),
+      edge: "left",
+    });
+    expect(snapToNearestOuterEdge(orb(600), left.workArea, [left])).toEqual({
+      rect: orb(920),
+      edge: "right",
+    });
+  });
+
+  it("takes the other side when the nearer one continues onto another display", () => {
+    // Nearer to the shared right edge of the left display, so it goes to the far left edge.
+    expect(snapToNearestOuterEdge(orb(800), left.workArea, [left, right])).toEqual({
+      rect: orb(0),
+      edge: "left",
+    });
+  });
+
+  it("stays put when neither side is an outer edge", () => {
+    const middle = { id: "m", workArea: { x: 1000, y: 0, width: 1000, height: 800 } };
+    const far = { id: "f", workArea: { x: 2000, y: 0, width: 1000, height: 800 } };
+    expect(snapToNearestOuterEdge(orb(1300), middle.workArea, [left, middle, far])).toEqual({
+      rect: orb(1300),
+      edge: null,
+    });
   });
 });

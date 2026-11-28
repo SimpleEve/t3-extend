@@ -163,6 +163,8 @@ contextBridge.exposeInMainWorld(PetChannels.PET_BRIDGE_GLOBAL, {
   setMode: (mode) => void petInvoke(PetChannels.PET_SET_MODE_CHANNEL, mode),
   toggle: (what) => petInvoke(PetChannels.PET_TOGGLE_CHANNEL, what),
   reportStatus: (report) => void petInvoke(PetChannels.PET_REPORT_STATUS_CHANNEL, report),
+  publishStatus: (update) => void petInvoke(PetChannels.PET_PUBLISH_STATUS_CHANNEL, update),
+  takePendingAction: () => petInvoke(PetChannels.PET_TAKE_PENDING_ACTION_CHANNEL),
   getPackFile: (petId, path) => petInvoke(PetChannels.PET_GET_PACK_FILE_CHANNEL, [petId, path]),
   getSettings: () => petInvoke(PetChannels.PET_GET_SETTINGS_CHANNEL),
   updateSettings: (patch) => petInvoke(PetChannels.PET_UPDATE_SETTINGS_CHANNEL, patch),

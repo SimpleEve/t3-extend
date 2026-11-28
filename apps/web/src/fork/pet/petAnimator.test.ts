@@ -175,4 +175,19 @@ describe("PetAnimator", () => {
     t.animator.setResident("waiting");
     expect(t.animator.state).toBe("waiting");
   });
+
+  it("starts its wait for the next doze again when it is shown again, and wakes first", () => {
+    const t = setup({ sleep: { row: 9, frames: 2, durations: [200, 200] } });
+    t.animator.setResident("idle");
+    t.animator.start();
+    const first = t.live().find((timer) => timer.ms === PET_SLEEP_AFTER_MS)!;
+    first.cancelled = true;
+    first.run();
+    expect(t.animator.state).toBe("sleep");
+    t.animator.stop();
+    expect(t.live()).toHaveLength(0);
+    t.animator.start();
+    expect(t.animator.state).toBe("idle");
+    expect(t.live().some((timer) => timer.ms === PET_SLEEP_AFTER_MS)).toBe(true);
+  });
 });

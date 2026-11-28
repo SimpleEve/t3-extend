@@ -1,6 +1,7 @@
 // fork: desktop pet. What the desktop process, the pet windows, and the settings page tell one
 // another.
 import type { PetManifest, PetPackIssue } from "./petPack.ts";
+import type { PetStatusUpdate } from "./petStatus.ts";
 import type { PetEdge, PetMode, PetShownMode } from "./petWindow.ts";
 
 const PET_SCALES = [0.5, 0.75, 1, 1.5] as const;
@@ -106,27 +107,44 @@ export interface PetWindowEnv {
   readonly dark: boolean;
 }
 
+/**
+ * Where the pet window gets thread status from. While the main window is open it computes the
+ * status and hands it over, so the pet page loads no connection runtime of its own; only when
+ * the main window is gone does the pet page connect to the servers itself.
+ */
+export type PetStatusSource = "main" | "self";
+
 export interface PetWindowInit {
-  readonly kind: PetShownMode;
+  /** The form the window shows now, or showed last. */
+  readonly form: PetShownMode;
   readonly settings: PetSettings;
   readonly pack: PetPackPayload;
   readonly platform: string;
   readonly visible: boolean;
-  /** Whether this window is the one that follows thread status, shown or not. */
-  readonly track: boolean;
   readonly env: PetWindowEnv;
+  readonly source: PetStatusSource;
+  /** The latest status the main window handed over; empty before it has. */
+  readonly update: PetStatusUpdate;
 }
 
-/** What the desktop process pushes to a pet window. */
+/** What the desktop process pushes to the pet window. */
 export type PetWindowEvent =
-  | { readonly type: "settings"; readonly settings: PetSettings; readonly pack: PetPackPayload }
+  /** `pack` is present only when the pet in use changed; the sprite sheet is large. */
+  | {
+      readonly type: "settings";
+      readonly settings: PetSettings;
+      readonly pack: PetPackPayload | null;
+    }
   | { readonly type: "env"; readonly env: PetWindowEnv }
-  | { readonly type: "visibility"; readonly visible: boolean; readonly track: boolean }
+  | { readonly type: "form"; readonly form: PetShownMode }
+  | { readonly type: "visibility"; readonly visible: boolean }
   | { readonly type: "dock"; readonly edge: PetEdge | null }
   | { readonly type: "drag"; readonly active: boolean }
-  | { readonly type: "walk"; readonly direction: "left" | "right" | null };
+  | { readonly type: "walk"; readonly direction: "left" | "right" | null }
+  | { readonly type: "source"; readonly source: PetStatusSource }
+  | { readonly type: "status"; readonly update: PetStatusUpdate };
 
-/** What a pet window reports about itself, so the tray and the walk planner know. */
+/** What the tray and the walk planner need to know of the pet's state. */
 export interface PetStatusReport {
   readonly resident: "idle" | "waiting" | "failed" | "review" | "working";
   readonly attention: number;
@@ -155,7 +173,15 @@ export interface PetBridge {
   readonly setMode: (mode: PetMode) => void;
   /** Show or hide the pet, or swap it between pet and orb; turns the pet on first if it was off. */
   readonly toggle: (what: "visibility" | "orb") => Promise<void>;
+  /** A page that watches the threads itself (source `self`) tells the tray and the walk planner. */
   readonly reportStatus: (report: PetStatusReport) => void;
+  /** The main window hands over the status it computed; ignored from any other window. */
+  readonly publishStatus: (update: PetStatusUpdate) => void;
+  /**
+   * The menu action a pet click sent while the main window was still opening, if any. A page
+   * that mounts after the message was sent asks for it instead of hearing it.
+   */
+  readonly takePendingAction: () => Promise<string | null>;
   readonly getPackFile: (petId: string, path: string) => Promise<Uint8Array | null>;
   readonly getSettings: () => Promise<PetSettings>;
   readonly updateSettings: (patch: Partial<PetSettings>) => Promise<PetSettings>;

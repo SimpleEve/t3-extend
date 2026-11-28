@@ -211,6 +211,29 @@ export function snapToEdge(
 }
 
 /**
+ * Settles a dropped orb against the nearest side edge of the desktop, however far away it is: an
+ * orb always ends up resting on an edge. An edge another display continues past is skipped, so
+ * the orb takes the other side, or stays where it is if neither side is an outer edge.
+ */
+export function snapToNearestOuterEdge(
+  rect: PetRect,
+  area: PetRect,
+  displays: readonly PetDisplay[],
+): { readonly rect: PetRect; readonly edge: PetEdge | null } {
+  const clamped = clampRectToArea(rect, area);
+  const leftGap = clamped.x - area.x;
+  const rightGap = area.x + area.width - (clamped.x + clamped.width);
+  const order: readonly PetEdge[] = leftGap <= rightGap ? ["left", "right"] : ["right", "left"];
+  for (const edge of order) {
+    if (isOuterEdge(edge, area, displays, clamped)) {
+      const x = edge === "left" ? area.x : area.x + area.width - clamped.width;
+      return { rect: { ...clamped, x }, edge };
+    }
+  }
+  return { rect: clamped, edge: null };
+}
+
+/**
  * Whether a side edge of `area` is the outer edge of the desktop. An edge another display
  * continues past is no place to dock: a tucked window would show up on that display.
  */

@@ -1,12 +1,12 @@
 import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import { EMPTY_PET_STATUS, petStatusEqual } from "@t3tools/shared/petStatus";
+
 import {
   aggregatePetStatus,
-  EMPTY_PET_STATUS,
   petCategoryOf,
-  petStatusEqual,
-  resolvePetStatusReaction,
+  PetChangeTracker,
   type PetThreadInput,
 } from "./petStatus.ts";
 import { resolveSidebarFolderDot, resolveSidebarRowStatus } from "./threadGrouping.ts";
@@ -109,7 +109,13 @@ const failed = (id: string, extra: Partial<ThreadOptions> = {}) =>
     lastVisitedAt: "2026-11-28T10:30:00.000Z",
     ...extra,
   });
-const asking = (id: string) => thread({ id, hasPendingApprovals: true });
+const asking = (id: string, environmentId: string = "laptop", projectId?: string) =>
+  thread({
+    id,
+    environmentId: EnvironmentId.make(environmentId),
+    hasPendingApprovals: true,
+    ...(projectId === undefined ? {} : { projectId }),
+  });
 
 const status = (threads: PetThreadInput[], projectKeys?: ReadonlySet<string> | null) =>
   aggregatePetStatus(threads, { now: NOW, projectKeys });
@@ -281,46 +287,102 @@ describe("aggregatePetStatus scope", () => {
   });
 });
 
-describe("resolvePetStatusReaction", () => {
-  it("has no reaction on the first status", () => {
-    expect(resolvePetStatusReaction(null, status([asking("a")]))).toBeNull();
+describe("PetChangeTracker", () => {
+  const live = (...ids: string[]) => new Set(ids);
+  const watch = (tracker: PetChangeTracker, threads: PetThreadInput[], ...ids: string[]) => {
+    const options = { now: NOW };
+    return tracker.observe(
+      threads,
+      live(...(ids.length > 0 ? ids : ["laptop"])),
+      options,
+      status(threads),
+    );
+  };
+
+  it("stays quiet about everything that was there when it started watching", () => {
+    const tracker = new PetChangeTracker();
+    const change = watch(tracker, [asking("a"), unseenDone("b"), working("c")]);
+    expect(change).toEqual({ reaction: null, sound: null });
   });
 
-  it("greets when a request for the user appears", () => {
-    const before = status([working("a")]);
-    const after = status([working("a"), asking("b")]);
-    expect(resolvePetStatusReaction(before, after)).toBe("greet");
+  it("stays quiet when an empty first reading is followed by the whole backlog", () => {
+    const tracker = new PetChangeTracker();
+    expect(watch(tracker, [], "laptop")).toEqual({ reaction: null, sound: null });
+    // The environment connects: its threads, which include a request, all arrive at once.
+    expect(watch(tracker, [asking("a"), unseenDone("b")], "laptop")).toEqual({
+      reaction: null,
+      sound: null,
+    });
+  });
+
+  it("stays quiet when a machine reconnects and its threads come back", () => {
+    const tracker = new PetChangeTracker();
+    const onServer = { environmentId: EnvironmentId.make("server") };
+    const threads = [asking("a"), unseenDone("b"), working("s", onServer)];
+    watch(tracker, threads, "laptop", "server");
+    watch(tracker, [], "server");
+    expect(watch(tracker, threads, "laptop", "server")).toEqual({ reaction: null, sound: null });
+    // Other machines are still watched normally in the same reading.
+    const next = [asking("a"), unseenDone("b"), asking("s", "server")];
+    expect(watch(tracker, next, "laptop", "server").reaction).toBe("greet");
+  });
+
+  it("stays quiet when the same status is read again, for example when the pet expands", () => {
+    const tracker = new PetChangeTracker();
+    const threads = [asking("a")];
+    watch(tracker, threads);
+    expect(watch(tracker, threads)).toEqual({ reaction: null, sound: null });
+    expect(watch(tracker, threads)).toEqual({ reaction: null, sound: null });
+  });
+
+  it("greets when a request for the user appears on a thread it already knew", () => {
+    const tracker = new PetChangeTracker();
+    watch(tracker, [working("a")]);
+    expect(watch(tracker, [working("a"), working("b")])).toEqual({ reaction: null, sound: null });
+    const change = watch(tracker, [working("a"), asking("b")]);
+    expect(change.reaction).toBe("greet");
+    expect(change.sound).toBe("waiting");
+  });
+
+  it("does not greet for a thread it sees for the first time", () => {
+    const tracker = new PetChangeTracker();
+    watch(tracker, [working("a")]);
+    expect(watch(tracker, [working("a"), asking("new")]).reaction).toBeNull();
   });
 
   it("jumps when a thread finishes and the pet lands on review", () => {
-    const before = status([working("a")]);
-    const after = status([unseenDone("a")]);
-    expect(resolvePetStatusReaction(before, after)).toBe("jump");
+    const tracker = new PetChangeTracker();
+    watch(tracker, [working("a")]);
+    const change = watch(tracker, [unseenDone("a")]);
+    expect(change.reaction).toBe("jump");
+    expect(change.sound).toBe("review");
   });
 
   it("does not jump for a finish while something more urgent holds the pet", () => {
-    const before = status([working("a"), asking("b")]);
-    const after = status([unseenDone("a"), asking("b")]);
-    expect(resolvePetStatusReaction(before, after)).toBeNull();
+    const tracker = new PetChangeTracker();
+    watch(tracker, [working("a"), asking("b")]);
+    expect(watch(tracker, [unseenDone("a"), asking("b")]).reaction).toBeNull();
   });
 
-  it("goes straight to failed without a reaction", () => {
-    const before = status([working("a")]);
-    const after = status([failed("a")]);
-    expect(after.resident).toBe("failed");
-    expect(resolvePetStatusReaction(before, after)).toBeNull();
-  });
-
-  it("stays quiet when nothing new appeared", () => {
-    const same = status([asking("a"), unseenDone("b")]);
-    expect(resolvePetStatusReaction(same, status([asking("a"), unseenDone("b")]))).toBeNull();
-    expect(resolvePetStatusReaction(same, status([unseenDone("b")]))).toBeNull();
+  it("goes straight to failed without a reaction but with its sound", () => {
+    const tracker = new PetChangeTracker();
+    watch(tracker, [working("a")]);
+    expect(watch(tracker, [failed("a")])).toEqual({ reaction: null, sound: "failed" });
   });
 
   it("greets in preference to jumping when both appear at once", () => {
-    const before = status([working("a"), working("b")]);
-    const after = status([unseenDone("a"), asking("b")]);
-    expect(resolvePetStatusReaction(before, after)).toBe("greet");
+    const tracker = new PetChangeTracker();
+    watch(tracker, [working("a"), working("b")]);
+    expect(watch(tracker, [unseenDone("a"), asking("b")]).reaction).toBe("greet");
+  });
+
+  it("only watches the projects asked for", () => {
+    const tracker = new PetChangeTracker();
+    const options = { now: NOW, projectKeys: new Set(["laptop:p1"]) };
+    const read = (threads: PetThreadInput[]) =>
+      tracker.observe(threads, live("laptop"), options, aggregatePetStatus(threads, options));
+    read([working("a"), working("b", { projectId: "p2" })]);
+    expect(read([working("a"), asking("b", "laptop", "p2")]).reaction).toBeNull();
   });
 });
 

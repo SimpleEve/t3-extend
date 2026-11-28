@@ -13,16 +13,18 @@ import {
   type PetPackPayload,
   type PetSettings,
   type PetStatusReport,
+  type PetStatusSource,
   type PetWindowEnv,
   type PetWindowInit,
 } from "@t3tools/shared/desktopPet";
+import { pickPetText } from "@t3tools/shared/petPack";
+import { EMPTY_PET_STATUS, type PetStatusUpdate } from "@t3tools/shared/petStatus";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import {
   EMPTY_PET_PLACEMENTS,
   normalizePetPlacements,
   type PetModeEvent,
   type PetPlacements,
-  type PetShownMode,
 } from "@t3tools/shared/petWindow";
 import { getUiLocale, translate } from "@t3tools/client-runtime/i18n";
 import * as Context from "effect/Context";
@@ -46,7 +48,7 @@ import { onLocaleChange } from "../../i18n/messages.ts";
 import * as DesktopWindow from "../../window/DesktopWindow.ts";
 import * as Channels from "./petChannels.ts";
 import { PetPackStore } from "./PetPackStore.ts";
-import { petSenderKind, registerPetRenderer } from "./petTrust.ts";
+import { isPetRendererSender, registerPetRenderer } from "./petTrust.ts";
 import {
   PetWindowController,
   type PetControllerListener,
@@ -72,6 +74,36 @@ export class DesktopPet extends Context.Service<
 const FULLSCREEN_POLL_MS = 3_000;
 const PAGE_RETRY_MS = 1_500;
 const REPLACE_WINDOW_MS = 5 * 60_000;
+/** An action sent while the main window was still opening is kept this long for it to collect. */
+const PENDING_ACTION_MS = 30_000;
+const MAX_STATUS_ENTRIES = 2_000;
+const EMPTY_UPDATE: PetStatusUpdate = {
+  status: EMPTY_PET_STATUS,
+  reaction: null,
+  sound: null,
+  seq: 0,
+};
+
+const RESIDENT_STATES = ["idle", "waiting", "failed", "review", "working"] as const;
+
+/** A status update from the main window, checked for shape; anything else is dropped. */
+function asStatusUpdate(raw: unknown): PetStatusUpdate | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { status, reaction, sound, seq } = raw as Record<string, unknown>;
+  if (typeof status !== "object" || status === null || !finiteNumber(seq)) return null;
+  const { resident, counts, entries } = status as Record<string, unknown>;
+  const isResident = (value: unknown) => (RESIDENT_STATES as readonly unknown[]).includes(value);
+  if (!isResident(resident) || typeof counts !== "object" || counts === null) return null;
+  if (!Array.isArray(entries) || entries.length > MAX_STATUS_ENTRIES) return null;
+  if (reaction !== null && reaction !== "greet" && reaction !== "jump") return null;
+  if (sound !== null && !isResident(sound)) return null;
+  return raw as PetStatusUpdate;
+}
+
+function attentionOf(update: PetStatusUpdate): number {
+  const { counts } = update.status;
+  return counts.waiting + counts.failed + counts.review;
+}
 
 const t = (source: string, params?: Readonly<Record<string, string | number>>) =>
   translate(getUiLocale(), source, params);
@@ -117,6 +149,9 @@ class ElectronPetWindow implements PetWindowPort {
   }
   setZoomFactor(factor: number) {
     if (!this.window.isDestroyed()) this.window.webContents.setZoomFactor(factor);
+  }
+  reload() {
+    if (!this.window.isDestroyed()) this.window.webContents.reload();
   }
   send(event: unknown) {
     if (!this.window.isDestroyed()) this.window.webContents.send(Channels.PET_EVENT_CHANNEL, event);
@@ -179,6 +214,10 @@ export const make = Effect.gen(function* () {
   let tray: Electron.Tray | null = null;
   let status: PetStatusReport = { resident: "idle", attention: 0 };
   let saving: Promise<void> = Promise.resolve();
+  let source: PetStatusSource = "self";
+  let latestUpdate: PetStatusUpdate = EMPTY_UPDATE;
+  let publisher: Electron.WebContents | null = null;
+  let pendingAction: { readonly action: string; readonly at: number } | null = null;
   let lastPicked: { readonly folder: string; readonly at: number } | null = null;
 
   const save = () => {
@@ -220,6 +259,29 @@ export const make = Effect.gen(function* () {
     controller?.broadcast({ type: "settings", settings, pack });
   };
 
+  /** The main window supplies the status while it is open; the pet page does so while it is not. */
+  const currentSource = (): PetStatusSource =>
+    publisher !== null && !publisher.isDestroyed() ? "main" : main() === null ? "self" : "main";
+
+  const setSource = (next: PetStatusSource) => {
+    if (source === next) return;
+    source = next;
+    // Leaving `self` reloads the page: a fresh page has no server connections to give back.
+    if (next === "main") controller?.reloadPage();
+    else controller?.broadcast({ type: "source", source: next });
+  };
+
+  const watchPublisher = (contents: Electron.WebContents) => {
+    if (publisher === contents) return;
+    publisher = contents;
+    contents.once("destroyed", () => {
+      if (publisher !== contents) return;
+      publisher = null;
+      latestUpdate = EMPTY_UPDATE;
+      setSource("self");
+    });
+  };
+
   const main = () => {
     const window = runSync(electronWindow.main);
     return Option.isSome(window) && !window.value.isDestroyed() ? window.value : null;
@@ -234,50 +296,57 @@ export const make = Effect.gen(function* () {
     dark: Electron.nativeTheme.shouldUseDarkColors,
   });
 
-  const buildInit = (kind: PetShownMode): PetWindowInit | null =>
+  const buildInit = (): PetWindowInit | null =>
     currentPack === null
       ? null
       : {
-          kind,
+          form: controller?.form ?? "pet",
           settings,
           pack: currentPack,
           platform: environment.platform,
-          visible: controller?.visibleKind === kind,
-          track: controller?.trackedKind() === kind,
+          visible: controller?.visibleKind != null,
           env: currentEnv(),
+          source,
+          update: latestUpdate,
         };
 
-  const openSettings = () =>
-    runFork(
-      desktopWindow
-        .dispatchMenuAction(PET_MENU_ACTION_OPEN_SETTINGS, { reveal: true })
-        .pipe(Effect.ignoreCause),
-    );
+  /**
+   * Asks the main window to act. A window that is still opening misses the message, so the
+   * action is also kept for the page to collect once it has mounted.
+   */
+  const sendToMain = (action: string) => {
+    pendingAction = { action, at: Date.now() };
+    runFork(desktopWindow.dispatchMenuAction(action, { reveal: true }).pipe(Effect.ignoreCause));
+  };
 
-  const openThread = (target: PetOpenThreadTarget) =>
-    runFork(
-      desktopWindow
-        .dispatchMenuAction(petOpenThreadAction(target), { reveal: true })
-        .pipe(Effect.ignoreCause),
-    );
+  const openSettings = () => sendToMain(PET_MENU_ACTION_OPEN_SETTINGS);
+
+  const openThread = (target: PetOpenThreadTarget) => sendToMain(petOpenThreadAction(target));
 
   const openApp = () => runFork(desktopWindow.revealOrCreateMain.pipe(Effect.ignoreCause));
 
   const applySettings = async (next: PetSettings): Promise<PetSettings> => {
     const previous = settings;
     settings = next;
+    let packChanged = false;
+    // The pet may have been off while the main window came and went, so look again as it turns on.
+    if (!previous.enabled && next.enabled) source = currentSource();
     if (previous.petId !== next.petId || currentPack === null) {
       const pack = await loadPack(next.petId);
       if (pack !== null) {
         currentPack = pack;
+        packChanged = true;
         if (pack.manifest.id !== next.petId) settings = { ...settings, petId: pack.manifest.id };
       }
     }
     save();
     controller?.updateSettings(settings);
-    if (currentPack !== null) {
-      controller?.broadcast({ type: "settings", settings, pack: currentPack });
-    }
+    // The sprite sheet is large, so it travels only when the pet in use changed.
+    controller?.broadcast({
+      type: "settings",
+      settings,
+      pack: packChanged ? currentPack : null,
+    });
     controller?.broadcast({ type: "env", env: currentEnv() });
     notifyMain(Channels.PET_SETTINGS_CHANGED_CHANNEL, settings);
     syncTray();
@@ -295,7 +364,7 @@ export const make = Effect.gen(function* () {
     controller?.dispatch(event);
   };
 
-  const popupMenu = (kind: PetShownMode, sender: Electron.WebContents) => {
+  const popupMenu = (form: "pet" | "orb", sender: Electron.WebContents) => {
     const owner = Electron.BrowserWindow.fromWebContents(sender) ?? undefined;
     const dispatchEvent = (event: PetModeEvent) => () => void dispatch(event);
     const common: Electron.MenuItemConstructorOptions[] = [
@@ -307,7 +376,7 @@ export const make = Effect.gen(function* () {
       },
     ];
     const template: Electron.MenuItemConstructorOptions[] =
-      kind === "pet"
+      form === "pet"
         ? [
             { label: t("Collapse to orb"), click: dispatchEvent({ type: "collapse" }) },
             { label: t("Hide pet"), click: dispatchEvent({ type: "hide" }) },
@@ -318,7 +387,7 @@ export const make = Effect.gen(function* () {
             {
               label: t("Switch pet"),
               submenu: packList.map((pack) => ({
-                label: pack.manifest.name.default,
+                label: pickPetText(pack.manifest.name, getUiLocale()),
                 type: "radio" as const,
                 checked: pack.manifest.id === settings.petId,
                 click: () => void updateSettings({ petId: pack.manifest.id }),
@@ -396,7 +465,7 @@ export const make = Effect.gen(function* () {
   };
 
   const host: PetHost = {
-    createWindow: (kind, bounds) => {
+    createWindow: (bounds) => {
       const window = runSync(
         electronWindow.create(
           {
@@ -429,17 +498,23 @@ export const make = Effect.gen(function* () {
         ),
       );
       const port = new ElectronPetWindow(window, environment.platform);
-      const unregister = registerPetRenderer(window.webContents, kind);
+      const unregister = registerPetRenderer(window.webContents);
       window.setIgnoreMouseEvents(true, { forward: true });
       window.setAlwaysOnTop(true, environment.platform === "darwin" ? "floating" : "pop-up-menu");
       window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       window.webContents.on("will-navigate", (event) => event.preventDefault());
       window.on("closed", () => {
         unregister();
-        if (!port.closing) controller?.windowGone(kind);
+        if (!port.closing) controller?.windowGone();
+      });
+      // A dead page behind a click-through-less window would swallow every click on its spot.
+      window.webContents.on("render-process-gone", () => {
+        if (port.closing) return;
+        void runPromise(logWarning("the desktop pet's page process died")).catch(() => undefined);
+        controller?.crashed();
       });
       // A page of its own, so a pet window never loads the chat app.
-      const petUrl = `${getDesktopUrl(environment.isDevelopment)}pet.html?kind=${kind}`;
+      const petUrl = `${getDesktopUrl(environment.isDevelopment)}pet.html`;
       const load = () => {
         if (window.isDestroyed()) return;
         void window.loadURL(petUrl).catch(() => undefined);
@@ -482,24 +557,20 @@ export const make = Effect.gen(function* () {
       const handle = (
         channel: string,
         access: "pet" | "main" | "either",
-        run: (args: {
-          raw: unknown;
-          kind: PetShownMode | null;
-          event: Electron.IpcMainInvokeEvent;
-        }) => unknown,
+        run: (args: { raw: unknown; event: Electron.IpcMainInvokeEvent }) => unknown,
       ) => {
         channels.push(channel);
         Electron.ipcMain.removeHandler(channel);
         Electron.ipcMain.handle(channel, async (event, raw: unknown) => {
-          const kind = petSenderKind(event);
+          const fromPet = isPetRendererSender(event);
           const allowed =
             access === "pet"
-              ? kind !== null
+              ? fromPet
               : access === "main"
                 ? trustedMain(event)
-                : kind !== null || trustedMain(event);
+                : fromPet || trustedMain(event);
           if (!allowed) throw new Error("This pet request did not come from an app window.");
-          return run({ raw, kind, event });
+          return run({ raw, event });
         });
       };
       const asTarget = (raw: unknown): PetOpenThreadTarget | null => {
@@ -515,42 +586,38 @@ export const make = Effect.gen(function* () {
           : null;
       };
 
-      handle(Channels.PET_GET_INIT_CHANNEL, "pet", ({ kind }) =>
-        kind === null ? null : buildInit(kind),
-      );
+      handle(Channels.PET_GET_INIT_CHANNEL, "pet", () => buildInit());
       handle(Channels.PET_GET_PACK_FILE_CHANNEL, "pet", async ({ raw }) => {
         if (!Array.isArray(raw) || typeof raw[0] !== "string" || typeof raw[1] !== "string") {
           return null;
         }
         return store.file(raw[0], raw[1]);
       });
-      handle(Channels.PET_SET_INTERACTIVE_CHANNEL, "pet", ({ raw, kind }) => {
-        if (kind !== null && typeof raw === "boolean") controller?.setInteractive(kind, raw);
+      handle(Channels.PET_SET_INTERACTIVE_CHANNEL, "pet", ({ raw }) => {
+        if (typeof raw === "boolean") controller?.setInteractive(raw);
       });
       // The cursor is read here, in screen points, so page zoom cannot skew a drag.
-      handle(Channels.PET_DRAG_START_CHANNEL, "pet", ({ kind }) => {
-        if (kind === null) return;
+      handle(Channels.PET_DRAG_START_CHANNEL, "pet", () => {
         const cursor = Electron.screen.getCursorScreenPoint();
-        controller?.dragStart(kind, cursor.x, cursor.y);
+        controller?.dragStart(cursor.x, cursor.y);
       });
       handle(Channels.PET_DRAG_MOVE_CHANNEL, "pet", () => {
         const cursor = Electron.screen.getCursorScreenPoint();
         controller?.dragMove(cursor.x, cursor.y);
       });
       handle(Channels.PET_DRAG_END_CHANNEL, "pet", () => controller?.dragEnd());
-      handle(Channels.PET_SET_CONTENT_SIZE_CHANNEL, "pet", ({ raw, kind }) => {
-        if (kind === null) return;
-        if (raw === null) return controller?.setContentSize(kind, null);
+      handle(Channels.PET_SET_CONTENT_SIZE_CHANNEL, "pet", ({ raw }) => {
+        if (raw === null) return controller?.setContentSize(null);
         if (typeof raw === "object" && raw !== null) {
           const { width, height } = raw as Record<string, unknown>;
           if (finiteNumber(width) && finiteNumber(height)) {
-            controller?.setContentSize(kind, { width, height });
+            controller?.setContentSize({ width, height });
           }
         }
       });
-      handle(Channels.PET_SHOW_MENU_CHANNEL, "pet", ({ kind, event }) => {
-        if (kind !== null) popupMenu(kind, event.sender);
-      });
+      handle(Channels.PET_SHOW_MENU_CHANNEL, "pet", ({ event }) =>
+        popupMenu(controller?.form ?? "pet", event.sender),
+      );
       handle(Channels.PET_OPEN_THREAD_CHANNEL, "pet", ({ raw }) => {
         const target = asTarget(raw);
         if (target !== null) openThread(target);
@@ -565,19 +632,36 @@ export const make = Effect.gen(function* () {
         if (raw === "visibility") return dispatch({ type: "toggle" });
         if (raw === "orb") return dispatch({ type: "toggle-orb" });
       });
+      // Only a page that watches the threads itself reports this; with the main window up, the
+      // status it published already told the tray and the walk planner.
       handle(Channels.PET_REPORT_STATUS_CHANNEL, "pet", ({ raw }) => {
-        if (typeof raw !== "object" || raw === null) return;
+        if (source !== "self" || typeof raw !== "object" || raw === null) return;
         const { resident, attention } = raw as Record<string, unknown>;
-        if (
-          (resident === "idle" ||
-            resident === "waiting" ||
-            resident === "failed" ||
-            resident === "review" ||
-            resident === "working") &&
-          finiteNumber(attention)
-        ) {
-          controller?.reportStatus({ resident, attention: Math.max(0, Math.round(attention)) });
+        if ((RESIDENT_STATES as readonly unknown[]).includes(resident) && finiteNumber(attention)) {
+          controller?.reportStatus({
+            resident: resident as PetStatusReport["resident"],
+            attention: Math.max(0, Math.round(attention)),
+          });
         }
+      });
+      handle(Channels.PET_PUBLISH_STATUS_CHANNEL, "main", ({ raw, event }) => {
+        const update = asStatusUpdate(raw);
+        if (update === null) return;
+        watchPublisher(event.sender);
+        latestUpdate = update;
+        controller?.reportStatus({
+          resident: update.status.resident,
+          attention: attentionOf(update),
+        });
+        if (source === "self") setSource("main");
+        else controller?.broadcast({ type: "status", update });
+      });
+      handle(Channels.PET_TAKE_PENDING_ACTION_CHANNEL, "main", () => {
+        const pending = pendingAction;
+        pendingAction = null;
+        return pending !== null && Date.now() - pending.at < PENDING_ACTION_MS
+          ? pending.action
+          : null;
       });
       handle(Channels.PET_GET_SETTINGS_CHANNEL, "main", () => settings);
       handle(Channels.PET_UPDATE_SETTINGS_CHANNEL, "main", ({ raw }) =>
@@ -655,12 +739,16 @@ export const make = Effect.gen(function* () {
       ),
     );
     controller = new PetWindowController(host, listener, { settings, placements });
+    // An open main window will hand its status over as soon as its page is up; with none (the
+    // app runs in the background), the pet page watches the threads itself.
+    source = currentSource();
     yield* installIpc;
     yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
+      Effect.promise(async () => {
         controller?.dispose();
         tray?.destroy();
         tray = null;
+        await saving;
       }),
     );
     const suppress = (reason: "locked") => () => controller?.dispatch({ type: "suppress", reason });

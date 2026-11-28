@@ -1,18 +1,14 @@
-// fork: desktop pet. The pet windows load the app's own pages, so they may use the same IPC the
-// main window does; every other sender, such as a preview page, still may not.
+// fork: desktop pet. The pet window loads the app's own page, so the few pages-to-desktop calls
+// that page needs are allowed from it; every other sender, such as a preview page, still may not.
 import type * as Electron from "electron";
 
-import type { PetShownMode } from "@t3tools/shared/petWindow";
+let petContents: Electron.WebContents | null = null;
 
-const petRenderers = new Map<number, { contents: Electron.WebContents; kind: PetShownMode }>();
-
-export function registerPetRenderer(
-  contents: Electron.WebContents,
-  kind: PetShownMode,
-): () => void {
-  petRenderers.set(contents.id, { contents, kind });
+/** Records the pet window's web contents; the returned function forgets them. */
+export function registerPetRenderer(contents: Electron.WebContents): () => void {
+  petContents = contents;
   return () => {
-    petRenderers.delete(contents.id);
+    if (petContents === contents) petContents = null;
   };
 }
 
@@ -21,14 +17,9 @@ interface SenderEvent {
   readonly senderFrame?: unknown;
 }
 
-/** The kind of pet window an event came from, when it came from a pet window's top frame. */
-export function petSenderKind(event: SenderEvent): PetShownMode | null {
-  const entry = petRenderers.get(event.sender.id);
-  if (entry === undefined || entry.contents.isDestroyed()) return null;
-  if (!("senderFrame" in event) || event.senderFrame !== entry.contents.mainFrame) return null;
-  return entry.kind;
-}
-
+/** Whether an event came from the pet window's top frame. */
 export function isPetRendererSender(event: SenderEvent): boolean {
-  return petSenderKind(event) !== null;
+  const contents = petContents;
+  if (contents === null || contents.isDestroyed() || event.sender.id !== contents.id) return false;
+  return "senderFrame" in event && event.senderFrame === contents.mainFrame;
 }

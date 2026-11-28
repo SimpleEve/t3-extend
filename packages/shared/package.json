@@ -223,6 +223,10 @@
       "types": "./src/remote.ts",
       "import": "./src/remote.ts"
     },
+    "./petStatus": {
+      "types": "./src/petStatus.ts",
+      "import": "./src/petStatus.ts"
+    },
     "./petWindow": {
       "types": "./src/petWindow.ts",
       "import": "./src/petWindow.ts"

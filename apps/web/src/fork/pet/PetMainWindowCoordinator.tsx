@@ -1,6 +1,9 @@
-// fork: desktop pet. What the main window does for the pet: opens the thread a click on the pet
-// points at, opens the pet's settings, and offers the pet once to anyone who has not met it.
+// fork: desktop pet. What the main window does for the pet: works out the status the pet shows
+// and hands it over (so the pet page needs no connections of its own), opens the thread a click on
+// the pet points at, opens the pet's settings, and offers the pet once to anyone who has not met it.
+import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { PetBridge } from "@t3tools/shared/desktopPet";
 import {
   parsePetOpenThreadAction,
   PET_MENU_ACTION_OPEN_SETTINGS,
@@ -14,6 +17,7 @@ import { useT } from "~/hooks/useT";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { getPetBridge } from "./petBridge";
+import { petFeedAtom, petFilterKey } from "./petStatusAtom";
 import { usePetSettings } from "./usePetSettings";
 
 function PetIntroCard() {
@@ -57,26 +61,65 @@ function PetIntroCard() {
   );
 }
 
+function PetStatusPublisher({
+  bridge,
+  projectFilter,
+}: {
+  readonly bridge: PetBridge;
+  readonly projectFilter: readonly string[];
+}) {
+  const update = useAtomValue(petFeedAtom(petFilterKey(projectFilter)));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the status to the pet window through the desktop process
+  useEffect(() => {
+    bridge.publishStatus(update);
+  }, [bridge, update]);
+  return null;
+}
+
 export function PetMainWindowCoordinator() {
   const router = useRouter();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the pet's windows ask the main window to navigate over the desktop menu-action channel
-  useEffect(
-    () =>
-      window.desktopBridge?.onMenuAction((action) => {
-        if (action === PET_MENU_ACTION_OPEN_SETTINGS) {
-          void router.navigate({ to: "/settings/pet" });
-          return;
-        }
-        const target = parsePetOpenThreadAction(action);
-        if (target === null) return;
-        void router.navigate({
-          to: "/$environmentId/$threadId",
-          params: buildThreadRouteParams(
-            scopeThreadRef(target.environmentId as EnvironmentId, target.threadId as ThreadId),
-          ),
-        });
-      }),
-    [router],
+  const pet = usePetSettings();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the pet's window asks the main window to navigate over the desktop menu-action channel
+  useEffect(() => {
+    const bridge = getPetBridge();
+    const open = (action: string) => {
+      if (action === PET_MENU_ACTION_OPEN_SETTINGS) {
+        void router.navigate({ to: "/settings/pet" });
+        return true;
+      }
+      const target = parsePetOpenThreadAction(action);
+      if (target === null) return false;
+      void router.navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(
+          scopeThreadRef(target.environmentId as EnvironmentId, target.threadId as ThreadId),
+        ),
+      });
+      return true;
+    };
+    const stop = window.desktopBridge?.onMenuAction((action) => {
+      // The desktop process keeps the action until it is collected; hearing it here settles it.
+      if (open(action)) void bridge?.takePendingAction();
+    });
+    // A click on the pet can open this window and ask for a thread before this page was ready
+    // to hear it, so it asks for whatever it missed.
+    let cancelled = false;
+    void bridge?.takePendingAction().then((action) => {
+      if (!cancelled && action !== null) open(action);
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [router]);
+  const bridge = getPetBridge();
+  if (bridge === undefined) return null;
+  return (
+    <>
+      {pet.settings?.enabled === true ? (
+        <PetStatusPublisher bridge={bridge} projectFilter={pet.settings.projectFilter} />
+      ) : null}
+      <PetIntroCard />
+    </>
   );
-  return getPetBridge() === undefined ? null : <PetIntroCard />;
 }

@@ -1,7 +1,9 @@
 // @effect-diagnostics globalTimers:off -- The controller is plain code behind a host port; the Electron host owns the real timers.
-// fork: desktop pet. Decides where the two pet windows are and which one shows. It talks to the
-// windows through a small port, so the rules (mode changes, anchoring, drag, edge docking, the
-// stroll) are tested with fakes; the Electron adapter lives in DesktopPet.ts.
+// fork: desktop pet. Decides where the pet window is and which form (pet or orb) it shows. One
+// window carries both forms: a second renderer process costs hundreds of megabytes, and with
+// click-through already in place a swap is only a resize around the same bottom center. It talks
+// to the window through a small port, so the rules (mode changes, anchoring, drag, edge docking,
+// the stroll) are tested with fakes; the Electron adapter lives in DesktopPet.ts.
 import type { PetSettings, PetStatusReport, PetWindowEvent } from "@t3tools/shared/desktopPet";
 import {
   anchorOf,
@@ -9,12 +11,13 @@ import {
   clampRectToArea,
   displayForPoint,
   dockedOrbRect,
-  isOuterEdge,
   initialPetModeState,
   petWindowSize,
   reducePetMode,
   resolvePlacement,
   snapToEdge,
+  snapToNearestOuterEdge,
+  isOuterEdge,
   stepWalk,
   visiblePetWindow,
   type PetDisplay,
@@ -41,11 +44,13 @@ export interface PetWindowPort {
   setVisibleOnFullScreen(visible: boolean): void;
   setZoomFactor(factor: number): void;
   send(event: PetWindowEvent): void;
+  /** Loads the page again, which also drops everything the old page held. */
+  reload(): void;
   close(): void;
 }
 
 export interface PetHost {
-  createWindow(kind: PetShownMode, bounds: PetRect): PetWindowPort;
+  createWindow(bounds: PetRect): PetWindowPort;
   displays(): readonly PetDisplay[];
   primaryDisplayId(): string | null;
   setInterval(run: () => void, ms: number): () => void;
@@ -71,29 +76,34 @@ const MAX_CONTENT_SIDE = 640;
 type Size = { readonly width: number; readonly height: number };
 
 interface DragState {
-  readonly kind: PetShownMode;
   readonly startX: number;
   readonly startY: number;
   readonly startBounds: PetRect;
 }
 
+/** A page that crashes this many times in this long is left closed until the user acts. */
+const CRASH_LIMIT = 3;
+const CRASH_WINDOW_MS = 60_000;
+
 export class PetWindowController {
   private settings: PetSettings;
   private modeState: PetModeState;
   private placements: PetPlacements;
-  private readonly windows: Partial<Record<PetShownMode, PetWindowPort>> = {};
+  private window: PetWindowPort | undefined;
   private anchor: PetPoint | null = null;
   private displayId: string | null = null;
   private edge: PetEdge | null = null;
-  private readonly contentSize: Record<PetShownMode, Size | null> = { pet: null, orb: null };
-  private readonly interactive: Record<PetShownMode, boolean> = { pet: false, orb: false };
+  private contentSize: Size | null = null;
+  private interactive = false;
   private drag: DragState | null = null;
   private status: PetStatusReport = { resident: "idle", attention: 0 };
   private walkState: PetWalkState = { direction: null, untilChangeMs: 3_000 };
   private walkLast = 0;
+  private walkMoved = false;
   private cancelWalk: (() => void) | null = null;
   private cancelRetuck: (() => void) | null = null;
   private shown: PetShownMode | null = null;
+  private crashTimes: number[] = [];
   private readonly host: PetHost;
   private readonly listener: PetControllerListener;
 
@@ -109,12 +119,13 @@ export class PetWindowController {
     this.modeState = initialPetModeState(initial.settings.mode);
   }
 
+  /** The form on screen, or null while the pet is hidden or off. */
   get visibleKind(): PetShownMode | null {
     return this.shown;
   }
 
-  /** The window that keeps following thread status: the shown one, else the one shown last. */
-  trackedKind(): PetShownMode {
+  /** The form the window shows now, or last showed; what a page that loads now should start as. */
+  get form(): PetShownMode {
     return this.shown ?? this.modeState.lastShown;
   }
 
@@ -130,10 +141,12 @@ export class PetWindowController {
   updateSettings(settings: PetSettings): void {
     const previous = this.settings;
     this.settings = settings;
+    this.crashTimes = [];
     // macOS only honors "not over full screen apps" for windows that were not made as panels.
-    if (previous.hideOnFullscreen !== settings.hideOnFullscreen) this.destroyWindows();
+    if (previous.hideOnFullscreen !== settings.hideOnFullscreen) this.destroyWindow();
     if (previous.mode !== settings.mode && settings.mode !== this.modeState.mode) {
       this.modeState = { ...this.modeState, mode: settings.mode };
+      this.contentSize = null;
     }
     this.sync();
   }
@@ -141,57 +154,56 @@ export class PetWindowController {
   dispatch(event: PetModeEvent): void {
     const previous = this.modeState;
     this.modeState = reducePetMode(previous, event);
+    this.crashTimes = [];
     if (previous.mode !== this.modeState.mode) {
       // A list or bubble belongs to the form it was opened in.
-      this.contentSize.pet = null;
-      this.contentSize.orb = null;
+      this.contentSize = null;
       this.listener.modeChanged(this.modeState.mode);
     }
     this.sync();
   }
 
-  setInteractive(kind: PetShownMode, interactive: boolean): void {
-    this.windows[kind]?.setIgnoreMouseEvents(!interactive);
-    this.interactive[kind] = interactive;
+  setInteractive(interactive: boolean): void {
+    this.window?.setIgnoreMouseEvents(!interactive);
+    this.interactive = interactive;
     this.updateWalk();
     if (this.edge === null) return;
     // A tucked window slides out while the pointer is on it and back in shortly after it leaves.
     this.cancelRetuck?.();
     this.cancelRetuck = null;
     if (interactive) {
-      this.reposition(kind);
+      this.reposition();
     } else {
       this.cancelRetuck = this.host.setTimeout(() => {
         this.cancelRetuck = null;
-        this.reposition(kind);
+        this.reposition();
       }, RETUCK_DELAY_MS);
     }
   }
 
-  setContentSize(kind: PetShownMode, size: Size | null): void {
-    this.contentSize[kind] =
+  setContentSize(size: Size | null): void {
+    this.contentSize =
       size === null
         ? null
         : {
             width: Math.min(MAX_CONTENT_SIDE, Math.max(1, Math.round(size.width))),
             height: Math.min(MAX_CONTENT_SIDE, Math.max(1, Math.round(size.height))),
           };
-    this.reposition(kind);
+    this.reposition();
   }
 
-  dragStart(kind: PetShownMode, screenX: number, screenY: number): void {
-    const window = this.windows[kind];
-    if (window === undefined) return;
-    this.drag = { kind, startX: screenX, startY: screenY, startBounds: window.getBounds() };
+  dragStart(screenX: number, screenY: number): void {
+    const window = this.window;
+    if (window === undefined || this.shown === null) return;
+    this.drag = { startX: screenX, startY: screenY, startBounds: window.getBounds() };
     this.broadcast({ type: "drag", active: true });
     this.updateWalk();
   }
 
   dragMove(screenX: number, screenY: number): void {
     const drag = this.drag;
-    const window = drag && this.windows[drag.kind];
-    if (!drag || !window) return;
-    window.setBounds({
+    if (!drag || !this.window) return;
+    this.window.setBounds({
       ...drag.startBounds,
       x: Math.round(drag.startBounds.x + screenX - drag.startX),
       y: Math.round(drag.startBounds.y + screenY - drag.startY),
@@ -200,16 +212,22 @@ export class PetWindowController {
 
   dragEnd(): void {
     const drag = this.drag;
-    const window = drag && this.windows[drag.kind];
+    const window = this.window;
     this.drag = null;
     if (!drag || !window) return;
     const dropped = window.getBounds();
-    const display = displayForPoint(anchorOf(dropped), this.host.displays());
+    const displays = this.host.displays();
+    const display = displayForPoint(anchorOf(dropped), displays);
     if (display !== null) {
-      const snapped = snapToEdge(dropped, display.workArea);
+      // An orb always comes to rest on an edge; the pet only docks when dropped close to one.
+      const snapped =
+        this.shown === "orb"
+          ? snapToNearestOuterEdge(dropped, display.workArea, displays)
+          : snapToEdge(dropped, display.workArea);
       const dockable =
         snapped.edge !== null &&
-        isOuterEdge(snapped.edge, display.workArea, this.host.displays(), snapped.rect);
+        (this.shown === "orb" ||
+          isOuterEdge(snapped.edge, display.workArea, displays, snapped.rect));
       this.displayId = display.id;
       this.edge = dockable ? snapped.edge : null;
       this.anchor = anchorOf(dockable ? snapped.rect : clampRectToArea(dropped, display.workArea));
@@ -217,7 +235,7 @@ export class PetWindowController {
     }
     this.cancelRetuck?.();
     this.cancelRetuck = null;
-    this.reposition(drag.kind);
+    this.reposition();
     this.broadcast({ type: "drag", active: false });
     this.broadcast({ type: "dock", edge: this.edge });
     this.updateWalk();
@@ -238,10 +256,27 @@ export class PetWindowController {
     this.sync();
   }
 
-  /** Call when the system closed a window under us; it is rebuilt on the next sync. */
-  windowGone(kind: PetShownMode): void {
-    delete this.windows[kind];
-    if (this.shown === kind) this.shown = null;
+  /** Call when the system closed the window under us; it is rebuilt on the next sync. */
+  windowGone(): void {
+    this.window = undefined;
+    this.shown = null;
+    this.drag = null;
+    this.interactive = false;
+    this.sync();
+  }
+
+  /**
+   * Call when the page's renderer process died. A crash while the pointer was on the pet would
+   * leave an invisible window swallowing clicks, so the window is destroyed and rebuilt, unless
+   * it keeps crashing.
+   */
+  crashed(): void {
+    const now = this.host.now();
+    this.crashTimes = [...this.crashTimes.filter((at) => now - at < CRASH_WINDOW_MS), now];
+    this.destroyWindow();
+    this.shown = null;
+    this.drag = null;
+    this.interactive = false;
     this.sync();
   }
 
@@ -250,20 +285,23 @@ export class PetWindowController {
     this.cancelRetuck?.();
     this.cancelWalk = null;
     this.cancelRetuck = null;
-    this.destroyWindows();
+    if (this.walkMoved) this.persistPlacement();
+    this.destroyWindow();
     this.shown = null;
   }
 
-  /** Sends one event to both windows; a hidden one ignores what it does not need. */
-  broadcast(event: PetWindowEvent): void {
-    for (const window of Object.values(this.windows)) window.send(event);
+  reloadPage(): void {
+    this.window?.reload();
   }
 
-  private destroyWindows(): void {
-    for (const kind of ["pet", "orb"] as const) {
-      this.windows[kind]?.close();
-      delete this.windows[kind];
-    }
+  /** Sends one event to the window. */
+  broadcast(event: PetWindowEvent): void {
+    this.window?.send(event);
+  }
+
+  private destroyWindow(): void {
+    this.window?.close();
+    this.window = undefined;
   }
 
   private currentDisplay(): PetDisplay | null {
@@ -297,7 +335,7 @@ export class PetWindowController {
   private rectFor(kind: PetShownMode): PetRect | null {
     const display = this.currentDisplay();
     if (this.anchor === null || display === null) return null;
-    const content = this.contentSize[kind];
+    const content = this.contentSize;
     const zoom = this.zoomFor(kind);
     const size =
       content === null
@@ -310,57 +348,53 @@ export class PetWindowController {
         ...rect,
         x: this.edge === "left" ? area.x : area.x + area.width - rect.width,
       };
-      const tucked = content === null && !this.interactive[kind] && this.drag === null;
+      const tucked = content === null && !this.interactive && this.drag === null;
       // The orb reads as a half circle; the pet leans in from the edge with most of itself showing.
       if (tucked) rect = dockedOrbRect(rect, area, this.edge, kind === "orb" ? 0.5 : 0.4);
     }
     return rect;
   }
 
-  private reposition(kind: PetShownMode): void {
-    const window = this.windows[kind];
-    if (window === undefined || this.shown !== kind || this.drag !== null) return;
-    const rect = this.rectFor(kind);
+  private reposition(): void {
+    const window = this.window;
+    if (window === undefined || this.shown === null || this.drag !== null) return;
+    const rect = this.rectFor(this.shown);
     if (rect !== null) window.setBounds(rect);
   }
 
-  private ensureWindows(): void {
-    for (const kind of ["pet", "orb"] as const) {
-      if (this.windows[kind] !== undefined) continue;
-      const bounds = this.rectFor(kind);
-      if (bounds === null) continue;
-      this.windows[kind] = this.host.createWindow(kind, bounds);
-    }
+  private ensureWindow(): PetWindowPort | undefined {
+    if (this.window !== undefined) return this.window;
+    if (this.crashTimes.length >= CRASH_LIMIT) return undefined;
+    const bounds = this.rectFor(this.form);
+    if (bounds === null) return undefined;
+    this.window = this.host.createWindow(bounds);
+    return this.window;
   }
 
   private sync(): void {
     const visible = visiblePetWindow(this.modeState, this.settings.enabled);
     if (!this.settings.enabled) {
-      this.destroyWindows();
+      this.destroyWindow();
       this.shown = null;
       this.updateWalk();
       this.notifyVisible(null);
       return;
     }
     if (!this.ensureAnchor()) return;
-    this.ensureWindows();
-    const tracked = visible ?? this.modeState.lastShown;
-    const order: PetShownMode[] = visible === "orb" ? ["orb", "pet"] : ["pet", "orb"];
-    for (const kind of order) {
-      const window = this.windows[kind];
-      if (window === undefined) continue;
-      window.setVisibleOnFullScreen(!this.settings.hideOnFullscreen);
-      if (kind === visible) {
-        const rect = this.rectFor(kind);
-        window.setZoomFactor(this.zoomFor(kind));
-        if (rect !== null) window.setBounds(rect);
-        if (!window.isVisible()) window.show();
-        window.send({ type: "visibility", visible: true, track: true });
-        window.send({ type: "dock", edge: this.edge });
-      } else {
-        if (window.isVisible()) window.hide();
-        window.send({ type: "visibility", visible: false, track: kind === tracked });
-      }
+    const window = this.ensureWindow();
+    if (window === undefined) return;
+    window.setVisibleOnFullScreen(!this.settings.hideOnFullscreen);
+    if (visible === null) {
+      if (window.isVisible()) window.hide();
+      window.send({ type: "visibility", visible: false });
+    } else {
+      const rect = this.rectFor(visible);
+      window.setZoomFactor(this.zoomFor(visible));
+      if (rect !== null) window.setBounds(rect);
+      window.send({ type: "form", form: visible });
+      if (!window.isVisible()) window.show();
+      window.send({ type: "visibility", visible: true });
+      window.send({ type: "dock", edge: this.edge });
     }
     this.shown = visible;
     this.updateWalk();
@@ -373,6 +407,7 @@ export class PetWindowController {
 
   private persistPlacement(): void {
     if (this.anchor === null || this.displayId === null) return;
+    this.walkMoved = false;
     this.placements = {
       lastDisplayId: this.displayId,
       byDisplay: {
@@ -390,7 +425,7 @@ export class PetWindowController {
       this.shown === "pet" &&
       this.status.resident === "idle" &&
       this.drag === null &&
-      !this.interactive.pet &&
+      !this.interactive &&
       this.edge === null
     );
   }
@@ -403,21 +438,36 @@ export class PetWindowController {
         const wasWalking = this.walkState.direction !== null;
         this.walkState = { direction: null, untilChangeMs: 3_000 };
         if (wasWalking) this.broadcast({ type: "walk", direction: null });
-        this.persistPlacement();
       }
       return;
     }
     if (this.cancelWalk !== null) return;
     this.walkLast = this.host.now();
-    this.cancelWalk = this.host.setInterval(() => this.walkTick(), WALK_TICK_MS);
+    this.armWalk();
+  }
+
+  /**
+   * A strolling pet needs frequent steps; a standing one needs nothing until it is time to start
+   * again, so it sleeps on a single timeout instead of ticking thirty times a second.
+   */
+  private armWalk(): void {
+    this.cancelWalk?.();
+    this.cancelWalk =
+      this.walkState.direction !== null
+        ? this.host.setInterval(() => this.walkTick(), WALK_TICK_MS)
+        : this.host.setTimeout(
+            () => this.walkTick(),
+            Math.max(WALK_TICK_MS, Math.round(this.walkState.untilChangeMs)),
+          );
   }
 
   private walkTick(): void {
-    const window = this.windows.pet;
+    const window = this.window;
     const display = this.currentDisplay();
     if (window === undefined || display === null || this.anchor === null) return;
     const now = this.host.now();
     const rect = window.getBounds();
+    const wasWalking = this.walkState.direction !== null;
     const step = stepWalk({
       state: this.walkState,
       rect,
@@ -428,12 +478,13 @@ export class PetWindowController {
     this.walkLast = now;
     if (step.state.direction !== this.walkState.direction) {
       this.broadcast({ type: "walk", direction: step.state.direction });
-      if (step.state.direction === null) this.persistPlacement();
     }
     this.walkState = step.state;
     if (step.x !== rect.x) {
       window.setBounds({ ...rect, x: step.x });
       this.anchor = { x: step.x + Math.round(rect.width / 2), y: this.anchor.y };
+      this.walkMoved = true;
     }
+    if (!wasWalking || this.walkState.direction === null) this.armWalk();
   }
 }

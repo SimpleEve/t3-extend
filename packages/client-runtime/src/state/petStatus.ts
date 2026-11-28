@@ -1,16 +1,19 @@
 // fork: desktop pet. Folds every thread across environments and projects into the one state
 // the pet shows. It reuses the sidebar's own status rules, so the pet never calls for help
 // while the sidebar says nothing is wrong.
+import {
+  EMPTY_PET_STATUS,
+  PET_CATEGORIES,
+  type PetCategory,
+  type PetReaction,
+  type PetResidentState,
+  type PetStatus,
+  type PetThreadEntry,
+} from "@t3tools/shared/petStatus";
+
 import type { EnvironmentThreadShell } from "./models.ts";
 import { hasUnseenCompletion, resolveSidebarRowStatus } from "./threadGrouping.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
-
-/** Most urgent first; the order is the priority table of the design. */
-const PET_CATEGORIES = ["waiting", "failed", "review", "working"] as const;
-export type PetCategory = (typeof PET_CATEGORIES)[number];
-
-/** What the pet stays in: a category, or `idle` when nothing needs it. */
-export type PetResidentState = PetCategory | "idle";
 
 export type PetThreadInput = Pick<
   EnvironmentThreadShell,
@@ -36,45 +39,11 @@ export type PetThreadInput = Pick<
   | "lastVisitedAt"
 >;
 
-export interface PetThreadEntry {
-  /** `${environmentId}:${threadId}`, unique across machines. */
-  readonly key: string;
-  readonly environmentId: string;
-  readonly threadId: string;
-  readonly projectId: string;
-  readonly title: string;
-  readonly category: PetCategory;
-  /** Epoch ms of the thread's latest activity, for ordering inside a category. */
-  readonly activityAt: number;
-}
-
-export interface PetStatus {
-  readonly resident: PetResidentState;
-  /** How many threads sit in each category. */
-  readonly counts: Readonly<Record<PetCategory, number>>;
-  /** The thread the pet points at: the newest one of the most urgent category. */
-  readonly top: PetThreadEntry | null;
-  /** Threads other than `top` that need a look (every category except `working`). */
-  readonly others: number;
-  /** All threads in priority order, for the orb's list. */
-  readonly entries: readonly PetThreadEntry[];
-}
-
-export type PetReaction = "greet" | "jump";
-
 export interface PetStatusOptions {
   /** `${environmentId}:${projectId}` keys to watch, or null for every project. */
   readonly projectKeys?: ReadonlySet<string> | null | undefined;
   readonly now: string;
 }
-
-export const EMPTY_PET_STATUS: PetStatus = {
-  resident: "idle",
-  counts: { waiting: 0, failed: 0, review: 0, working: 0 },
-  top: null,
-  others: 0,
-  entries: [],
-};
 
 function activityAt(thread: PetThreadInput): number {
   let latest = 0;
@@ -161,43 +130,66 @@ export function aggregatePetStatus(
   };
 }
 
-/**
- * The one-off animation for the change from `previous` to `next`, or null. The first status
- * after startup has no `previous`, so reconnecting never replays a backlog as fanfare.
- */
-export function resolvePetStatusReaction(
-  previous: PetStatus | null,
-  next: PetStatus,
-): PetReaction | null {
-  if (previous === null) return null;
-  const before = new Map(previous.entries.map((entry) => [entry.key, entry.category]));
-  let appeared: PetCategory | null = null;
-  for (const entry of next.entries) {
-    if (before.get(entry.key) === entry.category) continue;
-    const rank = PET_CATEGORIES.indexOf(entry.category);
-    if (appeared === null || rank < PET_CATEGORIES.indexOf(appeared)) appeared = entry.category;
-  }
-  // A new request greets; a new failure goes straight to its own state; a finish cheers.
-  if (appeared === "waiting") return "greet";
-  if (appeared === "review") return next.resident === "review" ? "jump" : null;
-  return null;
+const REACTION_PRIORITY = (category: PetCategory) => PET_CATEGORIES.indexOf(category);
+
+export interface PetChange {
+  readonly reaction: PetReaction | null;
+  readonly sound: PetResidentState | null;
 }
 
-/** Whether two statuses would look the same on screen; a drawing is only redone when they differ. */
-export function petStatusEqual(left: PetStatus, right: PetStatus): boolean {
-  if (left === right) return true;
-  if (left.resident !== right.resident || left.others !== right.others) return false;
-  if (PET_CATEGORIES.some((category) => left.counts[category] !== right.counts[category])) {
-    return false;
+/**
+ * Notices what really changed, not what was already there. It remembers each thread's last
+ * category; a thread seen for the first time, and every thread of an environment that just
+ * connected, is only remembered. Otherwise the batch arriving after a start or a reconnect
+ * would all look new.
+ */
+export class PetChangeTracker {
+  private known = new Map<string, PetCategory | null>();
+  private environments = new Set<string>();
+  private resident: PetResidentState | null = null;
+
+  observe(
+    threads: ReadonlyArray<PetThreadInput>,
+    liveEnvironmentIds: ReadonlySet<string>,
+    options: PetStatusOptions,
+    status: PetStatus,
+  ): PetChange {
+    const newlyLive = new Set<string>();
+    for (const environmentId of liveEnvironmentIds) {
+      if (!this.environments.has(environmentId)) newlyLive.add(environmentId);
+    }
+    const next = new Map<string, PetCategory | null>();
+    let appeared: PetCategory | null = null;
+    let moved = false;
+    for (const thread of threads) {
+      if (
+        options.projectKeys != null &&
+        options.projectKeys.size > 0 &&
+        !options.projectKeys.has(`${thread.environmentId}:${thread.projectId}`)
+      ) {
+        continue;
+      }
+      const key = `${thread.environmentId}:${thread.id}`;
+      const category = petCategoryOf(thread, options.now);
+      next.set(key, category);
+      if (newlyLive.has(thread.environmentId)) continue;
+      const before = this.known.get(key);
+      if (before === undefined || before === category) continue;
+      moved = true;
+      if (category === null) continue;
+      if (appeared === null || REACTION_PRIORITY(category) < REACTION_PRIORITY(appeared)) {
+        appeared = category;
+      }
+    }
+    // A sound is for a thread that moved between states, not for a backlog that showed up.
+    const sound = moved && this.resident !== status.resident ? status.resident : null;
+    this.known = next;
+    this.environments = new Set(liveEnvironmentIds);
+    this.resident = status.resident;
+    // A new request greets; a new failure goes straight to its own state; a finish cheers.
+    let reaction: PetReaction | null = null;
+    if (appeared === "waiting") reaction = "greet";
+    else if (appeared === "review" && status.resident === "review") reaction = "jump";
+    return { reaction, sound };
   }
-  if (left.entries.length !== right.entries.length) return false;
-  return left.entries.every((entry, index) => {
-    const other = right.entries[index];
-    return (
-      other !== undefined &&
-      entry.key === other.key &&
-      entry.category === other.category &&
-      entry.title === other.title
-    );
-  });
 }

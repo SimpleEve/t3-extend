@@ -76,11 +76,16 @@ export class PetAnimator {
     this.begin(this.active, this.oneShot);
   }
 
-  /** Starts or resumes drawing. Nothing is drawn or scheduled until the first call. */
+  /**
+   * Starts or resumes drawing. Nothing is drawn or scheduled until the first call. A pet that was
+   * asleep when it was stopped wakes, and its wait for the next doze begins again.
+   */
   start(): void {
     this.running = true;
     this.drawn = null;
-    this.begin(this.active, this.oneShot);
+    this.sleeping = false;
+    this.begin(this.active === "sleep" ? this.pickResident() : this.active, this.oneShot);
+    this.armSleep();
   }
 
   /** Stops every timer; `start` picks up where the pet was. */
