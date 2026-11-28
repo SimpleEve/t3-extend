@@ -100,12 +100,14 @@ describe("pet mode state machine", () => {
 });
 
 describe("window sizes and the bottom-center anchor", () => {
-  it("scales the pet window and keeps the orb between 64 and 96 pixels", () => {
-    expect(petWindowSize("pet", 1)).toEqual({ width: 240, height: 260 });
-    expect(petWindowSize("pet", 0.5)).toEqual({ width: 120, height: 130 });
-    expect(petWindowSize("orb", 1)).toEqual({ width: 80, height: 80 });
-    expect(petWindowSize("orb", 0.5)).toEqual({ width: 64, height: 64 });
-    expect(petWindowSize("orb", 2)).toEqual({ width: 96, height: 96 });
+  it("draws the pet at two thirds of the old default size, and the orb at one fixed size", () => {
+    expect(petWindowSize("pet", 1)).toEqual({ width: 160, height: 173 });
+    expect(petWindowSize("pet", 0.5)).toEqual({ width: 80, height: 87 });
+    expect(petWindowSize("pet", 1.5)).toEqual({ width: 240, height: 260 });
+    expect(petWindowSize("pet", 1.37)).toEqual({ width: 219, height: 237 });
+    for (const scale of [0.4, 1, 2]) {
+      expect(petWindowSize("orb", scale)).toEqual({ width: 80, height: 80 });
+    }
   });
 
   it("keeps the anchor fixed when the window changes size", () => {

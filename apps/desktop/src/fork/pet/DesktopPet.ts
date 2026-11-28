@@ -77,6 +77,8 @@ const PAGE_RETRY_MS = 1_500;
 const REPLACE_WINDOW_MS = 5 * 60_000;
 /** An action sent while the main window was still opening is kept this long for it to collect. */
 const PENDING_ACTION_MS = 30_000;
+/** A resize by hovering is saved and shown in settings once the gesture has been still this long. */
+const SCALE_SETTLE_MS = 350;
 const MAX_STATUS_ENTRIES = 2_000;
 const EMPTY_UPDATE: PetStatusUpdate = {
   status: EMPTY_PET_STATUS,
@@ -148,8 +150,14 @@ class ElectronPetWindow implements PetWindowPort {
       skipTransformProcessType: true,
     });
   }
+  private zoom = 1;
   setZoomFactor(factor: number) {
-    if (!this.window.isDestroyed()) this.window.webContents.setZoomFactor(factor);
+    this.zoom = factor;
+    this.applyZoom();
+  }
+  /** A page that loads starts at zoom 1, so the wanted zoom is applied again once it has. */
+  applyZoom() {
+    if (!this.window.isDestroyed()) this.window.webContents.setZoomFactor(this.zoom);
   }
   reload() {
     if (!this.window.isDestroyed()) this.window.webContents.reload();
@@ -240,6 +248,16 @@ export const make = Effect.gen(function* () {
         ),
       )
       .catch(() => undefined);
+  };
+
+  let scaleSettle: ReturnType<typeof setTimeout> | null = null;
+  /** Saves a size the user set by hovering, and tells the settings page about it. */
+  const flushScale = () => {
+    if (scaleSettle === null) return;
+    clearTimeout(scaleSettle);
+    scaleSettle = null;
+    save();
+    notifyMain(Channels.PET_SETTINGS_CHANGED_CHANNEL, settings);
   };
 
   const load = Effect.gen(function* () {
@@ -344,6 +362,7 @@ export const make = Effect.gen(function* () {
         if (pack.manifest.id !== next.petId) settings = { ...settings, petId: pack.manifest.id };
       }
     }
+    flushScale();
     save();
     controller?.updateSettings(settings);
     // The sprite sheet is large, so it travels only when the pet in use changed.
@@ -463,6 +482,13 @@ export const make = Effect.gen(function* () {
       save();
     },
     visibleChanged: () => undefined,
+    scaleChanged: (scale) => {
+      // Kept at once, so a settings change in the middle of a gesture does not undo it; written
+      // and announced only when the gesture settles.
+      settings = { ...settings, scale };
+      if (scaleSettle !== null) clearTimeout(scaleSettle);
+      scaleSettle = setTimeout(flushScale, SCALE_SETTLE_MS);
+    },
     statusChanged: (report) => {
       status = report;
       syncTray();
@@ -531,6 +557,7 @@ export const make = Effect.gen(function* () {
       window.webContents.on("did-fail-load", (_event, _code, _description, _url, isMainFrame) => {
         if (isMainFrame && !port.closing) setTimeout(load, PAGE_RETRY_MS);
       });
+      window.webContents.on("did-finish-load", () => port.applyZoom());
       load();
       return port;
     },
@@ -622,6 +649,9 @@ export const make = Effect.gen(function* () {
             controller?.setContentSize({ width, height });
           }
         }
+      });
+      handle(Channels.PET_SCALE_BY_CHANNEL, "pet", ({ raw }) => {
+        if (finiteNumber(raw)) controller?.scaleBy(raw);
       });
       handle(Channels.PET_SHOW_MENU_CHANNEL, "pet", ({ event }) =>
         popupMenu(controller?.form ?? "pet", event.sender),
@@ -755,6 +785,7 @@ export const make = Effect.gen(function* () {
     yield* installIpc;
     yield* Effect.addFinalizer(() =>
       Effect.promise(async () => {
+        flushScale();
         controller?.dispose();
         tray?.destroy();
         tray = null;

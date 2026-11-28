@@ -120,6 +120,7 @@ export function usePetPointer(options: PetPointerOptions) {
   return {
     hovering,
     stopHover,
+    isPressed: () => press.current !== null,
     handlers: { onPointerMove, onPointerDown, onPointerUp, onPointerLeave, onContextMenu },
   };
 }

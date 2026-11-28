@@ -4,7 +4,12 @@
 // click-through already in place a swap is only a resize around the same bottom center. It talks
 // to the window through a small port, so the rules (mode changes, anchoring, drag, edge docking,
 // the stroll) are tested with fakes; the Electron adapter lives in DesktopPet.ts.
-import type { PetSettings, PetStatusReport, PetWindowEvent } from "@t3tools/shared/desktopPet";
+import {
+  clampPetScale,
+  type PetSettings,
+  type PetStatusReport,
+  type PetWindowEvent,
+} from "@t3tools/shared/desktopPet";
 import {
   anchorOf,
   boundsFromAnchor,
@@ -18,6 +23,8 @@ import {
   snapToEdge,
   snapToNearestOuterEdge,
   isOuterEdge,
+  ORB_SIDE,
+  PET_DESIGN_SIZE,
   stepWalk,
   visiblePetWindow,
   type PetDisplay,
@@ -64,13 +71,12 @@ export interface PetControllerListener {
   placementsChanged(placements: PetPlacements): void;
   visibleChanged(visible: PetShownMode | null): void;
   statusChanged(report: PetStatusReport): void;
+  /** The user resized the pet by hovering it; the controller already applied the size. */
+  scaleChanged(scale: number): void;
 }
 
 const WALK_TICK_MS = 33;
 const RETUCK_DELAY_MS = 600;
-/** The orb is designed on an 80 pixel square; its window zoom follows its real side. */
-const ORB_DESIGN_SIDE = 80;
-const PET_DESIGN_WIDTH = 240;
 const MAX_CONTENT_SIDE = 640;
 
 type Size = { readonly width: number; readonly height: number };
@@ -191,6 +197,27 @@ export class PetWindowController {
             height: Math.min(MAX_CONTENT_SIDE, Math.max(1, Math.round(size.height))),
           };
     this.reposition();
+  }
+
+  /**
+   * Resizes the pet by a factor of its current size, around the bottom center it stands on. The
+   * window follows at once; the listener hears of it so the size is saved and shown in settings.
+   */
+  scaleBy(factor: number): void {
+    if (!Number.isFinite(factor) || factor <= 0 || !this.settings.enabled) return;
+    const scale = clampPetScale(this.settings.scale * factor);
+    if (scale !== this.settings.scale) this.applyScale(scale);
+  }
+
+  private applyScale(scale: number): void {
+    this.settings = { ...this.settings, scale };
+    this.listener.scaleChanged(scale);
+    // The orb has one fixed size, so only the pet's window changes.
+    if (this.shown !== "pet" || this.window === undefined || this.drag !== null) return;
+    const rect = this.rectFor("pet");
+    if (rect === null) return;
+    this.window.setZoomFactor(this.zoomFor("pet"));
+    this.window.setBounds(rect);
   }
 
   dragStart(screenX: number, screenY: number): void {
@@ -330,7 +357,7 @@ export class PetWindowController {
 
   private zoomFor(kind: PetShownMode): number {
     const size = petWindowSize(kind, this.settings.scale);
-    return size.width / (kind === "orb" ? ORB_DESIGN_SIDE : PET_DESIGN_WIDTH);
+    return size.width / (kind === "orb" ? ORB_SIDE : PET_DESIGN_SIZE.width);
   }
 
   private rectFor(kind: PetShownMode): PetRect | null {

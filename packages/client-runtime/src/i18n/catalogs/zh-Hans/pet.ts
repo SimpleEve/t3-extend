@@ -42,6 +42,8 @@ export default {
   "A small companion on your desktop that shows when a thread needs you, failed, or finished. Click it to open the app, at the thread that needs you.":
     "桌面上的小伙伴，线程需要你、出错或做完时会提醒。点它会打开应用，并跳到需要你的线程。",
   Size: "大小",
+  "You can also scroll or pinch over the pet to resize it.":
+    "也可以把鼠标放在桌宠上，用滚轮或双指捏合来调整大小。",
   "Walk around on its own": "自己走动",
   "While nothing needs you, the pet strolls along the bottom of the screen.":
     "没事的时候，在屏幕底边慢慢走。",

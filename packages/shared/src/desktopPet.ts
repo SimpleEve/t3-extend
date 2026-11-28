@@ -4,8 +4,20 @@ import type { PetManifest, PetPackIssue } from "./petPack.ts";
 import type { PetStatusUpdate } from "./petStatus.ts";
 import type { PetEdge, PetMode, PetShownMode } from "./petWindow.ts";
 
-const PET_SCALES = [0.5, 0.75, 1, 1.5] as const;
-export type PetScale = (typeof PET_SCALES)[number];
+/**
+ * The pet's size as a multiple of its default, which is two thirds of the size the first builds
+ * drew at 100%. A size saved by those builds (0.5, 0.75, 1 or 1.5) therefore reads as the same
+ * multiple of the smaller default; the sizes it could hold are all still inside this range.
+ */
+export const PET_SCALE_MIN = 0.4;
+export const PET_SCALE_MAX = 2;
+export const PET_SCALE_STEP = 0.05;
+
+/** A size inside the allowed range, to three decimals so a stored value stays tidy. */
+export function clampPetScale(value: number): number {
+  const clamped = Math.min(PET_SCALE_MAX, Math.max(PET_SCALE_MIN, value));
+  return Math.round(clamped * 1000) / 1000;
+}
 
 export const BUILTIN_PET_ID = "asou";
 
@@ -15,7 +27,8 @@ export interface PetSettings {
   readonly petId: string;
   /** The form last shown, so the pet comes back the way it left. */
   readonly mode: PetMode;
-  readonly scale: PetScale;
+  /** A multiple of the default size, between `PET_SCALE_MIN` and `PET_SCALE_MAX`. */
+  readonly scale: number;
   readonly wander: boolean;
   readonly hideOnFullscreen: boolean;
   /** A click on the pet brings the app forward; off, a click only makes the pet wave. */
@@ -47,7 +60,10 @@ export function normalizePetSettings(raw: unknown): PetSettings {
   const source = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
   const bool = (key: keyof PetSettings, fallback: boolean) =>
     typeof source[key] === "boolean" ? (source[key] as boolean) : fallback;
-  const scale = PET_SCALES.find((candidate) => candidate === source.scale);
+  const scale =
+    typeof source.scale === "number" && Number.isFinite(source.scale)
+      ? clampPetScale(source.scale)
+      : DEFAULT_PET_SETTINGS.scale;
   const mode =
     source.mode === "pet" || source.mode === "orb" || source.mode === "hidden"
       ? source.mode
@@ -70,7 +86,7 @@ export function normalizePetSettings(raw: unknown): PetSettings {
     enabled: bool("enabled", DEFAULT_PET_SETTINGS.enabled),
     petId,
     mode,
-    scale: scale ?? DEFAULT_PET_SETTINGS.scale,
+    scale,
     wander: bool("wander", DEFAULT_PET_SETTINGS.wander),
     hideOnFullscreen: bool("hideOnFullscreen", DEFAULT_PET_SETTINGS.hideOnFullscreen),
     openAppOnClick: bool("openAppOnClick", DEFAULT_PET_SETTINGS.openAppOnClick),
@@ -171,6 +187,11 @@ export interface PetBridge {
   readonly setContentSize: (
     size: { readonly width: number; readonly height: number } | null,
   ) => void;
+  /**
+   * Resizes the pet by a factor of its current size while the pointer is over it. The desktop
+   * process clamps, keeps the bottom center fixed, and saves the result once the gesture settles.
+   */
+  readonly scaleBy: (factor: number) => void;
   readonly showMenu: () => void;
   readonly openThread: (target: PetOpenThreadTarget) => void;
   readonly openApp: () => void;

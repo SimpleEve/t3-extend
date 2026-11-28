@@ -82,6 +82,7 @@ function setup(overrides: Partial<PetSettings> = {}, placements?: PetPlacements)
   const saved: PetPlacements[] = [];
   const visibleLog: (PetShownMode | null)[] = [];
   const statuses: unknown[] = [];
+  const scales: number[] = [];
   const host: PetHost = {
     createWindow(bounds) {
       const window = new FakeWindow(bounds);
@@ -113,6 +114,7 @@ function setup(overrides: Partial<PetSettings> = {}, placements?: PetPlacements)
     placementsChanged: (next) => saved.push(next),
     visibleChanged: (visible) => visibleLog.push(visible),
     statusChanged: (report) => statuses.push(report),
+    scaleChanged: (scale) => scales.push(scale),
   };
   const settings: PetSettings = { ...DEFAULT_PET_SETTINGS, enabled: true, ...overrides };
   const controller = new PetWindowController(host, listener, {
@@ -139,6 +141,7 @@ function setup(overrides: Partial<PetSettings> = {}, placements?: PetPlacements)
     saved,
     visibleLog,
     statuses,
+    scales,
     fire,
     settings,
   };
@@ -172,7 +175,7 @@ describe("PetWindowController visibility", () => {
     const t = setup();
     t.controller.start();
     const bounds = t.window.bounds;
-    expect(bounds.width).toBe(240);
+    expect(bounds.width).toBe(160);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(1440);
     expect(bounds.y + bounds.height).toBeLessThanOrEqual(800);
     expect(bounds.y).toBeGreaterThanOrEqual(25);
@@ -249,16 +252,22 @@ describe("PetWindowController visibility", () => {
     expect(t.window.bounds).toMatchObject({ width: 80, height: 80 });
   });
 
-  it("scales the window and the page zoom together, and keeps the orb in 64 to 96 pixels", () => {
+  it("scales the pet window and its page zoom together; the orb keeps one size", () => {
     const t = setup({ scale: 1.5 });
     t.controller.start();
-    expect(t.window.bounds).toMatchObject({ width: 360, height: 390 });
-    expect(t.window.zoom).toBe(1.5);
+    expect(t.window.bounds).toMatchObject({ width: 240, height: 260 });
+    expect(t.window.zoom).toBe(1);
     t.controller.dispatch({ type: "collapse" });
-    expect(t.window.bounds).toMatchObject({ width: 96, height: 96 });
-    expect(t.window.zoom).toBeCloseTo(1.2, 5);
+    expect(t.window.bounds).toMatchObject({ width: 80, height: 80 });
+    expect(t.window.zoom).toBe(1);
   });
 
+  it("opens at two thirds of the size the first builds used", () => {
+    const t = setup();
+    t.controller.start();
+    expect(t.window.bounds).toMatchObject({ width: 160, height: 173 });
+    expect(t.window.zoom).toBeCloseTo(2 / 3, 5);
+  });
   it("rebuilds a window the system closed", () => {
     const t = setup();
     t.controller.start();
@@ -272,6 +281,80 @@ describe("PetWindowController visibility", () => {
     t.controller.start();
     t.controller.reloadPage();
     expect(t.window.reloads).toBe(1);
+  });
+});
+
+describe("PetWindowController hover resize", () => {
+  it("resizes around the bottom center and reports each size", () => {
+    const t = setup(
+      {},
+      { lastDisplayId: "main", byDisplay: { main: { x: 700, y: 600, edge: null } } },
+    );
+    t.controller.start();
+    const before = t.window.bounds;
+    t.controller.scaleBy(1.5);
+    const after = t.window.bounds;
+    expect(after.width).toBe(240);
+    expect(after.y + after.height).toBe(before.y + before.height);
+    expect(after.x + after.width / 2).toBeCloseTo(before.x + before.width / 2, 0);
+    expect(t.window.zoom).toBeCloseTo(1, 5);
+    expect(t.scales).toEqual([1.5]);
+  });
+
+  it("stops at the smallest and largest sizes", () => {
+    const t = setup();
+    t.controller.start();
+    t.controller.scaleBy(10);
+    t.controller.scaleBy(10);
+    expect(t.scales).toEqual([2]);
+    expect(t.window.bounds.width).toBe(320);
+    t.controller.scaleBy(0.01);
+    expect(t.scales.at(-1)).toBe(0.4);
+    expect(t.window.bounds.width).toBe(64);
+    t.controller.scaleBy(0.5);
+    expect(t.scales.at(-1)).toBe(0.4);
+    expect(t.scales).toHaveLength(2);
+  });
+
+  it("ignores a factor that is not a positive number", () => {
+    const t = setup();
+    t.controller.start();
+    for (const factor of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
+      t.controller.scaleBy(factor);
+    expect(t.scales).toEqual([]);
+    expect(t.window.bounds.width).toBe(160);
+  });
+
+  it("leaves the orb alone but keeps the size for when the pet comes back", () => {
+    const t = setup({ mode: "orb" });
+    t.controller.start();
+    t.controller.scaleBy(1.5);
+    expect(t.window.bounds).toMatchObject({ width: 80, height: 80 });
+    t.controller.dispatch({ type: "expand" });
+    expect(t.window.bounds).toMatchObject({ width: 240, height: 260 });
+  });
+
+  it("keeps a bubble's room scaled with the pet", () => {
+    const t = setup();
+    t.controller.start();
+    t.controller.setContentSize({ width: 224, height: 320 });
+    t.controller.scaleBy(1.5);
+    expect(t.window.bounds).toMatchObject({
+      width: Math.round(224 * t.window.zoom),
+      height: Math.round(320 * t.window.zoom),
+    });
+  });
+
+  it("does nothing while the pet is off, and a settings update does not undo a resize", () => {
+    const off = setup({ enabled: false });
+    off.controller.start();
+    off.controller.scaleBy(1.5);
+    expect(off.scales).toEqual([]);
+    const t = setup();
+    t.controller.start();
+    t.controller.scaleBy(1.5);
+    t.controller.updateSettings({ ...t.settings, scale: 1.5, wander: true });
+    expect(t.window.bounds.width).toBe(240);
   });
 });
 
@@ -374,13 +457,13 @@ describe("PetWindowController drag and edges", () => {
     const start = t.window.bounds;
     dragTo(t, -(start.x - 10), 0);
     // Docked and idle, the pet leans in with 40% of it past the edge.
-    expect(t.window.bounds.x).toBe(-96);
+    expect(t.window.bounds.x).toBe(-64);
     expect(t.window.events.at(-1)).toEqual({ type: "dock", edge: "left" });
     t.controller.setInteractive(true);
     expect(t.window.bounds.x).toBe(0);
     t.controller.setInteractive(false);
     t.fire((timer) => !timer.repeat);
-    expect(t.window.bounds.x).toBe(-96);
+    expect(t.window.bounds.x).toBe(-64);
     dragTo(t, 800, 0);
     expect(t.window.events.at(-1)).toEqual({ type: "dock", edge: null });
   });

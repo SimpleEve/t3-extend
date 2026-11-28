@@ -1,9 +1,15 @@
 // fork: Settings → Desktop pet (the desktop app only).
-import type { PetPackInfo, PetSettings as PetSettingsValue } from "@t3tools/shared/desktopPet";
+import {
+  PET_SCALE_MAX,
+  PET_SCALE_MIN,
+  PET_SCALE_STEP,
+  type PetPackInfo,
+  type PetSettings as PetSettingsValue,
+} from "@t3tools/shared/desktopPet";
 import { pickPetText, type PetPackIssue } from "@t3tools/shared/petPack";
 import { getUiLocale } from "@t3tools/client-runtime/i18n";
 import { FolderInputIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import {
   SettingsPageContainer,
@@ -14,13 +20,6 @@ import { useSearchableSetting } from "~/components/settings/settingsSearch";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from "~/components/ui/select";
 import { Switch } from "~/components/ui/switch";
 import { useT } from "~/hooks/useT";
 import { cn } from "~/lib/utils";
@@ -30,7 +29,74 @@ import { describePetIssue } from "./petIssueText";
 import { getPetBridge } from "./petBridge";
 import { usePetSettings } from "./usePetSettings";
 
-const SCALE_CHOICES = [0.5, 0.75, 1, 1.5] as const;
+/** A drag over the slider reaches the pet at most this often. */
+const SIZE_SEND_MS = 120;
+
+function SizeSlider({
+  scale,
+  onCommit,
+}: {
+  readonly scale: number;
+  readonly onCommit: (scale: number) => Promise<unknown> | undefined;
+}) {
+  const t = useT();
+  const [draft, setDraft] = useState<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef(scale);
+  const shown = draft ?? scale;
+  const ratio = (shown - PET_SCALE_MIN) / (PET_SCALE_MAX - PET_SCALE_MIN);
+  const send = (value: number) => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    // The slider keeps the dragged value until the saved one has caught up, so it never jumps back.
+    void Promise.resolve(onCommit(value)).then(() =>
+      setDraft((now) => (now === value ? null : now)),
+    );
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a pending send must not fire after the page is gone
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
+  return (
+    <div className="flex w-full items-center gap-3 sm:w-56">
+      <output
+        className="min-w-14 rounded-md bg-muted px-2 py-1 text-center font-mono text-xs font-medium tabular-nums text-foreground"
+        htmlFor="pet-size-range"
+      >
+        {`${Math.round(shown * 100)}%`}
+      </output>
+      <input
+        aria-label={t("Size")}
+        className="settings-slider min-w-0 flex-1"
+        id="pet-size-range"
+        max={PET_SCALE_MAX}
+        min={PET_SCALE_MIN}
+        onChange={(event) => {
+          const next = Number(event.currentTarget.value);
+          if (!Number.isFinite(next)) return;
+          setDraft(next);
+          latest.current = next;
+          // The pet follows the drag as it goes, a few times a second rather than on every pixel.
+          if (timer.current === null)
+            timer.current = setTimeout(() => send(latest.current), SIZE_SEND_MS);
+        }}
+        onPointerUp={(event) => send(Number(event.currentTarget.value))}
+        step={PET_SCALE_STEP}
+        style={
+          {
+            "--settings-slider-progress": `${ratio * 100}%`,
+            "--settings-slider-fill-offset": `${0.5 - ratio}rem`,
+          } as CSSProperties
+        }
+        type="range"
+        value={shown}
+      />
+    </div>
+  );
+}
 
 function PackPreview({ pack }: { readonly pack: PetPackInfo }) {
   const [source, setSource] = useState<{ readonly url: string; readonly isSheet: boolean } | null>(
@@ -263,27 +329,9 @@ export function PetSettings() {
         <SettingsRow
           id={setting("pet-size").id}
           title={t("Size")}
+          description={t("You can also scroll or pinch over the pet to resize it.")}
           control={
-            <div className="w-full sm:w-40">
-              <Select
-                value={String(settings.scale)}
-                onValueChange={(value) => {
-                  const scale = SCALE_CHOICES.find((choice) => String(choice) === value);
-                  if (scale !== undefined) void pet.update({ scale });
-                }}
-              >
-                <SelectTrigger size="sm" className="w-full min-w-0" aria-label={t("Size")}>
-                  <SelectValue>{`${Math.round(settings.scale * 100)}%`}</SelectValue>
-                </SelectTrigger>
-                <SelectPopup align="end" alignItemWithTrigger={false}>
-                  {SCALE_CHOICES.map((choice) => (
-                    <SelectItem key={choice} value={String(choice)}>
-                      {`${Math.round(choice * 100)}%`}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            </div>
+            <SizeSlider scale={settings.scale} onCommit={(scale) => void pet.update({ scale })} />
           }
         />
         <SettingsRow
