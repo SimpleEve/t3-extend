@@ -7,7 +7,7 @@ const PIXELS_PER_PAGE = 120;
 /** One event never changes the size by more than about this much, so a notchy wheel stays smooth. */
 const MAX_SCROLL_DELTA = 80;
 const MAX_PINCH_DELTA = 30;
-const SCROLL_RATE = 0.0015;
+const SCROLL_RATE = 0.001;
 const PINCH_RATE = 0.01;
 
 export interface PetWheelInput {

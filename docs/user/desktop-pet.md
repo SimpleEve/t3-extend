@@ -22,11 +22,12 @@ The rules are the sidebar's own, so the pet never asks for help while the sideba
 
 - **Hover** to see the thread it points at and how many others need you. **Click** to bring T3 Extend forward: straight to that thread if one needs you, otherwise to wherever the app was. Turn this off in settings and a click only makes the pet wave.
 - **Double-click** to make it wave. **Drag** to move it; near a screen edge it docks and peeks in. Pressing and holding for a moment, then letting go, does nothing, and dragging, double-clicking, right-clicking and hovering never bring the app forward.
+- **Scroll or pinch** over the pet to resize it, from 40% to 200%; it grows and shrinks from its feet, so it stays where it stands. The same size is a slider in settings.
 - **Right-click** for the menu: collapse to an orb, hide, switch pet, settings, turn off.
-- The **orb** is a small ring that takes the pet's status colour. Click it for a list of threads (choosing one brings the app forward), double-click to bring the pet back.
+- The **orb** is a small round face with a thin edge in the pet's status colour, and it blinks now and then. It stays one size however big the pet is. Click it for a list of threads (choosing one brings the app forward), double-click to bring the pet back.
 - It hides while an app is full screen (change this in settings), while the screen is locked, and holds still if your system asks for reduced motion. A pet whose state has not changed for about half a minute stops on a still frame, so it uses no CPU while nothing happens; pointing at it, a state change or a reaction starts it moving again.
 
-Settings also has size, walking along the bottom of the screen on its own, sounds, and a list of projects to watch (none ticked means all of them).
+Settings also has the size, walking along the bottom of the screen on its own, sounds, and a list of projects to watch (none ticked means all of them).
 
 ## Add a pet
 

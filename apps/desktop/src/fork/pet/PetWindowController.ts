@@ -218,6 +218,16 @@ export class PetWindowController {
     if (rect === null) return;
     this.window.setZoomFactor(this.zoomFor("pet"));
     this.window.setBounds(rect);
+    // A pet grown against a screen edge is pushed inward; it stays where it ended up, so
+    // shrinking it again does not send it back.
+    if (this.edge === null) {
+      const settled = anchorOf(rect);
+      if (this.anchor?.x !== settled.x || this.anchor?.y !== settled.y) {
+        this.anchor = settled;
+        // Saved with the next drag or when the app quits, like a stroll's steps.
+        this.walkMoved = true;
+      }
+    }
   }
 
   dragStart(screenX: number, screenY: number): void {

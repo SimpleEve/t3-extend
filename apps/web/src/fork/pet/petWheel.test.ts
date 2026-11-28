@@ -23,7 +23,7 @@ describe("petScaleFactorFromWheel", () => {
 
   it("caps what a single event can do", () => {
     const notch = wheel({ deltaY: -1000 })!;
-    expect(notch).toBeCloseTo(Math.exp(80 * 0.0015), 10);
+    expect(notch).toBeCloseTo(Math.exp(80 * 0.001), 10);
     expect(wheel({ deltaY: -100 })).toBe(notch);
     expect(wheel({ deltaY: -1000, ctrlKey: true })!).toBeCloseTo(Math.exp(30 * 0.01), 10);
   });

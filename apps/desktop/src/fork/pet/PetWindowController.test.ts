@@ -301,6 +301,21 @@ describe("PetWindowController hover resize", () => {
     expect(t.scales).toEqual([1.5]);
   });
 
+  it("keeps the place a pet grown against a screen edge was pushed to", () => {
+    const t = setup(
+      {},
+      { lastDisplayId: "main", byDisplay: { main: { x: 1400, y: 700, edge: null } } },
+    );
+    t.controller.start();
+    t.controller.scaleBy(2);
+    const grown = t.window.bounds;
+    expect(grown.x + grown.width).toBe(1440);
+    t.controller.scaleBy(0.5);
+    const back = t.window.bounds;
+    expect(back.x + back.width / 2).toBeCloseTo(grown.x + grown.width / 2, 0);
+    expect(back.y + back.height).toBe(grown.y + grown.height);
+  });
+
   it("stops at the smallest and largest sizes", () => {
     const t = setup();
     t.controller.start();

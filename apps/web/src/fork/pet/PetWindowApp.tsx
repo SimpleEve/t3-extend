@@ -28,7 +28,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
   type PointerEvent,
 } from "react";
 
@@ -513,8 +512,7 @@ function PetStage({ bridge, status, update, state }: StageProps) {
 
 /** The face inside the orb, in CSS pixels. */
 const ORB_AVATAR = 50;
-/** The orb's own size on its 80 pixel window: its body, and the room the ring and glow need around it. */
-const ORB_BODY = 62;
+/** The room the orb's body, its edge and glow take on the 80 pixel window. */
 const ORB_BOX = 70;
 
 const DPR_QUERY = (ratio: number) => `(resolution: ${ratio}dppx)`;
@@ -683,36 +681,14 @@ function OrbAvatar({
   return <OrbSheetAvatar pack={pack} status={status} reducedMotion={reducedMotion} />;
 }
 
-type RingVariant = "halo" | "ring" | "dot";
-const RING_VARIANT: RingVariant = (() => {
-  const wanted = new URLSearchParams(window.location.search).get("ring");
-  return wanted === "ring" || wanted === "dot" ? wanted : "halo";
-})();
-
-/** The orb's body and the soft mark of its status around it. */
+/**
+ * The orb's body. A status shows as a thin edge in its colour with a faint glow, so it reads on
+ * a light or a dark desktop without the weight of a thick hoop; resting, it is plain.
+ */
 function OrbBody({ pack, status }: { readonly pack: PetPackPayload; readonly status: PetStatus }) {
   const color = STATUS_COLOR[status.resident];
   const active = status.resident !== "idle";
   const rest = "0 1px 2px rgb(0 0 0 / 0.12), 0 4px 14px rgb(0 0 0 / 0.16)";
-  let body: CSSProperties = { width: ORB_BODY, height: ORB_BODY };
-  let ring: CSSProperties | null = null;
-  if (RING_VARIANT === "halo") {
-    body = {
-      width: ORB_BOX - 4,
-      height: ORB_BOX - 4,
-      boxShadow: active
-        ? `0 0 0 2.5px ${mix(color, 34)}, 0 0 12px 1px ${mix(color, 38)}, ${rest}`
-        : rest,
-    };
-  } else if (RING_VARIANT === "ring") {
-    ring = {
-      inset: 1,
-      border: `2px solid ${active ? mix(color, 85) : mix(color, 30)}`,
-    };
-    body = { width: ORB_BODY - 2, height: ORB_BODY - 2, boxShadow: rest };
-  } else {
-    body = { width: ORB_BOX - 4, height: ORB_BOX - 4, boxShadow: rest };
-  }
   return (
     <div
       className="relative flex shrink-0 items-center justify-center"
@@ -720,19 +696,16 @@ function OrbBody({ pack, status }: { readonly pack: PetPackPayload; readonly sta
     >
       <div
         className="flex items-center justify-center rounded-full border border-border bg-popover"
-        style={body}
+        style={{
+          width: ORB_BOX - 6,
+          height: ORB_BOX - 6,
+          borderWidth: 1.5,
+          borderColor: active ? mix(color, 72) : undefined,
+          boxShadow: active ? `0 0 11px 1px ${mix(color, 30)}, ${rest}` : rest,
+        }}
       >
         <OrbAvatar pack={pack} status={status} />
       </div>
-      {ring !== null ? (
-        <div className="pointer-events-none absolute rounded-full" style={ring} aria-hidden />
-      ) : null}
-      {RING_VARIANT === "dot" && status.resident === "working" ? (
-        <span
-          className="absolute right-0.5 bottom-0.5 size-3.5 rounded-full bg-info ring-2 ring-popover"
-          aria-hidden
-        />
-      ) : null}
       <PetBadge status={status} className="-top-0.5 -right-0.5 ring-2 ring-popover" />
     </div>
   );
