@@ -29,6 +29,7 @@ import { useT, useUiLocale } from "../hooks/useT";
 import { m } from "../i18n/messages";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
+import { PlanBadge } from "./PlanBadge";
 
 const STALE_LIVE_READING_MS = 15 * 60_000;
 
@@ -152,6 +153,7 @@ export function AntigravityAccounts({
                     </Text>
                   </View>
                 ) : null}
+                <PlanBadge plan={row.plan} textRole="footnote" />
               </View>
               <Text textRole="footnote" className="text-foreground-muted">
                 {status}

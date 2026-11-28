@@ -3000,6 +3000,126 @@ it.layer(
       }),
     );
 
+    // fork: a later check that leaves the sign-in unchecked carries the verified sign-in over, but the
+    // saved accounts always come from the newest snapshot, or a removed account would come back.
+    it.effect(
+      "does not bring a removed Antigravity account back through an unchecked health check",
+      () =>
+        Effect.gen(function* () {
+          const driver = ProviderDriverKind.make("antigravity");
+          const instanceId = ProviderInstanceId.make("antigravity-pooled");
+          const kept = { id: "1111111111111111", email: "a@example.com", current: true } as const;
+          const removed = {
+            id: "2222222222222222",
+            email: "b@example.com",
+            current: false,
+            usageLimits: {
+              checkedAt: "2026-11-28T00:00:00.000Z",
+              windows: [{ id: "gemini-5h", kind: "session", label: "Gemini", usedPercent: 40 }],
+            },
+          } as const;
+          const snapshotAt = (
+            checkedAt: string,
+            auth: ServerProvider["auth"],
+            status: ServerProvider["status"],
+          ): ServerProvider => ({
+            instanceId,
+            driver,
+            status,
+            enabled: true,
+            installed: true,
+            auth,
+            checkedAt,
+            version: "1.5.12",
+            models: [],
+            slashCommands: [],
+            skills: [],
+          });
+          let latest = snapshotAt(
+            "2026-11-28T00:00:00.000Z",
+            {
+              status: "authenticated",
+              type: "oauth-personal",
+              label: "Google account",
+              accounts: [kept, removed],
+            },
+            "ready",
+          );
+          const snapshots = yield* PubSub.unbounded<ServerProvider>();
+          const instance: ProviderInstance = {
+            instanceId,
+            driverKind: driver,
+            continuationIdentity: { driverKind: driver, continuationKey: "antigravity:pooled" },
+            displayName: "Pooled",
+            enabled: true,
+            snapshot: {
+              resolveMaintenance: () =>
+                Effect.succeed(
+                  makeManualOnlyProviderMaintenanceCapabilities({
+                    provider: driver,
+                    packageName: null,
+                  }),
+                ),
+              getSnapshot: Effect.sync(() => latest),
+              refresh: Effect.die("unused"),
+              streamChanges: Stream.fromPubSub(snapshots),
+              applyUsageLimits: () => Effect.void,
+            },
+            orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+            textGeneration: {} as ProviderInstance["textGeneration"],
+          };
+          const changes = yield* PubSub.unbounded<void>();
+          const scope = yield* Scope.make();
+          yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
+          const services = yield* Layer.build(
+            ProviderRegistry.layer.pipe(
+              Layer.provide(layerUnusedMutator),
+              Layer.provideMerge(
+                Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
+                  getInstance: () => Effect.succeed(instance),
+                  listInstances: Effect.succeed([instance]),
+                  listUnavailable: Effect.succeed([]),
+                  streamChanges: Stream.fromPubSub(changes),
+                  subscribeChanges: PubSub.subscribe(changes),
+                }),
+              ),
+              Layer.provideMerge(
+                ServerConfig.layerTest(process.cwd(), { prefix: "t3-provider-registry-accounts-" }),
+              ),
+              Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ).pipe(Scope.provide(scope));
+          const registry = yield* ProviderRegistry.ProviderRegistry.pipe(Effect.provide(services));
+
+          // One account is removed, and the quota read that follows fails: the instance reports its
+          // sign-in as unchecked, with the account list as it now stands.
+          const afterCheck = yield* registry.streamChanges.pipe(
+            Stream.filter((providers) => providers[0]?.checkedAt === "2026-11-28T00:05:00.000Z"),
+            Stream.runHead,
+            Effect.forkChild({ startImmediately: true }),
+          );
+          latest = snapshotAt(
+            "2026-11-28T00:05:00.000Z",
+            { status: "unknown", type: "oauth-personal", accounts: [kept] },
+            "warning",
+          );
+          yield* PubSub.publish(snapshots, latest);
+          const published = yield* Fiber.join(afterCheck);
+          assert.isTrue(Option.isSome(published));
+          const [provider] = Option.getOrThrow(published);
+          assert.equal(provider?.auth.status, "authenticated");
+          assert.deepStrictEqual(
+            provider?.auth.accounts?.map((account) => account.id),
+            [kept.id],
+          );
+          assert.notInclude(JSON.stringify(provider), "b@example.com");
+          assert.deepStrictEqual(
+            (yield* registry.getProviders)[0]?.auth.accounts?.map((account) => account.id),
+            [kept.id],
+          );
+        }),
+    );
+
     it.effect("reports a provider's mode limits, and none where it has no say", () =>
       Effect.gen(function* () {
         const h = yield* makeWorkspaceRescanHarness;

@@ -98,6 +98,8 @@ export interface AntigravityProbeLease {
   readonly id: string;
   /** The slot's token as it was lent; a write-back only happens while the slot still holds it. */
   readonly token: string;
+  /** The tier the account's last reading named, so the background read need not ask for it again. */
+  readonly knownPlan?: { readonly plan: string; readonly checkedAt: number } | undefined;
 }
 
 export type AntigravityProbeOutcome =
@@ -116,6 +118,25 @@ export type AntigravityProbeOutcome =
   | { readonly _tag: "Failed"; readonly reason: AntigravityProbeFailureReason };
 
 export type AntigravityProbeResult = "saved" | "discarded" | "failed";
+
+/**
+ * A reading that could not ask for the tier keeps the one an earlier reading of the account named,
+ * with the time it was named: the plan is only shown while somebody has confirmed it recently.
+ */
+const keepingKnownPlan = (
+  next: ServerProviderUsageLimits,
+  known: ServerProviderUsageLimits | null,
+): ServerProviderUsageLimits =>
+  next.plan !== undefined || known?.plan === undefined
+    ? next
+    : { ...next, plan: known.plan, planCheckedAt: known.planCheckedAt ?? known.checkedAt };
+
+/** The live reading as the instance publishes it: the tier travels on the account, not twice. */
+export const withoutPlan = ({
+  plan: _plan,
+  planCheckedAt: _planCheckedAt,
+  ...rest
+}: ServerProviderUsageLimits): ServerProviderUsageLimits => rest;
 
 /** `next`, plus the windows of `known` that it lacks. */
 const withKnownWindows = (
@@ -568,18 +589,19 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     const before = yield* currentIdentity.pipe(Effect.orElseSucceed(() => undefined));
     const limits = yield* read;
     if (before === undefined || limits.unavailable !== undefined || limits.windows.length === 0) {
-      return limits;
+      return withoutPlan(limits);
     }
     // The read takes seconds; a switch in between means it may describe the account left behind.
     yield* synchronized(
       Effect.gen(function* () {
         const now = yield* currentIdentity;
         if (now?.id !== before.id) return;
-        yield* writeAtomic(usagePath(before.id), `${encodeUsage(limits)}\n`);
-        readings.set(before.id, limits);
+        const remembered = keepingKnownPlan(limits, yield* usageOf(before.id));
+        yield* writeAtomic(usagePath(before.id), `${encodeUsage(remembered)}\n`);
+        readings.set(before.id, remembered);
       }),
     ).pipe(Effect.ignore);
-    return limits;
+    return withoutPlan(limits);
   });
 
   /** Whether `id` may be read in the background right now. Call under the lock. */
@@ -596,7 +618,15 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
         if (lent.has(id) || !(yield* probeEligible(id))) return undefined;
         const token = yield* readText(slotPath(id));
         if (token === undefined || (yield* identify(token))?.id !== id) return undefined;
-        const lease = { id, token } satisfies AntigravityProbeLease;
+        const earlier = yield* usageOf(id);
+        const confirmedAt = Date.parse(earlier?.planCheckedAt ?? earlier?.checkedAt ?? "");
+        const lease = {
+          id,
+          token,
+          ...(earlier?.plan !== undefined && Number.isFinite(confirmedAt)
+            ? { knownPlan: { plan: earlier.plan, checkedAt: confirmedAt } }
+            : {}),
+        } satisfies AntigravityProbeLease;
         lent.set(id, lease);
         return lease;
       }).pipe(Effect.orElseSucceed((): AntigravityProbeLease | undefined => undefined)),
@@ -642,10 +672,12 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
         const back = antigravityQuotaIsBack(earlier, outcome.limits);
         // While the account is marked spent, a window the new reading lacks keeps its last value, so a
         // later partial reading is still compared with everything the account had.
-        const limits =
+        const limits = keepingKnownPlan(
           marked && !back && earlier !== null
             ? withKnownWindows(outcome.limits, earlier)
-            : outcome.limits;
+            : outcome.limits,
+          earlier,
+        );
         yield* writeAtomic(usagePath(id), `${encodeUsage(limits)}\n`);
         readings.set(id, limits);
         yield* rememberProbe(id, { lastAttemptAt: now, failures: 0, failure: null });

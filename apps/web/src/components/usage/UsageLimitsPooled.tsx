@@ -22,6 +22,7 @@ import {
   type ReactNode,
   type RefObject,
   use,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -51,6 +52,12 @@ import {
 } from "@t3tools/shared/usageLimitsCopy";
 import { listsAccountUsage } from "@t3tools/client-runtime/fork/antigravityAccounts/usageRows"; // fork:
 import { AccountUsageList } from "../../fork/AccountUsageList"; // fork:
+import {
+  poolUsageSummary,
+  usageProviderCollapseKey,
+} from "@t3tools/client-runtime/fork/usageCollapse/collapse"; // fork:
+import { toggleUsageCollapsed, useUsageCollapsed } from "../../fork/usageCollapseStore"; // fork:
+import { FoldChevron, FoldSummary } from "../../fork/UsageFold"; // fork:
 
 function accountInitials(email: string): string {
   const [local = "", domain = ""] = email.split("@");
@@ -678,24 +685,37 @@ function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: nu
   const m = useMessages();
   const gt = useGT(); // fork:
   const listed = listsAccountUsage(pool); // fork:
+  const collapseKey = usageProviderCollapseKey(pool.driver); // fork:
+  const collapsed = useUsageCollapsed(collapseKey); // fork:
+  const contentId = useId(); // fork:
   return (
-    <section className="flex flex-col gap-3">
+    <section className="@container/usage flex flex-col gap-3">
       <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
-        <ProviderInstanceIcon
-          driverKind={pool.driver}
-          displayName={label}
-          indicatorBackground="var(--background)"
-          className="size-5"
-          iconClassName="size-4 text-foreground/80"
-        />
-        {label}
-        {listed ? ( // fork:
-          <span className="text-xs font-normal text-muted-foreground tabular-nums">
-            {gt("{count, plural, one {{count} account} other {{count} accounts}}", {
-              count: pool.accounts.length,
-            })}
-          </span>
-        ) : null}
+        {/* fork: the name, icon and count are one button that folds the block */}
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          aria-controls={contentId}
+          onClick={() => toggleUsageCollapsed(collapseKey)}
+          className="-mx-1.5 flex shrink-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <FoldChevron open={!collapsed} />
+          <ProviderInstanceIcon
+            driverKind={pool.driver}
+            displayName={label}
+            indicatorBackground="var(--background)"
+            className="size-5"
+            iconClassName="size-4 text-foreground/80"
+          />
+          {label}
+          {listed ? (
+            <span className="text-xs font-normal text-muted-foreground tabular-nums">
+              {gt("{count, plural, one {{count} account} other {{count} accounts}}", {
+                count: pool.accounts.length,
+              })}
+            </span>
+          ) : null}
+        </button>
         {!listed && pool.driver === "antigravity" && pool.accounts[0]?.email ? ( // fork:
           <span className="flex min-w-0 items-center gap-1.5 text-xs font-normal text-muted-foreground">
             <AccountChip email={pool.accounts[0].email} />
@@ -710,24 +730,31 @@ function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: nu
             ) : null}
           </span>
         ) : null}
+        {collapsed ? <FoldSummary summary={poolUsageSummary(pool)} /> : null}
       </h2>
-      {/* fork: several Antigravity accounts list one row each */}
-      {listed ? <AccountUsageList pool={pool} color={color} now={now} /> : null}
-      {(listed ? [] : windows).map((window) => {
-        // fork:
-        const details =
-          pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined;
-        return (
-          <PoolWindowCard
-            key={`${window.kind}:${window.id}`}
-            pool={window}
-            color={color}
-            now={now}
-            label={details?.label}
-            description={details?.description}
-          />
-        );
-      })}
+      <div id={contentId} className="flex flex-col gap-3">
+        {collapsed ? null : (
+          <>
+            {/* fork: several Antigravity accounts list one row each */}
+            {listed ? <AccountUsageList pool={pool} color={color} now={now} /> : null}
+            {(listed ? [] : windows).map((window) => {
+              // fork:
+              const details =
+                pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined;
+              return (
+                <PoolWindowCard
+                  key={`${window.kind}:${window.id}`}
+                  pool={window}
+                  color={color}
+                  now={now}
+                  label={details?.label}
+                  description={details?.description}
+                />
+              );
+            })}
+          </>
+        )}
+      </div>
     </section>
   );
 }

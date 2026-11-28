@@ -2962,6 +2962,7 @@
   "cde2a4fd18e27557": "{count, plural, one {{count} conta} other {{count} contas}}",
   "82262b2afe125058": "No reading yet",
   "83f197b8db3c6c97": "Atual",
+  "efb8cdf9ad1c0fbb": "Plano de assinatura: {plan}",
   "4d71697ed52788cd": "{count, plural, one {{count} thread concluída} other {{count} threads concluídas}}",
   "96f74e61e5e2394a": "{count, plural, one {{count} thread adiada} other {{count} threads adiadas}}",
   "158d77e7a872186e": "{count, plural, one {{count} thread desafixada} other {{count} threads desafixadas}}",

@@ -50,6 +50,10 @@ export const ServerProviderUsageLimits = Schema.Struct({
   /** A $0 monthly spend cap has no percentage, so it cannot be a window. */
   zeroSpendCap: Schema.optional(Schema.Boolean),
   credentialFingerprint: Schema.optional(TrimmedNonEmptyString),
+  /** fork: the subscription tier Google reports for the account an Antigravity reading belongs to. */
+  plan: Schema.optional(TrimmedNonEmptyString),
+  /** fork: when Google last named `plan`; a plan nobody has confirmed for days is not shown. */
+  planCheckedAt: Schema.optional(IsoDateTime),
   resetCredits: Schema.optional(ServerProviderResetCredits),
   externalUsage: Schema.optional(
     Schema.Struct({

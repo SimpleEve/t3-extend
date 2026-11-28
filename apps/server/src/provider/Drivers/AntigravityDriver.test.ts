@@ -54,6 +54,7 @@ import {
 } from "../antigravityCliLogin.ts"; // fork:
 import { knownProviderFailureMessage } from "@t3tools/provider-core/server/failure";
 import { resolveProviderCompatibility } from "../providerCompatibility.ts";
+import { makeAntigravityAccountPool } from "../antigravityAccountPool.ts"; // fork:
 import { AntigravityDriver } from "./AntigravityDriver.ts";
 import * as ProviderHostLive from "../ProviderHostLive.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
@@ -93,6 +94,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     readonly profileLoginMarker?: boolean;
     // fork: replaces how the agy CLI sign-in is read, so instances can share one read.
     readonly cliLoginSource?: Context.Service.Shape<typeof AntigravityCliLoginSource>;
+    // fork: saved Google accounts of a separate sign-in, the last one in use; each reads as its own account.
+    readonly pooledAccounts?: ReadonlyArray<string>;
   } = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -138,33 +141,69 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       }),
     );
   }
+  if (options.pooledAccounts) {
+    const pool = yield* makeAntigravityAccountPool(profileDirectory);
+    const currentFile = path.join(profileDirectory, "antigravity-acp", "antigravity-oauth-token");
+    yield* fs.makeDirectory(path.dirname(currentFile), { recursive: true });
+    for (const email of options.pooledAccounts) {
+      yield* pool.beginAdd;
+      yield* fs.writeFileString(
+        currentFile,
+        JSON.stringify({
+          token: {
+            access_token: `access-${email}`,
+            refresh_token: `refresh-${email}`,
+            expiry: "2099-01-01T00:00:00Z",
+          },
+          id_token_email: email,
+        }),
+      );
+      yield* pool.settleAdd;
+    }
+  }
   const quotaRequests = { count: 0 }; // fork:
   const quotaHost = HttpClient.make((request) => {
     quotaRequests.count += 1; // fork:
     return Effect.succeed(
       HttpClientResponse.fromWeb(
         request,
-        account !== "signed-in"
+        account !== "signed-in" && !options.pooledAccounts
           ? Response.json({}, { status: 500 })
-          : request.url.endsWith("/token")
-            ? Response.json({ access_token: "access-token", expires_in: 3600 })
-            : request.url.endsWith("/userinfo")
-              ? Response.json({ id: "account-id" })
-              : Response.json({
-                  groups: [
-                    {
-                      displayName: "Gemini Models",
-                      buckets: [
-                        {
-                          bucketId: "gemini-5h",
-                          window: "5h",
-                          remainingFraction: 0.9,
-                          resetTime: "2026-10-09T16:06:01Z",
-                        },
-                      ],
-                    },
-                  ],
-                }),
+          : request.url.endsWith(":loadCodeAssist")
+            ? Response.json(
+                options.pooledAccounts
+                  ? {
+                      paidTier: {
+                        id: (request.headers["authorization"] ?? "").includes("c@")
+                          ? "g1-ultra-tier"
+                          : "g1-pro-tier",
+                      },
+                    }
+                  : {},
+              )
+            : request.url.endsWith("/token")
+              ? Response.json({ access_token: "access-token", expires_in: 3600 })
+              : request.url.endsWith("/userinfo")
+                ? Response.json({
+                    id: options.pooledAccounts
+                      ? `google-${request.headers["authorization"] ?? ""}`
+                      : "account-id",
+                  })
+                : Response.json({
+                    groups: [
+                      {
+                        displayName: "Gemini Models",
+                        buckets: [
+                          {
+                            bucketId: "gemini-5h",
+                            window: "5h",
+                            remainingFraction: 0.9,
+                            resetTime: "2026-10-09T16:06:01Z",
+                          },
+                        ],
+                      },
+                    ],
+                  }),
       ),
     );
   });
@@ -1288,6 +1327,65 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         );
         expect(levelOf(yield* h.instance.snapshot.getSnapshot, "gemini-test-low")).toBe("high");
         yield* h.assertClosed;
+      }),
+  );
+
+  // fork: removing a saved account takes its quota with it, whichever account was in use.
+  it.effect.skipIf(windowsHost)(
+    "removing a saved account leaves nothing of it in the snapshot, and the tier follows each account",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({
+          account: "signed-out",
+          pooledAccounts: ["a@example.com", "b@example.com", "c@example.com"],
+          config: { readUsageLimits: true },
+        });
+        const liveRead = (otherThan?: string) =>
+          Stream.toPull(
+            h.instance.snapshot.streamChanges.pipe(
+              Stream.filter(
+                (snapshot) =>
+                  (snapshot.usageLimits?.windows.length ?? 0) > 0 &&
+                  snapshot.usageLimits?.credentialFingerprint !== otherThan,
+              ),
+            ),
+          );
+        const first = yield* liveRead();
+        yield* h.instance.snapshot.refresh;
+        yield* first;
+        const before = yield* h.instance.snapshot.getSnapshot;
+        const idOf = (snapshot: ServerProvider, email: string) =>
+          snapshot.auth.accounts?.find((account) => account.email === email)?.id ?? "";
+        // The account in use carries the tier of its live reading; the others have none until they are read.
+        // The tier travels once, on the account, not again inside any reading.
+        expect(before.usageLimits?.plan).toBeUndefined();
+        expect(before.auth.accounts?.find((account) => account.current)?.plan).toBe("Ultra");
+        expect(
+          before.auth.accounts?.every((account) => account.usageLimits?.plan === undefined),
+        ).toBe(true);
+
+        // A saved account that is not in use.
+        yield* h.instance.auth!.removeMethod!(idOf(before, "a@example.com"));
+        const afterSaved = yield* h.instance.snapshot.getSnapshot;
+        expect(afterSaved.auth.accounts?.map((account) => account.email)).toEqual([
+          "b@example.com",
+          "c@example.com",
+        ]);
+        expect(JSON.stringify(afterSaved)).not.toContain("a@example.com");
+
+        // The account in use: the next one takes over and is read for itself.
+        const next = yield* liveRead(before.usageLimits?.credentialFingerprint);
+        yield* h.instance.auth!.removeMethod!(idOf(afterSaved, "c@example.com"));
+        yield* h.instance.snapshot.refresh;
+        yield* next;
+        const afterCurrent = yield* h.instance.snapshot.getSnapshot;
+        expect(afterCurrent.auth.accounts?.map((account) => account.email)).toEqual([
+          "b@example.com",
+        ]);
+        expect(afterCurrent.usageLimits?.credentialFingerprint).not.toBe(
+          before.usageLimits?.credentialFingerprint,
+        );
+        expect(JSON.stringify(afterCurrent)).not.toMatch(/a@example\.com|c@example\.com/);
       }),
   );
 });

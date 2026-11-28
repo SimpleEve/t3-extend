@@ -2960,6 +2960,7 @@
   "cde2a4fd18e27557": "{count, plural, other {{count} 個のアカウント}}",
   "82262b2afe125058": "No reading yet",
   "83f197b8db3c6c97": "現在",
+  "efb8cdf9ad1c0fbb": "サブスクリプションのプラン: {plan}",
   "4d71697ed52788cd": "{count, plural, other {{count} 件のスレッド}}を対応済みにしました",
   "96f74e61e5e2394a": "{count, plural, other {{count} 件のスレッド}}をスヌーズしました",
   "158d77e7a872186e": "{count, plural, other {{count} 件のスレッド}}のピン留めを解除しました",

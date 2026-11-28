@@ -715,6 +715,10 @@
       "types": "./src/fork/antigravityAccounts/*.ts",
       "default": "./src/fork/antigravityAccounts/*.ts"
     },
+    "./fork/usageCollapse/*": {
+      "types": "./src/fork/usageCollapse/*.ts",
+      "default": "./src/fork/usageCollapse/*.ts"
+    },
     "./fork/deviceKeys/*": {
       "types": "./src/fork/deviceKeys/*.ts",
       "default": "./src/fork/deviceKeys/*.ts"

@@ -4,10 +4,12 @@ import type {
   ServerProviderUsageLimits,
 } from "@t3tools/contracts";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
-import type { AntigravityAccountPool } from "./antigravityAccountPool.ts";
+import { withoutPlan, type AntigravityAccountPool } from "./antigravityAccountPool.ts";
+import { PLAN_SHOWN_FOR_MS } from "./antigravityPlan.ts";
 
 // fork: what a thread says when a usage limit moves it to another saved account.
 
@@ -35,35 +37,42 @@ function resetLabel(epochMillis: number): string {
  * `readUsageLimits` no reading, refresh or read failure is listed, even from an earlier time the
  * setting was on: the instance then shows no quota, as one that cannot read it does.
  */
-export const antigravityServerAccounts = (
+export const antigravityServerAccounts = Effect.fn("AntigravityAccount.serverAccounts")(function* (
   pool: Pick<AntigravityAccountPool, "list">,
   options: { readonly readUsageLimits: boolean },
-) =>
-  pool.list.pipe(
-    Effect.map((accounts): ReadonlyArray<ServerProviderAccount> =>
-      accounts.map((account) => ({
-        id: account.id,
-        ...(account.email === null ? {} : { email: account.email }),
-        current: account.current,
-        ...(account.exhaustedUntil === null
-          ? {}
-          : { exhaustedUntil: DateTime.formatIso(DateTime.makeUnsafe(account.exhaustedUntil)) }),
-        // The account in use is read live; every other one can be read on request.
-        ...(account.current || !options.readUsageLimits ? {} : { refreshable: true }),
-        ...(account.usageLimits === null || !options.readUsageLimits
-          ? {}
-          : { usageLimits: account.usageLimits }),
-        ...(account.probe.failure === null || !options.readUsageLimits
-          ? {}
-          : {
-              usageProbeFailure: {
-                at: DateTime.formatIso(DateTime.makeUnsafe(account.probe.failure.at)),
-                reason: account.probe.failure.reason,
-              },
-            }),
-      })),
-    ),
-  );
+) {
+  const accounts = yield* pool.list;
+  const now = yield* Clock.currentTimeMillis;
+  return accounts.map((account): ServerProviderAccount => {
+    const reading = options.readUsageLimits ? account.usageLimits : null;
+    // The tier is listed on the account alone; a tier nobody has confirmed for days is dropped.
+    const confirmedAt = Date.parse(reading?.planCheckedAt ?? reading?.checkedAt ?? "");
+    const plan =
+      reading?.plan !== undefined && now - confirmedAt <= PLAN_SHOWN_FOR_MS
+        ? reading.plan
+        : undefined;
+    return {
+      id: account.id,
+      ...(account.email === null ? {} : { email: account.email }),
+      current: account.current,
+      ...(account.exhaustedUntil === null
+        ? {}
+        : { exhaustedUntil: DateTime.formatIso(DateTime.makeUnsafe(account.exhaustedUntil)) }),
+      ...(plan === undefined ? {} : { plan }),
+      // The account in use is read live; every other one can be read on request.
+      ...(account.current || !options.readUsageLimits ? {} : { refreshable: true }),
+      ...(reading === null || reading === undefined ? {} : { usageLimits: withoutPlan(reading) }),
+      ...(account.probe.failure === null || !options.readUsageLimits
+        ? {}
+        : {
+            usageProbeFailure: {
+              at: DateTime.formatIso(DateTime.makeUnsafe(account.probe.failure.at)),
+              reason: account.probe.failure.reason,
+            },
+          }),
+    };
+  });
+});
 
 /**
  * The current account's remembered reading is the live one that `provider.usageLimits` already

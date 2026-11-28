@@ -2962,6 +2962,7 @@
   "cde2a4fd18e27557": "{count, plural, one {{count} account} other {{count} accounts}}",
   "82262b2afe125058": "No reading yet",
   "83f197b8db3c6c97": "Current",
+  "efb8cdf9ad1c0fbb": "Subscription plan: {plan}",
   "4d71697ed52788cd": "Settled {count, plural, one {{count} thread} other {{count} threads}}",
   "96f74e61e5e2394a": "Snoozed {count, plural, one {{count} thread} other {{count} threads}}",
   "158d77e7a872186e": "Unpinned {count, plural, one {{count} thread} other {{count} threads}}",

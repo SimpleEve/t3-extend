@@ -25,6 +25,7 @@ import { useT, useUiLocale } from "../hooks/useT";
 import { ensureLocalApi } from "../localApi";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
+import { PlanBadge } from "./PlanBadge";
 
 const STALE_LIVE_READING_MS = 15 * 60_000;
 
@@ -132,6 +133,7 @@ export function AntigravityAccounts({
                       {t("In use")}
                     </Badge>
                   ) : null}
+                  <PlanBadge plan={row.plan} />
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {row.current

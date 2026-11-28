@@ -28,6 +28,13 @@ import { SymbolView } from "../components/ui/AppSymbol";
 import { AppText as Text } from "../components/ui/AppText";
 import { cn } from "../lib/cn";
 import { AccountChip, PACE_LABEL } from "./accountChip";
+import {
+  accountRowsUsageSummary,
+  usageSectionCollapseKey,
+} from "@t3tools/client-runtime/fork/usageCollapse/collapse";
+import { PlanBadge } from "./PlanBadge";
+import { FoldChevron, FoldSummary } from "./UsageFold";
+import { useUsageCollapse } from "./useUsageCollapse";
 import { refillLabel, resetLabels } from "../features/usage/UsageLimitsSection";
 import { useT } from "../hooks/useT";
 import {
@@ -303,6 +310,7 @@ function AccountBlock({
               </Text>
             </View>
           ) : null}
+          <PlanBadge plan={account.tier} />
           {refreshTarget === null ? null : (
             <RefreshAccountButton target={refreshTarget} controller={refresh} />
           )}
@@ -347,16 +355,28 @@ function AccountBlock({
   );
 }
 
-/** Names the machine, or machines, whose accounts follow. */
-function MachineHeading({ section }: { readonly section: AccountUsageSection }) {
+/** Names the machine, or machines, whose accounts follow; pressing it folds them. */
+function MachineHeading({
+  section,
+  folded,
+  onToggle,
+}: {
+  readonly section: AccountUsageSection;
+  readonly folded: boolean;
+  readonly onToggle: () => void;
+}) {
   const gt = useGT();
   const t = useT();
   const count = section.rows.length;
   return (
-    <View
-      accessibilityRole="header"
-      className="flex-row items-baseline gap-2 border-t border-border-subtle bg-subtle px-4 py-2"
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={section.label ?? ""}
+      accessibilityState={{ expanded: !folded }}
+      onPress={onToggle}
+      className="min-h-9 flex-row items-center gap-2 border-t border-border-subtle bg-subtle px-4 py-2"
     >
+      <FoldChevron open={!folded} />
       <Text numberOfLines={1} className="min-w-0 shrink text-xs font-t3-medium text-foreground">
         {section.label}
       </Text>
@@ -365,7 +385,8 @@ function MachineHeading({ section }: { readonly section: AccountUsageSection }) 
           ? t("On {count} machines", { count: section.machineCount })
           : gt("{count, plural, one {{count} account} other {{count} accounts}}", { count })}
       </Text>
-    </View>
+      {folded ? <FoldSummary summary={accountRowsUsageSummary(section.rows)} /> : null}
+    </Pressable>
   );
 }
 
@@ -383,6 +404,7 @@ export function AccountUsageList({
   const { columns, windows, sections } = accountUsageRows(pool, now);
   const groups = accountUsageGroups(columns);
   const refresh = useAccountUsageRefresh();
+  const { collapsed, toggle } = useUsageCollapse();
   return (
     <View className="overflow-hidden rounded-[24px] border-continuous bg-grouped-card">
       <PooledBlock
@@ -393,25 +415,31 @@ export function AccountUsageList({
         now={now}
         refresh={refresh}
       />
-      {sections.map((section) => (
-        <View key={section.key}>
-          {section.label === null ? null : <MachineHeading section={section} />}
-          {section.rows.map((row) => (
-            <View key={row.account.key} className="border-t border-border-subtle">
-              <AccountBlock
-                row={row}
-                groups={groups}
-                columns={columns}
-                windows={windows}
-                color={color}
-                now={now}
-                environmentIds={environmentIds}
-                refresh={refresh}
-              />
-            </View>
-          ))}
-        </View>
-      ))}
+      {sections.map((section) => {
+        const foldKey = usageSectionCollapseKey(pool.driver, section.key);
+        const folded = section.label !== null && collapsed.includes(foldKey);
+        return (
+          <View key={section.key}>
+            {section.label === null ? null : (
+              <MachineHeading section={section} folded={folded} onToggle={() => toggle(foldKey)} />
+            )}
+            {(folded ? [] : section.rows).map((row) => (
+              <View key={row.account.key} className="border-t border-border-subtle">
+                <AccountBlock
+                  row={row}
+                  groups={groups}
+                  columns={columns}
+                  windows={windows}
+                  color={color}
+                  now={now}
+                  environmentIds={environmentIds}
+                  refresh={refresh}
+                />
+              </View>
+            ))}
+          </View>
+        );
+      })}
     </View>
   );
 }

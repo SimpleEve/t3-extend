@@ -34,6 +34,25 @@ it("lists the account in use first and keeps each one's takeover position", () =
 });
 
 describe("Antigravity account rows", () => {
+  it("names each account's tier from the account itself, and none for one without", () => {
+    const rows = antigravityAccountRows({
+      driver: antigravity,
+      auth: {
+        status: "authenticated",
+        accounts: [
+          { id: "a", email: "a@example.com", current: true, plan: "Pro" },
+          { id: "b", email: "b@example.com", current: false, plan: "Ultra" },
+          { id: "c", email: "c@example.com", current: false },
+        ],
+      },
+    });
+    expect(rows.map((row) => [row.id, row.plan])).toEqual([
+      ["a", "Pro"],
+      ["b", "Ultra"],
+      ["c", null],
+    ]);
+  });
+
   it("lists a separate sign-in's accounts in order, with the position for an account without an email", () => {
     const rows = antigravityAccountRows({
       driver: antigravity,
@@ -46,6 +65,7 @@ describe("Antigravity account rows", () => {
         current: true,
         exhaustedUntil: null,
         usageLimits: null,
+        plan: null,
         position: 1,
       },
       {
@@ -54,6 +74,7 @@ describe("Antigravity account rows", () => {
         current: false,
         exhaustedUntil: "2026-11-21T20:00:00.000Z",
         usageLimits: null,
+        plan: null,
         position: 2,
       },
     ]);

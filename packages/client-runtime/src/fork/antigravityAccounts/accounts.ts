@@ -12,6 +12,8 @@ export interface AntigravityAccountRow {
   readonly exhaustedUntil: string | null;
   /** The last quota reading taken while the account was in use. */
   readonly usageLimits: ServerProviderUsageLimits | null;
+  /** The subscription tier Google reports for the account; null until it has been read. */
+  readonly plan: string | null;
   readonly position: number;
 }
 
@@ -26,6 +28,7 @@ export function antigravityAccountRows(
     current: account.current,
     exhaustedUntil: account.exhaustedUntil ?? null,
     usageLimits: account.usageLimits ?? null,
+    plan: account.plan ?? null,
     position: index + 1,
   }));
   // The account in use comes first; `position` keeps the order the accounts take over in.

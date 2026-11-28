@@ -24,6 +24,7 @@ import {
   type SidebarViewMode,
 } from "@t3tools/client-runtime/state/thread-grouping"; // fork: thread list views
 import { newestCollapsedKeys } from "../fork/threadListCollapse"; // fork: thread list views
+import { sanitizeCollapsedUsageKeys } from "@t3tools/client-runtime/fork/usageCollapse/collapse"; // fork: folded Usage blocks
 import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
 import type { FollowUpBehavior } from "../lib/followUpBehavior";
@@ -194,6 +195,8 @@ export interface Preferences {
   readonly threadListViewMode?: SidebarViewMode;
   /** fork: fold keys from `sidebarGroupCollapseKey`; groups are open unless listed. */
   readonly threadListCollapsedGroups?: readonly string[];
+  /** fork: fold keys of Usage > Limits (provider blocks and machine groups); open unless listed. */
+  readonly usageCollapsedGroups?: readonly string[];
   readonly pullRequestListFilters?: PullRequestListPreferences;
   readonly workspaceSelections?: WorkspaceSelections;
   readonly pullRequestSavedViews?: ReadonlyArray<PullRequestSavedView>;
@@ -286,6 +289,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadListFilters?: ThreadListFilters;
     threadListViewMode?: SidebarViewMode; // fork: thread list views
     threadListCollapsedGroups?: readonly string[]; // fork: thread list views
+    usageCollapsedGroups?: readonly string[]; // fork: folded Usage blocks
     pullRequestListFilters?: PullRequestListPreferences;
     workspaceSelections?: WorkspaceSelections;
     pullRequestSavedViews?: ReadonlyArray<PullRequestSavedView>;
@@ -473,6 +477,10 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.threadListCollapsedGroups = newestCollapsedKeys(
       parsed.threadListCollapsedGroups.filter((key): key is string => typeof key === "string"),
     );
+  }
+  // fork: folded Usage blocks
+  if (Array.isArray(parsed.usageCollapsedGroups)) {
+    preferences.usageCollapsedGroups = sanitizeCollapsedUsageKeys(parsed.usageCollapsedGroups);
   }
   if (isPullRequestListPreferences(parsed.pullRequestListFilters)) {
     preferences.pullRequestListFilters = parsed.pullRequestListFilters;

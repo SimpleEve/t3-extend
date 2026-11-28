@@ -2162,6 +2162,44 @@ describe("Antigravity instances with several accounts", () => {
     expect(accounts.find((account) => account.email === "b@example.com")?.refresh).toBeDefined();
   });
 
+  it("carries each account's subscription tier, and none for an account Google named no tier for", () => {
+    const accounts = accountsOf([
+      instance([
+        { id: "aaaaaaaaaaaaaaaa", email: "a@example.com", current: true, plan: "Pro" },
+        {
+          id: "bbbbbbbbbbbbbbbb",
+          email: "b@example.com",
+          current: false,
+          plan: "Ultra",
+          usageLimits: reading("2026-09-03T09:00:00.000Z", 70),
+        },
+        {
+          id: "cccccccccccccccc",
+          email: "c@example.com",
+          current: false,
+          usageLimits: reading("2026-09-03T09:00:00.000Z", 20),
+        },
+      ]),
+    ]);
+    const tierOf = (email: string) => accounts.find((account) => account.email === email)?.tier;
+    expect(tierOf("a@example.com")).toBe("Pro");
+    expect(tierOf("b@example.com")).toBe("Ultra");
+    expect(tierOf("c@example.com")).toBeUndefined();
+    // The plan row of the popover follows the tier; without one it is the sign-in's own label.
+    expect(accounts.find((account) => account.email === "a@example.com")?.plan).toBe("Pro");
+  });
+
+  it("does not borrow a tier from the live reading, which may belong to another account", () => {
+    const accounts = accountsOf([
+      instance([{ id: "aaaaaaaaaaaaaaaa", email: "a@example.com", current: true }], {
+        ...live,
+        plan: "Plus",
+      }),
+    ]);
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0]?.tier).toBeUndefined();
+  });
+
   it("keeps one entry for an instance with a single account", () => {
     const accounts = accountsOf([
       instance([{ id: "aaaaaaaaaaaaaaaa", email: "a@example.com", current: true }]),

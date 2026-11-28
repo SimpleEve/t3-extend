@@ -86,6 +86,13 @@ const fixture = Effect.fn("AntigravityUsageTest.fixture")(function* (
     /** Reads the OS keyring instead of `keyringSecret`. */
     nativeKeyring?: boolean;
     proxyDispatcher?: Undici.Dispatcher | null; // fork:
+    /** What `loadCodeAssist` answers; without it the answer names no tier. */
+    codeAssist?: unknown; // fork:
+    codeAssistStatus?: number; // fork:
+    /** Per-host `loadCodeAssist` answers; hosts not listed fall back to `codeAssist`. */
+    codeAssistByHost?: Record<string, unknown>; // fork:
+    readPlan?: boolean; // fork:
+    knownPlan?: { plan: string; checkedAt: number }; // fork:
   } = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -128,6 +135,21 @@ const fixture = Effect.fn("AntigravityUsageTest.fixture")(function* (
         );
       }
       expect(request.headers.authorization).toBe("Bearer access-token");
+      // fork: the tier is asked for with the quota read, from the host that meters this sign-in.
+      if (request.url.endsWith(":loadCodeAssist")) {
+        // Google answers with the tier only to an Antigravity client, so the metadata says the same.
+        expect(request.headers["user-agent"]).toMatch(/^antigravity\/hub\/2\.24\.0 /);
+        expect(JSON.parse(body).metadata).toMatchObject({
+          ideType: "ANTIGRAVITY",
+          pluginType: "GEMINI",
+        });
+        return HttpClientResponse.fromWeb(
+          request,
+          Response.json(options.codeAssistByHost?.[url.host] ?? options.codeAssist ?? {}, {
+            status: options.codeAssistStatus ?? 200,
+          }),
+        );
+      }
       if (request.url.endsWith("/userinfo")) {
         const userId = typeof options.userId === "function" ? options.userId() : options.userId; // fork:
         return HttpClientResponse.fromWeb(
@@ -188,6 +210,8 @@ const fixture = Effect.fn("AntigravityUsageTest.fixture")(function* (
       : {}),
     ...(options.nativeKeyring ? {} : { readKeyringSecret: Effect.succeed(options.keyringSecret) }),
     ...(options.proxyDispatcher === undefined ? {} : { proxyDispatcher: options.proxyDispatcher }), // fork:
+    ...(options.readPlan ? { readPlan: true } : {}), // fork:
+    ...(options.knownPlan ? { knownPlan: options.knownPlan } : {}), // fork:
   }).pipe(Effect.provideService(HttpClient.HttpClient, http));
   return { ...usage, requests, writeToken, tokenPath, cliReads }; // fork:
 });
@@ -1160,6 +1184,169 @@ describe("Antigravity subscription limits", () => {
         expect((yield* probe).unavailable?.reason).toBe("unsupported");
         expect(requests).toEqual([]);
       }
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  // fork: the account's subscription tier, as Google names it, rides along with the reading.
+  it.effect("reports the subscription tier Google names, the paid tier first", () =>
+    Effect.gen(function* () {
+      const paid = yield* fixture({
+        readPlan: true,
+        codeAssist: {
+          currentTier: { id: "free-tier", name: "Gemini Code Assist for individuals" },
+          paidTier: { id: "g1-pro-tier", name: "Google AI Pro" },
+        },
+      });
+      expect((yield* paid.probe).plan).toBe("Pro");
+      const free = yield* fixture({
+        readPlan: true,
+        codeAssist: {
+          currentTier: { id: "free-tier", name: "Gemini Code Assist for individuals" },
+        },
+      });
+      expect((yield* free.probe).plan).toBe("Free");
+      const other = yield* fixture({
+        readPlan: true,
+        codeAssist: { paidTier: { id: "g1-plus-tier", name: "Google AI Plus" } },
+      });
+      expect((yield* other.probe).plan).toBe("Plus");
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect(
+    "shows no tier when Google names none or cannot be asked, and still reports the quota",
+    () =>
+      Effect.gen(function* () {
+        const silent = yield* fixture({ readPlan: true });
+        const read = yield* silent.probe;
+        expect(read.plan).toBeUndefined();
+        expect(read.windows.length).toBeGreaterThan(0);
+        const failing = yield* fixture({
+          readPlan: true,
+          codeAssistStatus: 403,
+          codeAssist: { error: { status: "PERMISSION_DENIED" } },
+        });
+        const failed = yield* failing.probe;
+        expect(failed.plan).toBeUndefined();
+        expect(failed.windows.length).toBeGreaterThan(0);
+        expect(failed.unavailable).toBeUndefined();
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect(
+    "asks for the tier once per account, then again for another account or much later",
+    () =>
+      Effect.gen(function* () {
+        let user = "account-a";
+        const { probe, clear, requests, writeToken } = yield* fixture({
+          readPlan: true,
+          userId: () => user,
+          codeAssist: { paidTier: { id: "g1-ultra-tier", name: "Google AI Ultra" } },
+        });
+        const asked = () => requests.filter(({ url }) => url.endsWith(":loadCodeAssist")).length;
+        expect((yield* probe).plan).toBe("Ultra");
+        yield* probe;
+        yield* TestClock.adjust("30 minutes");
+        yield* probe;
+        expect(asked()).toBe(1);
+        yield* TestClock.adjust("12 hours");
+        yield* probe;
+        expect(asked()).toBe(2);
+        user = "account-b";
+        yield* writeToken("refresh-b");
+        yield* probe;
+        expect(asked()).toBe(3);
+        yield* clear;
+        yield* probe;
+        expect(asked()).toBe(4);
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect(
+    "asks the next host when the first names no tier, and stops at the first that does",
+    () =>
+      Effect.gen(function* () {
+        const both = yield* fixture({
+          readPlan: true,
+          codeAssistByHost: {
+            "daily-cloudcode-pa.googleapis.com": {},
+            "cloudcode-pa.googleapis.com": { paidTier: { id: "g1-pro-tier" } },
+          },
+        });
+        expect((yield* both.probe).plan).toBe("Pro");
+        const hostsAsked = (requests: ReadonlyArray<{ url: string }>) =>
+          requests
+            .filter(({ url }) => url.endsWith(":loadCodeAssist"))
+            .map(({ url }) => new URL(url).host);
+        expect(hostsAsked(both.requests)).toEqual([
+          "daily-cloudcode-pa.googleapis.com",
+          "cloudcode-pa.googleapis.com",
+        ]);
+        const first = yield* fixture({
+          readPlan: true,
+          codeAssist: { paidTier: { id: "g1-ultra-tier" } },
+        });
+        yield* first.probe;
+        expect(hostsAsked(first.requests)).toEqual(["daily-cloudcode-pa.googleapis.com"]);
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect("never falls back to the current tier once a paid tier is named", () =>
+    Effect.gen(function* () {
+      const { probe } = yield* fixture({
+        readPlan: true,
+        codeAssist: {
+          currentTier: { id: "free-tier", name: "Antigravity" },
+          paidTier: { name: "A paid plan whose name is far too long for a badge" },
+        },
+      });
+      expect((yield* probe).plan).toBeUndefined();
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect("sends no tier request unless the instance shows tiers", () =>
+    Effect.gen(function* () {
+      const { probe, requests } = yield* fixture({
+        codeAssist: { paidTier: { id: "g1-pro-tier" } },
+      });
+      const limits = yield* probe;
+      expect(limits.plan).toBeUndefined();
+      expect(limits.planCheckedAt).toBeUndefined();
+      expect(requests.some(({ url }) => url.endsWith(":loadCodeAssist"))).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect("stamps when the tier was named, and skips the request for a tier named recently", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-11-28T12:00:00Z")));
+      const named = yield* fixture({
+        readPlan: true,
+        codeAssist: { paidTier: { id: "g1-pro-tier" } },
+      });
+      const fresh = yield* named.probe;
+      expect(fresh.planCheckedAt).toBe("2026-11-28T12:00:00.000Z");
+
+      const checkedAt = DateTime.toEpochMillis(DateTime.makeUnsafe("2026-11-28T06:00:00Z"));
+      const recent = yield* fixture({
+        readPlan: true,
+        knownPlan: { plan: "Ultra", checkedAt },
+        codeAssist: { paidTier: { id: "g1-pro-tier" } },
+      });
+      const kept = yield* recent.probe;
+      // Six hours old: kept as it was, with its own time, and nothing asked.
+      expect(kept.plan).toBe("Ultra");
+      expect(kept.planCheckedAt).toBe("2026-11-28T06:00:00.000Z");
+      expect(recent.requests.some(({ url }) => url.endsWith(":loadCodeAssist"))).toBe(false);
+
+      const stale = yield* fixture({
+        readPlan: true,
+        knownPlan: {
+          plan: "Ultra",
+          checkedAt: DateTime.toEpochMillis(DateTime.makeUnsafe("2026-11-27T20:00:00Z")),
+        },
+        codeAssist: { paidTier: { id: "g1-pro-tier" } },
+      });
+      expect((yield* stale.probe).plan).toBe("Pro");
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 });

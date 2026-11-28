@@ -383,6 +383,61 @@ describe("Antigravity model catalog", () => {
     expect(levelsOf("carbon")).toEqual(["low", "medium", "high"]);
     expect(levelsOf("fixed")).toEqual([]);
   });
+
+  // fork: an unverified check carries the earlier sign-in, but never an account list that has changed since.
+  it("carries the verified sign-in over an unchecked one without bringing back a removed account", () => {
+    const reading = {
+      checkedAt: "2026-11-23T00:00:00.000Z",
+      windows: [{ id: "gemini-5h", kind: "session", label: "Gemini", usedPercent: 40 }],
+    } satisfies ServerProviderUsageLimits;
+    const base = {
+      instanceId,
+      driver,
+      status: "ready",
+      enabled: true,
+      installed: true,
+      version: null,
+      models: [],
+      slashCommands: [],
+      skills: [],
+      checkedAt: "2026-11-23T00:00:00.000Z",
+    } as const;
+    const kept = { id: "1111111111111111", email: "a@example.com", current: true } as const;
+    const removed = {
+      id: "2222222222222222",
+      email: "b@example.com",
+      current: false,
+      usageLimits: reading,
+    } as const;
+    const before = {
+      ...base,
+      auth: {
+        status: "authenticated",
+        type: "oauth-personal",
+        label: "Google account",
+        accounts: [kept, removed],
+      },
+    } satisfies ServerProvider;
+    const unchecked = {
+      ...base,
+      status: "warning",
+      auth: { status: "unknown", type: "oauth-personal", accounts: [kept] },
+    } satisfies ServerProvider;
+
+    const merged = mergeProviderSnapshot(before, unchecked);
+
+    expect(merged.auth.status).toBe("authenticated");
+    expect(merged.auth.label).toBe("Google account");
+    expect(merged.auth.accounts?.map((account) => account.id)).toEqual([kept.id]);
+
+    const lastOneGone = mergeProviderSnapshot(before, {
+      ...base,
+      status: "warning",
+      auth: { status: "unknown", type: "oauth-personal" },
+    } satisfies ServerProvider);
+    expect(lastOneGone.auth.status).toBe("authenticated");
+    expect(lastOneGone.auth.accounts).toBeUndefined();
+  });
 });
 
 it.layer(layerTest)("Antigravity provider snapshots", (it) => {

@@ -82,4 +82,19 @@ describe("mobile preferences store", () => {
       expect(bad.threadListCollapsedGroups).toBeUndefined();
     }),
   );
+
+  // fork: folded Usage blocks
+  it.effect("reads which Usage blocks are folded, ignoring bad values", () =>
+    Effect.gen(function* () {
+      const saved = yield* loadStored({
+        usageCollapsedGroups: ["provider:antigravity", 3, "section:antigravity:env-a"],
+      });
+      expect(saved.usageCollapsedGroups).toEqual([
+        "provider:antigravity",
+        "section:antigravity:env-a",
+      ]);
+      const bad = yield* loadStored({ usageCollapsedGroups: "provider:codex" });
+      expect(bad.usageCollapsedGroups).toBeUndefined();
+    }),
+  );
 });

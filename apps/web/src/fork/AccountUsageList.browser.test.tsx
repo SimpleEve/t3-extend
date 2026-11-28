@@ -10,6 +10,7 @@ import "~/index.css";
 
 import { render } from "../../test/render";
 import { UsageLimitsPooled } from "../components/usage/UsageLimitsPooled";
+import { useUsageCollapseStore } from "./usageCollapseStore";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 
@@ -92,11 +93,9 @@ describe("Antigravity accounts listed by machine", () => {
     );
 
     const headings = screen.container.querySelectorAll("h4");
-    expect([...headings].map((heading) => heading.textContent)).toEqual([
-      "Desk-Mini",
-      "Laptop",
-      "Desk-Mini, Laptop",
-    ]);
+    expect(
+      [...headings].map((heading) => heading.querySelector("span.truncate")?.textContent),
+    ).toEqual(["Desk-Mini", "Laptop", "Desk-Mini, Laptop"]);
     await expect.element(screen.getByText("On 2 machines")).toBeVisible();
     // Each account is listed once, under its machine.
     for (const email of ["mine@example.com", "mini@example.com", "both@example.com"]) {
@@ -121,5 +120,68 @@ describe("Antigravity accounts listed by machine", () => {
     );
     await expect.element(screen.getByText("mine@example.com")).toBeVisible();
     expect(screen.container.querySelectorAll("h4")).toHaveLength(0);
+  });
+});
+
+describe("folding Usage > Limits", () => {
+  const twoMachines = () =>
+    new Map([
+      [
+        EnvironmentId.make("env-a"),
+        environment("Laptop", [
+          antigravity([
+            { ...saved("a1", "mine@example.com", 30), current: true },
+            saved("a2", "tight@example.com", 92),
+          ]),
+        ]),
+      ],
+      [
+        EnvironmentId.make("env-b"),
+        environment("Desk-Mini", [
+          antigravity([{ ...saved("b1", "mini@example.com", 10), current: true }]),
+        ]),
+      ],
+    ]);
+  const reset = () => {
+    globalThis.localStorage.clear();
+    useUsageCollapseStore.setState({ collapsed: [] });
+  };
+
+  it("folds a provider block to its name, count and tightest window, and opens it again", async () => {
+    reset();
+    await using screen = await render(
+      <UsageLimitsPooled presentations={twoMachines()} now={now} />,
+    );
+    const toggle = screen.getByRole("button", { name: /Antigravity/ });
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect.element(screen.getByText("tight@example.com")).toBeVisible();
+
+    await toggle.click();
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.container.textContent).not.toContain("tight@example.com");
+    // The header still says how tight things are: the pooled share left, as the All accounts row had it.
+    expect(screen.container.querySelector("h2")?.textContent).toMatch(/56% left$/);
+    await expect.element(screen.getByText("3 accounts")).toBeVisible();
+
+    await toggle.click();
+    await expect.element(screen.getByText("tight@example.com")).toBeVisible();
+    reset();
+  });
+
+  it("remembers a fold in this device's storage and folds one machine group on its own", async () => {
+    reset();
+    await using screen = await render(
+      <UsageLimitsPooled presentations={twoMachines()} now={now} />,
+    );
+    await screen.getByRole("button", { name: /Laptop/ }).click();
+    expect(screen.container.textContent).not.toContain("tight@example.com");
+    await expect.element(screen.getByText("mini@example.com")).toBeVisible();
+    const stored = JSON.parse(
+      Object.keys(globalThis.localStorage)
+        .filter((key) => key.endsWith(":usage-collapsed:v1"))
+        .map((key) => globalThis.localStorage.getItem(key) ?? "null")[0] ?? "null",
+    );
+    expect(stored.collapsed).toEqual(["section:antigravity:env-a"]);
+    reset();
   });
 });
