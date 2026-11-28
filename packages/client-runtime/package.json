@@ -443,6 +443,10 @@
       "types": "./src/state/threadBookmarks.ts",
       "default": "./src/state/threadBookmarks.ts"
     },
+    "./state/petStatus": {
+      "types": "./src/state/petStatus.ts",
+      "default": "./src/state/petStatus.ts"
+    },
     "./state/thread-grouping": {
       "types": "./src/state/threadGrouping.ts",
       "default": "./src/state/threadGrouping.ts"
