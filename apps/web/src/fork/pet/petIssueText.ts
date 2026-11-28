@@ -35,9 +35,13 @@ export function describePetIssue(issue: PetPackIssue, t: Translator): string {
       return t("A file the pack names is missing{where}.", { where });
     case "pack-too-large":
       return t("The pack is larger than 20 MB.");
+    case "codex-atlas-size":
+      return t(
+        "A Codex pet sheet has 8 columns of 192×208 cells and 9 or 11 rows (1536×1872 or 1536×2288); this one is {size}{where}.",
+        { size: issue.detail ?? "?", where },
+      );
     case "invalid-atlas":
     case "atlas-size-mismatch":
-    case "codex-atlas-size":
       return t("The sprite sheet does not match the sizes in pet.json{where}.", { where });
     case "image-unreadable":
       return t("An image could not be read{where}.", { where });

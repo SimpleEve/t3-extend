@@ -28,6 +28,8 @@ export default {
     "已经装了一个叫 {name} 的宠物，要用这个替换它吗？",
   "The sprite sheet does not match the sizes in pet.json{where}.":
     "精灵图的尺寸和 pet.json 里写的对不上{where}。",
+  "A Codex pet sheet has 8 columns of 192×208 cells and 9 or 11 rows (1536×1872 or 1536×2288); this one is {size}{where}.":
+    "Codex 宠物的精灵图应是 8 列、每格 192×208，共 9 行或 11 行（1536×1872 或 1536×2288），这张是 {size}{where}。",
   "An image could not be read{where}.": "有图片读不出来{where}。",
   "An animation is set up wrongly{where}.": "有动画配置不对{where}。",
   "Built in": "内置",
