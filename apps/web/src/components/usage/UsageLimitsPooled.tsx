@@ -697,7 +697,7 @@ function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: nu
           aria-expanded={!collapsed}
           aria-controls={contentId}
           onClick={() => toggleUsageCollapsed(collapseKey)}
-          className="flex shrink-0 cursor-pointer items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="-mx-1.5 flex shrink-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <FoldChevron open={!collapsed} />
           <ProviderInstanceIcon

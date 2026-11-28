@@ -242,7 +242,7 @@ function FamilyGroup({
 
 const GROUPS_GRID = "grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-6 gap-y-1.5";
 const ROW_GRID =
-  "grid gap-x-6 gap-y-1.5 px-3 py-2 @2xl/accounts:grid-cols-[16rem_minmax(0,1fr)] @2xl/accounts:items-center";
+  "grid gap-x-6 gap-y-1.5 px-3 py-2 @2xl/accounts:grid-cols-[18rem_minmax(0,1fr)] @2xl/accounts:items-center";
 
 function PooledRow({
   windows,
