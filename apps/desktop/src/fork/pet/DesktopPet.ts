@@ -71,6 +71,7 @@ export class DesktopPet extends Context.Service<
 
 const FULLSCREEN_POLL_MS = 3_000;
 const PAGE_RETRY_MS = 1_500;
+const REPLACE_WINDOW_MS = 5 * 60_000;
 
 const t = (source: string, params?: Readonly<Record<string, string | number>>) =>
   translate(getUiLocale(), source, params);
@@ -178,6 +179,7 @@ export const make = Effect.gen(function* () {
   let tray: Electron.Tray | null = null;
   let status: PetStatusReport = { resident: "idle", attention: 0 };
   let saving: Promise<void> = Promise.resolve();
+  let lastPicked: { readonly folder: string; readonly at: number } | null = null;
 
   const save = () => {
     const contents = `${JSON.stringify({ version: 1, settings, placements }, null, 2)}\n`;
@@ -208,6 +210,14 @@ export const make = Effect.gen(function* () {
 
   const refreshPacks = async () => {
     packList = await store.list();
+  };
+
+  /** A replaced pack that is the pet in use is drawn again from its new files. */
+  const reloadCurrentPack = async () => {
+    const pack = await loadPack(settings.petId);
+    if (pack === null) return;
+    currentPack = pack;
+    controller?.broadcast({ type: "settings", settings, pack });
   };
 
   const main = () => {
@@ -582,18 +592,38 @@ export const make = Effect.gen(function* () {
       handle(Channels.PET_GET_PACK_PREVIEW_CHANNEL, "main", ({ raw }) =>
         typeof raw === "string" ? store.preview(raw) : null,
       );
-      handle(Channels.PET_IMPORT_PACK_CHANNEL, "main", async (): Promise<PetImportResult> => {
-        const picked = await runPromise(
-          dialog.pickFolder({
-            owner: Option.fromNullishOr(main()),
-            defaultPath: Option.none(),
-          }),
-        ).catch(() => Option.none<string>());
-        if (Option.isNone(picked)) return { ok: false, reason: "cancelled" };
-        const result = await store.importFolder(picked.value);
-        if (result.ok) await refreshPacks();
-        return result;
-      });
+      handle(
+        Channels.PET_IMPORT_PACK_CHANNEL,
+        "main",
+        async ({ raw }): Promise<PetImportResult> => {
+          const replace =
+            typeof raw === "object" &&
+            raw !== null &&
+            (raw as { replace?: unknown }).replace === true;
+          let folder: string | null = null;
+          if (replace && lastPicked !== null && Date.now() - lastPicked.at < REPLACE_WINDOW_MS) {
+            folder = lastPicked.folder;
+          }
+          if (folder === null) {
+            const picked = await runPromise(
+              dialog.pickFolder({
+                owner: Option.fromNullishOr(main()),
+                defaultPath: Option.none(),
+              }),
+            ).catch(() => Option.none<string>());
+            if (Option.isNone(picked)) return { ok: false, reason: "cancelled" };
+            folder = picked.value;
+          }
+          lastPicked = { folder, at: Date.now() };
+          const result = await store.importFolder(folder, { replace });
+          if (result.ok) {
+            lastPicked = null;
+            await refreshPacks();
+            if (settings.petId === result.pack.manifest.id) await reloadCurrentPack();
+          }
+          return result;
+        },
+      );
       handle(Channels.PET_REMOVE_PACK_CHANNEL, "main", async ({ raw }) => {
         if (typeof raw !== "string") return false;
         const removed = await store.remove(raw);
@@ -619,7 +649,11 @@ export const make = Effect.gen(function* () {
       if (currentPack !== null && currentPack.manifest.id !== settings.petId) {
         settings = { ...settings, petId: currentPack.manifest.id };
       }
-    });
+    }).pipe(
+      Effect.catchCause((cause) =>
+        logWarning("could not read the pet packs", { cause: String(cause) }),
+      ),
+    );
     controller = new PetWindowController(host, listener, { settings, placements });
     yield* installIpc;
     yield* Effect.addFinalizer(() =>

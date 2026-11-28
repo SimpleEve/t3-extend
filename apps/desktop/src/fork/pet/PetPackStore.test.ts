@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { PetPackStore } from "./PetPackStore.ts";
+import { installPack, readPackFolder } from "./petPackFs.ts";
 
 function png(width: number, height: number): Uint8Array {
   const bytes = new Uint8Array(33);
@@ -225,7 +226,7 @@ describe("PetPackStore", () => {
       ...validFiles("lion", { version: "2.0.0", sounds: { waiting: "sounds/gong.mp3" } }),
       "sounds/gong.mp3": "mp3",
     });
-    await store.importFolder(second);
+    await store.importFolder(second, { replace: true });
     const lion = (await store.list()).find((pack) => pack.manifest.id === "lion");
     expect(lion?.manifest.version).toBe("2.0.0");
     expect((await NodeFSP.readdir(NodePath.join(petsRoot, "lion"))).sort()).toEqual([
@@ -245,6 +246,134 @@ describe("PetPackStore", () => {
     expect(await store.remove("lion")).toBe(true);
     expect((await store.list()).map((pack) => pack.manifest.id)).toEqual(["asou"]);
     await expect(NodeFSP.stat(NodePath.join(petsRoot, "lion"))).rejects.toThrow();
+  });
+
+  it("ignores .DS_Store, resource forks and __MACOSX when importing and listing", async () => {
+    const source = await writePack(NodePath.join(incoming, "finder"), {
+      ...validFiles("finder-pet"),
+      ".DS_Store": "x",
+      "._spritesheet.png": "x",
+      "__MACOSX/._pet.json": "x",
+      "Thumbs.db": "x",
+    });
+    expect(await store.importFolder(source)).toMatchObject({ ok: true });
+    expect((await NodeFSP.readdir(NodePath.join(petsRoot, "finder-pet"))).sort()).toEqual([
+      "LICENSE",
+      "pet.json",
+      "spritesheet.png",
+    ]);
+    await NodeFSP.writeFile(NodePath.join(petsRoot, "finder-pet", ".DS_Store"), "x");
+    expect((await store.list()).map((pack) => pack.manifest.id)).toContain("finder-pet");
+  });
+
+  it("turns an unreadable subfolder into a refused pack instead of throwing", async () => {
+    const source = await writePack(NodePath.join(incoming, "locked"), validFiles("locked-pet"));
+    const sub = NodePath.join(source, "sounds");
+    await NodeFSP.mkdir(sub);
+    await NodeFSP.chmod(sub, 0o000);
+    try {
+      const result = await store.importFolder(source);
+      expect(result).toMatchObject({ ok: false, reason: "invalid" });
+      expect(result.ok === false && result.reason === "invalid" && result.issues[0]?.code).toBe(
+        "read-failed",
+      );
+      await NodeFSP.mkdir(NodePath.join(petsRoot, "locked-pet"), { recursive: true });
+      await NodeFSP.chmod(NodePath.join(petsRoot, "locked-pet"), 0o000);
+      expect((await store.list()).map((pack) => pack.manifest.id)).toEqual(["asou"]);
+    } finally {
+      await NodeFSP.chmod(sub, 0o755);
+      await NodeFSP.chmod(NodePath.join(petsRoot, "locked-pet"), 0o755).catch(() => undefined);
+    }
+  });
+
+  it("refuses a pack whose file turns into a link between the check and the copy", async () => {
+    const source = await writePack(NodePath.join(incoming, "swap"), validFiles("swap-pet"));
+    const checked = await readPackFolder(source, { rejectNonCommercial: false });
+    expect(checked.ok).toBe(true);
+    if (!checked.ok) return;
+    await NodeFSP.writeFile(NodePath.join(root, "outside.png"), png(256, 288));
+    await NodeFSP.rm(NodePath.join(source, "spritesheet.png"));
+    await NodeFSP.symlink(
+      NodePath.join(root, "outside.png"),
+      NodePath.join(source, "spritesheet.png"),
+    );
+    await expect(
+      installPack({
+        source,
+        petsRoot,
+        manifest: checked.inspection.manifest,
+        files: checked.files,
+        needsGeneratedLicense: false,
+        converted: false,
+      }),
+    ).rejects.toThrow(/changed while it was being imported/u);
+    expect((await NodeFSP.readdir(petsRoot)).filter((name) => name !== "asou")).toEqual([]);
+  });
+
+  it("refuses a file that grew after it was checked", async () => {
+    const source = await writePack(NodePath.join(incoming, "grow"), validFiles("grow-pet"));
+    const checked = await readPackFolder(source, { rejectNonCommercial: false });
+    if (!checked.ok) throw new Error("expected a valid pack");
+    await NodeFSP.appendFile(NodePath.join(source, "LICENSE"), "more");
+    await expect(
+      installPack({
+        source,
+        petsRoot,
+        manifest: checked.inspection.manifest,
+        files: checked.files,
+        needsGeneratedLicense: false,
+        converted: false,
+      }),
+    ).rejects.toThrow(/changed while it was being imported/u);
+  });
+
+  it("refuses a folder with too many files instead of cutting the list short", async () => {
+    const source = await writePack(NodePath.join(incoming, "many"), validFiles("many-pet"));
+    for (let index = 0; index < 205; index += 1) {
+      await NodeFSP.writeFile(NodePath.join(source, `extra-${index}.png`), "x");
+    }
+    expect(await store.importFolder(source)).toMatchObject({
+      ok: false,
+      issues: expect.arrayContaining([expect.objectContaining({ code: "too-many-files" })]),
+    });
+  });
+
+  it("asks before replacing an imported pack with the same id", async () => {
+    const first = await writePack(
+      NodePath.join(incoming, "v1"),
+      validFiles("lion", { version: "1.0.0" }),
+    );
+    await store.importFolder(first);
+    const second = await writePack(
+      NodePath.join(incoming, "v2"),
+      validFiles("lion", { version: "2.0.0" }),
+    );
+    expect(await store.importFolder(second)).toMatchObject({
+      ok: false,
+      reason: "exists",
+      existing: { manifest: { version: "1.0.0" } },
+      incoming: { manifest: { version: "2.0.0" } },
+    });
+    expect((await store.list()).find((pack) => pack.manifest.id === "lion")?.manifest.version).toBe(
+      "1.0.0",
+    );
+    expect(await store.importFolder(second, { replace: true })).toMatchObject({ ok: true });
+    expect((await store.list()).find((pack) => pack.manifest.id === "lion")?.manifest.version).toBe(
+      "2.0.0",
+    );
+  });
+
+  it("looks packs up from the last scan until a pack is imported or removed", async () => {
+    const source = await writePack(NodePath.join(incoming, "lion"), validFiles("lion"));
+    await store.importFolder(source);
+    expect(await store.load("lion")).not.toBeNull();
+    // Breaking the pack's manifest on disk is not seen by a lookup that reuses the scan...
+    await NodeFSP.writeFile(NodePath.join(petsRoot, "lion", "pet.json"), "{");
+    expect(await store.file("lion", "pet.json")).toBeNull();
+    expect(await store.load("lion")).not.toBeNull();
+    // ...but the settings page's list rescans, and the broken pack drops out.
+    expect((await store.list()).map((pack) => pack.manifest.id)).toEqual(["asou"]);
+    expect(await store.load("lion")).toBeNull();
   });
 
   it("serves only the files a manifest names", async () => {

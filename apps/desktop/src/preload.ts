@@ -168,7 +168,7 @@ contextBridge.exposeInMainWorld(PetChannels.PET_BRIDGE_GLOBAL, {
   updateSettings: (patch) => petInvoke(PetChannels.PET_UPDATE_SETTINGS_CHANNEL, patch),
   listPacks: () => petInvoke(PetChannels.PET_LIST_PACKS_CHANNEL),
   getPackPreview: (petId) => petInvoke(PetChannels.PET_GET_PACK_PREVIEW_CHANNEL, petId),
-  importPack: () => petInvoke(PetChannels.PET_IMPORT_PACK_CHANNEL),
+  importPack: (options) => petInvoke(PetChannels.PET_IMPORT_PACK_CHANNEL, options),
   removePack: (petId) => petInvoke(PetChannels.PET_REMOVE_PACK_CHANNEL, petId),
   onSettingsChanged: (listener) => {
     const wrapped = (_event: Electron.IpcRendererEvent, settings: PetSettings) =>

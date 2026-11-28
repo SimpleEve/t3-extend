@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Only a folder name is taken from a path.
+// @effect-diagnostics nodeBuiltinImport:off -- Packs are plain folders: paths are joined and folder times are read.
 // fork: desktop pet. The packs the app can offer: the one built in, and those the user imported.
 import type {
   PetImportResult,
@@ -6,6 +6,8 @@ import type {
   PetPackOrigin,
   PetPackPayload,
 } from "@t3tools/shared/desktopPet";
+import type { PetManifest } from "@t3tools/shared/petPack";
+import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
 import {
@@ -21,9 +23,24 @@ interface PackLocation {
   readonly origin: PetPackOrigin;
 }
 
+interface ReadPack {
+  readonly location: PackLocation;
+  readonly manifest: PetManifest;
+}
+
+async function mtimeOf(folder: string | null): Promise<number> {
+  if (folder === null) return 0;
+  try {
+    return (await NodeFSP.stat(folder)).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
 export class PetPackStore {
   private readonly builtinRoot: string | null;
   private readonly petsRoot: string;
+  private cache: { readonly signature: string; readonly packs: readonly ReadPack[] } | null = null;
 
   /** `builtinRoot` holds one folder per built-in pack; it is read-only and may be missing in tests. */
   constructor(builtinRoot: string | null, petsRoot: string) {
@@ -47,31 +64,44 @@ export class PetPackStore {
   }
 
   /** A pack that fails the rules is left out rather than failing the list. */
-  private async read(location: PackLocation) {
-    const result = await readPackFolder(location.folder, {
-      rejectNonCommercial: location.origin === "builtin",
-    });
-    return result.ok ? { location, manifest: result.inspection.manifest } : null;
-  }
-
-  async list(): Promise<PetPackInfo[]> {
-    const packs: PetPackInfo[] = [];
+  private async scan(): Promise<ReadPack[]> {
+    const packs: ReadPack[] = [];
     const seen = new Set<string>();
     for (const location of await this.locations()) {
-      const read = await this.read(location);
-      if (read === null || seen.has(read.manifest.id)) continue;
-      seen.add(read.manifest.id);
-      packs.push({ origin: location.origin, manifest: read.manifest });
+      const result = await readPackFolder(location.folder, {
+        rejectNonCommercial: location.origin === "builtin",
+      });
+      if (!result.ok || seen.has(result.inspection.manifest.id)) continue;
+      seen.add(result.inspection.manifest.id);
+      packs.push({ location, manifest: result.inspection.manifest });
     }
     return packs;
   }
 
-  private async find(id: string) {
-    for (const location of await this.locations()) {
-      const read = await this.read(location);
-      if (read?.manifest.id === id) return read;
+  /**
+   * Looking a pack up must not re-read every pack, so the last scan is reused until a pack is
+   * imported or removed, or until a pets folder changes underneath it. `fresh` rescans for the
+   * settings page, which also picks up folders the user dropped in by hand.
+   */
+  private async scanned(fresh: boolean): Promise<readonly ReadPack[]> {
+    const signature = `${await mtimeOf(this.builtinRoot)}|${await mtimeOf(this.petsRoot)}`;
+    if (!fresh && this.cache !== null && this.cache.signature === signature) {
+      return this.cache.packs;
     }
-    return null;
+    const packs = await this.scan();
+    this.cache = { signature, packs };
+    return packs;
+  }
+
+  async list(): Promise<PetPackInfo[]> {
+    return (await this.scanned(true)).map(({ location, manifest }) => ({
+      origin: location.origin,
+      manifest,
+    }));
+  }
+
+  private async find(id: string) {
+    return (await this.scanned(false)).find((pack) => pack.manifest.id === id) ?? null;
   }
 
   async load(id: string): Promise<PetPackPayload | null> {
@@ -104,19 +134,31 @@ export class PetPackStore {
     return sheet === null ? null : { bytes: sheet, isSheet: true };
   }
 
-  /** Checks a folder and, when it passes, copies it in. The folder itself is never written. */
-  async importFolder(source: string): Promise<PetImportResult> {
+  /**
+   * Checks a folder and, when it passes, copies it in. The folder itself is never written. An
+   * imported pack with the same id is only replaced when `replace` is set.
+   */
+  async importFolder(
+    source: string,
+    options: { readonly replace?: boolean } = {},
+  ): Promise<PetImportResult> {
     const result = await readPackFolder(source, { rejectNonCommercial: false });
     if (!result.ok) return { ok: false, reason: "invalid", issues: result.issues };
     const { manifest, origin, needsGeneratedLicense } = result.inspection;
-    const builtinIds = (await this.list())
-      .filter((pack) => pack.origin === "builtin")
-      .map((pack) => pack.manifest.id);
-    if (builtinIds.includes(manifest.id)) {
+    const existing = (await this.scanned(true)).find((pack) => pack.manifest.id === manifest.id);
+    if (existing?.location.origin === "builtin") {
       return {
         ok: false,
         reason: "invalid",
         issues: [{ code: "id-reserved", path: "id", detail: manifest.id }],
+      };
+    }
+    if (existing !== undefined && options.replace !== true) {
+      return {
+        ok: false,
+        reason: "exists",
+        existing: { origin: "community", manifest: existing.manifest },
+        incoming: { origin: "community", manifest },
       };
     }
     try {
@@ -134,6 +176,8 @@ export class PetPackStore {
         reason: "error",
         message: error instanceof Error ? error.message : String(error),
       };
+    } finally {
+      this.cache = null;
     }
     return { ok: true, pack: { origin: "community", manifest } };
   }
@@ -142,6 +186,8 @@ export class PetPackStore {
   async remove(id: string): Promise<boolean> {
     const found = await this.find(id);
     if (found === null || found.location.origin !== "community") return false;
-    return removePackFolder(this.petsRoot, NodePath.basename(found.location.folder));
+    const removed = await removePackFolder(this.petsRoot, NodePath.basename(found.location.folder));
+    this.cache = null;
+    return removed;
   }
 }

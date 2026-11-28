@@ -116,6 +116,18 @@ describe("validatePetPackFiles", () => {
     ]);
   });
 
+  it("ignores folder-browser leftovers instead of counting or rejecting them", () => {
+    const files = [
+      { path: "pet.json", size: 1 },
+      { path: "LICENSE", size: 1 },
+      { path: ".DS_Store", size: PET_PACK_MAX_BYTES },
+      { path: "__MACOSX/._pet.json", size: 10 },
+      { path: "sounds/._gong.mp3", size: 10 },
+      { path: "Thumbs.db", size: 10 },
+    ];
+    expect(validatePetPackFiles(files, { requireLicenseFile: true })).toEqual([]);
+  });
+
   it("rejects a pack with no pet.json", () => {
     const issues = validatePetPackFiles([{ path: "LICENSE", size: 1 }], {
       requireLicenseFile: true,
@@ -248,6 +260,19 @@ describe("inspectPetPack", () => {
       packInput({ imageSizes: { "spritesheet.webp": { width: 1536, height: 2000 } } }),
     );
     expect(codes(result)).toEqual(["atlas-size-mismatch"]);
+  });
+
+  it("rejects a sheet that would decode to too many pixels", () => {
+    const grid = [32, 64];
+    const result = inspectPetPack(
+      packInput({
+        manifestJson: manifestJson({
+          atlas: { image: "spritesheet.webp", cell: [1024, 1024], grid },
+        }),
+        imageSizes: { "spritesheet.webp": { width: 32768, height: 65536 } },
+      }),
+    );
+    expect(codes(result)).toEqual(["image-too-large"]);
   });
 
   it("rejects an unreadable sheet", () => {

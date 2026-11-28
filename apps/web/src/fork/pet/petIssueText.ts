@@ -41,6 +41,12 @@ export function describePetIssue(issue: PetPackIssue, t: Translator): string {
       return t("The sprite sheet does not match the sizes in pet.json{where}.", { where });
     case "image-unreadable":
       return t("An image could not be read{where}.", { where });
+    case "image-too-large":
+      return t("An image is too large to load safely{where}.", { where });
+    case "too-many-files":
+      return t("The folder has too many files to be a pet pack.");
+    case "read-failed":
+      return t("The folder could not be read{where}.", { where });
     case "state-out-of-range":
     case "state-invalid":
     case "durations-mismatch":

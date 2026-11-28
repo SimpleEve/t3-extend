@@ -5,6 +5,8 @@ import type { PetImageSize } from "./petImageSize.ts";
 
 const PET_FORMAT = "t3pet/1";
 export const PET_PACK_MAX_BYTES = 20 * 1024 * 1024;
+/** A 20 MiB PNG can decode to gigabytes; an image over this many pixels is refused outright. */
+const PET_IMAGE_MAX_PIXELS = 64_000_000;
 
 /** Animation states the app can ask for. The first nine match the rows of a Codex sprite sheet. */
 const PET_BASE_STATES = [
@@ -87,6 +89,9 @@ export type PetPackIssueCode =
   | "orb-invalid"
   | "reaction-invalid"
   | "id-reserved"
+  | "image-too-large"
+  | "too-many-files"
+  | "read-failed"
   | "codex-atlas-size";
 
 export interface PetPackIssue {
@@ -169,6 +174,17 @@ export interface PetPackFile {
   readonly size: number;
 }
 
+const JUNK_FILE_NAMES: ReadonlySet<string> = new Set([".ds_store", "__macosx", "thumbs.db"]);
+
+/** Folder-browser leftovers (`.DS_Store`, `._x`, `__MACOSX`, `Thumbs.db`) are not part of a pack. */
+export function isPetPackJunkName(name: string): boolean {
+  return JUNK_FILE_NAMES.has(name.toLowerCase()) || name.startsWith("._");
+}
+
+function isJunkPackPath(path: string): boolean {
+  return path.split("/").some(isPetPackJunkName);
+}
+
 function isLicenseFile(path: string): boolean {
   return (LICENSE_FILE_NAMES as readonly string[]).includes(path);
 }
@@ -183,6 +199,7 @@ export function validatePetPackFiles(
   let hasManifest = false;
   let hasLicense = false;
   for (const file of files) {
+    if (isJunkPackPath(file.path)) continue;
     total += file.size;
     if (!isSafePackPath(file.path)) {
       issues.push({ code: "unsafe-path", path: file.path });
@@ -559,7 +576,9 @@ function checkReferencedFiles(
 
   const atlasSize = input.imageSizes[manifest.atlas.image];
   if (present.has(manifest.atlas.image)) {
-    if (!atlasSize) {
+    if (atlasSize && atlasSize.width * atlasSize.height > PET_IMAGE_MAX_PIXELS) {
+      issues.push({ code: "image-too-large", path: manifest.atlas.image });
+    } else if (!atlasSize) {
       issues.push({ code: "image-unreadable", path: manifest.atlas.image });
     } else {
       const [cellW, cellH] = manifest.atlas.cell;
@@ -575,7 +594,9 @@ function checkReferencedFiles(
   }
   if (manifest.orb && present.has(manifest.orb.image)) {
     const orbSize = input.imageSizes[manifest.orb.image];
-    if (!orbSize) {
+    if (orbSize && orbSize.width * orbSize.height > PET_IMAGE_MAX_PIXELS) {
+      issues.push({ code: "image-too-large", path: manifest.orb.image });
+    } else if (!orbSize) {
       issues.push({ code: "image-unreadable", path: manifest.orb.image });
     } else {
       const [cellW, cellH] = manifest.orb.cell;

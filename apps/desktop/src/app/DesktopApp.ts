@@ -466,7 +466,12 @@ const startup = Effect.gen(function* () {
     Effect.catchCause((cause) => fatalStartupCause("bootstrap", cause)),
   );
   // fork: the pet's windows load the app pages, so they come after the backend and main window.
-  yield* (yield* DesktopPet.DesktopPet).start;
+  // fork: a pet that cannot start must not take the app down with it.
+  yield* (yield* DesktopPet.DesktopPet).start.pipe(
+    Effect.catchCause((cause) =>
+      logBootstrapWarning("the desktop pet could not start", { cause: String(cause) }),
+    ),
+  );
 }).pipe(Effect.withSpan("desktop.startup"));
 
 const scopedProgram = Effect.scoped(

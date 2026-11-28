@@ -1,12 +1,14 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Pack folders are plain directory trees read and copied with Node's fs.
 // fork: desktop pet. Reads a pet pack from a folder and installs one into the app's pets folder.
 // The source folder is only ever read: importing a Codex pack never touches ~/.codex.
+import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
 import { readPetImageSize, type PetImageSize } from "@t3tools/shared/petImageSize";
 import {
   inspectPetPack,
+  isPetPackJunkName,
   type PetManifest,
   type PetPackFile,
   type PetPackInspection,
@@ -42,7 +44,13 @@ async function listFiles(
   const walk = async (directory: string, prefix: string, depth: number) => {
     const entries = await NodeFSP.readdir(directory, { withFileTypes: true });
     for (const entry of entries) {
-      if (files.length + rejected.length >= MAX_ENTRIES) return;
+      if (isPetPackJunkName(entry.name)) continue;
+      if (files.length + rejected.length >= MAX_ENTRIES) {
+        if (!rejected.some((issue) => issue.code === "too-many-files")) {
+          rejected.push({ code: "too-many-files" });
+        }
+        return;
+      }
       const relative = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
       const full = NodePath.join(directory, entry.name);
       if (entry.isSymbolicLink() || (!entry.isFile() && !entry.isDirectory())) {
@@ -70,11 +78,32 @@ async function readHeader(file: string): Promise<Uint8Array> {
   }
 }
 
-/** Reads and checks a pack folder with the same rules whether it is built in or imported. */
+/**
+ * Reads and checks a pack folder with the same rules whether it is built in or imported. A
+ * folder that cannot be read (no permission, a file vanishing mid-read) is a refused pack, never
+ * a thrown error: one bad folder must not stop the app from starting.
+ */
 export async function readPackFolder(
   folder: string,
   options: ReadPackOptions,
 ): Promise<ReadPackResult> {
+  try {
+    return await checkPackFolder(folder, options);
+  } catch (error) {
+    return {
+      ok: false,
+      issues: [
+        {
+          code: "read-failed",
+          path: NodePath.basename(folder),
+          detail: error instanceof Error ? error.message : String(error),
+        },
+      ],
+    };
+  }
+}
+
+async function checkPackFolder(folder: string, options: ReadPackOptions): Promise<ReadPackResult> {
   const { files, rejected } = await listFiles(folder);
   let manifestJson: unknown;
   if (files.some((file) => file.path === "pet.json")) {
@@ -121,6 +150,27 @@ export async function readPackFile(
   }
 }
 
+/**
+ * Reads a file that was checked earlier, refusing it if it has since become a link or changed
+ * size. Opening without following links and checking the opened file closes the gap between the
+ * check and the copy.
+ */
+async function readCheckedFile(file: string, expected: PetPackFile): Promise<Uint8Array> {
+  const changed = () => new Error(`${expected.path} changed while it was being imported.`);
+  if (!(await NodeFSP.lstat(file)).isFile()) throw changed();
+  const handle = await NodeFSP.open(
+    file,
+    NodeFS.constants.O_RDONLY | (NodeFS.constants.O_NOFOLLOW ?? 0),
+  );
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size !== expected.size) throw changed();
+    return new Uint8Array(await handle.readFile());
+  } finally {
+    await handle.close();
+  }
+}
+
 function insideFolder(parent: string, child: string): boolean {
   const relative = NodePath.relative(parent, child);
   return relative !== "" && !relative.startsWith("..") && !NodePath.isAbsolute(relative);
@@ -149,7 +199,10 @@ export async function installPack(input: {
       const to = NodePath.join(staging, file.path);
       if (!insideFolder(staging, to)) throw new Error("Pack file escapes the staging folder.");
       await NodeFSP.mkdir(NodePath.dirname(to), { recursive: true });
-      await NodeFSP.copyFile(NodePath.join(input.source, file.path), to);
+      await NodeFSP.writeFile(
+        to,
+        await readCheckedFile(NodePath.join(input.source, file.path), file),
+      );
     }
     if (input.converted) {
       await NodeFSP.writeFile(

@@ -21,6 +21,11 @@ export default {
   "A file has the wrong type{where}.": "有文件类型不对{where}。",
   "A file the pack names is missing{where}.": "pet.json 提到的文件在包里找不到{where}。",
   "The pack is larger than 20 MB.": "包超过了 20 MB。",
+  "An image is too large to load safely{where}.": "有图片太大，无法安全加载{where}。",
+  "The folder has too many files to be a pet pack.": "文件夹里的文件太多，不像宠物包。",
+  "The folder could not be read{where}.": "无法读取这个文件夹{where}。",
+  "A pet named {name} is already installed. Replace it with this one?":
+    "已经装了一个叫 {name} 的宠物，要用这个替换它吗？",
   "The sprite sheet does not match the sizes in pet.json{where}.":
     "精灵图的尺寸和 pet.json 里写的对不上{where}。",
   "An image could not be read{where}.": "有图片读不出来{where}。",

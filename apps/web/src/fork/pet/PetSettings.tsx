@@ -203,6 +203,10 @@ export function PetSettings() {
   const pet = usePetSettings();
   const [importIssues, setImportIssues] = useState<readonly PetPackIssue[] | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [replaceAsk, setReplaceAsk] = useState<{
+    readonly existing: PetPackInfo;
+    readonly incoming: PetPackInfo;
+  } | null>(null);
 
   if (!pet.available) {
     return (
@@ -217,16 +221,22 @@ export function PetSettings() {
   if (settings === null) return <SettingsPageContainer>{null}</SettingsPageContainer>;
 
   const bridge = getPetBridge();
-  const importPack = async () => {
+  const importPack = async (options?: { readonly replace?: boolean }) => {
     setImportIssues(null);
     setImportError(null);
-    const result = await bridge?.importPack();
+    setReplaceAsk(null);
+    const result = await bridge?.importPack(options).catch((error: unknown) => ({
+      ok: false as const,
+      reason: "error" as const,
+      message: error instanceof Error ? error.message : String(error),
+    }));
     if (result === undefined || result.ok) {
       await pet.refreshPacks();
       return;
     }
     if (result.reason === "invalid") setImportIssues(result.issues);
     else if (result.reason === "error") setImportError(result.message);
+    else if (result.reason === "exists") setReplaceAsk(result);
   };
   const removePack = async (id: string) => {
     await bridge?.removePack(id);
@@ -351,6 +361,23 @@ export function PetSettings() {
                 </li>
               ))}
             </ul>
+          </div>
+        ) : null}
+        {replaceAsk !== null ? (
+          <div role="alert" className="space-y-2 px-4 pb-3 text-sm">
+            <p>
+              {t("A pet named {name} is already installed. Replace it with this one?", {
+                name: pickPetText(replaceAsk.existing.manifest.name, getUiLocale()),
+              })}
+            </p>
+            <div className="flex gap-2">
+              <Button size="xs" onClick={() => void importPack({ replace: true })}>
+                {t("Replace")}
+              </Button>
+              <Button size="xs" variant="outline" onClick={() => setReplaceAsk(null)}>
+                {t("Cancel")}
+              </Button>
+            </div>
           </div>
         ) : null}
         {importError !== null ? (

@@ -90,6 +90,13 @@ export interface PetPackPayload extends PetPackInfo {
 export type PetImportResult =
   | { readonly ok: true; readonly pack: PetPackInfo }
   | { readonly ok: false; readonly reason: "cancelled" }
+  /** An imported pack with this id is already installed; confirm before replacing it. */
+  | {
+      readonly ok: false;
+      readonly reason: "exists";
+      readonly existing: PetPackInfo;
+      readonly incoming: PetPackInfo;
+    }
   | { readonly ok: false; readonly reason: "invalid"; readonly issues: readonly PetPackIssue[] }
   | { readonly ok: false; readonly reason: "error"; readonly message: string };
 
@@ -157,7 +164,11 @@ export interface PetBridge {
   readonly getPackPreview: (
     petId: string,
   ) => Promise<{ readonly bytes: Uint8Array; readonly isSheet: boolean } | null>;
-  readonly importPack: () => Promise<PetImportResult>;
+  /**
+   * Picks a folder and imports it. `replace` answers an `exists` result: it imports the folder
+   * picked a moment ago again over the installed pack, without asking for a folder a second time.
+   */
+  readonly importPack: (options?: { readonly replace?: boolean }) => Promise<PetImportResult>;
   readonly removePack: (petId: string) => Promise<boolean>;
   readonly onSettingsChanged: (listener: (settings: PetSettings) => void) => () => void;
 }
