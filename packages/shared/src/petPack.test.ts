@@ -525,8 +525,8 @@ describe("readPetImageSize", () => {
   });
 });
 
-describe("built-in Asou pack", () => {
-  const dir = new URL("../../../apps/desktop/resources/pets/asou/", import.meta.url);
+describe.each(["asou", "floppy-guardian", "retro-computer"])("built-in %s pack", (id) => {
+  const dir = new URL(`../../../apps/desktop/resources/pets/${id}/`, import.meta.url);
   const read = (name: string) => NodeFS.readFileSync(new URL(name, dir));
 
   it("passes the same checks as any imported pack, and refuses non-commercial terms", () => {
@@ -545,6 +545,7 @@ describe("built-in Asou pack", () => {
     });
     expect(result).toMatchObject({ ok: true, origin: "t3pet" });
     if (!result.ok) return;
+    expect(result.manifest.id).toBe(id);
     expect(result.manifest.license.assets).toBe("CC-BY-4.0");
     const states = resolvePetStates(result.manifest);
     expect(states.sleep).toMatchObject({ source: "pack", row: 9 });

@@ -1,0 +1,103 @@
+{
+  "format": "t3pet/1",
+  "id": "floppy-guardian",
+  "version": "0.1.0",
+  "name": {
+    "default": "Floppy Guardian",
+    "zh-CN": "软盘守卫"
+  },
+  "description": {
+    "default": "A little floppy disk that guards your agents' work.",
+    "zh-CN": "软盘守卫，替你守着 agent 的活儿。"
+  },
+  "author": {
+    "name": "T3 Extend"
+  },
+  "license": {
+    "assets": "CC-BY-4.0"
+  },
+  "atlas": {
+    "image": "spritesheet.webp",
+    "cell": [192, 208],
+    "grid": [8, 12],
+    "pixelArt": true
+  },
+  "states": {
+    "idle": {
+      "row": 0,
+      "frames": 6,
+      "loop": true,
+      "durations": [260, 200, 260, 120, 120, 320]
+    },
+    "move-right": {
+      "row": 1,
+      "frames": 8,
+      "fps": 10,
+      "loop": true
+    },
+    "move-left": {
+      "row": 2,
+      "frames": 8,
+      "fps": 10,
+      "loop": true
+    },
+    "greet": {
+      "row": 3,
+      "frames": 4,
+      "fps": 8,
+      "loop": false
+    },
+    "jump": {
+      "row": 4,
+      "frames": 6,
+      "fps": 10,
+      "loop": false
+    },
+    "failed": {
+      "row": 5,
+      "frames": 8,
+      "fps": 9,
+      "loop": false
+    },
+    "waiting": {
+      "row": 6,
+      "frames": 6,
+      "fps": 8,
+      "loop": true
+    },
+    "working": {
+      "row": 7,
+      "frames": 6,
+      "fps": 10,
+      "loop": true
+    },
+    "review": {
+      "row": 8,
+      "frames": 6,
+      "fps": 8,
+      "loop": true
+    },
+    "sleep": {
+      "row": 9,
+      "frames": 4,
+      "fps": 4,
+      "loop": true
+    },
+    "drag": {
+      "row": 10,
+      "frames": 4,
+      "fps": 10,
+      "loop": true
+    },
+    "peek": {
+      "row": 11,
+      "frames": 4,
+      "fps": 6,
+      "loop": true
+    }
+  },
+  "reactions": {
+    "click": "greet",
+    "doubleClick": "greet"
+  }
+}
