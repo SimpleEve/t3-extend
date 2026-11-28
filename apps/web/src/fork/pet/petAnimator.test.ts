@@ -1,7 +1,12 @@
 import { parsePetManifest, resolvePetStates } from "@t3tools/shared/petPack";
 import { describe, expect, it } from "vite-plus/test";
 
-import { PET_SLEEP_AFTER_MS, PetAnimator, type PetFrame } from "./petAnimator.ts";
+import {
+  PET_FREEZE_AFTER_MS,
+  PET_SLEEP_AFTER_MS,
+  PetAnimator,
+  type PetFrame,
+} from "./petAnimator.ts";
 
 function table(states: Record<string, unknown> = {}) {
   const parsed = parsePetManifest({
@@ -38,14 +43,19 @@ function setup(states?: Record<string, unknown>) {
     },
     table(states),
   );
-  const live = () => timers.filter((timer) => !timer.cancelled);
+  const live = () => timers.filter((timer) => !timer.cancelled && timer.ms !== PET_FREEZE_AFTER_MS);
+  const freeze = () => timers.find((timer) => !timer.cancelled && timer.ms === PET_FREEZE_AFTER_MS);
+  const fire = (timer: { run: () => void; cancelled: boolean }) => {
+    timer.cancelled = true;
+    timer.run();
+  };
   const tick = () => {
     const next = live()[0];
     if (!next) throw new Error("no timer");
     next.cancelled = true;
     next.run();
   };
-  return { animator, frames, timers, live, tick };
+  return { animator, frames, timers, live, freeze, fire, tick };
 }
 
 describe("PetAnimator", () => {
@@ -221,5 +231,117 @@ describe("PetAnimator", () => {
     expect(review.animator.state).toBe("jump");
     finish(review);
     expect(review.animator.state).toBe("review");
+  });
+
+  describe("stopping on a still frame", () => {
+    it("stops on the first frame, with no timer left, once a state has played for a while", () => {
+      const t = setup();
+      t.animator.start();
+      t.tick();
+      t.tick();
+      expect(t.frames.at(-1)).toEqual({ row: 0, column: 2 });
+      t.fire(t.freeze()!);
+      expect(t.frames.at(-1)).toEqual({ row: 0, column: 0 });
+      expect(t.live()).toHaveLength(0);
+      expect(t.freeze()).toBeUndefined();
+    });
+
+    it("does not stop a one-shot or a held motion state", () => {
+      const t = setup();
+      t.animator.start();
+      t.animator.hold("move-right");
+      expect(t.freeze()).toBeUndefined();
+      t.animator.release();
+      t.animator.react("jump");
+      expect(t.freeze()).toBeUndefined();
+    });
+
+    it("leaves a state resting on its last frame alone", () => {
+      const t = setup();
+      t.animator.setResident("failed");
+      t.animator.start();
+      t.tick();
+      expect(t.live()).toHaveLength(0);
+      t.fire(t.freeze()!);
+      expect(t.frames.at(-1)).toEqual({ row: 5, column: 1 });
+    });
+
+    it("starts counting again when the state changes", () => {
+      const t = setup();
+      t.animator.start();
+      const first = t.freeze()!;
+      t.animator.setResident("working");
+      expect(first.cancelled).toBe(true);
+      expect(t.freeze()).toBeDefined();
+      t.fire(t.freeze()!);
+      expect(t.live()).toHaveLength(0);
+      t.animator.setResident("idle");
+      expect(t.live()).toHaveLength(1);
+      expect(t.freeze()).toBeDefined();
+    });
+
+    it("moves again on wake, from the first frame, and counts again", () => {
+      const t = setup();
+      t.animator.start();
+      t.fire(t.freeze()!);
+      t.animator.wake();
+      expect(t.live()).toHaveLength(1);
+      expect(t.freeze()).toBeDefined();
+      t.tick();
+      expect(t.frames.at(-1)).toEqual({ row: 0, column: 1 });
+    });
+
+    it("plays on for a reaction, a drag, and a restart", () => {
+      const t = setup();
+      t.animator.start();
+      t.fire(t.freeze()!);
+      t.animator.react("jump");
+      expect(t.animator.state).toBe("jump");
+      expect(t.live()).toHaveLength(1);
+
+      const dragged = setup();
+      dragged.animator.start();
+      dragged.fire(dragged.freeze()!);
+      dragged.animator.hold("drag");
+      expect(dragged.animator.state).toBe("drag");
+      expect(dragged.live()).toHaveLength(1);
+
+      const restarted = setup();
+      restarted.animator.start();
+      restarted.fire(restarted.freeze()!);
+      restarted.animator.stop();
+      restarted.animator.start();
+      expect(restarted.live()).toHaveLength(1);
+      expect(restarted.freeze()).toBeDefined();
+    });
+
+    it("stops a dozing pet on its sleep animation too, and wake gets it up", () => {
+      const t = setup({ sleep: { row: 9, frames: 2, durations: [200, 200] } });
+      t.animator.start();
+      t.fire(t.live().find((timer) => timer.ms === PET_SLEEP_AFTER_MS)!);
+      expect(t.animator.state).toBe("sleep");
+      t.fire(t.freeze()!);
+      expect(t.frames.at(-1)).toEqual({ row: 9, column: 0 });
+      expect(t.live().some((timer) => timer.ms === PET_SLEEP_AFTER_MS)).toBe(false);
+      t.animator.wake();
+      expect(t.animator.state).toBe("idle");
+      expect(t.live().some((timer) => timer.ms === PET_SLEEP_AFTER_MS)).toBe(true);
+      expect(t.freeze()).toBeDefined();
+    });
+
+    it("keeps the first frame under reduced motion and never arms the stop", () => {
+      const t = setup();
+      t.animator.setStill(true);
+      t.animator.start();
+      expect(t.freeze()).toBeUndefined();
+      t.animator.wake();
+      expect(t.live()).toHaveLength(0);
+    });
+
+    it("does nothing on wake while hidden", () => {
+      const t = setup();
+      t.animator.wake();
+      expect(t.timers).toEqual([]);
+    });
   });
 });

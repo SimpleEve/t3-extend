@@ -1,7 +1,9 @@
 // @effect-diagnostics globalTimers:off -- The animator takes its timers from the caller.
 // fork: desktop pet. Plays a pack's states one frame at a time. It sets a timer for the next
 // frame and draws only when the frame changes, so a still pet costs nothing and a hidden or
-// reduced-motion pet never wakes up.
+// reduced-motion pet never wakes up. Every presented frame costs the window a fixed amount of CPU
+// whatever it shows, so a state that has gone on for a while with nothing happening stops on its
+// first frame and its timers, until something wakes the pet.
 import type { PetStateId, ResolvedPetState } from "@t3tools/shared/petPack";
 
 export interface PetFrame {
@@ -19,6 +21,12 @@ export type PetStateTable = Readonly<Record<PetStateId, ResolvedPetState>>;
 /** Idle this long and the pet dozes off, when its pack has a sleep animation of its own. */
 export const PET_SLEEP_AFTER_MS = 60_000;
 
+/** A state that has played this long unchanged stops on its first frame. */
+export const PET_FREEZE_AFTER_MS = 30_000;
+
+/** States that move the window or follow the pointer; they never stop on their own. */
+const MOTION_STATES: ReadonlySet<PetStateId> = new Set(["move-left", "move-right", "drag"]);
+
 export class PetAnimator {
   private readonly host: PetAnimatorHost;
   private table: PetStateTable;
@@ -30,6 +38,8 @@ export class PetAnimator {
   private still = false;
   private cancelFrame: (() => void) | null = null;
   private cancelSleep: (() => void) | null = null;
+  private cancelFreeze: (() => void) | null = null;
+  private frozen = false;
   private drawn: string | null = null;
 
   constructor(host: PetAnimatorHost, table: PetStateTable) {
@@ -70,6 +80,19 @@ export class PetAnimator {
     this.begin(this.pickResident(), false);
   }
 
+  /**
+   * Call when the user pays attention to the pet (the pointer comes onto it, a press). A pet that
+   * stopped starts moving again, a dozing one wakes, and the wait for both begins again.
+   */
+  wake(): void {
+    if (!this.running) return;
+    const dozing = this.sleeping && !this.oneShot;
+    this.armSleep();
+    if (dozing) this.begin(this.pickResident(), false);
+    else if (this.frozen) this.begin(this.active, this.oneShot);
+    else this.armFreeze();
+  }
+
   setStill(still: boolean): void {
     if (this.still === still) return;
     this.still = still;
@@ -95,6 +118,9 @@ export class PetAnimator {
     this.cancelFrame = null;
     this.cancelSleep?.();
     this.cancelSleep = null;
+    this.cancelFreeze?.();
+    this.cancelFreeze = null;
+    this.frozen = false;
   }
 
   private pickResident(): PetStateId {
@@ -121,11 +147,37 @@ export class PetAnimator {
   private begin(state: PetStateId, oneShot: boolean): void {
     this.cancelFrame?.();
     this.cancelFrame = null;
+    this.frozen = false;
     this.active = state;
     this.oneShot = oneShot;
     this.frameIndex = 0;
     if (!this.running) return;
     this.showFrame();
+    this.armFreeze();
+  }
+
+  private armFreeze(): void {
+    this.cancelFreeze?.();
+    this.cancelFreeze = null;
+    if (!this.running || this.still || this.oneShot || MOTION_STATES.has(this.active)) return;
+    this.cancelFreeze = this.host.setTimer(() => {
+      this.cancelFreeze = null;
+      // A state that already rests on its last frame has no timer left and needs no stopping.
+      if (this.cancelFrame === null) return;
+      this.cancelFrame();
+      this.cancelFrame = null;
+      this.frozen = true;
+      this.frameIndex = 0;
+      this.showStill();
+    }, PET_FREEZE_AFTER_MS);
+  }
+
+  private showStill(): void {
+    const spec = this.table[this.active];
+    const key = `${this.active}:${spec.row}:0`;
+    if (this.drawn === key) return;
+    this.drawn = key;
+    this.host.draw({ row: spec.row, column: 0 });
   }
 
   private showFrame(): void {
