@@ -238,7 +238,9 @@ describe("PetWindowController visibility", () => {
     const t = setup({ hideOnFullscreen: true });
     t.controller.start();
     expect(t.windows.pet!.visibleOnFullScreen).toBe(false);
+    const first = t.windows.pet!;
     t.controller.updateSettings({ ...t.settings, hideOnFullscreen: false });
+    expect(first.closed).toBe(true);
     expect(t.windows.pet!.visibleOnFullScreen).toBe(true);
     expect(t.windows.orb!.visibleOnFullScreen).toBe(true);
   });
@@ -348,6 +350,18 @@ describe("PetWindowController drag and edges", () => {
     expect(t.windows.pet!.bounds.x).toBe(-96);
     dragTo(t, "pet", 800, 0);
     expect(t.windows.pet!.events.at(-1)).toEqual({ type: "dock", edge: null });
+  });
+
+  it("does not dock at an edge the next display continues past", () => {
+    const t = setup();
+    t.controller.start();
+    const start = t.windows.pet!.bounds;
+    // Drop it against the right edge of the main display, which the side display continues from.
+    dragTo(t, "pet", 1440 - start.x - start.width + 6, 0);
+    expect(t.windows.pet!.events.at(-1)).toEqual({ type: "dock", edge: null });
+    const bounds = t.windows.pet!.bounds;
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(1440);
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
   });
 
   it("keeps the dropped window inside the work area", () => {

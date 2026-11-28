@@ -404,7 +404,9 @@ export const make = Effect.gen(function* () {
             alwaysOnTop: true,
             acceptFirstMouse: true,
             title: environment.displayName,
-            ...(environment.platform === "darwin" ? { type: "panel" as const } : {}),
+            ...(environment.platform === "darwin" && !settings.hideOnFullscreen
+              ? { type: "panel" as const }
+              : {}),
             webPreferences: {
               preload: environment.preloadPath,
               contextIsolation: true,

@@ -7,6 +7,7 @@ import {
   displayForPoint,
   dockedOrbRect,
   initialPetModeState,
+  isOuterEdge,
   normalizePetPlacements,
   petWindowSize,
   reducePetMode,
@@ -334,5 +335,28 @@ describe("normalizePetPlacements", () => {
       lastDisplayId: null,
       byDisplay: {},
     });
+  });
+});
+
+describe("isOuterEdge", () => {
+  const left = { id: "a", workArea: { x: 0, y: 0, width: 1000, height: 800 } };
+  const right = { id: "b", workArea: { x: 1000, y: 0, width: 1000, height: 800 } };
+  const below = { id: "c", workArea: { x: 0, y: 800, width: 1000, height: 600 } };
+  const rect = { x: 0, y: 500, width: 240, height: 260 };
+
+  it("is true for an edge nothing continues past", () => {
+    expect(isOuterEdge("left", left.workArea, [left, right], rect)).toBe(true);
+    expect(isOuterEdge("right", right.workArea, [left, right], rect)).toBe(true);
+  });
+
+  it("is false for the edge two displays share", () => {
+    expect(isOuterEdge("right", left.workArea, [left, right], rect)).toBe(false);
+    expect(isOuterEdge("left", right.workArea, [left, right], rect)).toBe(false);
+  });
+
+  it("only looks at the height the window occupies", () => {
+    const tall = { id: "d", workArea: { x: 1000, y: 0, width: 1000, height: 300 } };
+    expect(isOuterEdge("right", left.workArea, [left, tall], rect)).toBe(true);
+    expect(isOuterEdge("right", left.workArea, [left, tall, below], rect)).toBe(true);
   });
 });

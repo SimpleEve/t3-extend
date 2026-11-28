@@ -9,6 +9,7 @@ import {
   clampRectToArea,
   displayForPoint,
   dockedOrbRect,
+  isOuterEdge,
   initialPetModeState,
   petWindowSize,
   reducePetMode,
@@ -129,6 +130,8 @@ export class PetWindowController {
   updateSettings(settings: PetSettings): void {
     const previous = this.settings;
     this.settings = settings;
+    // macOS only honors "not over full screen apps" for windows that were not made as panels.
+    if (previous.hideOnFullscreen !== settings.hideOnFullscreen) this.destroyWindows();
     if (previous.mode !== settings.mode && settings.mode !== this.modeState.mode) {
       this.modeState = { ...this.modeState, mode: settings.mode };
     }
@@ -204,9 +207,12 @@ export class PetWindowController {
     const display = displayForPoint(anchorOf(dropped), this.host.displays());
     if (display !== null) {
       const snapped = snapToEdge(dropped, display.workArea);
+      const dockable =
+        snapped.edge !== null &&
+        isOuterEdge(snapped.edge, display.workArea, this.host.displays(), snapped.rect);
       this.displayId = display.id;
-      this.edge = snapped.edge;
-      this.anchor = anchorOf(snapped.rect);
+      this.edge = dockable ? snapped.edge : null;
+      this.anchor = anchorOf(dockable ? snapped.rect : clampRectToArea(dropped, display.workArea));
       this.persistPlacement();
     }
     this.cancelRetuck?.();

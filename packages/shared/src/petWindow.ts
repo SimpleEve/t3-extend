@@ -210,6 +210,29 @@ export function snapToEdge(
   return { rect: clamped, edge: null };
 }
 
+/**
+ * Whether a side edge of `area` is the outer edge of the desktop. An edge another display
+ * continues past is no place to dock: a tucked window would show up on that display.
+ */
+export function isOuterEdge(
+  edge: PetEdge,
+  area: PetRect,
+  displays: readonly PetDisplay[],
+  rect: PetRect,
+): boolean {
+  const probe = {
+    x: edge === "left" ? area.x - 1 : area.x + area.width,
+    y: rect.y + Math.round(rect.height / 2),
+  };
+  return !displays.some(
+    (display) =>
+      display.workArea.x <= probe.x &&
+      probe.x < display.workArea.x + display.workArea.width &&
+      display.workArea.y <= probe.y &&
+      probe.y < display.workArea.y + display.workArea.height,
+  );
+}
+
 /** A docked orb tucks partly past its edge so it reads as a half circle. */
 export function dockedOrbRect(rect: PetRect, area: PetRect, edge: PetEdge, hiddenShare = 0.5) {
   const hidden = Math.round(rect.width * hiddenShare);
