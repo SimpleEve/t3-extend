@@ -33,6 +33,8 @@ const LIST_WIDTH = 236;
 const LIST_MAX_HEIGHT = 260;
 const BUBBLE_GAP = 6;
 const OPAQUE_ALPHA = 24;
+/** An open orb list closes this long after the pointer leaves its window. */
+const LIST_CLOSE_DELAY_MS = 1_500;
 
 const RING: Readonly<Record<PetCategory | "idle", string>> = {
   waiting: "border-warning",
@@ -87,15 +89,15 @@ function Badge({ status }: { readonly status: PetStatus }) {
     "absolute flex min-w-5 items-center justify-center rounded-full px-1 text-xs font-semibold leading-5 text-white shadow";
   if (resident === "waiting") {
     return (
-      <span className={cn(base, "-right-1 -top-1 bg-destructive")}>
+      <span className={cn(base, "right-3 top-5 bg-destructive")}>
         {counts.waiting > 1 ? counts.waiting : "!"}
       </span>
     );
   }
   if (resident === "failed") {
-    return <span className={cn(base, "-right-1 -top-1 bg-destructive")}>×</span>;
+    return <span className={cn(base, "right-3 top-5 bg-destructive")}>×</span>;
   }
-  return <span className={cn(base, "-right-1 -top-1 bg-success")}>✓</span>;
+  return <span className={cn(base, "right-3 top-5 bg-success")}>✓</span>;
 }
 
 function Bubble({
@@ -554,15 +556,36 @@ function PetOrb({ bridge, status, state }: StageProps) {
   });
   usePetSound({ bridge, pack, settings, status, visible });
 
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelClose = () => {
+    if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the pending close timer with the window
+  useEffect(
+    () => () => {
+      if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+    },
+    [],
+  );
+  const handlers = {
+    ...pointer.handlers,
+    onPointerMove: (event: PointerEvent<HTMLElement>) => {
+      cancelClose();
+      pointer.handlers.onPointerMove(event);
+    },
+    onPointerLeave: () => {
+      pointer.handlers.onPointerLeave();
+      if (listOpen) closeTimer.current = setTimeout(() => setListOpen(false), LIST_CLOSE_DELAY_MS);
+    },
+  };
+
   const showBubble = pointer.hovering && !listOpen && status.top !== null && !state.dragging;
   const extra = listOpen ? listElement : showBubble ? bubbleElement : null;
   useContentSize(bridge, ORB_WINDOW_SIZE, extra, (listOpen ? LIST_WIDTH : BUBBLE_WIDTH) + 16);
 
   return (
-    <div
-      className="flex h-full w-full select-none flex-col items-center justify-end"
-      {...pointer.handlers}
-    >
+    <div className="flex h-full w-full select-none flex-col items-center justify-end" {...handlers}>
       {listOpen ? (
         <OrbList status={status} onOpen={openEntry} listRef={setListElement} />
       ) : showBubble ? (
