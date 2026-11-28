@@ -32,3 +32,38 @@ export function petScaleFactorFromWheel(input: PetWheelInput): number | null {
   if (Math.abs(delta) < 0.01) return null;
   return Math.exp(-delta * (input.ctrlKey ? PINCH_RATE : SCROLL_RATE));
 }
+
+/** Wheel events come 60 to 120 times a second; the window needs a new size far less often. */
+export const WHEEL_COALESCE_MS = 24;
+
+export interface WheelCoalescer {
+  /** Adds a factor; it is sent, multiplied with any that arrive meanwhile, after a short wait. */
+  readonly push: (factor: number) => void;
+  /** Drops what is waiting. */
+  readonly cancel: () => void;
+}
+
+export function createWheelCoalescer(
+  send: (factor: number) => void,
+  setTimer: (run: () => void, ms: number) => () => void,
+): WheelCoalescer {
+  let pending = 1;
+  let cancelTimer: (() => void) | null = null;
+  return {
+    push: (factor) => {
+      pending *= factor;
+      if (cancelTimer !== null) return;
+      cancelTimer = setTimer(() => {
+        cancelTimer = null;
+        const factorToSend = pending;
+        pending = 1;
+        send(factorToSend);
+      }, WHEEL_COALESCE_MS);
+    },
+    cancel: () => {
+      cancelTimer?.();
+      cancelTimer = null;
+      pending = 1;
+    },
+  };
+}

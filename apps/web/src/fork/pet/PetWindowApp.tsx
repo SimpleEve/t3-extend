@@ -36,7 +36,7 @@ import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
 import { OrbLife } from "./orbLife";
 import { PetAnimator } from "./petAnimator";
-import { petScaleFactorFromWheel } from "./petWheel";
+import { createWheelCoalescer, petScaleFactorFromWheel } from "./petWheel";
 import { usePetPointer } from "./usePetPointer";
 
 const PetSelfSource = lazy(() => import("./petSelfSource"));
@@ -165,24 +165,34 @@ function Bubble({
 }
 
 /**
- * Scrolling or pinching over the pet resizes it. The listener is native because a pinch arrives
- * as a ctrl-wheel event whose default action must be cancelled, which React's passive wheel
- * handler cannot do. The window only hears the wheel while the pointer is on the pet, and the
- * desktop process owns the clamp and the saving, so this just says by how much.
+ * Resizes the pet on wheel or pinch once the pointer has rested on it (`allowed`), so a pointer
+ * only passing over it during a scroll beneath does not. The listener is native to cancel a
+ * pinch's default; factors are multiplied and sent every few milliseconds. `allowed` is stable.
  */
-function useWheelResize(bridge: PetBridge, element: HTMLElement | null, ignore: () => boolean) {
+function useWheelResize(bridge: PetBridge, element: HTMLElement | null, allowed: () => boolean) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a wheel listener on the pet's own element needs preventDefault, which React's passive handler cannot do
   useEffect(() => {
     if (element === null) return;
+    const coalescer = createWheelCoalescer(
+      (factor) => bridge.scaleBy(factor),
+      (run, ms) => {
+        const handle = setTimeout(run, ms);
+        return () => clearTimeout(handle);
+      },
+    );
     const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      if (ignore()) return;
+      if (!allowed()) return;
       const factor = petScaleFactorFromWheel(event);
-      if (factor !== null) bridge.scaleBy(factor);
+      if (factor === null) return;
+      event.preventDefault();
+      coalescer.push(factor);
     };
     element.addEventListener("wheel", onWheel, { passive: false });
-    return () => element.removeEventListener("wheel", onWheel);
-  }, [bridge, element, ignore]);
+    return () => {
+      element.removeEventListener("wheel", onWheel);
+      coalescer.cancel();
+    };
+  }, [bridge, element, allowed]);
 }
 
 /** Reports the window's size when a bubble or list makes it larger than the pet. */
@@ -479,9 +489,7 @@ function PetStage({ bridge, status, update, state }: StageProps) {
   const showBubble = pointer.hovering && status.top !== null && !state.dragging;
   useContentSize(bridge, PET_WINDOW_SIZE, showBubble ? bubbleElement : null, BUBBLE_WIDTH + 16);
   const [stageElement, setStageElement] = useState<HTMLElement | null>(null);
-  // A press or a drag in progress is the pet's own gesture; a wheel then is not a resize.
-  const busy = () => pointer.isPressed() || state.dragging;
-  useWheelResize(bridge, stageElement, busy);
+  useWheelResize(bridge, stageElement, pointer.canResize);
 
   return (
     <div
@@ -604,6 +612,28 @@ function OrbSheetAvatar({
       const top = cellHeight * 0.03;
       context.imageSmoothingEnabled = true;
       context.imageSmoothingQuality = "high";
+      // What the orb would show of a frame, at the sheet's own resolution, for telling frames apart.
+      const probeSide = Math.round(crop);
+      const probe = document.createElement("canvas");
+      probe.width = probeSide;
+      probe.height = probeSide;
+      const probeContext = probe.getContext("2d", { willReadFrequently: true });
+      const pixelsOf = (row: number, column: number) => {
+        if (probeContext === null) return null;
+        probeContext.clearRect(0, 0, probeSide, probeSide);
+        probeContext.drawImage(
+          image,
+          column * cellWidth + left,
+          row * cellHeight + top,
+          crop,
+          crop,
+          0,
+          0,
+          probeSide,
+          probeSide,
+        );
+        return probeContext.getImageData(0, 0, probeSide, probeSide).data;
+      };
       setLife(
         new OrbLife(
           {
@@ -626,6 +656,15 @@ function OrbSheetAvatar({
               return () => clearTimeout(handle);
             },
             random: () => Math.random(),
+            sameFrame: (row, left, right) => {
+              const first = pixelsOf(row, left);
+              const second = pixelsOf(row, right);
+              if (first === null || second === null || first.length !== second.length) return false;
+              for (let index = 0; index < first.length; index += 1) {
+                if (first[index] !== second[index]) return false;
+              }
+              return true;
+            },
           },
           resolvePetStates(pack.manifest),
         ),
@@ -634,10 +673,7 @@ function OrbSheetAvatar({
     image.src = sheetUrl;
     return () => {
       cancelled = true;
-      setLife((current) => {
-        current?.stop();
-        return null;
-      });
+      setLife(null);
     };
   }, [sheetUrl, pack.manifest, cellWidth, cellHeight, ratio]);
 

@@ -1,14 +1,18 @@
+import { useEffect } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { act, fakeTimers, render } from "../../../test/render";
-import { HOLD_CANCELS_CLICK_MS, usePetPointer } from "./usePetPointer";
+import { HOLD_CANCELS_CLICK_MS, HOVER_DELAY_MS, usePetPointer } from "./usePetPointer";
 
 type Bridge = Parameters<typeof usePetPointer>[0]["bridge"];
+
+let canResize: (() => boolean) | null = null;
 
 function Harness(props: {
   readonly bridge: Bridge;
   readonly onClick: () => void;
   readonly onDoubleClick: () => void;
+  readonly onReady: (canResize: () => boolean) => void;
 }) {
   const pointer = usePetPointer({
     bridge: props.bridge,
@@ -16,6 +20,9 @@ function Harness(props: {
     onClick: props.onClick,
     onDoubleClick: props.onDoubleClick,
   });
+  const { onReady } = props;
+  const resizeProbe = pointer.canResize;
+  useEffect(() => onReady(resizeProbe), [onReady, resizeProbe]);
   return (
     <div
       data-testid="pet"
@@ -42,7 +49,14 @@ async function setup() {
   const onClick = vi.fn();
   const onDoubleClick = vi.fn();
   const screen = await render(
-    <Harness bridge={bridge as never} onClick={onClick} onDoubleClick={onDoubleClick} />,
+    <Harness
+      bridge={bridge as never}
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      onReady={(probe) => {
+        canResize = probe;
+      }}
+    />,
     { router: false },
   );
   const target = screen.container.querySelector('[data-testid="pet"]')!;
@@ -55,6 +69,39 @@ async function setup() {
   const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
   return { screen, bridge, onClick, onDoubleClick, fire, wait };
 }
+
+describe("usePetPointer resizing", () => {
+  it("allows a resize only after the pointer has rested on the pet, never during a press", async () => {
+    const view = await setup();
+    await using _screen = view.screen;
+    using _timers = fakeTimers();
+    const allowed = () => canResize!();
+    expect(allowed()).toBe(false);
+    await view.fire("pointermove", 5);
+    await view.wait(HOVER_DELAY_MS - 30);
+    // Passing over the pet while scrolling something beneath it is not a resize.
+    expect(allowed()).toBe(false);
+    await view.wait(60);
+    expect(allowed()).toBe(true);
+    await view.fire("pointerdown", 5);
+    expect(allowed()).toBe(false);
+    await view.fire("pointerup", 5);
+    expect(allowed()).toBe(false);
+    await view.fire("pointermove", 6);
+    await view.wait(HOVER_DELAY_MS + 30);
+    expect(allowed()).toBe(true);
+    await view.fire("pointerout", 6);
+    expect(allowed()).toBe(false);
+  });
+
+  it("keeps the same function for as long as the pet lives", async () => {
+    const view = await setup();
+    await using _screen = view.screen;
+    const first = canResize;
+    await view.fire("pointermove", 5);
+    expect(canResize).toBe(first);
+  });
+});
 
 describe("usePetPointer", () => {
   it("treats a quick press and release as one click, after the double click window", async () => {

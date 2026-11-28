@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { petScaleFactorFromWheel } from "./petWheel.ts";
+import { createWheelCoalescer, petScaleFactorFromWheel, WHEEL_COALESCE_MS } from "./petWheel.ts";
 
 const wheel = (input: Partial<Parameters<typeof petScaleFactorFromWheel>[0]>) =>
   petScaleFactorFromWheel({ deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, ...input });
@@ -40,5 +40,64 @@ describe("petScaleFactorFromWheel", () => {
     expect(wheel({ deltaY: Number.POSITIVE_INFINITY })).toBeNull();
     // A pinch carries no sideways meaning, so a stray deltaX does not cancel it.
     expect(wheel({ deltaX: 40, deltaY: -5, ctrlKey: true })).not.toBeNull();
+  });
+});
+
+describe("createWheelCoalescer", () => {
+  function setup() {
+    const sent: number[] = [];
+    const timers: { run: () => void; ms: number; cancelled: boolean }[] = [];
+    const coalescer = createWheelCoalescer(
+      (factor) => sent.push(factor),
+      (run, ms) => {
+        const timer = { run, ms, cancelled: false };
+        timers.push(timer);
+        return () => {
+          timer.cancelled = true;
+        };
+      },
+    );
+    const fire = () => {
+      for (const timer of timers) {
+        if (!timer.cancelled) {
+          timer.cancelled = true;
+          timer.run();
+        }
+      }
+    };
+    return { coalescer, sent, timers, fire };
+  }
+
+  it("sends one message for a burst, with the factors multiplied", () => {
+    const t = setup();
+    t.coalescer.push(1.02);
+    t.coalescer.push(1.03);
+    t.coalescer.push(0.99);
+    expect(t.timers).toHaveLength(1);
+    expect(t.timers[0]!.ms).toBe(WHEEL_COALESCE_MS);
+    expect(t.sent).toEqual([]);
+    t.fire();
+    expect(t.sent).toHaveLength(1);
+    expect(t.sent[0]).toBeCloseTo(1.02 * 1.03 * 0.99, 12);
+  });
+
+  it("starts a fresh wait after a send", () => {
+    const t = setup();
+    t.coalescer.push(1.1);
+    t.fire();
+    t.coalescer.push(0.9);
+    t.fire();
+    expect(t.sent).toEqual([1.1, 0.9]);
+  });
+
+  it("drops what is waiting when cancelled, and does not carry it over", () => {
+    const t = setup();
+    t.coalescer.push(2);
+    t.coalescer.cancel();
+    t.fire();
+    expect(t.sent).toEqual([]);
+    t.coalescer.push(0.5);
+    t.fire();
+    expect(t.sent).toEqual([0.5]);
   });
 });

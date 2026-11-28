@@ -190,10 +190,14 @@ export function resolvePlacement(input: {
       : fallback.id;
   const display = byId.get(savedId) ?? fallback;
   const saved = placements.byDisplay[display.id] ?? defaultPlacement(display.workArea, size);
-  const bounds = clampRectToArea(boundsFromAnchor(saved, size), display.workArea);
+  const wanted = boundsFromAnchor(saved, size);
+  const bounds = clampRectToArea(wanted, display.workArea);
+  // A saved anchor that fits is kept as it is: taking it back through the rounded window would
+  // move a window with an odd width by a point at every start.
+  const moved = bounds.x !== wanted.x || bounds.y !== wanted.y;
   return {
     displayId: display.id,
-    entry: { ...anchorOf(bounds), edge: saved.edge },
+    entry: { ...(moved ? anchorOf(bounds) : { x: saved.x, y: saved.y }), edge: saved.edge },
   };
 }
 

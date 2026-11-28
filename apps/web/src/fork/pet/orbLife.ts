@@ -10,6 +10,11 @@ import type { PetFrame, PetStateTable } from "./petAnimator.ts";
 
 export interface OrbLifeHost {
   draw(frame: PetFrame): void;
+  /**
+   * Whether two frames of a row look exactly alike inside the orb. Every presented frame costs
+   * the window the same whatever it shows, so a frame that would change nothing is never shown.
+   */
+  sameFrame?(row: number, left: number, right: number): boolean;
   setTimer(run: () => void, ms: number): () => void;
   /** In [0, 1). */
   random(): number;
@@ -27,11 +32,25 @@ export function nextOrbRestMs(state: PetStateId, random: number): number {
   return Math.round(min + Math.min(Math.max(random, 0), 0.999_999) * (max - min));
 }
 
-/** The frames a move shows after the resting one, each with how long it stays. */
-export function orbMove(spec: ResolvedPetState): readonly { column: number; ms: number }[] {
+/**
+ * The frames a move shows after the resting one, each with how long it stays. A frame that looks
+ * like the one before it is not shown again; the time goes to the frame already on screen.
+ */
+export function orbMove(
+  spec: ResolvedPetState,
+  same: (left: number, right: number) => boolean = () => false,
+): readonly { column: number; ms: number }[] {
   const frames: { column: number; ms: number }[] = [];
+  let shown = 0;
   for (let column = 1; column < spec.frames; column += 1) {
-    frames.push({ column, ms: spec.frameMs[column] ?? spec.frameMs[0] ?? 125 });
+    const ms = spec.frameMs[column] ?? spec.frameMs[0] ?? 125;
+    const last = frames.at(-1);
+    if (same(shown, column)) {
+      if (last !== undefined) last.ms += ms;
+      continue;
+    }
+    frames.push({ column, ms });
+    shown = column;
   }
   return frames;
 }
@@ -44,6 +63,7 @@ export class OrbLife {
   private still = false;
   private cancel: (() => void) | null = null;
   private drawn: string | null = null;
+  private readonly moves = new Map<number, ReturnType<typeof orbMove>>();
 
   constructor(host: OrbLifeHost, table: PetStateTable) {
     this.host = host;
@@ -53,10 +73,13 @@ export class OrbLife {
   setTable(table: PetStateTable): void {
     this.table = table;
     this.drawn = null;
+    this.moves.clear();
     this.rest();
   }
 
   setState(state: PetStateId): void {
+    // The same state again must not draw, nor throw away the wait for the next move.
+    if (state === this.state) return;
     this.state = state;
     this.rest();
   }
@@ -95,12 +118,26 @@ export class OrbLife {
     if (!this.running) return;
     this.show(0);
     if (this.still) return;
-    const move = orbMove(this.table[this.state]);
+    const move = this.moveFor();
     if (move.length === 0) return;
     this.cancel = this.host.setTimer(
       () => this.play(move, 0),
       nextOrbRestMs(this.state, this.host.random()),
     );
+  }
+
+  private moveFor(): ReturnType<typeof orbMove> {
+    const spec = this.table[this.state];
+    let move = this.moves.get(spec.row);
+    if (move === undefined) {
+      const { sameFrame } = this.host;
+      move = orbMove(
+        spec,
+        sameFrame && ((left, right) => sameFrame.call(this.host, spec.row, left, right)),
+      );
+      this.moves.set(spec.row, move);
+    }
+    return move;
   }
 
   private play(move: ReturnType<typeof orbMove>, index: number): void {

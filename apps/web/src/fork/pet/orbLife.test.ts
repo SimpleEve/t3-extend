@@ -35,7 +35,11 @@ function table(overrides: Partial<Record<PetStateId, ResolvedPetState>> = {}): P
   } as PetStateTable;
 }
 
-function setup(randoms: number[] = [0.5], tableValue: PetStateTable = table()) {
+function setup(
+  randoms: number[] = [0.5],
+  tableValue: PetStateTable = table(),
+  sameFrame?: (row: number, left: number, right: number) => boolean,
+) {
   const draws: PetFrame[] = [];
   const timers: { run: () => void; ms: number; cancelled: boolean }[] = [];
   const queue = [...randoms];
@@ -50,6 +54,7 @@ function setup(randoms: number[] = [0.5], tableValue: PetStateTable = table()) {
         };
       },
       random: () => queue.shift() ?? 0.5,
+      ...(sameFrame === undefined ? {} : { sameFrame }),
     },
     tableValue,
   );
@@ -197,5 +202,60 @@ describe("OrbLife", () => {
     expect(t.draws.at(-1)).toEqual({ row: 2, column: 0 });
     t.fireNext();
     expect(t.draws.at(-1)).toEqual({ row: 2, column: 1 });
+  });
+});
+
+describe("frames that change nothing", () => {
+  it("leaves out a frame that looks like the one on screen and gives its time to that one", () => {
+    const same = (left: number, right: number) =>
+      (left === 0 && right <= 2) || (left === 4 && right === 5);
+    expect(orbMove(spec("idle", 0, IDLE), same)).toEqual([
+      { column: 3, ms: 120 },
+      { column: 4, ms: 120 + 320 },
+    ]);
+  });
+
+  it("plays only the frames that differ, and draws nothing else", () => {
+    const t = setup(
+      [0.5, 0.5],
+      table(),
+      (_row, left, right) => (left === 0 && right <= 2) || (left === 4 && right === 5),
+    );
+    t.life.start();
+    t.fireNext();
+    t.fireNext();
+    t.fireNext();
+    expect(t.draws.map((frame) => frame.column)).toEqual([0, 3, 4, 0]);
+    expect(t.live()).toHaveLength(1);
+  });
+
+  it("sets no timer at all for a row whose frames all look alike", () => {
+    const t = setup([0.5], table(), () => true);
+    t.life.start();
+    expect(t.draws).toEqual([{ row: 0, column: 0 }]);
+    expect(t.live()).toHaveLength(0);
+  });
+
+  it("asks about each row once, not at every rest", () => {
+    const asked: number[] = [];
+    const t = setup([0.5, 0.5, 0.5], table(), (row) => {
+      asked.push(row);
+      return false;
+    });
+    t.life.start();
+    const first = asked.length;
+    for (let i = 0; i < 6; i += 1) t.fireNext();
+    t.fireNext();
+    for (let i = 0; i < 5; i += 1) t.fireNext();
+    expect(asked.length).toBe(first);
+  });
+
+  it("keeps the wait for the next move when the same status is told again", () => {
+    const t = setup();
+    t.life.start();
+    const timer = t.live()[0];
+    t.life.setState("idle");
+    expect(t.live()[0]).toBe(timer);
+    expect(t.draws).toHaveLength(1);
   });
 });

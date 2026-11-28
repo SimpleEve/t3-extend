@@ -174,6 +174,25 @@ describe("displays", () => {
     expect(withoutB).toMatchObject({ displayId: "a", entry: { x: 300, y: 700 } });
   });
 
+  it("keeps a saved spot that fits exactly, even for a window with an odd width", () => {
+    const size = { width: 105, height: 114 };
+    const saved = { x: 905, y: 700, edge: null } as const;
+    const restored = resolvePlacement({
+      placements: { lastDisplayId: "a", byDisplay: { a: saved } },
+      displays,
+      primaryDisplayId: "a",
+      size,
+    });
+    expect(restored?.entry).toEqual(saved);
+    const nearEdge = resolvePlacement({
+      placements: { lastDisplayId: "a", byDisplay: { a: { x: 990, y: 700, edge: null } } },
+      displays,
+      primaryDisplayId: "a",
+      size,
+    });
+    expect(nearEdge?.entry.x).toBeLessThan(990);
+  });
+
   it("uses the primary corner when nothing is saved, and clamps a stale spot", () => {
     const size = { width: 240, height: 260 };
     const fresh = resolvePlacement({

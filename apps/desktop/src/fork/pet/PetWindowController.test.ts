@@ -316,6 +316,78 @@ describe("PetWindowController hover resize", () => {
     expect(back.y + back.height).toBe(grown.y + grown.height);
   });
 
+  it("does not creep sideways over many grow and shrink steps", () => {
+    const t = setup(
+      {},
+      { lastDisplayId: "main", byDisplay: { main: { x: 700, y: 600, edge: null } } },
+    );
+    t.controller.start();
+    const centers: number[] = [];
+    const record = () => centers.push(t.window.bounds.x + t.window.bounds.width / 2);
+    record();
+    for (let i = 0; i < 40; i += 1) {
+      t.controller.scaleBy(1.03);
+      record();
+    }
+    for (let i = 0; i < 80; i += 1) {
+      t.controller.scaleBy(0.97);
+      record();
+    }
+    for (let i = 0; i < 40; i += 1) {
+      t.controller.scaleBy(1 / 0.97);
+      record();
+    }
+    for (const center of centers) expect(Math.abs(center - 700)).toBeLessThanOrEqual(0.5);
+    expect(t.window.bounds.y + t.window.bounds.height).toBe(600);
+    expect(t.saved).toHaveLength(0);
+  });
+
+  it("adds up very small steps instead of rounding them away", () => {
+    const t = setup();
+    t.controller.start();
+    for (let i = 0; i < 100; i += 1) t.controller.scaleBy(0.9996);
+    expect(t.scales.at(-1)).toBeLessThan(0.97);
+    expect(t.scales.at(-1)).toBeGreaterThan(0.95);
+  });
+
+  it("returns to exactly the same size and place after growing and shrinking", () => {
+    const t = setup(
+      {},
+      { lastDisplayId: "main", byDisplay: { main: { x: 700, y: 600, edge: null } } },
+    );
+    t.controller.start();
+    const start = t.window.bounds;
+    for (let i = 0; i < 15; i += 1) t.controller.scaleBy(1.04);
+    for (let i = 0; i < 15; i += 1) t.controller.scaleBy(1 / 1.04);
+    expect(t.window.bounds).toEqual(start);
+  });
+
+  it("applies a size set during a drag once the drag ends", () => {
+    const t = setup();
+    t.controller.start();
+    t.controller.dragStart(0, 0);
+    t.controller.scaleBy(1.5);
+    expect(t.window.bounds.width).toBe(160);
+    t.controller.dragEnd();
+    expect(t.window.bounds.width).toBe(240);
+    expect(t.window.zoom).toBeCloseTo(1, 5);
+  });
+
+  it("writes down the place a resize pushed the pet to when told to", () => {
+    const t = setup(
+      {},
+      { lastDisplayId: "main", byDisplay: { main: { x: 1400, y: 700, edge: null } } },
+    );
+    t.controller.start();
+    t.controller.flushPlacement();
+    expect(t.saved).toHaveLength(0);
+    t.controller.scaleBy(2);
+    expect(t.saved).toHaveLength(0);
+    t.controller.flushPlacement();
+    expect(t.saved).toHaveLength(1);
+    expect(t.saved[0]!.byDisplay.main!.x).toBeLessThan(1400);
+  });
+
   it("stops at the smallest and largest sizes", () => {
     const t = setup();
     t.controller.start();
