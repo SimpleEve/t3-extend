@@ -16,6 +16,7 @@ export function useCommandPalettePetItems(): CommandPaletteActionItem[] {
       title: t("Pet: Show or hide the desktop pet"),
       searchTerms: ["pet", "desktop pet", "mascot", "show", "hide", "toggle"],
       icon: <PawPrintIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "pet.toggle",
       run: () => bridge.toggle("visibility"),
     },
     {
@@ -24,6 +25,7 @@ export function useCommandPalettePetItems(): CommandPaletteActionItem[] {
       title: t("Pet: Collapse to an orb or expand"),
       searchTerms: ["pet", "desktop pet", "orb", "collapse", "expand", "ball"],
       icon: <PawPrintIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "pet.orb",
       run: () => bridge.toggle("orb"),
     },
   ];

@@ -325,12 +325,18 @@ mobile（Android 和 iOS 的对话列表，Home 和平板侧栏共用）：
 
 ## 桌宠（桌面版）
 
-代码在 `apps/desktop/src/fork/pet/`（窗口、托盘、资源包读写）、`apps/web/src/fork/pet/`（桌宠页面和设置页）、`packages/shared/src/pet*.ts`（资源包格式、窗口模式状态机）、`packages/client-runtime/src/state/petStatus.ts`（状态汇总）。上游文件里的接线都带 `// fork:`。
+代码在 `apps/desktop/src/fork/pet/`（窗口、托盘、资源包读写）、`apps/web/src/fork/pet/`（桌宠页面和设置页）、`packages/shared/src/pet*.ts`（资源包格式、窗口模式状态机、状态类型）、`packages/client-runtime/src/state/petStatus.ts`（状态汇总与"真发生了什么"的变化跟踪）。上游文件里的接线都带 `// fork:`。
 
-- 桌宠窗口加载单独的 `pet.html`，不加载聊天界面；它自己连服务器、订阅线程并在本地汇总状态，只有"当前显示的那个"窗口订阅。
-- macOS 上"有应用全屏时隐藏"只对**不是 panel** 的窗口生效：panel 会带 `FullScreenAuxiliary`，`visibleOnFullScreen:false` 清不掉它。所以只有关掉这个开关时才用 panel；开关变了窗口会重建。
-- Windows 的全屏检测靠 `SHQueryUserNotificationState`（ffi-rs，每 3 秒一次），托盘、菜单和窗口层级都没在 Windows 真机上验过。
-- 用户导入的宠物放在数据目录的 `pets/`（开发版是 `pets-dev/`），内置的在 `apps/desktop/resources/pets/`；导入只读源文件夹，从不写 `~/.codex`。
+- **只有一个桌宠窗口**，同一个窗口承载桌宠和圆球两种形态（切换时按底部中心锚点改大小，不闪）。页面是单独的 `pet.html`，不加载聊天界面。
+- **状态来源**：主窗口开着时，由主窗口（`PetMainWindowCoordinator`）算好 `PetStatus` 经 IPC 推给桌宠页，桌宠页不加载连接运行时，也不对任何环境（包括远程）建连接。主窗口不在时（后台运行），桌宠页才懒加载 `petSelfSource` 自己连服务器；主窗口回来后，桌面进程会重载桌宠页，把它的连接全部释放。
+- **一次性反应和音效只对"看着发生的变化"触发**：`PetChangeTracker` 按线程记住上次的类别，第一次见到的线程、刚连上或重连的环境的整批线程都只记录不触发。
+- **主窗口关着时点桌宠**：主进程保存待跳转的动作，主窗口挂载后主动来取（只取一次；React 开发模式的重复挂载也不会丢）。
+- **焦点**：在真机（macOS，开发版）上让 Finder 在前台，再对桌宠做单击、拖动、双击，前台应用在 0.3 秒和 1.2 秒后都没变，普通窗口、`focusable:false`、panel 三种配置结果一样，所以窗口不设 `focusable:false`。窗口用 `showInactive` 显示。
+- **macOS 全屏**：panel 才能叠在别的应用的全屏之上，而 panel 又摘不掉这个能力。所以"有应用全屏时隐藏"开着时用普通窗口，关掉时用 panel，开关变了窗口会重建。实测：开着时 Finder 全屏里桌宠消失，关掉时桌宠留在全屏里。
+- **Windows** 的全屏检测靠 `SHQueryUserNotificationState`（ffi-rs，每 3 秒一次），托盘、菜单和窗口层级都没在 Windows 真机上验过。
+- **IPC 权限**：桌宠窗口只能用 `petTrust.ts` 里白名单的几条上游通道（登录服务器所需），其余仍只给主窗口。
+- 用户导入的宠物放在数据目录的 `pets/`（开发版是 `pets-dev/`），内置的在 `apps/desktop/resources/pets/`；导入只读源文件夹，从不写 `~/.codex`，同 id 覆盖前会在设置页确认。
+- **设置存储位置**：桌宠设置和各显示器上的位置存在状态目录的 `pet-settings.json`，没有放进桌面设置文件。原因：位置会在拖动和走动后写入，和很少改动的桌面设置混在一个文件里会让两边互相拖慢；该文件损坏时只丢桌宠自己的设置。
 
 ## 自建连接
 

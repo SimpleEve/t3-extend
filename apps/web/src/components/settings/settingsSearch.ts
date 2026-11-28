@@ -190,28 +190,29 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   },
 ];
 
-const withoutPaths = (groups: typeof ALL_SETTINGS_NAV_GROUPS, hidden: readonly string[]) =>
-  groups.map((group) => ({
-    ...group,
-    paths: group.paths.filter((path) => !hidden.includes(path)),
-  }));
+const SETTINGS_NAV_GROUPS_WITHOUT_SECRETS = ALL_SETTINGS_NAV_GROUPS.map((group) => ({
+  ...group,
+  paths: group.paths.filter((path) => path !== "/settings/secrets"),
+}));
 
 // fork: the desktop pet page is only in the desktop app's sidebar.
-const HIDDEN_OUTSIDE_DESKTOP = isElectron ? [] : ["/settings/pet"];
-const SETTINGS_NAV_GROUPS_WITH_SECRETS = withoutPaths(
-  ALL_SETTINGS_NAV_GROUPS,
-  HIDDEN_OUTSIDE_DESKTOP,
-);
-const SETTINGS_NAV_GROUPS_WITHOUT_SECRETS = withoutPaths(ALL_SETTINGS_NAV_GROUPS, [
-  "/settings/secrets",
-  ...HIDDEN_OUTSIDE_DESKTOP,
-]);
+const withoutPetPage = (groups: typeof ALL_SETTINGS_NAV_GROUPS) =>
+  groups.map((group) => ({
+    ...group,
+    paths: group.paths.filter((path) => path !== "/settings/pet"),
+  }));
+const ALL_GROUPS_FOR_THIS_CLIENT = isElectron
+  ? ALL_SETTINGS_NAV_GROUPS
+  : withoutPetPage(ALL_SETTINGS_NAV_GROUPS); // fork:
+const WITHOUT_SECRETS_FOR_THIS_CLIENT = isElectron // fork:
+  ? SETTINGS_NAV_GROUPS_WITHOUT_SECRETS // fork:
+  : withoutPetPage(SETTINGS_NAV_GROUPS_WITHOUT_SECRETS); // fork:
 
 /** Sidebar groups; Secrets shows only when some environment's server enables secret providers. */
 export function settingsNavGroups(hasSecretProvidersEnvironment: boolean) {
   return hasSecretProvidersEnvironment
-    ? SETTINGS_NAV_GROUPS_WITH_SECRETS
-    : SETTINGS_NAV_GROUPS_WITHOUT_SECRETS;
+    ? ALL_GROUPS_FOR_THIS_CLIENT // fork: desktop pet
+    : WITHOUT_SECRETS_FOR_THIS_CLIENT; // fork: desktop pet
 }
 
 export function keybindingSearchAnchorId<Command extends KeybindingCommand>(command: Command) {

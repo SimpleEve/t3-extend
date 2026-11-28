@@ -1,6 +1,7 @@
 // @effect-diagnostics globalTimers:off -- A plain polling loop around one native call.
 // fork: desktop pet. Whether another program is running fullscreen on Windows, which has no
-// Electron API for it. macOS needs none: its panel windows stay off fullscreen spaces on their own.
+// Electron API for it. macOS needs none: its pet window is a plain window (not a panel) while
+// the pet is meant to hide there, and a plain window stays out of other apps' fullscreen spaces.
 // Not exercised on a real Windows machine yet.
 
 /** QUERY_USER_NOTIFICATION_STATE values that mean the user cannot be interrupted. */
@@ -8,6 +9,7 @@ const FULLSCREEN_STATES: ReadonlySet<number> = new Set([
   2, // QUNS_BUSY: a fullscreen application
   3, // QUNS_RUNNING_D3D_FULL_SCREEN
   4, // QUNS_PRESENTATION_MODE
+  7, // QUNS_APP: a Microsoft Store app in full screen
 ]);
 
 function isFullscreenNotificationState(state: number): boolean {

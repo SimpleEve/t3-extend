@@ -103,14 +103,12 @@ export function PetMainWindowCoordinator() {
     });
     // A click on the pet can open this window and ask for a thread before this page was ready
     // to hear it, so it asks for whatever it missed.
-    let cancelled = false;
+    // The desktop process hands each action over once, so this applies it even if the effect was
+    // already re-run (React mounts it twice in development) by the time the answer comes back.
     void bridge?.takePendingAction().then((action) => {
-      if (!cancelled && action !== null) open(action);
+      if (action !== null) open(action);
     });
-    return () => {
-      cancelled = true;
-      stop?.();
-    };
+    return () => stop?.();
   }, [router]);
   const bridge = getPetBridge();
   if (bridge === undefined) return null;

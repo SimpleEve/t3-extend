@@ -483,6 +483,7 @@ export const make = Effect.gen(function* () {
             alwaysOnTop: true,
             acceptFirstMouse: true,
             title: environment.displayName,
+            // A panel is what may sit over a full screen app; one that must hide there is a plain window.
             ...(environment.platform === "darwin" && !settings.hideOnFullscreen
               ? { type: "panel" as const }
               : {}),
@@ -622,7 +623,9 @@ export const make = Effect.gen(function* () {
         const target = asTarget(raw);
         if (target !== null) openThread(target);
       });
-      handle(Channels.PET_OPEN_APP_CHANNEL, "pet", () => openApp());
+      handle(Channels.PET_OPEN_APP_CHANNEL, "pet", () => {
+        openApp();
+      });
       handle(Channels.PET_SET_MODE_CHANNEL, "either", ({ raw }) => {
         if (raw === "pet") return dispatch({ type: "expand" });
         if (raw === "orb") return dispatch({ type: "collapse" });

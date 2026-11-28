@@ -142,7 +142,8 @@ export class PetWindowController {
     const previous = this.settings;
     this.settings = settings;
     this.crashTimes = [];
-    // macOS only honors "not over full screen apps" for windows that were not made as panels.
+    // A panel is the only window macOS lets over a full screen app, and a panel cannot be told
+    // to stay away from one, so the window is made again when the choice changes.
     if (previous.hideOnFullscreen !== settings.hideOnFullscreen) this.destroyWindow();
     if (previous.mode !== settings.mode && settings.mode !== this.modeState.mode) {
       this.modeState = { ...this.modeState, mode: settings.mode };

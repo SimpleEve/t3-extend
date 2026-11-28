@@ -221,7 +221,7 @@ describe("PetWindowController visibility", () => {
     expect(t.window.visible).toBe(true);
   });
 
-  it("follows the fullscreen setting, rebuilding the window when it changes", () => {
+  it("follows the fullscreen setting, making the window again when it changes", () => {
     const t = setup({ hideOnFullscreen: true });
     t.controller.start();
     expect(t.window.visibleOnFullScreen).toBe(false);

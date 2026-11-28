@@ -493,6 +493,8 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "appearance.cycle": msg("Appearance: Cycle"),
   // fork: the old theme editor's command id keeps existing bindings; it opens the theme studio
   "themeEditor.toggle": msg("Open theme studio"),
+  "pet.toggle": msg("Pet: Show or hide the desktop pet"), // fork: desktop pet
+  "pet.orb": msg("Pet: Collapse to an orb or expand"), // fork: desktop pet
   "composer.stash": msg("Composer: Stash"),
   "composer.host": msg("Composer: Host"),
   "composer.cycleHost": msg("Composer: Cycle Host"),
