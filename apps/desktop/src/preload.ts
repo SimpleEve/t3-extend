@@ -18,6 +18,8 @@ import type { KeepAwakeBridge } from "@t3tools/shared/keepAwake"; // fork: keep 
 import * as KeepAwakeChannels from "./keepAwake/keepAwakeChannels.ts"; // fork: keep awake
 import type { BackgroundServiceBridge } from "@t3tools/shared/backgroundService"; // fork: background service
 import * as BackgroundServiceChannels from "./fork/backgroundService/channels.ts"; // fork: background service
+import type { PetBridge, PetSettings, PetWindowEvent } from "@t3tools/shared/desktopPet"; // fork: desktop pet
+import * as PetChannels from "./fork/pet/petChannels.ts"; // fork: desktop pet
 import { mergeLegacyLocalStorage } from "./legacyLocalStorageMerge.ts";
 
 const SNAP_SHOT_EVENT_TYPES = new Set([
@@ -137,6 +139,46 @@ contextBridge.exposeInMainWorld(BackgroundServiceChannels.BACKGROUND_SERVICE_BRI
   setEnabled: (enabled) =>
     ipcRenderer.invoke(BackgroundServiceChannels.SET_BACKGROUND_SERVICE_ENABLED_CHANNEL, enabled),
 } satisfies BackgroundServiceBridge);
+
+// fork: desktop pet
+const petInvoke = (channel: string, payload?: unknown) => ipcRenderer.invoke(channel, payload);
+contextBridge.exposeInMainWorld(PetChannels.PET_BRIDGE_GLOBAL, {
+  getInit: () => petInvoke(PetChannels.PET_GET_INIT_CHANNEL),
+  onEvent: (listener) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, event: PetWindowEvent) => listener(event);
+    ipcRenderer.on(PetChannels.PET_EVENT_CHANNEL, wrapped);
+    return () => {
+      ipcRenderer.removeListener(PetChannels.PET_EVENT_CHANNEL, wrapped);
+    };
+  },
+  setInteractive: (interactive) =>
+    void petInvoke(PetChannels.PET_SET_INTERACTIVE_CHANNEL, interactive),
+  dragStart: (x, y) => void petInvoke(PetChannels.PET_DRAG_START_CHANNEL, [x, y]),
+  dragMove: (x, y) => void petInvoke(PetChannels.PET_DRAG_MOVE_CHANNEL, [x, y]),
+  dragEnd: () => void petInvoke(PetChannels.PET_DRAG_END_CHANNEL),
+  setContentSize: (size) => void petInvoke(PetChannels.PET_SET_CONTENT_SIZE_CHANNEL, size),
+  showMenu: () => void petInvoke(PetChannels.PET_SHOW_MENU_CHANNEL),
+  openThread: (target) => void petInvoke(PetChannels.PET_OPEN_THREAD_CHANNEL, target),
+  openApp: () => void petInvoke(PetChannels.PET_OPEN_APP_CHANNEL),
+  setMode: (mode) => void petInvoke(PetChannels.PET_SET_MODE_CHANNEL, mode),
+  toggle: (what) => petInvoke(PetChannels.PET_TOGGLE_CHANNEL, what),
+  reportStatus: (report) => void petInvoke(PetChannels.PET_REPORT_STATUS_CHANNEL, report),
+  getPackFile: (petId, path) => petInvoke(PetChannels.PET_GET_PACK_FILE_CHANNEL, [petId, path]),
+  getSettings: () => petInvoke(PetChannels.PET_GET_SETTINGS_CHANNEL),
+  updateSettings: (patch) => petInvoke(PetChannels.PET_UPDATE_SETTINGS_CHANNEL, patch),
+  listPacks: () => petInvoke(PetChannels.PET_LIST_PACKS_CHANNEL),
+  getPackPreview: (petId) => petInvoke(PetChannels.PET_GET_PACK_PREVIEW_CHANNEL, petId),
+  importPack: () => petInvoke(PetChannels.PET_IMPORT_PACK_CHANNEL),
+  removePack: (petId) => petInvoke(PetChannels.PET_REMOVE_PACK_CHANNEL, petId),
+  onSettingsChanged: (listener) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, settings: PetSettings) =>
+      listener(settings);
+    ipcRenderer.on(PetChannels.PET_SETTINGS_CHANGED_CHANNEL, wrapped);
+    return () => {
+      ipcRenderer.removeListener(PetChannels.PET_SETTINGS_CHANGED_CHANNEL, wrapped);
+    };
+  },
+} satisfies PetBridge);
 
 contextBridge.exposeInMainWorld("desktopBridge", {
   getDatabaseMigrationProgress: () =>

@@ -16,6 +16,8 @@ import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import { applyLanguage, m, onLocaleChange } from "../i18n/messages.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
+import { getUiLocale, translate } from "@t3tools/client-runtime/i18n"; // fork: pet menu copy
+import * as DesktopPet from "../fork/pet/DesktopPet.ts"; // fork: desktop pet
 import * as DesktopWindow from "./DesktopWindow.ts";
 
 export class DesktopApplicationMenuActionError extends Schema.TaggedError<DesktopApplicationMenuActionError>()(
@@ -190,6 +192,7 @@ export const make = Effect.gen(function* () {
   const electronApp = yield* ElectronApp.ElectronApp;
   const clientSettings = yield* Effect.serviceOption(DesktopClientSettings.DesktopClientSettings);
   const updates = yield* DesktopUpdates.DesktopUpdates; // fork: feed-gated
+  const pet = yield* Effect.serviceOption(DesktopPet.DesktopPet); // fork: desktop pet
   const context = yield* Effect.context<DesktopApplicationMenuRuntimeServices>();
   const runPromise = Effect.runPromiseWith(context);
   const runFork = Effect.runForkWith(context);
@@ -417,6 +420,20 @@ export const make = Effect.gen(function* () {
             ? [
                 { type: "separator" as const },
                 { role: "front" as const, label: m(msg("Bring All to Front")) },
+              ]
+            : []),
+          // fork: desktop pet
+          ...(Option.isSome(pet)
+            ? [
+                { type: "separator" as const },
+                {
+                  label: translate(getUiLocale(), "Show or hide pet"),
+                  click: () => runFork(pet.value.dispatch({ type: "toggle" })),
+                },
+                {
+                  label: translate(getUiLocale(), "Collapse to orb"),
+                  click: () => runFork(pet.value.dispatch({ type: "toggle-orb" })),
+                },
               ]
             : []),
         ],

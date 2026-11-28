@@ -86,6 +86,7 @@ export type PetPackIssueCode =
   | "durations-mismatch"
   | "orb-invalid"
   | "reaction-invalid"
+  | "id-reserved"
   | "codex-atlas-size";
 
 export interface PetPackIssue {

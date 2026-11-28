@@ -223,6 +223,14 @@
       "types": "./src/remote.ts",
       "import": "./src/remote.ts"
     },
+    "./petWindow": {
+      "types": "./src/petWindow.ts",
+      "import": "./src/petWindow.ts"
+    },
+    "./desktopPet": {
+      "types": "./src/desktopPet.ts",
+      "import": "./src/desktopPet.ts"
+    },
     "./petImageSize": {
       "types": "./src/petImageSize.ts",
       "import": "./src/petImageSize.ts"
