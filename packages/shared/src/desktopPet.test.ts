@@ -16,9 +16,15 @@ describe("normalizePetSettings", () => {
       wander: false,
       sound: false,
       hideOnFullscreen: true,
+      openAppOnClick: true,
       introDismissed: false,
       projectFilter: [],
     });
+  });
+
+  it("reads the click switch on its own", () => {
+    expect(normalizePetSettings({ openAppOnClick: false }).openAppOnClick).toBe(false);
+    expect(normalizePetSettings({ openAppOnClick: "no" }).openAppOnClick).toBe(true);
   });
 
   it("keeps good values and drops each bad one on its own", () => {

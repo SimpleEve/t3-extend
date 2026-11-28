@@ -18,6 +18,8 @@ export interface PetSettings {
   readonly scale: PetScale;
   readonly wander: boolean;
   readonly hideOnFullscreen: boolean;
+  /** A click on the pet brings the app forward; off, a click only makes the pet wave. */
+  readonly openAppOnClick: boolean;
   readonly sound: boolean;
   /** `${environmentId}:${projectId}` keys the pet watches; empty means every project. */
   readonly projectFilter: readonly string[];
@@ -32,6 +34,7 @@ export const DEFAULT_PET_SETTINGS: PetSettings = {
   scale: 1,
   wander: false,
   hideOnFullscreen: true,
+  openAppOnClick: true,
   sound: false,
   projectFilter: [],
   introDismissed: false,
@@ -70,6 +73,7 @@ export function normalizePetSettings(raw: unknown): PetSettings {
     scale: scale ?? DEFAULT_PET_SETTINGS.scale,
     wander: bool("wander", DEFAULT_PET_SETTINGS.wander),
     hideOnFullscreen: bool("hideOnFullscreen", DEFAULT_PET_SETTINGS.hideOnFullscreen),
+    openAppOnClick: bool("openAppOnClick", DEFAULT_PET_SETTINGS.openAppOnClick),
     sound: bool("sound", DEFAULT_PET_SETTINGS.sound),
     projectFilter,
     introDismissed: bool("introDismissed", DEFAULT_PET_SETTINGS.introDismissed),

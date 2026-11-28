@@ -250,7 +250,7 @@ export function PetSettings() {
           id={setting("desktop-pet").id}
           title={t("Show the desktop pet")}
           description={t(
-            "A small companion on your desktop that shows when a thread needs you, failed, or finished. Click it to jump to that thread.",
+            "A small companion on your desktop that shows when a thread needs you, failed, or finished. Click it to open the app, at the thread that needs you.",
           )}
           control={
             <Switch
@@ -284,6 +284,20 @@ export function PetSettings() {
                 </SelectPopup>
               </Select>
             </div>
+          }
+        />
+        <SettingsRow
+          id={setting("pet-click").id}
+          title={t("Open T3 Extend when the pet is clicked")}
+          description={t(
+            "A click brings the app forward, to the thread that needs you if there is one. Off, a click only makes the pet wave.",
+          )}
+          control={
+            <Switch
+              checked={settings.openAppOnClick}
+              onCheckedChange={(checked) => void pet.update({ openAppOnClick: Boolean(checked) })}
+              aria-label={t("Open T3 Extend when the pet is clicked")}
+            />
           }
         />
         <SettingsRow

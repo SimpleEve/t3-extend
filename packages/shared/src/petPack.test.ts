@@ -466,10 +466,10 @@ describe("resolvePetStates", () => {
 
   it("resolves reactions with the app defaults", () => {
     expect(resolvePetReaction(manifestOf(), "click")).toBe("greet");
-    expect(resolvePetReaction(manifestOf(), "doubleClick")).toBe("jump");
+    expect(resolvePetReaction(manifestOf(), "doubleClick")).toBe("greet");
     const custom = manifestOf({ reactions: { click: "jump" } });
     expect(resolvePetReaction(custom, "click")).toBe("jump");
-    expect(resolvePetReaction(custom, "doubleClick")).toBe("jump");
+    expect(resolvePetReaction(custom, "doubleClick")).toBe("greet");
   });
 });
 

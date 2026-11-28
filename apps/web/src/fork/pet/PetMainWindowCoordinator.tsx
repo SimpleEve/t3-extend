@@ -46,7 +46,7 @@ function PetIntroCard() {
       <h2 className="pr-6 text-sm font-medium">{t("Meet your desktop pet")}</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         {t(
-          "A small companion that shows when a thread needs you, failed, or finished. Click it to jump there. You can change this later in Settings → Desktop pet.",
+          "A small companion that shows when a thread needs you, failed, or finished. Click it to open the app, at the thread that needs you. You can change this later in Settings → Desktop pet.",
         )}
       </p>
       <div className="mt-3 flex justify-end gap-2">

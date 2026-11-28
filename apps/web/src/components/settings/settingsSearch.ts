@@ -298,6 +298,13 @@ const PET_SEARCH_ITEMS = [
     searchTerms: ["pet scale bigger smaller zoom", "桌宠 大小 缩放"],
   },
   {
+    id: "pet-click",
+    title: msg("Open T3 Extend when the pet is clicked"),
+    to: "/settings/pet",
+    desktopOnly: true,
+    searchTerms: ["pet click open app bring forward focus activate", "桌宠 单击 打开 前台 激活"],
+  },
+  {
     id: "pet-wander",
     title: msg("Pet walks around on its own"),
     to: "/settings/pet",

@@ -20,11 +20,11 @@ The rules are the sidebar's own, so the pet never asks for help while the sideba
 
 ## Using it
 
-- **Hover** to see the thread it points at and how many others need you. **Click** to open that thread.
-- **Double-click** to play with it. **Drag** to move it; near a screen edge it docks and peeks in.
+- **Hover** to see the thread it points at and how many others need you. **Click** to bring T3 Extend forward: straight to that thread if one needs you, otherwise to wherever the app was. Turn this off in settings and a click only makes the pet wave.
+- **Double-click** to make it wave. **Drag** to move it; near a screen edge it docks and peeks in. Pressing and holding for a moment, then letting go, does nothing, and dragging, double-clicking, right-clicking and hovering never bring the app forward.
 - **Right-click** for the menu: collapse to an orb, hide, switch pet, settings, turn off.
-- The **orb** is a small ring that takes the pet's status colour. Click it for a list of threads, double-click to bring the pet back.
-- It hides while an app is full screen (change this in settings), while the screen is locked, and holds still if your system asks for reduced motion.
+- The **orb** is a small ring that takes the pet's status colour. Click it for a list of threads (choosing one brings the app forward), double-click to bring the pet back.
+- It hides while an app is full screen (change this in settings), while the screen is locked, and holds still if your system asks for reduced motion. A pet whose state has not changed for about half a minute stops on a still frame, so it uses no CPU while nothing happens; pointing at it, a state change or a reaction starts it moving again.
 
 Settings also has size, walking along the bottom of the screen on its own, sounds, and a list of projects to watch (none ticked means all of them).
 
@@ -60,19 +60,19 @@ Only those file types are allowed. Anything else, including scripts, is refused.
 }
 ```
 
-| Field                      | Meaning                                                                                                                                  |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                       | Lowercase letters, digits and dashes, 2 to 64 characters. Importing a pack with an existing id replaces it.                              |
-| `name`, `description`      | Text, or an object with `default` and any language, such as `zh-CN`.                                                                     |
-| `author`, `version`        | Optional. `author` is `{ "name", "url" }`.                                                                                               |
-| `license.assets`           | Required: the licence of the artwork.                                                                                                    |
-| `atlas.cell`, `atlas.grid` | Pixel size of one frame, and columns and rows. The sheet must be exactly `cell × grid`.                                                  |
-| `atlas.pixelArt`           | `true` draws without smoothing.                                                                                                          |
-| `states`                   | Optional. See below.                                                                                                                     |
-| `orb`                      | Optional: `{ "image", "cell", "states" }`. The image is one row of cells, one per listed state. Without it the orb shows the pet's face. |
-| `reactions`                | Optional: `{ "click", "doubleClick" }` name the state to play. Defaults are `greet` and `jump`.                                          |
-| `sounds`                   | Optional: state name to sound file. Played only if the user turns sounds on.                                                             |
-| `preview`                  | Optional thumbnail.                                                                                                                      |
+| Field                      | Meaning                                                                                                                                                                                               |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                       | Lowercase letters, digits and dashes, 2 to 64 characters. Importing a pack with an existing id replaces it.                                                                                           |
+| `name`, `description`      | Text, or an object with `default` and any language, such as `zh-CN`.                                                                                                                                  |
+| `author`, `version`        | Optional. `author` is `{ "name", "url" }`.                                                                                                                                                            |
+| `license.assets`           | Required: the licence of the artwork.                                                                                                                                                                 |
+| `atlas.cell`, `atlas.grid` | Pixel size of one frame, and columns and rows. The sheet must be exactly `cell × grid`.                                                                                                               |
+| `atlas.pixelArt`           | `true` draws without smoothing.                                                                                                                                                                       |
+| `states`                   | Optional. See below.                                                                                                                                                                                  |
+| `orb`                      | Optional: `{ "image", "cell", "states" }`. The image is one row of cells, one per listed state. Without it the orb shows the pet's face.                                                              |
+| `reactions`                | Optional: `{ "click", "doubleClick" }` name the state to play. `click` plays when a click does not open the app (the setting is off); `doubleClick` plays on a double-click. Both default to `greet`. |
+| `sounds`                   | Optional: state name to sound file. Played only if the user turns sounds on.                                                                                                                          |
+| `preview`                  | Optional thumbnail.                                                                                                                                                                                   |
 
 ### States
 

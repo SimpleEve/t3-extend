@@ -1,19 +1,24 @@
 // @effect-diagnostics globalTimers:off -- Pointer handlers outside any Effect runtime.
 // fork: desktop pet. Turns raw pointer events on a pet window into the pet's gestures: hover,
 // click, double click and drag. Each window is click-through except where `isHit` says the
-// pointer is on the pet, so this also tells the desktop process when to start listening.
+// pointer is on the pet, so this also tells the desktop process when to start listening. A press
+// that moved, or was held, is not a click.
 import type { PetBridge } from "@t3tools/shared/desktopPet";
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 const DRAG_THRESHOLD_PX = 4;
 const DOUBLE_CLICK_MS = 260;
 const HOVER_DELAY_MS = 280;
+/** Letting go after holding this long is not a click. */
+export const HOLD_CANCELS_CLICK_MS = 300;
 
 interface PetPointerOptions {
   readonly bridge: PetBridge;
   readonly isHit: (event: ReactPointerEvent<HTMLElement>) => boolean;
   readonly onClick: () => void;
   readonly onDoubleClick: () => void;
+  /** The pointer came onto the pet, or pressed it. */
+  readonly onAttention?: () => void;
   readonly onDragChange?: (dragging: boolean) => void;
 }
 
@@ -21,7 +26,7 @@ export function usePetPointer(options: PetPointerOptions) {
   const { bridge } = options;
   const [hovering, setHovering] = useState(false);
   const interactive = useRef(false);
-  const press = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
+  const press = useRef<{ x: number; y: number; dragging: boolean; at: number } | null>(null);
   const pendingClick = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -56,6 +61,7 @@ export function usePetPointer(options: PetPointerOptions) {
       return;
     }
     const hit = options.isHit(event);
+    if (hit && !interactive.current) options.onAttention?.();
     setInteractive(hit);
     if (hit) startHover();
     else stopHover();
@@ -66,7 +72,8 @@ export function usePetPointer(options: PetPointerOptions) {
     // Buttons inside the pet's own lists take the click themselves.
     if ((event.target as Element).closest("button") !== null) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    press.current = { x: event.clientX, y: event.clientY, dragging: false };
+    press.current = { x: event.clientX, y: event.clientY, dragging: false, at: Date.now() };
+    options.onAttention?.();
   };
 
   const onPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
@@ -83,6 +90,7 @@ export function usePetPointer(options: PetPointerOptions) {
       return;
     }
     stopHover();
+    if (Date.now() - current.at >= HOLD_CANCELS_CLICK_MS) return;
     if (pendingClick.current !== null) {
       clearTimeout(pendingClick.current);
       pendingClick.current = null;

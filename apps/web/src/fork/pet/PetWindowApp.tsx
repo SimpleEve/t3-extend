@@ -423,14 +423,16 @@ function PetStage({ bridge, status, update, state }: StageProps) {
     (event.target as Element).closest("[data-pet-hit]") !== null || alphaAt(event) > OPAQUE_ALPHA;
 
   const openTop = () => {
-    if (status.top !== null) bridge.openThread(status.top);
-    else animator?.react(resolvePetReaction(pack.manifest, "click"));
+    if (!state.settings.openAppOnClick) animator?.react(resolvePetReaction(pack.manifest, "click"));
+    else if (status.top !== null) bridge.openThread(status.top);
+    else bridge.openApp();
   };
   const pointer = usePetPointer({
     bridge,
     isHit,
     onClick: openTop,
     onDoubleClick: () => animator?.react(resolvePetReaction(pack.manifest, "doubleClick")),
+    onAttention: () => animator?.wake(),
   });
 
   const showBubble = pointer.hovering && status.top !== null && !state.dragging;

@@ -4,8 +4,8 @@ export default {
   "Pet: Show or hide the desktop pet": "桌宠：显示或隐藏",
   "Pet: Collapse to an orb or expand": "桌宠：缩成圆球或展开",
   "Meet your desktop pet": "认识一下你的桌宠",
-  "A small companion that shows when a thread needs you, failed, or finished. Click it to jump there. You can change this later in Settings → Desktop pet.":
-    "一个小伙伴，有线程等你、出错或做完时会提醒你。点它直接跳过去。之后可以在 设置 → 桌宠 里修改。",
+  "A small companion that shows when a thread needs you, failed, or finished. Click it to open the app, at the thread that needs you. You can change this later in Settings → Desktop pet.":
+    "一个小伙伴，有线程等你、出错或做完时会提醒你。点它会打开应用，并跳到需要你的线程。之后可以在 设置 → 桌宠 里修改。",
   "The folder has no pet.json.": "文件夹里没有 pet.json。",
   "pet.json is not valid{where}.": "pet.json 不合规{where}。",
   "The id must be lowercase letters, digits and dashes, 2 to 64 characters{where}.":
@@ -39,8 +39,8 @@ export default {
   "The desktop pet is only available in the T3 Extend desktop app.":
     "桌宠只在 T3 Extend 桌面版里可用。",
   "Show the desktop pet": "显示桌宠",
-  "A small companion on your desktop that shows when a thread needs you, failed, or finished. Click it to jump to that thread.":
-    "桌面上的小伙伴，线程需要你、出错或做完时会提醒。点它跳到那个线程。",
+  "A small companion on your desktop that shows when a thread needs you, failed, or finished. Click it to open the app, at the thread that needs you.":
+    "桌面上的小伙伴，线程需要你、出错或做完时会提醒。点它会打开应用，并跳到需要你的线程。",
   Size: "大小",
   "Walk around on its own": "自己走动",
   "While nothing needs you, the pet strolls along the bottom of the screen.":
@@ -73,6 +73,9 @@ export default {
   "Quit {appName}": "退出 {appName}",
   "Desktop pet size": "桌宠大小",
   "Pet walks around on its own": "桌宠自己走动",
+  "Open T3 Extend when the pet is clicked": "单击桌宠时打开 T3 Extend",
+  "A click brings the app forward, to the thread that needs you if there is one. Off, a click only makes the pet wave.":
+    "单击会把应用带到前台，有需要你的线程就直接跳过去。关掉后单击只会让桌宠招手。",
   "Hide the pet while an app is full screen": "有应用全屏时隐藏桌宠",
   "Pet sounds": "桌宠音效",
   "Choose or import a pet": "选择或导入宠物",

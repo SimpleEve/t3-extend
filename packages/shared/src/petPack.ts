@@ -747,10 +747,13 @@ export function resolvePetStates(
   return result;
 }
 
-/** The state a reaction (`click`, `doubleClick`) plays; the pack may override the defaults. */
+/**
+ * The state a reaction plays; the pack may override the defaults. `click` is what a single click
+ * plays when it does not open the app; both wave.
+ */
 export function resolvePetReaction(
   manifest: PetManifest,
   reaction: "click" | "doubleClick",
 ): PetStateId {
-  return manifest.reactions[reaction] ?? (reaction === "click" ? "greet" : "jump");
+  return manifest.reactions[reaction] ?? "greet";
 }
