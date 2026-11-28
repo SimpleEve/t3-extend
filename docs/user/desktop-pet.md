@@ -90,7 +90,7 @@ Without a `states` entry a base state uses its row in that order, 8 frames at 8 
 }
 ```
 
-`row` and `frames` must fit the grid. Give timing as `fps`, or as `durations` in milliseconds with one value per frame. `loop` defaults to on for resting states and off for one-off ones. `next` names the state to play after a one-off one.
+`row` and `frames` must fit the grid. Give timing as `fps`, or as `durations` in milliseconds with one value per frame. `loop` defaults to on for resting states and off for one-off ones. A one-off state always returns to whatever the pet is doing at the time, so `next` is accepted but has no effect.
 
 An optional state a pack leaves out plays a base state instead: `sleep` and `peek` play `idle`, `drag` plays `move-right`.
 

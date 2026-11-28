@@ -254,7 +254,9 @@ function bootstrapTitlePlugin(): Plugin {
       // The same flag Vite exposes to the app as import.meta.env.DEV.
       development = !config.isProduction;
     },
-    transformIndexHtml(html) {
+    transformIndexHtml(html, context) {
+      // fork: the pet page keeps its own title instead of the official name.
+      if (context.filename.endsWith("pet.html")) return html;
       const stageLabel = resolveWebAppStageLabel({
         hostedAppChannel: configuredHostedAppChannel,
         development,

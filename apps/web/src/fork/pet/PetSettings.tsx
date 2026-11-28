@@ -123,11 +123,11 @@ function PackCard({
           {pickPetText(manifest.name, locale)}
         </span>
       </button>
-      <div className="flex flex-wrap items-center justify-center gap-1">
+      <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-1">
         <Badge variant="outline" size="sm">
           {pack.origin === "builtin" ? t("Built in") : t("Imported")}
         </Badge>
-        <span className="w-full truncate text-xs text-muted-foreground">
+        <span className="w-full min-w-0 truncate text-xs text-muted-foreground">
           {manifest.license.assets}
         </span>
       </div>

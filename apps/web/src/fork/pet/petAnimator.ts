@@ -54,7 +54,7 @@ export class PetAnimator {
     this.armSleep();
   }
 
-  /** Plays a state for the duration of one pass, then falls back to `next` or the resident state. */
+  /** Plays a state for the duration of one pass, then falls back to the resident state. */
   react(state: PetStateId): void {
     this.begin(state, true);
   }
@@ -162,10 +162,11 @@ export class PetAnimator {
       }
       return;
     }
-    // A reaction ends after one pass, even if the state loops when it is resident.
-    const next = spec.next !== null && spec.next !== this.active ? spec.next : this.pickResident();
+    // A reaction ends after one pass and always lands on what the threads say now. A pack's
+    // `next` cannot override that: greet then `next: "idle"` would leave the pet idle while a
+    // request is waiting.
     this.oneShot = false;
-    this.begin(next, false);
+    this.begin(this.pickResident(), false);
     this.armSleep();
   }
 }

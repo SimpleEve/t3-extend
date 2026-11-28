@@ -109,7 +109,7 @@ export interface PetStateSpec {
   readonly fps?: number | undefined;
   readonly durations?: readonly number[] | undefined;
   readonly loop?: boolean | undefined;
-  /** State to play when a one-shot state ends, instead of the app's resident state. */
+  /** Accepted for Codex-style packs; the app ignores it, a one-off state always ends on the resident state. */
   readonly next?: PetStateId | undefined;
 }
 

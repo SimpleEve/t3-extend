@@ -190,4 +190,36 @@ describe("PetAnimator", () => {
     expect(t.animator.state).toBe("idle");
     expect(t.live().some((timer) => timer.ms === PET_SLEEP_AFTER_MS)).toBe(true);
   });
+
+  it("ends a reaction on what the threads say now, even when the pack names `next: idle`", () => {
+    const chained = {
+      greet: { row: 3, frames: 2, durations: [40, 40], next: "idle" },
+      jump: { row: 4, frames: 2, durations: [40, 40], next: "idle" },
+    };
+    const finish = (t: ReturnType<typeof setup>) => {
+      for (
+        let guard = 0;
+        guard < 6 && t.animator.state !== "waiting" && t.animator.state !== "review";
+        guard += 1
+      ) {
+        t.tick();
+      }
+    };
+    const waiting = setup(chained);
+    waiting.animator.setResident("idle");
+    waiting.animator.start();
+    waiting.animator.setResident("waiting");
+    waiting.animator.react("greet");
+    expect(waiting.animator.state).toBe("greet");
+    finish(waiting);
+    expect(waiting.animator.state).toBe("waiting");
+
+    const review = setup(chained);
+    review.animator.start();
+    review.animator.setResident("review");
+    review.animator.react("jump");
+    expect(review.animator.state).toBe("jump");
+    finish(review);
+    expect(review.animator.state).toBe("review");
+  });
 });
