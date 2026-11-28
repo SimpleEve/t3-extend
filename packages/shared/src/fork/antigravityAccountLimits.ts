@@ -138,8 +138,9 @@ export function mergeAntigravityAccounts(input: {
       ? `${environmentId}:${provider.instanceId}`
       : `${environmentId}:${provider.instanceId}:${account.id}`;
     const email = provider.auth.email ?? account.email;
-    // The account's own tier; the live reading names it too when the saved copy has not caught up.
-    const tier = account.plan ?? liveReading?.plan;
+    // The server lists the tier on the account alone, for the one in use too, so it is never borrowed
+    // from a live reading that may belong to another account.
+    const tier = account.plan;
     merge(resolveKey({ driver: provider.driver, email, usageLimits: reading }) ?? key, {
       key,
       driver: provider.driver,

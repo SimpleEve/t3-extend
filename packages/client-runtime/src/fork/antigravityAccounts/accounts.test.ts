@@ -34,18 +34,17 @@ it("lists the account in use first and keeps each one's takeover position", () =
 });
 
 describe("Antigravity account rows", () => {
-  it("names each account's tier, the account in use from its live reading when its own copy has none", () => {
+  it("names each account's tier from the account itself, and none for one without", () => {
     const rows = antigravityAccountRows({
       driver: antigravity,
       auth: {
         status: "authenticated",
         accounts: [
-          { id: "a", email: "a@example.com", current: true },
+          { id: "a", email: "a@example.com", current: true, plan: "Pro" },
           { id: "b", email: "b@example.com", current: false, plan: "Ultra" },
           { id: "c", email: "c@example.com", current: false },
         ],
       },
-      usageLimits: { checkedAt: "2026-11-28T00:00:00.000Z", windows: [], plan: "Pro" },
     });
     expect(rows.map((row) => [row.id, row.plan])).toEqual([
       ["a", "Pro"],

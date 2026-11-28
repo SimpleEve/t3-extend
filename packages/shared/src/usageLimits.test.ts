@@ -2189,7 +2189,7 @@ describe("Antigravity instances with several accounts", () => {
     expect(accounts.find((account) => account.email === "a@example.com")?.plan).toBe("Pro");
   });
 
-  it("names a lone account's tier from the live reading when its saved copy has none yet", () => {
+  it("does not borrow a tier from the live reading, which may belong to another account", () => {
     const accounts = accountsOf([
       instance([{ id: "aaaaaaaaaaaaaaaa", email: "a@example.com", current: true }], {
         ...live,
@@ -2197,7 +2197,7 @@ describe("Antigravity instances with several accounts", () => {
       }),
     ]);
     expect(accounts).toHaveLength(1);
-    expect(accounts[0]?.tier).toBe("Plus");
+    expect(accounts[0]?.tier).toBeUndefined();
   });
 
   it("keeps one entry for an instance with a single account", () => {

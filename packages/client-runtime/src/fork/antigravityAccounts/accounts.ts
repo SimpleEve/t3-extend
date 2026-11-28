@@ -19,7 +19,7 @@ export interface AntigravityAccountRow {
 
 /** The account in use first. Nothing for other providers, nor before an instance has a saved account. */
 export function antigravityAccountRows(
-  provider: Pick<ServerProvider, "driver" | "auth" | "usageLimits">,
+  provider: Pick<ServerProvider, "driver" | "auth">,
 ): ReadonlyArray<AntigravityAccountRow> {
   if (provider.driver !== "antigravity") return [];
   const rows = (provider.auth.accounts ?? []).map((account, index) => ({
@@ -28,8 +28,7 @@ export function antigravityAccountRows(
     current: account.current,
     exhaustedUntil: account.exhaustedUntil ?? null,
     usageLimits: account.usageLimits ?? null,
-    // The account in use may have only its live reading to name the tier.
-    plan: account.plan ?? (account.current ? provider.usageLimits?.plan : undefined) ?? null,
+    plan: account.plan ?? null,
     position: index + 1,
   }));
   // The account in use comes first; `position` keeps the order the accounts take over in.
