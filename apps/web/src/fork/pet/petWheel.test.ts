@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { createWheelCoalescer, petScaleFactorFromWheel, WHEEL_COALESCE_MS } from "./petWheel.ts";
+import {
+  createWheelCoalescer,
+  createWheelStreamGate,
+  petScaleFactorFromWheel,
+  WHEEL_COALESCE_MS,
+  WHEEL_STREAM_GAP_MS,
+} from "./petWheel.ts";
 
 const wheel = (input: Partial<Parameters<typeof petScaleFactorFromWheel>[0]>) =>
   petScaleFactorFromWheel({ deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, ...input });
@@ -99,5 +105,40 @@ describe("createWheelCoalescer", () => {
     t.coalescer.push(0.5);
     t.fire();
     expect(t.sent).toEqual([0.5]);
+  });
+});
+
+describe("createWheelStreamGate", () => {
+  it("accepts a scroll that starts once the pointer has rested on the pet", () => {
+    const gate = createWheelStreamGate(() => true);
+    expect([0, 16, 32, 48].map(gate)).toEqual([true, true, true, true]);
+  });
+
+  it("keeps ignoring a scroll that began before the pointer rested, however long it goes on", () => {
+    let rested = false;
+    const gate = createWheelStreamGate(() => rested);
+    expect(gate(0)).toBe(false);
+    rested = true;
+    for (let at = 16; at < 2_000; at += 16) expect(gate(at)).toBe(false);
+  });
+
+  it("accepts the next scroll after a pause", () => {
+    let rested = false;
+    const gate = createWheelStreamGate(() => rested);
+    expect(gate(0)).toBe(false);
+    rested = true;
+    expect(gate(WHEEL_STREAM_GAP_MS - 1)).toBe(false);
+    expect(gate(WHEEL_STREAM_GAP_MS * 3)).toBe(true);
+    expect(gate(WHEEL_STREAM_GAP_MS * 3 + 16)).toBe(true);
+  });
+
+  it("stops accepting the moment a press or a leave makes the pet unavailable", () => {
+    let available = true;
+    const gate = createWheelStreamGate(() => available);
+    expect(gate(0)).toBe(true);
+    available = false;
+    expect(gate(16)).toBe(false);
+    available = true;
+    expect(gate(32)).toBe(true);
   });
 });

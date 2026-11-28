@@ -36,7 +36,7 @@ import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
 import { OrbLife } from "./orbLife";
 import { PetAnimator } from "./petAnimator";
-import { createWheelCoalescer, petScaleFactorFromWheel } from "./petWheel";
+import { createWheelCoalescer, createWheelStreamGate, petScaleFactorFromWheel } from "./petWheel";
 import { usePetPointer } from "./usePetPointer";
 
 const PetSelfSource = lazy(() => import("./petSelfSource"));
@@ -165,9 +165,9 @@ function Bubble({
 }
 
 /**
- * Resizes the pet on wheel or pinch once the pointer has rested on it (`allowed`), so a pointer
- * only passing over it during a scroll beneath does not. The listener is native to cancel a
- * pinch's default; factors are multiplied and sent every few milliseconds. `allowed` is stable.
+ * Resizes the pet on a wheel or pinch that starts once the pointer has rested on it (`allowed`),
+ * so a pointer passing over it during a scroll beneath does not. The listener is native to cancel
+ * a pinch's default; factors are multiplied and sent every few ms. `allowed` is stable.
  */
 function useWheelResize(bridge: PetBridge, element: HTMLElement | null, allowed: () => boolean) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a wheel listener on the pet's own element needs preventDefault, which React's passive handler cannot do
@@ -180,8 +180,9 @@ function useWheelResize(bridge: PetBridge, element: HTMLElement | null, allowed:
         return () => clearTimeout(handle);
       },
     );
+    const accept = createWheelStreamGate(allowed);
     const onWheel = (event: WheelEvent) => {
-      if (!allowed()) return;
+      if (!accept(event.timeStamp)) return;
       const factor = petScaleFactorFromWheel(event);
       if (factor === null) return;
       event.preventDefault();

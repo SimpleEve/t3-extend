@@ -67,3 +67,21 @@ export function createWheelCoalescer(
     },
   };
 }
+
+/** A pause this long between two wheel events ends one scroll and starts the next. */
+export const WHEEL_STREAM_GAP_MS = 160;
+
+/**
+ * Decides per scroll, not per event: a scroll that was already going when the pointer arrived (the
+ * user scrolling something beneath, or its coasting) stays ignored until it pauses, however long
+ * the pointer has rested on the pet by then. `at` is the event's `timeStamp`.
+ */
+export function createWheelStreamGate(canResize: () => boolean): (at: number) => boolean {
+  let lastAt = Number.NEGATIVE_INFINITY;
+  let streamAllowed = false;
+  return (at) => {
+    if (at - lastAt > WHEEL_STREAM_GAP_MS) streamAllowed = canResize();
+    lastAt = at;
+    return streamAllowed && canResize();
+  };
+}
