@@ -109,7 +109,12 @@ export interface PetPackPayload extends PetPackInfo {
 }
 
 export type PetImportResult =
-  | { readonly ok: true; readonly pack: PetPackInfo }
+  | {
+      readonly ok: true;
+      readonly pack: PetPackInfo;
+      /** What the importer left out of the pack, such as an orb animation that did not check out. */
+      readonly warnings: readonly PetPackIssue[];
+    }
   | { readonly ok: false; readonly reason: "cancelled" }
   /** An imported pack with this id is already installed; confirm before replacing it. */
   | {
@@ -147,6 +152,8 @@ export interface PetWindowInit {
   readonly update: PetStatusUpdate;
   /** Where the orb sits in its window, which the page lays the orb and its bubble out by. */
   readonly orbCorner: PetOrbCorner;
+  /** The pet's size as it is now, which the page draws itself at (see `petPageZoom`). */
+  readonly scale: number;
 }
 
 /** What the desktop process pushes to the pet window. */
@@ -162,6 +169,9 @@ export type PetWindowEvent =
   | { readonly type: "visibility"; readonly visible: boolean }
   | { readonly type: "dock"; readonly edge: PetEdge | null }
   | { readonly type: "orb"; readonly corner: PetOrbCorner }
+  | { readonly type: "scale"; readonly scale: number }
+  /** Which way the pet has room to grow, and so which corner its resize handle is in. */
+  | { readonly type: "grow"; readonly side: "left" | "right" }
   | { readonly type: "drag"; readonly active: boolean }
   | { readonly type: "walk"; readonly direction: "left" | "right" | null }
   | { readonly type: "source"; readonly source: PetStatusSource }
@@ -178,6 +188,12 @@ export interface PetOpenThreadTarget {
   readonly threadId: string;
 }
 
+/** Where on the pet the resize handle was grabbed; see `PetBridge.resizeStart`. */
+export interface PetResizeGrab {
+  readonly edge: number;
+  readonly offset: number;
+}
+
 export interface PetBridge {
   readonly getInit: () => Promise<PetWindowInit | null>;
   readonly onEvent: (listener: (event: PetWindowEvent) => void) => () => void;
@@ -191,10 +207,20 @@ export interface PetBridge {
     size: { readonly width: number; readonly height: number } | null,
   ) => void;
   /**
-   * Resizes the pet by a factor of its current size while the pointer is over it. The desktop
-   * process clamps, keeps the bottom center fixed, and saves the result once the gesture settles.
+   * The resize handle was pressed. The pointer is at `edge * width + offset` from the window's
+   * left: `edge` is where the sprite's cell ends on the handle's side as a fraction of the width
+   * (it grows with the pet), `offset` the distance from that edge in screen points (it does not).
+   * The desktop process then keeps the pointer on that spot, reading the cursor itself.
    */
-  readonly scaleBy: (factor: number) => void;
+  readonly resizeStart: (grab: PetResizeGrab) => void;
+  /** The pointer moved while the handle is held; the desktop process reads where it is. */
+  readonly resizeMove: () => void;
+  readonly resizeEnd: () => void;
+  /**
+   * The zoom this page inherited from its origin's other windows (the main window's own zoom);
+   * 1 unless the user zoomed the app. The page undoes it so the pet keeps its size.
+   */
+  readonly inheritedZoom: () => number;
   readonly showMenu: () => void;
   readonly openThread: (target: PetOpenThreadTarget) => void;
   readonly openApp: () => void;

@@ -3,46 +3,57 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { ElectronPetWindow } from "./ElectronPetWindow.ts";
 
+/**
+ * Chromium keeps zoom per origin, and the pet page shares its origin with the main window, so
+ * touching web contents zoom from the pet window would resize the whole app. Any call to a zoom
+ * API, or a listener that would make one later, fails these.
+ */
 function fakeWindow() {
-  const listeners = new Map<string, () => void>();
-  const zooms: number[] = [];
-  const window = {
-    isDestroyed: () => false,
-    webContents: {
-      on: (event: string, listener: () => void) => {
-        listeners.set(event, listener);
-      },
-      setZoomFactor: (factor: number) => {
-        zooms.push(factor);
+  const calls: string[] = [];
+  const guard = (name: string) => () => {
+    calls.push(name);
+  };
+  const webContents = new Proxy(
+    {
+      send: guard("send"),
+      reload: guard("reload"),
+      on: guard("on"),
+      once: guard("once"),
+    },
+    {
+      get(target, property: string) {
+        if (property in target) return target[property as keyof typeof target];
+        return /zoom/i.test(property) ? guard(`zoom:${property}`) : guard(property);
       },
     },
+  );
+  const window = {
+    isDestroyed: () => false,
+    getBounds: () => ({ x: 0, y: 0, width: 1, height: 1 }),
+    setBounds: guard("setBounds"),
+    destroy: guard("destroy"),
+    webContents,
   } as unknown as BrowserWindow;
-  return { window, listeners, zooms };
+  return { window, calls };
 }
 
-describe("ElectronPetWindow zoom", () => {
-  it("applies the zoom it was given", () => {
+describe("ElectronPetWindow", () => {
+  it("never calls a web contents zoom API, however it is used", () => {
     const fake = fakeWindow();
     const port = new ElectronPetWindow(fake.window, "darwin");
-    port.setZoomFactor(0.5);
-    expect(fake.zooms).toEqual([0.5]);
+    port.setBounds({ x: 0, y: 0, width: 160, height: 173 });
+    port.send({ type: "scale", scale: 2 });
+    port.send({ type: "form", form: "orb" });
+    port.reload();
+    port.close();
+    expect(fake.calls.filter((call) => call.startsWith("zoom:"))).toEqual([]);
+    expect(port).not.toHaveProperty("setZoomFactor");
   });
 
-  it("applies the latest zoom again when a page has loaded, which resets it to 1", () => {
+  it("registers no page listener at all, so a load cannot bring a zoom call back", () => {
     const fake = fakeWindow();
     const port = new ElectronPetWindow(fake.window, "darwin");
-    port.setZoomFactor(2 / 3);
-    port.setZoomFactor(0.8);
-    fake.zooms.length = 0;
-    fake.listeners.get("did-finish-load")?.();
-    expect(fake.zooms).toEqual([0.8]);
-  });
-
-  it("does nothing on a load before any zoom was set beyond the default", () => {
-    const fake = fakeWindow();
-    const port = new ElectronPetWindow(fake.window, "darwin");
-    fake.listeners.get("did-finish-load")?.();
-    expect(fake.zooms).toEqual([1]);
     expect(port.closing).toBe(false);
+    expect(fake.calls).toEqual([]);
   });
 });

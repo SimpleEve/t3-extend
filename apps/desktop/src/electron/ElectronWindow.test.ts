@@ -176,6 +176,29 @@ describe("ElectronWindow", () => {
     }).pipe(Effect.provide(layerTestFor("win32"))),
   );
 
+  it.effect("leaves windows made with their own appearance out of an appearance sync", () =>
+    Effect.gen(function* () {
+      const transparent = { isDestroyed: () => false };
+      const ordinary = { isDestroyed: () => false };
+      browserWindowMock
+        .mockImplementationOnce(function TransparentWindowMock() {
+          return transparent;
+        })
+        .mockImplementationOnce(function OrdinaryWindowMock() {
+          return ordinary;
+        });
+      const electronWindow = yield* ElectronWindow.ElectronWindow;
+      yield* electronWindow.create({}, { auxiliary: true, ownAppearance: true });
+      yield* electronWindow.create({});
+      getAllWindowsMock.mockReturnValue([transparent, ordinary]);
+
+      const synced: unknown[] = [];
+      yield* electronWindow.syncAllAppearance((window) => Effect.sync(() => synced.push(window)));
+
+      assert.deepEqual(synced, [ordinary]);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("preserves destroy failures and continues with later windows", () =>
     Effect.gen(function* () {
       const cause = new Error("window destroy failed");

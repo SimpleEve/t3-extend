@@ -77,7 +77,7 @@ export interface PetPoint {
 }
 
 /** The pet page is laid out on this canvas; the window zoom maps it onto the real window. */
-export const PET_DESIGN_SIZE = { width: 240, height: 260 } as const;
+const PET_DESIGN_SIZE = { width: 240, height: 260 } as const;
 /** The orb's page and window are both this square, whatever the pet's size. */
 export const ORB_SIDE = 80;
 /** At scale 1 the pet is drawn at this share of its design size. */
@@ -95,6 +95,15 @@ export function petWindowSize(kind: PetShownMode, scale: number) {
     width: Math.round(PET_DESIGN_SIZE.width * factor),
     height: Math.round(PET_DESIGN_SIZE.height * factor),
   };
+}
+
+/**
+ * How much bigger than its design size the page draws a form, so the design canvas fills the
+ * window. The page applies it itself (a transform on its own root), never as web contents zoom:
+ * that is kept per origin, and the pet page shares its origin with the main window.
+ */
+export function petPageZoom(kind: PetShownMode, scale: number): number {
+  return petWindowSize(kind, scale).width / (kind === "orb" ? ORB_SIDE : PET_DESIGN_SIZE.width);
 }
 
 /** The bottom-center point windows keep fixed when they change size, so the pet stays put. */

@@ -6,6 +6,7 @@ import {
 import {
   orbCellOf,
   ORB_WINDOW_ROOM,
+  petPageZoom,
   type PetMode,
   type PetPlacements,
   type PetRect,
@@ -24,7 +25,6 @@ class FakeWindow implements PetWindowPort {
   bounds: PetRect;
   visible = false;
   ignoring = true;
-  zoom = 1;
   closed = false;
   visibleOnFullScreen = false;
   reloads = 0;
@@ -53,8 +53,13 @@ class FakeWindow implements PetWindowPort {
   setVisibleOnFullScreen(visible: boolean) {
     this.visibleOnFullScreen = visible;
   }
-  setZoomFactor(factor: number) {
-    this.zoom = factor;
+  /** The size the page was last told to draw itself at; the window itself is never zoomed. */
+  get pageScale() {
+    return this.events.findLast((event) => event.type === "scale")?.scale;
+  }
+  /** How much bigger than its design canvas the page draws the pet now. */
+  get pageZoom() {
+    return petPageZoom("pet", this.pageScale ?? 1);
   }
   send(event: PetWindowEvent) {
     this.events.push(event);
@@ -263,21 +268,21 @@ describe("PetWindowController visibility", () => {
     expect(cellOf(t)).toMatchObject({ width: 80, height: 80 });
   });
 
-  it("scales the pet window and its page zoom together; the orb keeps one size", () => {
+  it("scales the pet window and tells the page the same size; the orb keeps one size", () => {
     const t = setup({ scale: 1.5 });
     t.controller.start();
     expect(t.window.bounds).toMatchObject({ width: 240, height: 260 });
-    expect(t.window.zoom).toBe(1);
+    expect(t.window.pageScale).toBe(1.5);
     t.controller.dispatch({ type: "collapse" });
     expect(t.window.bounds).toMatchObject(ORB_WINDOW_ROOM);
-    expect(t.window.zoom).toBe(1);
+    expect(t.window.events).toContainEqual({ type: "form", form: "orb" });
   });
 
   it("opens at two thirds of the size the first builds used", () => {
     const t = setup();
     t.controller.start();
     expect(t.window.bounds).toMatchObject({ width: 160, height: 173 });
-    expect(t.window.zoom).toBeCloseTo(2 / 3, 5);
+    expect(t.window.pageZoom).toBeCloseTo(2 / 3, 5);
   });
   it("rebuilds a window the system closed", () => {
     const t = setup();
@@ -295,7 +300,7 @@ describe("PetWindowController visibility", () => {
   });
 });
 
-describe("PetWindowController hover resize", () => {
+describe("PetWindowController resize", () => {
   it("resizes around the bottom center and reports each size", () => {
     const t = setup(
       {},
@@ -303,12 +308,13 @@ describe("PetWindowController hover resize", () => {
     );
     t.controller.start();
     const before = t.window.bounds;
-    t.controller.scaleBy(1.5);
+    t.controller.scaleTo(1.5);
     const after = t.window.bounds;
     expect(after.width).toBe(240);
     expect(after.y + after.height).toBe(before.y + before.height);
     expect(after.x + after.width / 2).toBeCloseTo(before.x + before.width / 2, 0);
-    expect(t.window.zoom).toBeCloseTo(1, 5);
+    expect(t.window.pageScale).toBe(1.5);
+    expect(t.window.pageZoom).toBeCloseTo(1, 5);
     expect(t.scales).toEqual([1.5]);
   });
 
@@ -318,10 +324,10 @@ describe("PetWindowController hover resize", () => {
       { lastDisplayId: "main", byDisplay: { main: { x: 1400, y: 700, edge: null } } },
     );
     t.controller.start();
-    t.controller.scaleBy(2);
+    t.controller.scaleTo(2);
     const grown = t.window.bounds;
     expect(grown.x + grown.width).toBe(1440);
-    t.controller.scaleBy(0.5);
+    t.controller.scaleTo(0.5);
     const back = t.window.bounds;
     expect(back.x + back.width / 2).toBeCloseTo(grown.x + grown.width / 2, 0);
     expect(back.y + back.height).toBe(grown.y + grown.height);
@@ -337,28 +343,20 @@ describe("PetWindowController hover resize", () => {
     const record = () => centers.push(t.window.bounds.x + t.window.bounds.width / 2);
     record();
     for (let i = 0; i < 40; i += 1) {
-      t.controller.scaleBy(1.03);
+      t.controller.scaleTo(1 + i * 0.025);
       record();
     }
     for (let i = 0; i < 80; i += 1) {
-      t.controller.scaleBy(0.97);
+      t.controller.scaleTo(2 - i * 0.02);
       record();
     }
     for (let i = 0; i < 40; i += 1) {
-      t.controller.scaleBy(1 / 0.97);
+      t.controller.scaleTo(0.4 + i * 0.04);
       record();
     }
     for (const center of centers) expect(Math.abs(center - 700)).toBeLessThanOrEqual(0.5);
     expect(t.window.bounds.y + t.window.bounds.height).toBe(600);
     expect(t.saved).toHaveLength(0);
-  });
-
-  it("adds up very small steps instead of rounding them away", () => {
-    const t = setup();
-    t.controller.start();
-    for (let i = 0; i < 100; i += 1) t.controller.scaleBy(0.9996);
-    expect(t.scales.at(-1)).toBeLessThan(0.97);
-    expect(t.scales.at(-1)).toBeGreaterThan(0.95);
   });
 
   it("returns to exactly the same size and place after growing and shrinking", () => {
@@ -368,20 +366,31 @@ describe("PetWindowController hover resize", () => {
     );
     t.controller.start();
     const start = t.window.bounds;
-    for (let i = 0; i < 15; i += 1) t.controller.scaleBy(1.04);
-    for (let i = 0; i < 15; i += 1) t.controller.scaleBy(1 / 1.04);
+    for (let i = 1; i <= 15; i += 1) t.controller.scaleTo(1 + i * 0.04);
+    for (let i = 14; i >= 0; i -= 1) t.controller.scaleTo(1 + i * 0.04);
     expect(t.window.bounds).toEqual(start);
+  });
+
+  it("tells the page each size, in step with the window, at the smallest, default and largest", () => {
+    const t = setup();
+    t.controller.start();
+    for (const scale of [0.4, 1, 2]) {
+      t.controller.scaleTo(scale);
+      expect(t.window.pageScale).toBe(scale);
+      expect(t.window.bounds.width).toBe(Math.round(240 * petPageZoom("pet", scale)));
+      expect(t.window.bounds.height).toBe(Math.round(260 * petPageZoom("pet", scale)));
+    }
   });
 
   it("applies a size set during a drag once the drag ends", () => {
     const t = setup();
     t.controller.start();
     t.controller.dragStart(0, 0);
-    t.controller.scaleBy(1.5);
+    t.controller.scaleTo(1.5);
     expect(t.window.bounds.width).toBe(160);
     t.controller.dragEnd();
     expect(t.window.bounds.width).toBe(240);
-    expect(t.window.zoom).toBeCloseTo(1, 5);
+    expect(t.window.pageScale).toBe(1.5);
   });
 
   it("writes down the place a resize pushed the pet to when told to", () => {
@@ -392,7 +401,7 @@ describe("PetWindowController hover resize", () => {
     t.controller.start();
     t.controller.flushPlacement();
     expect(t.saved).toHaveLength(0);
-    t.controller.scaleBy(2);
+    t.controller.scaleTo(2);
     expect(t.saved).toHaveLength(0);
     t.controller.flushPlacement();
     expect(t.saved).toHaveLength(1);
@@ -402,23 +411,22 @@ describe("PetWindowController hover resize", () => {
   it("stops at the smallest and largest sizes", () => {
     const t = setup();
     t.controller.start();
-    t.controller.scaleBy(10);
-    t.controller.scaleBy(10);
+    t.controller.scaleTo(10);
+    t.controller.scaleTo(20);
     expect(t.scales).toEqual([2]);
     expect(t.window.bounds.width).toBe(320);
-    t.controller.scaleBy(0.01);
+    t.controller.scaleTo(0.01);
     expect(t.scales.at(-1)).toBe(0.4);
     expect(t.window.bounds.width).toBe(64);
-    t.controller.scaleBy(0.5);
+    t.controller.scaleTo(0.2);
     expect(t.scales.at(-1)).toBe(0.4);
     expect(t.scales).toHaveLength(2);
   });
 
-  it("ignores a factor that is not a positive number", () => {
+  it("ignores a size that is not a number", () => {
     const t = setup();
     t.controller.start();
-    for (const factor of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
-      t.controller.scaleBy(factor);
+    for (const scale of [Number.NaN, Number.POSITIVE_INFINITY]) t.controller.scaleTo(scale);
     expect(t.scales).toEqual([]);
     expect(t.window.bounds.width).toBe(160);
   });
@@ -426,7 +434,7 @@ describe("PetWindowController hover resize", () => {
   it("leaves the orb alone but keeps the size for when the pet comes back", () => {
     const t = setup({ mode: "orb" });
     t.controller.start();
-    t.controller.scaleBy(1.5);
+    t.controller.scaleTo(1.5);
     expect(t.window.bounds).toMatchObject(ORB_WINDOW_ROOM);
     t.controller.dispatch({ type: "expand" });
     expect(t.window.bounds).toMatchObject({ width: 240, height: 260 });
@@ -436,23 +444,171 @@ describe("PetWindowController hover resize", () => {
     const t = setup();
     t.controller.start();
     t.controller.setContentSize({ width: 224, height: 320 });
-    t.controller.scaleBy(1.5);
+    t.controller.scaleTo(1.5);
     expect(t.window.bounds).toMatchObject({
-      width: Math.round(224 * t.window.zoom),
-      height: Math.round(320 * t.window.zoom),
+      width: Math.round(224 * t.window.pageZoom),
+      height: Math.round(320 * t.window.pageZoom),
     });
   });
 
   it("does nothing while the pet is off, and a settings update does not undo a resize", () => {
     const off = setup({ enabled: false });
     off.controller.start();
-    off.controller.scaleBy(1.5);
+    off.controller.scaleTo(1.5);
     expect(off.scales).toEqual([]);
     const t = setup();
     t.controller.start();
-    t.controller.scaleBy(1.5);
+    t.controller.scaleTo(1.5);
     t.controller.updateSettings({ ...t.settings, scale: 1.5, wander: true });
     expect(t.window.bounds.width).toBe(240);
+  });
+});
+
+describe("PetWindowController resize handle", () => {
+  const place = (x: number, edge: "left" | "right" | null = null, y = 700) =>
+    ({ lastDisplayId: "main", byDisplay: { main: { x, y, edge } } }) satisfies PetPlacements;
+
+  /**
+   * The handle is 20 points wide and sits 2 points inside the corner of the sprite's cell, which
+   * ends at 90% of the window's width on the right and 10% on the left: its centre is a part of
+   * the window's width and a fixed number of points.
+   */
+  const grabFor = (side: "left" | "right") =>
+    side === "right" ? { edge: 0.9, offset: -12 } : { edge: 0.1, offset: 12 };
+
+  /**
+   * Presses the handle where the user would, drags the cursor to each stop in turn, and says how
+   * far the handle's centre was from the cursor after each.
+   */
+  function dragHandle(
+    t: ReturnType<typeof setup>,
+    side: "left" | "right",
+    cursorStops: readonly number[],
+  ) {
+    t.controller.setInteractive(true);
+    const grab = grabFor(side);
+    const centreOf = (rect: PetRect) => rect.x + grab.edge * rect.width + grab.offset;
+    const press = centreOf(t.window.bounds);
+    t.controller.resizeStart(grab);
+    const gaps: number[] = [];
+    for (const stop of cursorStops) {
+      t.controller.resizeMove(stop);
+      gaps.push(centreOf(t.window.bounds) - stop);
+    }
+    t.controller.resizeEnd();
+    return { press, gaps };
+  }
+
+  it("keeps the handle under the cursor for a free pet, whichever way it is dragged", () => {
+    const t = setup({}, place(700));
+    t.controller.start();
+    expect(t.controller.growSide).toBe("right");
+    // A pet 160 wide on a bottom center of 700 has its right handle at 620 + 0.9 * 160 - 12.
+    const { press, gaps } = dragHandle(t, "right", [740, 800, 780, 760]);
+    expect(press).toBeCloseTo(752, 0);
+    for (const gap of gaps) expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+    // The pet grew and shrank on the spot it stands on.
+    const bounds = t.window.bounds;
+    expect(Math.abs(bounds.x + bounds.width / 2 - 700)).toBeLessThanOrEqual(1);
+    expect(bounds.y + bounds.height).toBe(700);
+  });
+
+  it("keeps the handle under the cursor for a pet docked to the left edge", () => {
+    const t = setup({}, place(80, "left"));
+    t.controller.start();
+    expect(t.controller.growSide).toBe("right");
+    // Interactive, a docked pet is flush with its edge.
+    const { gaps } = dragHandle(t, "right", [100, 200, 270, 120]);
+    for (const gap of gaps) expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+    expect(t.window.bounds.x).toBe(0);
+  });
+
+  it("keeps the handle under the cursor for a pet docked to the right edge, from its other corner", () => {
+    const t = setup({}, place(1360, "right"));
+    t.controller.start();
+    expect(t.controller.growSide).toBe("left");
+    const { gaps } = dragHandle(t, "left", [1380, 1300, 1200, 1250]);
+    for (const gap of gaps) expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+    expect(t.window.bounds.x + t.window.bounds.width).toBe(1440);
+  });
+
+  it("keeps the handle under the cursor for a pet near the right edge that is not docked", () => {
+    const t = setup({}, place(1400));
+    t.controller.start();
+    // The pet has no room to its right, so it grows the other way.
+    expect(t.controller.growSide).toBe("left");
+    // Already at the edge (it was moved in to fit), growing past 160 points wide pushes it in and the handle
+    // keeps following the cursor from there; shrinking again leaves it where it was pushed to.
+    const { gaps } = dragHandle(t, "left", [1330, 1250, 1180, 1200, 1230]);
+    for (const gap of gaps) expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+    const bounds = t.window.bounds;
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(1440);
+    expect(bounds.y + bounds.height).toBe(700);
+  });
+
+  it("says which way each place grows, as the pet is placed and when it is pointed at", () => {
+    const t = setup({}, place(300));
+    t.controller.start();
+    const grows = () =>
+      t.window.events.filter((event) => event.type === "grow").map((event) => event.side);
+    expect(grows()).toEqual(["right"]);
+    t.controller.setInteractive(true);
+    expect(grows()).toEqual(["right", "right"]);
+    // Dropped against the right edge, it docks and grows leftward.
+    t.controller.setInteractive(false);
+    t.controller.dragStart(0, 0);
+    t.controller.dragMove(2000, 0);
+    t.controller.dragEnd();
+    expect(grows().at(-1)).toBe("left");
+  });
+
+  it("asks for the smallest size when the cursor crosses the pivot, and the largest when far past it", () => {
+    const t = setup({}, place(700));
+    t.controller.start();
+    t.controller.setInteractive(true);
+    t.controller.resizeStart(grabFor("right"));
+    t.controller.resizeMove(500);
+    expect(t.window.bounds.width).toBe(64);
+    t.controller.resizeMove(1400);
+    expect(t.window.bounds.width).toBe(320);
+  });
+
+  it("ignores a drag that has not been started, one that was ended, and nonsense", () => {
+    const t = setup({}, place(700));
+    t.controller.start();
+    t.controller.setInteractive(true);
+    const start = t.window.bounds;
+    t.controller.resizeMove(900);
+    expect(t.window.bounds).toEqual(start);
+    t.controller.resizeStart({ edge: Number.NaN, offset: 0 });
+    t.controller.resizeMove(900);
+    expect(t.window.bounds).toEqual(start);
+    t.controller.resizeStart(grabFor("right"));
+    t.controller.resizeMove(Number.NaN);
+    expect(t.window.bounds).toEqual(start);
+    t.controller.resizeEnd();
+    t.controller.resizeMove(900);
+    expect(t.window.bounds).toEqual(start);
+  });
+
+  it("does not resize the orb", () => {
+    const t = setup({ mode: "orb" }, place(700));
+    t.controller.start();
+    t.controller.resizeStart(grabFor("right"));
+    t.controller.resizeMove(900);
+    expect(t.scales).toEqual([]);
+  });
+
+  it("reports the size it settled on, once per change", () => {
+    const t = setup({}, place(700));
+    t.controller.start();
+    t.controller.setInteractive(true);
+    t.controller.resizeStart(grabFor("right"));
+    t.controller.resizeMove(780);
+    t.controller.resizeMove(780);
+    expect(t.scales).toHaveLength(1);
+    // 700 + 0.4 * width - 12 = 780
+    expect(t.scales[0]).toBeCloseTo(230 / 160, 1);
   });
 });
 

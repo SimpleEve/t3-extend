@@ -113,7 +113,8 @@ export class ElectronWindow extends Context.Service<
     /** Auxiliary windows are never returned as the main-or-first fallback. */
     readonly create: (
       options: Electron.BrowserWindowConstructorOptions,
-      behavior?: { readonly auxiliary?: boolean },
+      // fork: `ownAppearance` windows keep the background they were made with.
+      behavior?: { readonly auxiliary?: boolean; readonly ownAppearance?: boolean },
     ) => Effect.Effect<Electron.BrowserWindow, ElectronWindowCreateError>;
     readonly main: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly currentMainOrFirst: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
@@ -148,6 +149,8 @@ export const make = Effect.gen(function* () {
   yield* Effect.addFinalizer(() => Effect.sync(() => windowsForegroundFocus?.close()));
   const mainWindowRef = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
   const auxiliaryWindows = new WeakSet<Electron.BrowserWindow>();
+  // fork: the desktop pet is transparent; the theme's solid window colour would make it a box.
+  const ownAppearanceWindows = new WeakSet<Electron.BrowserWindow>();
   const titleBarOverlayWindows = new WeakSet<Electron.BrowserWindow>();
 
   const listWindows = Effect.try({
@@ -245,6 +248,7 @@ export const make = Effect.gen(function* () {
         try: () => {
           const window = new Electron.BrowserWindow(options);
           if (behavior?.auxiliary === true) auxiliaryWindows.add(window);
+          if (behavior?.ownAppearance === true) ownAppearanceWindows.add(window);
           if (options.titleBarOverlay !== undefined && options.titleBarOverlay !== false) {
             titleBarOverlayWindows.add(window);
           }
@@ -400,6 +404,7 @@ export const make = Effect.gen(function* () {
         if (yield* isWindowDestroyed(window)) {
           continue;
         }
+        if (ownAppearanceWindows.has(window)) continue; // fork:
         yield* sync(window, { titleBarOverlay: titleBarOverlayWindows.has(window) });
       }
     }),

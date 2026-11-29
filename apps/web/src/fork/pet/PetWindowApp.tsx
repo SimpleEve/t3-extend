@@ -20,7 +20,7 @@ import {
   type PetStatusUpdate,
   type PetThreadEntry,
 } from "@t3tools/shared/petStatus";
-import type { PetOrbCorner, PetShownMode } from "@t3tools/shared/petWindow";
+import { petPageZoom, type PetOrbCorner, type PetShownMode } from "@t3tools/shared/petWindow";
 import {
   lazy,
   Suspense,
@@ -29,6 +29,7 @@ import {
   useState,
   useSyncExternalStore,
   type PointerEvent,
+  type ReactNode,
 } from "react";
 
 import { useT } from "~/hooks/useT";
@@ -37,8 +38,8 @@ import { observeResize } from "~/lib/observeResize";
 import { orbCropFromPixels, orbDrawRects } from "./orbCrop";
 import { OrbLife } from "./orbLife";
 import { PetAnimator } from "./petAnimator";
-import { createWheelCoalescer, createWheelStreamGate, petScaleFactorFromWheel } from "./petWheel";
-import { usePetPointer } from "./usePetPointer";
+import { PetResizeGrip } from "./PetResizeGrip";
+import { usePetPointer, type PetPointerPoint } from "./usePetPointer";
 
 const PetSelfSource = lazy(() => import("./petSelfSource"));
 
@@ -171,36 +172,51 @@ function Bubble({
   );
 }
 
-/**
- * Resizes the pet on a wheel or pinch that starts once the pointer has rested on it (`allowed`),
- * so a pointer passing over it during a scroll beneath does not. The listener is native to cancel
- * a pinch's default; factors are multiplied and sent every few ms. `allowed` is stable.
- */
-function useWheelResize(bridge: PetBridge, element: HTMLElement | null, allowed: () => boolean) {
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a wheel listener on the pet's own element needs preventDefault, which React's passive handler cannot do
+/** The zoom the page inherits from the main window's, which shares its origin; usually 1. */
+function useInheritedZoom(bridge: PetBridge) {
+  const [zoom, setZoom] = useState(() => bridge.inheritedZoom());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the zoom is the browser's, and the page only learns of a change by being resized
   useEffect(() => {
-    if (element === null) return;
-    const coalescer = createWheelCoalescer(
-      (factor) => bridge.scaleBy(factor),
-      (run, ms) => {
-        const handle = setTimeout(run, ms);
-        return () => clearTimeout(handle);
-      },
-    );
-    const accept = createWheelStreamGate(allowed);
-    const onWheel = (event: WheelEvent) => {
-      if (!accept(event.timeStamp)) return;
-      const factor = petScaleFactorFromWheel(event);
-      if (factor === null) return;
-      event.preventDefault();
-      coalescer.push(factor);
-    };
-    element.addEventListener("wheel", onWheel, { passive: false });
-    return () => {
-      element.removeEventListener("wheel", onWheel);
-      coalescer.cancel();
-    };
-  }, [bridge, element, allowed]);
+    const read = () => setZoom(bridge.inheritedZoom());
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, [bridge]);
+  return zoom;
+}
+
+/**
+ * Lays everything out in screen points whatever zoom the main window gave their shared origin:
+ * a box `zoom` times the viewport, drawn `1 / zoom` as big, fills the window exactly. Pointer
+ * positions and rects stay in the viewport's own units.
+ */
+export function UndoInheritedZoom({
+  bridge,
+  children,
+}: {
+  readonly bridge: PetBridge;
+  readonly children: ReactNode;
+}) {
+  const zoom = useInheritedZoom(bridge);
+  return (
+    <div className="h-full w-full overflow-hidden">
+      <div
+        className="h-full w-full"
+        style={
+          zoom === 1
+            ? undefined
+            : {
+                width: `${zoom * 100}%`,
+                height: `${zoom * 100}%`,
+                transform: `scale(${1 / zoom})`,
+                transformOrigin: "0 0",
+              }
+        }
+      >
+        {children}
+      </div>
+    </div>
+  );
 }
 
 /** Reports the window's size when a bubble or list makes it larger than the pet. */
@@ -283,6 +299,9 @@ interface WindowState {
   readonly walk: "left" | "right" | null;
   readonly docked: boolean;
   readonly orbCorner: PetOrbCorner;
+  readonly scale: number;
+  /** Which lower corner of the pet its resize handle is in: the side with room to grow. */
+  readonly growSide: "left" | "right";
 }
 
 function reduceWindowState(state: WindowState, event: PetWindowEvent): WindowState {
@@ -299,6 +318,10 @@ function reduceWindowState(state: WindowState, event: PetWindowEvent): WindowSta
       return { ...state, docked: event.edge !== null };
     case "orb":
       return { ...state, orbCorner: event.corner };
+    case "scale":
+      return event.scale === state.scale ? state : { ...state, scale: event.scale };
+    case "grow":
+      return event.side === state.growSide ? state : { ...state, growSide: event.side };
     case "drag":
       return { ...state, dragging: event.active };
     case "walk":
@@ -329,6 +352,8 @@ export function PetWindowApp({
     walk: null,
     docked: false,
     orbCorner: init.orbCorner,
+    scale: init.scale,
+    growSide: "right",
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop process pushes window events over IPC
   useEffect(
@@ -354,7 +379,7 @@ export function PetWindowApp({
 
   const common = { bridge, status: update.status, update, state };
   return (
-    <>
+    <UndoInheritedZoom bridge={bridge}>
       {state.source === "self" ? (
         <Suspense fallback={null}>
           <PetSelfSource
@@ -372,7 +397,7 @@ export function PetWindowApp({
           <PetOrb {...common} />
         )
       ) : null}
-    </>
+    </UndoInheritedZoom>
   );
 }
 
@@ -471,7 +496,7 @@ function PetStage({ bridge, status, update, state }: StageProps) {
     if (heard.reaction !== null && visible) animator?.react(heard.reaction);
   });
 
-  const alphaAt = (event: PointerEvent<HTMLElement>) => {
+  const alphaAt = (event: PetPointerPoint) => {
     const canvas = canvasRef.current;
     if (canvas === null || event.target !== canvas) return 0;
     const rect = canvas.getBoundingClientRect();
@@ -482,8 +507,18 @@ function PetStage({ bridge, status, update, state }: StageProps) {
       canvas.getContext("2d", { willReadFrequently: true })?.getImageData(x, y, 1, 1).data[3] ?? 0
     );
   };
-  const isHit = (event: PointerEvent<HTMLElement>) =>
+  const isHit = (event: PetPointerPoint) =>
     (event.target as Element).closest("[data-pet-hit]") !== null || alphaAt(event) > OPAQUE_ALPHA;
+  const isNear = (event: PetPointerPoint) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    return (
+      rect !== undefined &&
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom
+    );
+  };
 
   const openTop = () => {
     if (!state.settings.openAppOnClick) animator?.react(resolvePetReaction(pack.manifest, "click"));
@@ -493,38 +528,68 @@ function PetStage({ bridge, status, update, state }: StageProps) {
   const pointer = usePetPointer({
     bridge,
     isHit,
+    isNear,
     onClick: openTop,
     onDoubleClick: () => animator?.react(resolvePetReaction(pack.manifest, "doubleClick")),
     onAttention: () => animator?.wake(),
   });
 
-  const showBubble = pointer.hovering && status.top !== null && !state.dragging;
+  const [resizing, setResizing] = useState(false);
+  const showBubble = pointer.hovering && status.top !== null && !state.dragging && !resizing;
   useContentSize(bridge, PET_WINDOW_SIZE, showBubble ? bubbleElement : null, BUBBLE_WIDTH + 16);
-  const [stageElement, setStageElement] = useState<HTMLElement | null>(null);
-  useWheelResize(bridge, stageElement, pointer.canResize);
+  // The window is the design canvas times the pet's zoom, so the page draws the canvas that much
+  // bigger itself. The window's zoom is not ours to set: it is shared with the main window.
+  const zoom = petPageZoom("pet", state.scale);
 
   return (
-    <div
-      ref={setStageElement}
-      className="flex h-full w-full select-none flex-col items-center justify-end"
-      {...pointer.handlers}
-    >
-      {showBubble ? (
-        <Bubble status={status} onOpen={bridge.openThread} bubbleRef={setBubbleElement} />
-      ) : null}
-      <div className="relative" style={{ width: cellWidth, height: cellHeight }}>
-        <canvas
-          ref={canvasRef}
-          width={cellWidth}
-          height={cellHeight}
-          className="block"
-          style={{
-            width: cellWidth,
-            height: cellHeight,
-            imageRendering: pixelArt ? "pixelated" : "auto",
-          }}
-        />
-        <PetBadge status={status} className="right-3 top-5" />
+    <div className="flex h-full w-full items-end justify-center overflow-hidden">
+      <div
+        className="flex shrink-0 select-none flex-col items-center justify-end"
+        style={{
+          width: PET_WINDOW_SIZE.width,
+          transform: `scale(${zoom})`,
+          transformOrigin: "50% 100%",
+        }}
+        {...pointer.handlers}
+      >
+        {showBubble ? (
+          <Bubble status={status} onOpen={bridge.openThread} bubbleRef={setBubbleElement} />
+        ) : null}
+        <div
+          className="flex items-end justify-center"
+          style={{ width: PET_WINDOW_SIZE.width, height: PET_WINDOW_SIZE.height }}
+        >
+          <div className="relative" style={{ width: cellWidth, height: cellHeight }}>
+            <canvas
+              ref={canvasRef}
+              width={cellWidth}
+              height={cellHeight}
+              className="block"
+              style={{
+                width: cellWidth,
+                height: cellHeight,
+                imageRendering: pixelArt ? "pixelated" : "auto",
+              }}
+            />
+            <PetBadge status={status} className="right-3 top-5" />
+            <PetResizeGrip
+              visible={(pointer.resting && !state.dragging) || resizing}
+              zoom={zoom}
+              side={state.growSide}
+              onStart={({ edge, offset }) => {
+                setResizing(true);
+                // The offset is in the page's units; the desktop process works in screen points.
+                bridge.resizeStart({ edge, offset: offset * bridge.inheritedZoom() });
+              }}
+              onMove={bridge.resizeMove}
+              onEnd={(event) => {
+                setResizing(false);
+                bridge.resizeEnd();
+                pointer.release(event);
+              }}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -549,63 +614,97 @@ function subscribeDevicePixelRatio(listener: () => void) {
 }
 const readDevicePixelRatio = () => window.devicePixelRatio;
 
-/** A pack's own orb strip: one still image per status, nothing to animate. */
+/**
+ * A pack's own orb strip: square cells with the head already framed, drawn as they are. The orb
+ * rests on the first cell and plays the rest now and then (OrbLife), whatever the pet is doing;
+ * the ring and the badge carry the state.
+ */
 function OrbStripAvatar({
-  pack,
-  status,
-  orbUrl,
+  orb,
+  bytes,
+  reducedMotion,
 }: {
-  readonly pack: PetPackPayload;
-  readonly status: PetStatus;
-  readonly orbUrl: string;
+  readonly orb: NonNullable<PetPackPayload["manifest"]["orb"]>;
+  readonly bytes: Uint8Array;
+  readonly reducedMotion: boolean;
 }) {
-  const orb = pack.manifest.orb;
-  if (orb === undefined) return null;
-  const index = Math.max(
-    0,
-    orb.states.indexOf(status.resident) >= 0
-      ? orb.states.indexOf(status.resident)
-      : orb.states.indexOf("idle"),
-  );
-  const [width, height] = orb.cell;
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [life, setLife] = useState<OrbLife | null>(null);
+  const url = useObjectUrl(bytes, mimeOf(orb.image));
+  const ratio = useSyncExternalStore(subscribeDevicePixelRatio, readDevicePixelRatio);
+  const [cell] = orb.cell;
+  const { durations, pixelArt } = orb;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- builds the orb's canvas player once the strip image has loaded
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (url === null || canvas === null) return;
+    const context = canvas.getContext("2d");
+    if (context === null) return;
+    let cancelled = false;
+    const image = new Image();
+    image.onload = () => {
+      if (cancelled) return;
+      const side = Math.round(ORB_AVATAR * ratio);
+      canvas.width = side;
+      canvas.height = side;
+      // Pixel art stays crisp; the cells are not a multiple of the orb's size, so nothing else
+      // would keep its edges.
+      context.imageSmoothingEnabled = !pixelArt;
+      context.imageSmoothingQuality = "high";
+      setLife(
+        new OrbLife(
+          {
+            draw: (column) => {
+              context.clearRect(0, 0, side, side);
+              context.drawImage(image, column * cell, 0, cell, cell, 0, 0, side, side);
+            },
+            setTimer: (run, ms) => {
+              const handle = setTimeout(run, ms);
+              return () => clearTimeout(handle);
+            },
+            random: () => Math.random(),
+          },
+          durations,
+        ),
+      );
+    };
+    image.src = url;
+    return () => {
+      cancelled = true;
+      setLife(null);
+    };
+  }, [url, cell, durations, pixelArt, ratio]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the orb is only mounted while it is on screen, so its timers run exactly that long
+  useEffect(() => {
+    if (life === null) return;
+    life.setStill(reducedMotion);
+    life.start();
+    return () => life.stop();
+  }, [life, reducedMotion]);
+
   return (
-    <div
-      className="rounded-full"
-      style={{
-        width: ORB_AVATAR,
-        height: ORB_AVATAR,
-        backgroundImage: `url(${orbUrl})`,
-        backgroundSize: `${width * orb.states.length * (ORB_AVATAR / width)}px ${ORB_AVATAR * (height / width)}px`,
-        backgroundPosition: `${-index * ORB_AVATAR}px center`,
-        backgroundRepeat: "no-repeat",
-        imageRendering: pack.manifest.atlas.pixelArt ? "pixelated" : "auto",
-      }}
+    <canvas
+      ref={canvasRef}
+      className="block rounded-full"
+      style={{ width: ORB_AVATAR, height: ORB_AVATAR }}
     />
   );
 }
 
 /**
- * The head of the pet's pose for the current status, cropped to a circle, drawn on a canvas at the
- * display's own pixel density. It rests on the first frame and now and then plays its row once
- * (see OrbLife), which is what makes it blink; every frame is a drawImage from a timer, so a
- * resting orb costs one timer and no redraws.
+ * What the orb shows for a pack without an orb animation (a Codex pack, an imported or older
+ * one): one still frame, the head of the pet's resting pose cropped to a circle. It is measured
+ * and drawn once, so the orb never animates and never redraws.
  */
-function OrbSheetAvatar({
-  pack,
-  status,
-  reducedMotion,
-}: {
-  readonly pack: PetPackPayload;
-  readonly status: PetStatus;
-  readonly reducedMotion: boolean;
-}) {
+function OrbStillAvatar({ pack }: { readonly pack: PetPackPayload }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [life, setLife] = useState<OrbLife | null>(null);
   const sheetUrl = useObjectUrl(pack.spritesheet, mimeOf(pack.manifest.atlas.image));
   const ratio = useSyncExternalStore(subscribeDevicePixelRatio, readDevicePixelRatio);
   const [cellWidth, cellHeight] = pack.manifest.atlas.cell;
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- builds the orb's canvas player once the sheet image has loaded
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- draws the still frame once the sheet image has loaded
   useEffect(() => {
     const canvas = canvasRef.current;
     if (sheetUrl === null || canvas === null) return;
@@ -618,9 +717,7 @@ function OrbSheetAvatar({
       const side = Math.round(ORB_AVATAR * ratio);
       canvas.width = side;
       canvas.height = side;
-      const states = resolvePetStates(pack.manifest);
-      // One square for the whole pack, measured on the pet's resting frame: every frame the orb
-      // plays is cropped the same way, so the head stays put.
+      const { row } = resolvePetStates(pack.manifest).idle;
       const measure = document.createElement("canvas");
       measure.width = cellWidth;
       measure.height = cellHeight;
@@ -629,7 +726,7 @@ function OrbSheetAvatar({
       measureContext.drawImage(
         image,
         0,
-        states.idle.row * cellHeight,
+        row * cellHeight,
         cellWidth,
         cellHeight,
         0,
@@ -642,80 +739,28 @@ function OrbSheetAvatar({
         cellWidth,
         cellHeight,
       );
-      const cell = { width: cellWidth, height: cellHeight };
-      const drawFrame = (
-        target: CanvasRenderingContext2D,
-        out: number,
-        { row, column }: { readonly row: number; readonly column: number },
-      ) => {
-        target.clearRect(0, 0, out, out);
-        const rects = orbDrawRects(crop, cell, out);
-        if (rects === null) return;
-        target.drawImage(
-          image,
-          column * cellWidth + rects.sx,
-          row * cellHeight + rects.sy,
-          rects.sw,
-          rects.sh,
-          rects.dx,
-          rects.dy,
-          rects.dw,
-          rects.dh,
-        );
-      };
+      const rects = orbDrawRects(crop, { width: cellWidth, height: cellHeight }, side);
+      if (rects === null) return;
       context.imageSmoothingEnabled = true;
       context.imageSmoothingQuality = "high";
-      // What the orb would show of a frame, at the sheet's own resolution, for telling frames apart.
-      const probeSide = Math.max(1, Math.round(crop.size));
-      const probe = document.createElement("canvas");
-      probe.width = probeSide;
-      probe.height = probeSide;
-      const probeContext = probe.getContext("2d", { willReadFrequently: true });
-      const pixelsOf = (row: number, column: number) => {
-        if (probeContext === null) return null;
-        drawFrame(probeContext, probeSide, { row, column });
-        return probeContext.getImageData(0, 0, probeSide, probeSide).data;
-      };
-      setLife(
-        new OrbLife(
-          {
-            draw: (frame) => drawFrame(context, side, frame),
-            setTimer: (run, ms) => {
-              const handle = setTimeout(run, ms);
-              return () => clearTimeout(handle);
-            },
-            random: () => Math.random(),
-            sameFrame: (row, left, right) => {
-              const first = pixelsOf(row, left);
-              const second = pixelsOf(row, right);
-              if (first === null || second === null || first.length !== second.length) return false;
-              for (let index = 0; index < first.length; index += 1) {
-                if (first[index] !== second[index]) return false;
-              }
-              return true;
-            },
-          },
-          states,
-        ),
+      context.clearRect(0, 0, side, side);
+      context.drawImage(
+        image,
+        rects.sx,
+        row * cellHeight + rects.sy,
+        rects.sw,
+        rects.sh,
+        rects.dx,
+        rects.dy,
+        rects.dw,
+        rects.dh,
       );
     };
     image.src = sheetUrl;
     return () => {
       cancelled = true;
-      setLife(null);
     };
   }, [sheetUrl, pack.manifest, cellWidth, cellHeight, ratio]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the orb is only mounted while it is on screen, so its timers run exactly that long
-  useEffect(() => {
-    if (life === null) return;
-    life.setStill(reducedMotion);
-    life.start();
-    return () => life.stop();
-  }, [life, reducedMotion]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the orb shows the row of whatever state the threads put the pet in
-  useEffect(() => life?.setState(status.resident), [life, status.resident]);
 
   return (
     <canvas
@@ -726,24 +771,16 @@ function OrbSheetAvatar({
   );
 }
 
-function OrbAvatar({
-  pack,
-  status,
-}: {
-  readonly pack: PetPackPayload;
-  readonly status: PetStatus;
-}) {
+function OrbAvatar({ pack }: { readonly pack: PetPackPayload }) {
   const reducedMotion = useSyncExternalStore(subscribeReducedMotion, readReducedMotion);
-  const orb = pack.manifest.orb;
-  const orbUrl = useObjectUrl(pack.orb, orb ? mimeOf(orb.image) : "image/webp");
-  if (orb !== undefined) {
-    return orbUrl === null ? (
-      <div style={{ width: ORB_AVATAR, height: ORB_AVATAR }} />
-    ) : (
-      <OrbStripAvatar pack={pack} status={status} orbUrl={orbUrl} />
-    );
-  }
-  return <OrbSheetAvatar pack={pack} status={status} reducedMotion={reducedMotion} />;
+  const { orb } = pack.manifest;
+  if (orb === undefined) return <OrbStillAvatar pack={pack} />;
+  // The strip is read with the pack; until it arrives the orb is just an empty circle.
+  return pack.orb === null ? (
+    <div style={{ width: ORB_AVATAR, height: ORB_AVATAR }} />
+  ) : (
+    <OrbStripAvatar orb={orb} bytes={pack.orb} reducedMotion={reducedMotion} />
+  );
 }
 
 /**
@@ -769,7 +806,7 @@ function OrbBody({ pack, status }: { readonly pack: PetPackPayload; readonly sta
           boxShadow: active ? `0 0 11px 1px ${mix(color, 30)}, ${rest}` : rest,
         }}
       >
-        <OrbAvatar pack={pack} status={status} />
+        <OrbAvatar pack={pack} />
       </div>
       <PetBadge status={status} className="-top-0.5 -right-0.5 ring-2 ring-popover" />
     </div>

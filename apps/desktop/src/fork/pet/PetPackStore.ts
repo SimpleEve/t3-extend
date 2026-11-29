@@ -144,7 +144,7 @@ export class PetPackStore {
   ): Promise<PetImportResult> {
     const result = await readPackFolder(source, { rejectNonCommercial: false });
     if (!result.ok) return { ok: false, reason: "invalid", issues: result.issues };
-    const { manifest, origin, needsGeneratedLicense } = result.inspection;
+    const { manifest, origin, needsGeneratedLicense, warnings } = result.inspection;
     const existing = (await this.scanned(true)).find((pack) => pack.manifest.id === manifest.id);
     if (existing?.location.origin === "builtin") {
       return {
@@ -179,7 +179,7 @@ export class PetPackStore {
     } finally {
       this.cache = null;
     }
-    return { ok: true, pack: { origin: "community", manifest } };
+    return { ok: true, pack: { origin: "community", manifest }, warnings };
   }
 
   /** Only imported packs can be removed. */

@@ -189,7 +189,7 @@ export const make = Effect.gen(function* () {
       .catch(() => undefined);
   };
 
-  /** Saves a size the user set by hovering, and tells the settings page about it, once it settles. */
+  /** Saves a size the user set with the resize handle, and tells the settings page about it, once it settles. */
   const scaleSettle = createPetScaleSettle(
     (run, ms) => {
       const handle = setTimeout(run, ms);
@@ -275,6 +275,7 @@ export const make = Effect.gen(function* () {
           source,
           update: latestUpdate,
           orbCorner: controller?.orbCorner ?? { h: "left", v: "bottom" },
+          scale: controller?.scale ?? settings.scale,
         };
 
   /**
@@ -472,7 +473,8 @@ export const make = Effect.gen(function* () {
               spellcheck: false,
             },
           },
-          { auxiliary: true },
+          // Transparent: the theme's solid window colour must never be painted behind the pet.
+          { auxiliary: true, ownAppearance: true },
         ),
       );
       const port = new ElectronPetWindow(window, environment.platform);
@@ -595,9 +597,15 @@ export const make = Effect.gen(function* () {
           }
         }
       });
-      handle(Channels.PET_SCALE_BY_CHANNEL, "pet", ({ raw }) => {
-        if (finiteNumber(raw)) controller?.scaleBy(raw);
+      handle(Channels.PET_RESIZE_START_CHANNEL, "pet", ({ raw }) => {
+        if (typeof raw !== "object" || raw === null) return;
+        const { edge, offset } = raw as Record<string, unknown>;
+        if (finiteNumber(edge) && finiteNumber(offset)) controller?.resizeStart({ edge, offset });
       });
+      handle(Channels.PET_RESIZE_MOVE_CHANNEL, "pet", () => {
+        controller?.resizeMove(Electron.screen.getCursorScreenPoint().x);
+      });
+      handle(Channels.PET_RESIZE_END_CHANNEL, "pet", () => controller?.resizeEnd());
       handle(Channels.PET_SHOW_MENU_CHANNEL, "pet", ({ event }) =>
         popupMenu(controller?.form ?? "pet", event.sender),
       );

@@ -6,23 +6,26 @@ import { HOLD_CANCELS_CLICK_MS, HOVER_DELAY_MS, usePetPointer } from "./usePetPo
 
 type Bridge = Parameters<typeof usePetPointer>[0]["bridge"];
 
-let canResize: (() => boolean) | null = null;
+type Pointer = ReturnType<typeof usePetPointer>;
+let latest: Pointer | null = null;
 
 function Harness(props: {
   readonly bridge: Bridge;
   readonly onClick: () => void;
   readonly onDoubleClick: () => void;
-  readonly onReady: (canResize: () => boolean) => void;
+  readonly isHit: (x: number) => boolean;
+  readonly isNear: (x: number) => boolean;
+  readonly onPointer: (pointer: Pointer) => void;
 }) {
   const pointer = usePetPointer({
     bridge: props.bridge,
-    isHit: () => true,
+    isHit: (event) => props.isHit(event.clientX),
+    isNear: (event) => props.isNear(event.clientX),
     onClick: props.onClick,
     onDoubleClick: props.onDoubleClick,
   });
-  const { onReady } = props;
-  const resizeProbe = pointer.canResize;
-  useEffect(() => onReady(resizeProbe), [onReady, resizeProbe]);
+  const { onPointer } = props;
+  useEffect(() => onPointer(pointer));
   return (
     <div
       data-testid="pet"
@@ -38,7 +41,7 @@ function Harness(props: {
   );
 }
 
-async function setup() {
+async function setup(where: { hit?: (x: number) => boolean; near?: (x: number) => boolean } = {}) {
   const bridge = {
     setInteractive: vi.fn(),
     dragStart: vi.fn(),
@@ -53,8 +56,10 @@ async function setup() {
       bridge={bridge as never}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
-      onReady={(probe) => {
-        canResize = probe;
+      isHit={where.hit ?? (() => true)}
+      isNear={where.near ?? (() => false)}
+      onPointer={(pointer) => {
+        latest = pointer;
       }}
     />,
     { router: false },
@@ -70,36 +75,82 @@ async function setup() {
   return { screen, bridge, onClick, onDoubleClick, fire, wait };
 }
 
-describe("usePetPointer resizing", () => {
-  it("allows a resize only after the pointer has rested on the pet, never during a press", async () => {
+describe("usePetPointer resting", () => {
+  it("rests once the pointer has stayed on the pet for the hover delay, and not while pressed", async () => {
     const view = await setup();
     await using _screen = view.screen;
     using _timers = fakeTimers();
-    const allowed = () => canResize!();
-    expect(allowed()).toBe(false);
+    expect(latest!.resting).toBe(false);
     await view.fire("pointermove", 5);
     await view.wait(HOVER_DELAY_MS - 30);
-    // Passing over the pet while scrolling something beneath it is not a resize.
-    expect(allowed()).toBe(false);
+    // Passing over the pet is not resting on it.
+    expect(latest!.resting).toBe(false);
     await view.wait(60);
-    expect(allowed()).toBe(true);
+    expect(latest!.resting).toBe(true);
     await view.fire("pointerdown", 5);
-    expect(allowed()).toBe(false);
+    expect(latest!.resting).toBe(false);
     await view.fire("pointerup", 5);
-    expect(allowed()).toBe(false);
+    expect(latest!.resting).toBe(false);
     await view.fire("pointermove", 6);
     await view.wait(HOVER_DELAY_MS + 30);
-    expect(allowed()).toBe(true);
+    expect(latest!.resting).toBe(true);
     await view.fire("pointerout", 6);
-    expect(allowed()).toBe(false);
+    await act(() => latest!.handlers.onPointerLeave());
+    expect(latest!.resting).toBe(false);
   });
 
-  it("keeps the same function for as long as the pet lives", async () => {
-    const view = await setup();
+  it("rests near the pet too, where its sprite is transparent, and then reset puts it away", async () => {
+    const view = await setup({ hit: () => false, near: (x) => x < 50 });
     await using _screen = view.screen;
-    const first = canResize;
-    await view.fire("pointermove", 5);
-    expect(canResize).toBe(first);
+    using _timers = fakeTimers();
+    await view.fire("pointermove", 20);
+    await view.wait(HOVER_DELAY_MS + 30);
+    expect(latest!.resting).toBe(true);
+    // The window still clicks through there: only a hit makes it listen.
+    expect(view.bridge.setInteractive).not.toHaveBeenCalledWith(true);
+    await view.fire("pointermove", 80);
+    expect(latest!.resting).toBe(false);
+    await view.fire("pointermove", 20);
+    await view.wait(HOVER_DELAY_MS + 30);
+    await act(() => latest!.reset());
+    expect(latest!.resting).toBe(false);
+  });
+});
+
+describe("usePetPointer release", () => {
+  it("keeps the window listening, and the handle showing, when a gesture ends over the pet", async () => {
+    const view = await setup({ hit: (x) => x < 50, near: (x) => x < 50 });
+    await using _screen = view.screen;
+    using _timers = fakeTimers();
+    await view.fire("pointermove", 20);
+    await view.wait(HOVER_DELAY_MS + 30);
+    expect(latest!.resting).toBe(true);
+    view.bridge.setInteractive.mockClear();
+    await act(() => latest!.release({ clientX: 20, clientY: 5 }));
+    expect(latest!.resting).toBe(true);
+    expect(view.bridge.setInteractive).not.toHaveBeenCalledWith(false);
+  });
+
+  it("makes the window click through when a gesture ends away from the pet", async () => {
+    const view = await setup({ hit: (x) => x < 50, near: (x) => x < 50 });
+    await using _screen = view.screen;
+    using _timers = fakeTimers();
+    await view.fire("pointermove", 20);
+    await view.wait(HOVER_DELAY_MS + 30);
+    await act(() => latest!.release({ clientX: 80, clientY: 5 }));
+    expect(view.bridge.setInteractive).toHaveBeenLastCalledWith(false);
+    expect(latest!.resting).toBe(false);
+  });
+
+  it("makes the window click through when a gesture ends outside the window", async () => {
+    const view = await setup({ hit: () => true });
+    await using _screen = view.screen;
+    using _timers = fakeTimers();
+    await view.fire("pointermove", 20);
+    await view.wait(HOVER_DELAY_MS + 30);
+    await act(() => latest!.release({ clientX: -40, clientY: -40 }));
+    expect(view.bridge.setInteractive).toHaveBeenLastCalledWith(false);
+    expect(latest!.resting).toBe(false);
   });
 });
 

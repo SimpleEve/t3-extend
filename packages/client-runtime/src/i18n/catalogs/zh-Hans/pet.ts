@@ -42,8 +42,9 @@ export default {
   "A small companion on your desktop that shows when a thread needs you, failed, or finished. Click it to open the app, at the thread that needs you.":
     "桌面上的小伙伴，线程需要你、出错或做完时会提醒。点它会打开应用，并跳到需要你的线程。",
   Size: "大小",
-  "You can also scroll or pinch over the pet to resize it.":
-    "也可以把鼠标放在桌宠上，用滚轮或双指捏合来调整大小。",
+  "You can also drag the handle in the pet's corner to resize it.":
+    "也可以把鼠标放在桌宠上，拖动它下方一角的把手来调整大小。",
+  "Drag to resize": "拖动调整大小",
   "Walk around on its own": "自己走动",
   "While nothing needs you, the pet strolls along the bottom of the screen.":
     "没事的时候，在屏幕底边慢慢走。",
@@ -56,6 +57,8 @@ export default {
   "Import a pet pack folder, or a pet made for Codex. The folder is copied; the original is left untouched.":
     "可以导入宠物资源包，或 Codex 的宠物。会复制一份，原文件夹不动。",
   "That folder is not a valid pet pack:": "这个文件夹不是有效的宠物包：",
+  "The pet was imported, but its orb animation is not used:":
+    "宠物已导入，但没有用到它的圆球动画：",
   "Could not import the pet: {error}": "导入失败：{error}",
   "Projects to watch": "关注的项目",
   "Needs you": "等你处理",
