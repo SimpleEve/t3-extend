@@ -67,6 +67,7 @@ const makeRig = Effect.fn("DeviceSyncRig.make")(function* (options?: {
   const removed = yield* Ref.make<ReadonlyArray<string>>([]);
   const forgotten = yield* Ref.make<ReadonlyArray<string>>([]);
   const registrations = yield* Ref.make<ReadonlyArray<ConnectionRegistration>>([]);
+  const labelChanges = yield* Ref.make<ReadonlyArray<string>>([]);
   const probes: Array<string> = [];
   const index = makeDeviceEnvironmentIndex();
   index.bind(entries);
@@ -87,6 +88,23 @@ const makeRig = Effect.fn("DeviceSyncRig.make")(function* (options?: {
         seenWhenStarting.push(index.get(entry.target.environmentId));
         return true;
       }),
+    setLabel: (environmentId: EnvironmentId, label: string) =>
+      Ref.update(labelChanges, (all) => [...all, label]).pipe(
+        Effect.andThen(
+          SubscriptionRef.update(entries, (current) => {
+            const entry = current.get(environmentId);
+            if (entry === undefined) return current;
+            return new Map(current).set(environmentId, {
+              ...entry,
+              target: new BearerConnectionTarget({
+                environmentId,
+                label,
+                connectionId: (entry.target as BearerConnectionTarget).connectionId,
+              }),
+            });
+          }),
+        ),
+      ),
     remove: (environmentId: EnvironmentId) =>
       Ref.update(removed, (all) => [...all, environmentId]).pipe(
         Effect.andThen(
@@ -126,6 +144,7 @@ const makeRig = Effect.fn("DeviceSyncRig.make")(function* (options?: {
     removed,
     forgotten,
     registrations,
+    labelChanges,
     index,
     seenWhenStarting,
     probes,
@@ -219,29 +238,64 @@ describe("device environment sync", () => {
     }),
   );
 
-  it.effect("carries a renamed computer's new name to the saved environment", () =>
-    Effect.gen(function* () {
-      const rig = yield* makeRig();
-      const mac = computer({ deviceId: "mac", name: "Mac", environmentId: env("environment-mac") });
-      yield* rig.run(view([mac]));
-      yield* rig.run(view([{ ...mac, name: "Studio Mac" }]));
-      expect((yield* rig.managed).map((entry) => entry.label)).toEqual(["Studio Mac"]);
-      const saved = yield* Ref.get(rig.registrations);
-      expect(saved).toHaveLength(2);
-      expect(saved[1]).toMatchObject({
-        target: { label: "Studio Mac", environmentId: "environment-mac" },
-        profile: { label: "Studio Mac", authorization: "t3x-device" },
-      });
-      // Same environment, so nothing is dropped or signed out, and no credential stays behind.
-      expect(yield* Ref.get(rig.removed)).toEqual([]);
-      expect(yield* Ref.get(rig.forgotten)).toEqual([]);
-      expect([...rig.credentials.keys()]).toEqual([]);
-
-      // The same name again changes nothing.
-      yield* rig.run(view([{ ...mac, name: "Studio Mac" }]));
-      expect(yield* Ref.get(rig.registrations)).toHaveLength(2);
-    }),
+  it.effect(
+    "carries a renamed computer's new name to the saved environment without re-saving it",
+    () =>
+      Effect.gen(function* () {
+        const rig = yield* makeRig();
+        const mac = computer({
+          deviceId: "mac",
+          name: "Mac",
+          environmentId: env("environment-mac"),
+        });
+        yield* rig.run(view([mac]));
+        yield* rig.run(view([{ ...mac, name: "Studio Mac" }]));
+        expect((yield* rig.managed).map((entry) => entry.label)).toEqual(["Studio Mac"]);
+        // Saved once; the rename is a label update, so no connection is rebuilt, and nothing is
+        // dropped or signed out, or left behind as a credential.
+        expect(yield* Ref.get(rig.registrations)).toHaveLength(1);
+        expect(yield* Ref.get(rig.removed)).toEqual([]);
+        expect(yield* Ref.get(rig.forgotten)).toEqual([]);
+        expect([...rig.credentials.keys()]).toEqual([]);
+      }),
   );
+
+  it("finds the registry's route of a device environment behind routes it learned", () => {
+    const [mac] = [deviceEntry("mac", "environment-mac")];
+    const learned = (connectionId: string) => ({
+      target: new BearerConnectionTarget({
+        environmentId: env("environment-mac"),
+        label: "Mac",
+        connectionId,
+      }),
+      profile: Option.some(
+        new BearerConnectionProfile({
+          connectionId,
+          environmentId: env("environment-mac"),
+          label: "Mac",
+          httpBaseUrl: "http://192.168.1.20:3873/",
+          wsBaseUrl: "ws://192.168.1.20:3873/",
+          authorization: "t3x-device",
+          learned: true,
+        }),
+      ),
+    });
+    const [first, ...rest] = [learned("learned:lan"), learned("learned:tailnet"), mac!];
+    const entry: ConnectionCatalogEntry = {
+      target: first!.target,
+      profile: first!.profile,
+      enabled: true,
+      alternateRoutes: rest.map((route) => ({ target: route.target, profile: route.profile })),
+    };
+    expect(managedDeviceEnvironments(new Map([[env("environment-mac"), entry]]))).toEqual([
+      {
+        environmentId: "environment-mac",
+        deviceId: "mac",
+        url: "https://mac.t3.example.test",
+        label: "Mac",
+      },
+    ]);
+  });
 
   it.effect("drops a removed computer's environment and session, and leaves the user's alone", () =>
     Effect.gen(function* () {

@@ -12,6 +12,7 @@ import type {
   AuthorizedRemoteHttpEnvironment,
 } from "../../authorization/service.ts";
 import type { ConnectionCatalogEntry } from "../../connection/catalog.ts";
+import { connectionRoutes } from "../../connection/routes.ts";
 import {
   ConnectionBlockedError,
   ConnectionTransientError,
@@ -101,26 +102,33 @@ export interface ManagedDeviceEnvironment {
   readonly label: string;
 }
 
-/** The one rule for "this saved environment belongs to the device sync"; nothing else persists an index. */
+/**
+ * The one rule for "this saved environment belongs to the device sync"; nothing else persists an
+ * index. The registry's own route is not always the first: a computer that learned LAN or tailnet
+ * addresses lists those ahead of it, so every route is looked at.
+ */
 export const managedDeviceEnvironment = (
   entry: ConnectionCatalogEntry,
 ): ManagedDeviceEnvironment | null => {
-  const profile = Option.getOrNull(entry.profile);
-  if (
-    entry.target._tag !== "BearerConnectionTarget" ||
-    profile?._tag !== "BearerConnectionProfile" ||
-    profile.authorization !== "t3x-device" ||
-    profile.learned === true ||
-    !profile.connectionId.startsWith(DEVICE_CONNECTION_PREFIX)
-  ) {
-    return null;
+  for (const route of connectionRoutes(entry)) {
+    const profile = Option.getOrNull(route.profile);
+    if (
+      route.target._tag !== "BearerConnectionTarget" ||
+      profile?._tag !== "BearerConnectionProfile" ||
+      profile.authorization !== "t3x-device" ||
+      profile.learned === true ||
+      !profile.connectionId.startsWith(DEVICE_CONNECTION_PREFIX)
+    ) {
+      continue;
+    }
+    return {
+      environmentId: route.target.environmentId,
+      deviceId: profile.connectionId.slice(DEVICE_CONNECTION_PREFIX.length),
+      url: profile.httpBaseUrl,
+      label: route.target.label,
+    };
   }
-  return {
-    environmentId: entry.target.environmentId,
-    deviceId: profile.connectionId.slice(DEVICE_CONNECTION_PREFIX.length),
-    url: profile.httpBaseUrl,
-    label: entry.target.label,
-  };
+  return null;
 };
 
 type ConnectionDirectory = SubscriptionRef.SubscriptionRef<

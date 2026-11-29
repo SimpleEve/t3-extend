@@ -16,6 +16,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ClientCapabilities from "../platform/capabilities.ts";
 import {
+  BearerConnectionProfile,
   type ConnectionCatalogEntry,
   type ConnectionCredential,
   type ConnectionProfile,
@@ -35,7 +36,7 @@ import type {
   PersistedConnectionTarget,
   SupervisorConnectionState,
 } from "./model.ts";
-import { ConnectionBlockedError } from "./model.ts";
+import { BearerConnectionTarget, ConnectionBlockedError } from "./model.ts";
 import * as Persistence from "../platform/persistence.ts";
 import * as EnvironmentSupervisor from "./supervisor.ts";
 import * as ConnectionDriver from "./driver.ts";
@@ -118,6 +119,15 @@ export class EnvironmentRegistry extends Context.Service<
     readonly assertKnownAddress: (
       route: ConnectionRoute,
     ) => Effect.Effect<void, ConnectionBlockedError>;
+    /**
+     * Renames every saved route of an environment, learned ones included, without touching the
+     * connection: only the name changes, so nothing reconnects. Does nothing for a platform-managed
+     * or unknown environment, or when every route already has the name.
+     */
+    readonly setLabel: (
+      environmentId: EnvironmentId,
+      label: string,
+    ) => Effect.Effect<void, Persistence.ConnectionPersistenceError | ConnectionAttemptError>;
     readonly reconcilePlatform: (
       registrations: ReadonlyArray<PlatformConnectionRegistration>,
     ) => Effect.Effect<void>;
@@ -605,6 +615,76 @@ export const make = Effect.gen(function* () {
         );
         yield* installEntryLocked(entry);
         return true;
+      }),
+    );
+  });
+
+  const setLabel = Effect.fn("EnvironmentRegistry.setLabel")(function* (
+    environmentId: EnvironmentId,
+    label: string,
+  ) {
+    yield* withLeaseLock(
+      environmentId,
+      Effect.gen(function* () {
+        if ((yield* Ref.get(platformEnvironmentIds)).has(environmentId)) return;
+        const entry = (yield* SubscriptionRef.get(entries)).get(environmentId);
+        if (entry === undefined) return;
+        // Bearer routes only: a device environment has no other kind.
+        const relabelled = connectionRoutes(entry).map((route): ConnectionRoute => {
+          const { target } = route;
+          const profile = Option.getOrNull(route.profile);
+          return {
+            target:
+              target._tag === "BearerConnectionTarget"
+                ? new BearerConnectionTarget({
+                    environmentId: target.environmentId,
+                    label,
+                    connectionId: target.connectionId,
+                  })
+                : target,
+            profile:
+              profile?._tag === "BearerConnectionProfile"
+                ? Option.some(
+                    new BearerConnectionProfile({
+                      connectionId: profile.connectionId,
+                      environmentId: profile.environmentId,
+                      label,
+                      httpBaseUrl: profile.httpBaseUrl,
+                      wsBaseUrl: profile.wsBaseUrl,
+                      ...(profile.learned === undefined ? {} : { learned: profile.learned }),
+                      ...(profile.authorization === undefined
+                        ? {}
+                        : { authorization: profile.authorization }),
+                      ...(profile.network === undefined ? {} : { network: profile.network }),
+                    }),
+                  )
+                : route.profile,
+          };
+        });
+        const changed = connectionRoutes(entry).some((route) => {
+          const profile = Option.getOrNull(route.profile);
+          return (
+            (route.target._tag === "BearerConnectionTarget" && route.target.label !== label) ||
+            (profile?._tag === "BearerConnectionProfile" && profile.label !== label)
+          );
+        });
+        if (!changed) return;
+        const next = entryWithRoutes(entry, relabelled);
+        for (const route of relabelled) {
+          const profile = Option.getOrNull(route.profile);
+          if (profile !== null) yield* profiles.put(profile);
+        }
+        yield* registrations.setRoutes(environmentId, persistedRoutes(next));
+        // Updated in place, like learned routes: `installEntryLocked` would close the connection.
+        const lease = (yield* SubscriptionRef.get(serviceScopes)).get(environmentId);
+        if (lease !== undefined) {
+          yield* SubscriptionRef.update(serviceScopes, (current) =>
+            new Map(current).set(environmentId, { ...lease, entry: next }),
+          );
+        }
+        yield* SubscriptionRef.update(entries, (current) =>
+          new Map(current).set(environmentId, next),
+        );
       }),
     );
   });
@@ -1202,6 +1282,7 @@ export const make = Effect.gen(function* () {
     start,
     register,
     assertKnownAddress,
+    setLabel,
     reconcilePlatform,
     remove,
     removeRoute,

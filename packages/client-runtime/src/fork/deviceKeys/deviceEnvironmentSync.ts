@@ -101,12 +101,16 @@ export const reconcileDeviceEnvironments = Effect.fn("deviceKeys.reconcileEnviro
   for (const [deviceId, next] of wanted) {
     const connectionId = deviceConnectionId(deviceId);
     const existing = byDevice.get(deviceId);
-    // A new name saves the same way a new address does: register again, then drop the credential.
-    if (
-      existing?.environmentId === next.environmentId &&
-      existing.url === next.url &&
-      existing.label === next.name
-    ) {
+    if (existing?.environmentId === next.environmentId && existing.url === next.url) {
+      // Only the name differs, or nothing: renaming never reconnects, and also reaches the
+      // routes the computer learned. It is a no-op when every route already has the name.
+      yield* registry
+        .setLabel(next.environmentId, next.name)
+        .pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("Could not rename an environment from your server.", { error }),
+          ),
+        );
       continue;
     }
     yield* registry
@@ -131,6 +135,8 @@ export const reconcileDeviceEnvironments = Effect.fn("deviceKeys.reconcileEnviro
       )
       .pipe(
         Effect.andThen(credentials.remove(connectionId)),
+        // A moved computer keeps the routes it learned; they follow the name too.
+        Effect.andThen(registry.setLabel(next.environmentId, next.name)),
         Effect.catch((error) =>
           Effect.logWarning("Could not save an environment from your server.", { error }),
         ),
