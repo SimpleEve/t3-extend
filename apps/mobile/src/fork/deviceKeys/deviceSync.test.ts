@@ -123,7 +123,7 @@ function fakeRegistry(options: { registryId?: string } = {}) {
         rev,
       });
     }
-    if (path === "/v1/devices") {
+    const callerOf = () => {
       const kid = JSON.parse(
         new TextDecoder().decode(
           Uint8Array.from(
@@ -132,7 +132,28 @@ function fakeRegistry(options: { registryId?: string } = {}) {
           ),
         ),
       ).kid as string;
-      const caller = devices.get(kid);
+      return devices.get(kid);
+    };
+    if (method === "PATCH" && path.startsWith("/v1/devices/")) {
+      const caller = callerOf();
+      if (caller === undefined) return json(401, { error: "device_unknown" });
+      check(caller.jwk);
+      const targetId = path.slice("/v1/devices/".length);
+      const target = devices.get(targetId);
+      if (target === undefined) return json(404, { error: "not_found" });
+      // A phone may only rename itself.
+      if (caller.kind === "phone" && caller.id !== targetId)
+        return json(403, { error: "forbidden" });
+      const { name } = JSON.parse(new TextDecoder().decode(body)) as { name: string };
+      if ([...devices.values()].some((d) => d.id !== targetId && d.name === name)) {
+        return json(409, { error: "name_taken" });
+      }
+      devices.set(targetId, { ...target, name });
+      rev += 1;
+      return json(200, { id: targetId, name });
+    }
+    if (path === "/v1/devices") {
+      const caller = callerOf();
       if (caller === undefined) return json(401, { error: "device_unknown" });
       check(caller.jwk);
       // Like the registry: `online` and the sync times move without `rev`, so there is no 304.
@@ -498,6 +519,71 @@ describe("keeping the list current", () => {
     expect(sync.state()).toEqual({ _tag: "not-joined", removed: false });
     expect(views).toEqual([null]);
     expect(registry.requests).toHaveLength(1);
+  });
+});
+
+describe("renaming the phone", () => {
+  async function joined() {
+    const context = setup();
+    await context.sync.load();
+    await context.sync.join(invite(), "Pixel");
+    context.registry.requests.length = 0;
+    return context;
+  }
+  const nameOfPhone = (state: DeviceSyncState) => {
+    const current = joinedState(state);
+    return current.devices.find((device) => device.id === current.membership.deviceId)?.name;
+  };
+
+  it("sends the new name signed with the phone's key and shows the registry's list at once", async () => {
+    const { sync, registry } = await joined();
+    expect(await sync.rename("  Pixel 9 ")).toEqual({ ok: true });
+    const patch = registry.requests.find((request) => request.method === "PATCH");
+    expect(JSON.parse(new TextDecoder().decode(patch!.body))).toEqual({ name: "Pixel 9" });
+    expect(nameOfPhone(sync.state())).toBe("Pixel 9");
+  });
+
+  it.each([
+    ["a name another device has", "Mac", "name-taken"],
+    ["a name the registry would not accept", "   ", "name-invalid"],
+  ] as const)("says why %s is refused, and changes nothing", async (_name, name, failure) => {
+    const { sync } = await joined();
+    expect(await sync.rename(name)).toEqual({ ok: false, failure });
+    expect(nameOfPhone(sync.state())).toBe("Pixel");
+  });
+
+  it("keeps the old name when the registry cannot be reached", async () => {
+    const { sync, registry } = await joined();
+    registry.state.unreachable = true;
+    expect(await sync.rename("Pixel 9")).toEqual({ ok: false, failure: "unreachable" });
+    registry.state.unreachable = false;
+    expect(nameOfPhone(sync.state())).toBe("Pixel");
+  });
+
+  it("tells a registry that refuses the request from one that cannot be reached", async () => {
+    const { sync, registry } = await joined();
+    const me = joinedState(sync.state()).membership.deviceId;
+    // A revoked key or a removed device: the registry answered, it did not accept.
+    for (const [status, error] of [
+      [401, "device_unknown"],
+      [403, "forbidden"],
+    ] as const) {
+      registry.state.reply.set(
+        `/v1/devices/${me}`,
+        () => new Response(JSON.stringify({ error }), { status }),
+      );
+      expect(await sync.rename("Pixel 9")).toEqual({ ok: false, failure: "rejected" });
+    }
+    registry.state.reply.delete(`/v1/devices/${me}`);
+    registry.state.unreachable = true;
+    expect(await sync.rename("Pixel 9")).toEqual({ ok: false, failure: "unreachable" });
+  });
+
+  it("does nothing before the phone has joined", async () => {
+    const { sync, registry } = setup();
+    await sync.load();
+    expect(await sync.rename("Pixel 9")).toEqual({ ok: false, failure: "not-joined" });
+    expect(registry.requests).toHaveLength(0);
   });
 });
 

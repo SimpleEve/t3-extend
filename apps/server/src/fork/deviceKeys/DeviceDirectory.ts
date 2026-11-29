@@ -319,12 +319,19 @@ const make = Effect.gen(function* () {
     tunnelStatus: DeviceTunnelStatus,
   ): DevicesStatus => {
     const membership = Option.getOrUndefined(local.membership);
+    // The membership keeps the name given at joining; the list carries the current one, so a rename shows.
+    const listedName =
+      membership === undefined
+        ? undefined
+        : Option.getOrUndefined(local.list)?.devices.find(
+            (device) => device.id === membership.deviceId,
+          )?.name;
     return {
       state: membership !== undefined ? "joined" : local.removed ? "removed" : "not_joined",
       registryOrigin: membership?.registryOrigin ?? null,
       registryHost: membership === undefined ? null : new URL(membership.registryOrigin).host,
       deviceId: membership?.deviceId ?? null,
-      name: membership?.name ?? null,
+      name: listedName ?? membership?.name ?? null,
       url: membership?.url ?? null,
       tunnel: tunnelStatus,
       fetchedAt: Option.match(local.list, { onNone: () => null, onSome: (list) => list.fetchedAt }),

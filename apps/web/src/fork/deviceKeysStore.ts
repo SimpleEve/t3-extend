@@ -19,6 +19,7 @@ import {
   deviceConnectionTransient,
 } from "@t3tools/client-runtime/fork/deviceKeys/DeviceKeyAuthorization";
 import { reconcileDeviceEnvironments } from "@t3tools/client-runtime/fork/deviceKeys/deviceEnvironmentSync";
+import { fetchRemoteEnvironmentDescriptor } from "@t3tools/client-runtime/environment";
 import type { DeviceDirectoryView } from "@t3tools/client-runtime/fork/deviceKeys/discovery";
 import {
   DeviceKeysError,
@@ -106,6 +107,18 @@ const signAssertion = createEnvironmentRpcCommand(connectionAtomRuntime, {
 const reconcile = createEnvironmentCommand(connectionAtomRuntime, {
   label: "environment-data:devices:reconcile",
   execute: (view: DeviceDirectoryView | null) => reconcileDeviceEnvironments(view),
+  // One view at a time, in the order they arrive: two overlapping syncs would race on the same
+  // saved environments (a rename landing before the register it follows, or a removal overtaking it).
+  concurrency: { mode: "serial", key: () => "devices" },
+});
+
+/** The label another computer's own server reports, which is that computer's system name. */
+export const deviceSystemName = createEnvironmentCommand(connectionAtomRuntime, {
+  label: "environment-data:devices:system-name",
+  execute: (httpBaseUrl: string) =>
+    fetchRemoteEnvironmentDescriptor({ httpBaseUrl }).pipe(
+      Effect.map((descriptor) => descriptor.label),
+    ),
 });
 
 const isDeviceKeysError = Schema.is(DeviceKeysError);

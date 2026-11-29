@@ -121,6 +121,13 @@ export default {
   "That computer is not available to this device.": "那台电脑不对这台设备开放。",
 
   "Something went wrong. Try again.": "出了点问题。请重试。",
+  "That name is already used by another device.": "这个名称已被另一台设备使用。",
+  "Every device on your server sees the new name.": "你服务器上的所有设备都会看到新名称。",
+  "Reset to system name": "恢复为系统名称",
+  "A phone has no system name to go back to.": "手机没有可恢复的系统名称。",
+  "This computer's address is not known yet.": "还不知道这台电脑的地址。",
+  "Could not read this computer's system name. Is it online?":
+    "读不到这台电脑的系统名称。它在线吗？",
   "Only this computer's own app can manage devices.": "只有这台电脑自己的应用可以管理设备。",
   "This computer has not joined a server.": "这台电脑还没有加入服务器。",
   "This computer has already joined a server.": "这台电脑已经加入了服务器。",
@@ -170,6 +177,12 @@ export default {
   // The phone's page for the server it joined.
   "Join your server": "加入你的服务器",
   "Can't join": "无法加入",
+  "Can't rename": "无法重命名",
+  Reset: "重置",
+  "Rename this phone": "重命名这部手机",
+  "This phone's name goes back to {name}.": "这部手机的名称会恢复为 {name}。",
+  "A phone can only rename itself.": "手机只能重命名自己。",
+  "This phone has not joined a server.": "这部手机还没有加入服务器。",
   "Paste invite": "粘贴邀请",
   "This invite is for a computer. Create one for a phone to join here.":
     "这个邀请是给电脑用的。请为手机另外创建一个。",

@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   invite: vi.fn(),
   cancelInvite: vi.fn(),
   remove: vi.fn(),
+  rename: vi.fn(),
+  systemName: vi.fn(),
   setVisibility: vi.fn(),
   refreshStatus: vi.fn(),
   // Environments the registry's directory knows as devices, environment id to device id.
@@ -44,18 +46,31 @@ vi.mock(import("~/fork/deviceKeysStore"), async (original) => ({
     invite: "invite",
     cancelInvite: "cancelInvite",
     remove: "remove",
+    rename: "rename",
     setVisibility: "setVisibility",
   } as never,
+  deviceSystemName: "systemName" as never,
   refreshDevicesStatus: mocks.refreshStatus,
 }));
 vi.mock(import("~/state/environments"), async (original) => ({
   ...(await original()),
   usePrimaryEnvironmentId: (() => "primary") as never,
+  usePrimaryEnvironment: (() => ({
+    serverConfig: { environment: { label: "Mac Studio" } },
+  })) as never,
 }));
 vi.mock(import("~/state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: ((
-    command: "join" | "leave" | "invite" | "cancelInvite" | "remove" | "setVisibility",
+    command:
+      | "join"
+      | "leave"
+      | "invite"
+      | "cancelInvite"
+      | "remove"
+      | "rename"
+      | "systemName"
+      | "setVisibility",
   ) => mocks[command]) as never,
 }));
 
@@ -118,6 +133,8 @@ function setup(
     mocks.invite,
     mocks.cancelInvite,
     mocks.remove,
+    mocks.rename,
+    mocks.systemName,
     mocks.setVisibility,
     mocks.refreshStatus,
   ]) {
@@ -130,6 +147,8 @@ function setup(
   );
   mocks.cancelInvite.mockResolvedValue(success({}));
   mocks.remove.mockResolvedValue(success({ removedAt: 1, rev: 2, pendingComputers: [] }));
+  mocks.rename.mockResolvedValue(success({ id: "device", name: "renamed" }));
+  mocks.systemName.mockResolvedValue(success("Mac mini"));
   mocks.setVisibility.mockResolvedValue(success(status()));
   peerWait.end("env-mini");
   mocks.deviceIds.clear();
@@ -285,6 +304,153 @@ describe("Your server settings, joined", () => {
     await expect
       .element(page.getByRole("listitem").filter({ hasText: /^Mac mini$/ }))
       .toBeVisible();
+  });
+
+  it("renames a device, then asks the list to refresh", async () => {
+    using _bridge = setup();
+    await using _screen = await render(ui(), { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Rename Mac mini" }));
+    const input = page.getByRole("textbox", { name: "Name" });
+    await expect.element(input).toHaveValue("Mac mini");
+    // Nothing to save until the name changes.
+    await expect.element(page.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.fill(input, "  Studio mini ");
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(mocks.rename).toHaveBeenCalledTimes(1));
+    expect(mocks.rename.mock.calls[0]![0]).toEqual({
+      environmentId: "primary",
+      input: { deviceId: "mac-mini", name: "Studio mini" },
+    });
+    await vi.waitFor(() => expect(mocks.refreshStatus).toHaveBeenCalled());
+    await expect.element(page.getByText("Rename Mac mini")).not.toBeInTheDocument();
+  });
+
+  it("leaves the name alone and sends nothing when the rename is cancelled", async () => {
+    using _bridge = setup();
+    await using _screen = await render(ui(), { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Rename Mac mini" }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Something else");
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    await expect.element(page.getByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
+    expect(mocks.rename).not.toHaveBeenCalled();
+    expect(mocks.refreshStatus).not.toHaveBeenCalled();
+    // The list still shows the old name, and reopening starts from it, not from the discarded text.
+    await expect.element(page.getByText("Mac mini", { exact: true })).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Rename Mac mini" }));
+    await expect.element(page.getByRole("textbox", { name: "Name" })).toHaveValue("Mac mini");
+  });
+
+  it.each([
+    ["empty", ""],
+    ["only spaces", "   "],
+    ["only a tab and spaces", " \t  "],
+  ])("cannot save a name that is %s", async (_label, text) => {
+    using _bridge = setup();
+    await using _screen = await render(ui(), { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Rename Mac mini" }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Name" }), text);
+    await expect.element(page.getByRole("button", { name: "Save" })).toBeDisabled();
+    // Enter in the field must not save it either.
+    await userEvent.keyboard("{Enter}");
+    expect(mocks.rename).not.toHaveBeenCalled();
+  });
+
+  it("caps a name at forty characters, whatever they are, and saves exactly forty", async () => {
+    using _bridge = setup();
+    await using _screen = await render(ui(), { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Rename Mac mini" }));
+    const input = page.getByRole("textbox", { name: "Name" });
+    const mixed = `${"a".repeat(20)}${"😀".repeat(20)}`;
+    await userEvent.fill(input, `${mixed}over the limit`);
+    await expect.element(input).toHaveValue(mixed);
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(mocks.rename).toHaveBeenCalledTimes(1));
+    expect(mocks.rename.mock.calls[0]![0]).toEqual({
+      environmentId: "primary",
+      input: { deviceId: "mac-mini", name: mixed },
+    });
+  });
+
+  it("lets a name of forty emoji be typed whole, and no more", async () => {
+    using _bridge = setup();
+    await using _screen = await render(ui(), { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Rename Mac mini" }));
+    const input = page.getByRole("textbox", { name: "Name" });
+    // Two UTF-16 units each, so a native maxLength of 40 would stop at twenty.
+    await userEvent.fill(input, "😀".repeat(45));
+    await expect.element(input).toHaveValue("😀".repeat(40));
+  });
+
+  it("says when another device already has the name, and keeps the dialog open", async () => {
+    using _bridge = setup();
+    mocks.rename.mockResolvedValue(
+      AsyncResult.fail(
+        new DeviceKeysError({
+          reason: "registry_rejected",
+          registryCode: "name_taken",
+          message: "x",
+        }),
+      ) as never,
+    );
+    await using _screen = await render(ui(), { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Rename Pixel" }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Mac");
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect
+      .element(page.getByText("That name is already used by another device."))
+      .toBeVisible();
+    expect(mocks.refreshStatus).not.toHaveBeenCalled();
+    await expect.element(page.getByRole("textbox", { name: "Name" })).toBeVisible();
+  });
+
+  it("resets another computer to the name its own server reports", async () => {
+    using _bridge = setup();
+    mocks.systemName.mockResolvedValue(success("Mac mini (Studio)"));
+    await using _screen = await render(ui(), { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Rename Mac mini" }));
+    await userEvent.click(page.getByRole("button", { name: "Reset to system name" }));
+    await vi.waitFor(() => expect(mocks.rename).toHaveBeenCalledTimes(1));
+    expect(mocks.systemName.mock.calls[0]![0]).toEqual({
+      environmentId: "primary",
+      input: "https://mini.t3.example.com",
+    });
+    expect(mocks.rename.mock.calls[0]![0]).toEqual({
+      environmentId: "primary",
+      input: { deviceId: "mac-mini", name: "Mac mini (Studio)" },
+    });
+  });
+
+  it("resets this computer from its own connected server without asking over the network", async () => {
+    using _bridge = setup();
+    await using _screen = await render(ui(), { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Rename Mac" }));
+    await userEvent.click(page.getByRole("button", { name: "Reset to system name" }));
+    await vi.waitFor(() => expect(mocks.rename).toHaveBeenCalledTimes(1));
+    expect(mocks.systemName).not.toHaveBeenCalled();
+    expect(mocks.rename.mock.calls[0]![0]).toEqual({
+      environmentId: "primary",
+      input: { deviceId: "me", name: "Mac Studio" },
+    });
+  });
+
+  it("explains why a phone cannot be reset, and still renames it", async () => {
+    using _bridge = setup();
+    await using _screen = await render(ui(), { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Rename Pixel" }));
+    await expect.element(page.getByRole("button", { name: "Reset to system name" })).toBeDisabled();
+    await expect.element(page.getByText("A phone has no system name to go back to.")).toBeVisible();
+  });
+
+  it("says when the system name of an offline computer cannot be read", async () => {
+    using _bridge = setup();
+    mocks.systemName.mockResolvedValue(AsyncResult.fail(new Error("offline")) as never);
+    await using _screen = await render(ui(), { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Rename Mac mini" }));
+    await userEvent.click(page.getByRole("button", { name: "Reset to system name" }));
+    await expect
+      .element(page.getByText("Could not read this computer's system name. Is it online?"))
+      .toBeVisible();
+    expect(mocks.rename).not.toHaveBeenCalled();
   });
 
   it("shows a computer waiting for another one as waiting, not as a failure", async () => {

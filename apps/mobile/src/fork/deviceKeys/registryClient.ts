@@ -50,6 +50,9 @@ const REQUEST_TIMEOUT_MS = 15_000;
 const decodeInfo = Schema.decodeUnknownSync(RegistryInfo);
 const decodeJoin = Schema.decodeUnknownSync(RegistryJoinResponse);
 const decodeDevices = Schema.decodeUnknownSync(RegistryDevicesResponse);
+const decodeRenamed = Schema.decodeUnknownSync(
+  Schema.Struct({ id: Schema.String, name: Schema.String }),
+);
 
 /** A response that came from another origin than the one asked is never the registry's answer. */
 const isOtherOrigin = (responseUrl: string, origin: string): boolean => {
@@ -67,7 +70,7 @@ async function send(
   env: RegistryEnvironment,
   input: {
     readonly origin: string;
-    readonly method: "GET" | "POST";
+    readonly method: "GET" | "POST" | "PATCH";
     readonly path: string;
     readonly body?: unknown;
     readonly proof?:
@@ -194,4 +197,21 @@ export async function listRegistryDevices(
   // Another registry answering at this address is discarded, not believed (design Q11, pinning).
   if (body.registryId !== target.registryId) throw protocol(undefined, "registry_mismatch");
   return body;
+}
+
+/** A phone may only rename itself; the registry refuses it for any other device. */
+export async function renameRegistryDevice(
+  env: RegistryEnvironment,
+  target: RegistryTarget,
+  deviceId: string,
+  name: string,
+): Promise<{ readonly id: string; readonly name: string }> {
+  const result = await send(env, {
+    origin: target.origin,
+    method: "PATCH",
+    path: `/v1/devices/${deviceId}`,
+    body: { name },
+    proof: { kid: target.key.id, privateKey: target.key.privateKey },
+  });
+  return decoded(decodeRenamed, result.json);
 }

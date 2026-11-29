@@ -235,6 +235,26 @@ describe("managing devices", () => {
       }).pipe(Effect.provide(layerHarness)),
   );
 
+  it.effect("shows this computer's new name in its status once it is renamed", () =>
+    Effect.gen(function* () {
+      const { service } = yield* start;
+      const joined = yield* joinThisComputer();
+      assert.notEqual(joined.name, "Studio Mac");
+      yield* service.rename(joined.deviceId ?? "", "Studio Mac");
+      assert.equal((yield* service.status).name, "Studio Mac");
+    }).pipe(Effect.provide(layerHarness)),
+  );
+
+  it.effect("tells a name another device already has apart from the other refusals", () =>
+    Effect.gen(function* () {
+      const { fake, service } = yield* start;
+      const joined = yield* joinThisComputer();
+      fake.state.rejectWith = "name_taken";
+      const error = yield* failureOf(service.rename(joined.deviceId ?? "", "Mac"));
+      assert.deepEqual([error.reason, error.registryCode], ["registry_rejected", "name_taken"]);
+    }).pipe(Effect.provide(layerHarness)),
+  );
+
   it.effect("needs a membership, and will not remove itself through remove", () =>
     Effect.gen(function* () {
       const { service } = yield* start;

@@ -1,6 +1,10 @@
 // fork: pure decisions behind the Devices section of Settings (design Q11), kept apart from React
 // so the rules that matter, which warning shows and what the invite dialog asks, are tested alone.
-import type { DeviceDirectoryView } from "@t3tools/client-runtime/fork/deviceKeys/discovery";
+import {
+  checkComputerUrl,
+  type DeviceDirectoryView,
+  type PinnedRegistry,
+} from "@t3tools/client-runtime/fork/deviceKeys/discovery";
 import type {
   DeviceKeysError,
   DeviceListEntry,
@@ -159,10 +163,49 @@ export function describeDevicesError(t: Translator, error: DeviceKeysError): str
     case "registry_unreachable":
       return t("Can't reach your server.");
     case "registry_rejected":
-      return t("Your server did not accept the request.");
+      return error.registryCode === "name_taken"
+        ? t("That name is already used by another device.")
+        : t("Your server did not accept the request.");
     case "storage":
       return t("This computer could not save the device key.");
   }
+}
+
+const DEVICE_NAME_MAX_CHARACTERS = 40;
+
+/**
+ * Keeps what the user types to the registry's limit. It counts characters (code points), like the
+ * registry does, where a native `maxLength` counts UTF-16 units and would cut an emoji name early.
+ */
+export const limitDeviceName = (value: string): string => {
+  const characters = [...value];
+  return characters.length <= DEVICE_NAME_MAX_CHARACTERS
+    ? value
+    : characters.slice(0, DEVICE_NAME_MAX_CHARACTERS).join("");
+};
+
+/** Where a device's own system name can be read from, for "Reset to system name". */
+export type SystemNameSource =
+  | { readonly kind: "self" }
+  | { readonly kind: "computer"; readonly httpBaseUrl: string }
+  | { readonly kind: "unavailable"; readonly reason: "phone" | "no-address" };
+
+/**
+ * A computer's system name is the label its own server reports. This computer's server is
+ * already connected; another computer is asked at its registry address, the same one the sync
+ * checks; a phone has no server to ask.
+ */
+export function systemNameSource(
+  device: Pick<DeviceListEntry, "kind" | "self"> & { readonly url?: string | undefined },
+  pin: PinnedRegistry | null,
+): SystemNameSource {
+  if (device.kind === "phone") return { kind: "unavailable", reason: "phone" };
+  if (device.self) return { kind: "self" };
+  const httpBaseUrl =
+    pin === null || device.url === undefined ? null : checkComputerUrl(pin, device.url);
+  return httpBaseUrl === null
+    ? { kind: "unavailable", reason: "no-address" }
+    : { kind: "computer", httpBaseUrl };
 }
 
 type VisibilityState = NonNullable<DevicesStatus["visibility"]>;

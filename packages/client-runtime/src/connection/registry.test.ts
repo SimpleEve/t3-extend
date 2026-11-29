@@ -42,7 +42,7 @@ import * as Connectivity from "./connectivity.ts";
 import * as ConnectionCredentialStore from "./credentialStore.ts";
 import * as ConnectionDriver from "./driver.ts";
 import type { RouteCheck } from "./driver.ts";
-import { connectionRouteId, connectionRouteKind } from "./routes.ts";
+import { connectionRouteId, connectionRouteKind, connectionRoutes } from "./routes.ts";
 import {
   ConnectionTransientError,
   ConnectionBlockedError,
@@ -57,9 +57,14 @@ import {
 import * as Persistence from "../platform/persistence.ts";
 import {
   DeviceEnvironmentIndex,
+  DeviceKeyAuthorization,
+  blockedDeviceKeyAuthorization,
   deviceConnectionId,
   makeDeviceEnvironmentIndex,
 } from "../fork/deviceKeys/DeviceKeyAuthorization.ts"; // fork: self-hosted devices
+import { reconcileDeviceEnvironments } from "../fork/deviceKeys/deviceEnvironmentSync.ts"; // fork
+import { computer, descriptorJson, view } from "../fork/deviceKeys/deviceAuthorization.testkit.ts"; // fork
+import * as RpcHttp from "../rpc/http.ts"; // fork
 import * as ConnectionProfileStore from "./profileStore.ts";
 import * as EnvironmentRegistry from "./registry.ts";
 import {
@@ -2398,4 +2403,133 @@ describe("EnvironmentRegistry routes", () => {
       }).pipe(Effect.provide(harness.layer), Effect.scoped);
     }),
   );
+  // fork: a computer that has learned LAN and tailnet routes keeps the registry's https route
+  // behind them; a rename must still reach every route, and nothing may reconnect for it.
+  describe("a device environment that learned routes", () => {
+    const ENVIRONMENT = EnvironmentId.make("environment-mac");
+    const CONNECTION = deviceConnectionId("mac");
+    const route = (connectionId: string, httpBaseUrl: string, learned: boolean) => ({
+      target: new BearerConnectionTarget({
+        environmentId: ENVIRONMENT,
+        label: "Mac",
+        connectionId,
+      }),
+      profile: new BearerConnectionProfile({
+        connectionId,
+        environmentId: ENVIRONMENT,
+        label: "Mac",
+        httpBaseUrl,
+        wsBaseUrl: httpBaseUrl.replace(/^http/, "ws"),
+        authorization: "t3x-device",
+        ...(learned ? { learned: true as const } : {}),
+      }),
+    });
+    const lan = route("learned:mac:lan", "http://192.168.1.20:3873/", true);
+    const tailnet = route("learned:mac:tailnet", "https://mac.tail1234.ts.net:8443/", true);
+    // Learned routes sort ahead of the registry's own address.
+    const registryRoute = route(CONNECTION, "https://mac.t3.example.test", false);
+    const makeLearnedHarness = () =>
+      makeHarness(
+        [lan.target, tailnet.target, registryRoute.target],
+        [lan.profile, tailnet.profile, registryRoute.profile],
+      );
+    const labelsOf = (entry: ConnectionCatalogEntry | undefined) =>
+      (entry === undefined ? [] : connectionRoutes(entry)).flatMap((saved) => [
+        saved.target.label,
+        Option.getOrNull(saved.profile)?.label,
+      ]);
+
+    it.effect("renames every route in place, without reconnecting", () =>
+      Effect.gen(function* () {
+        const harness = yield* makeLearnedHarness();
+        yield* Effect.gen(function* () {
+          const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+          yield* registry.start;
+          yield* awaitConnectionState(
+            registry,
+            ENVIRONMENT,
+            (state) => state.phase === "connected",
+          );
+          const sessionsBefore = (yield* Ref.get(harness.sessions)).length;
+
+          yield* registry.setLabel(ENVIRONMENT, "Studio Mac");
+
+          const entry = (yield* SubscriptionRef.get(registry.entries)).get(ENVIRONMENT);
+          expect(labelsOf(entry)).toEqual(Array.from({ length: 6 }, () => "Studio Mac"));
+          expect((yield* Ref.get(harness.storedTargets)).map((target) => target.label)).toEqual([
+            "Studio Mac",
+            "Studio Mac",
+            "Studio Mac",
+          ]);
+          expect(
+            [...(yield* Ref.get(harness.storedProfiles)).values()].map((profile) => profile.label),
+          ).toEqual(["Studio Mac", "Studio Mac", "Studio Mac"]);
+          expect(yield* Ref.get(harness.releasedSessions)).toBe(0);
+          expect((yield* Ref.get(harness.sessions)).length).toBe(sessionsBefore);
+          expect((yield* registry.state(ENVIRONMENT)).phase).toBe("connected");
+        }).pipe(Effect.provide(harness.layer), Effect.scoped);
+      }),
+    );
+
+    it.effect("syncs a rename and a removal through the learned routes", () =>
+      Effect.gen(function* () {
+        const harness = yield* makeLearnedHarness();
+        const forgotten = yield* Ref.make<ReadonlyArray<string>>([]);
+        const sync = (next: ReturnType<typeof view>) =>
+          reconcileDeviceEnvironments(next).pipe(
+            Effect.provideService(DeviceKeyAuthorization, {
+              ...blockedDeviceKeyAuthorization,
+              forget: (id) => Ref.update(forgotten, (all) => [...all, id]),
+            }),
+            Effect.provideService(
+              ConnectionCredentialStore.ConnectionCredentialStore,
+              ConnectionCredentialStore.ConnectionCredentialStore.of({
+                get: () => Effect.succeedNone,
+                put: () => Effect.void,
+                remove: () => Effect.void,
+              }),
+            ),
+            Effect.provide(
+              RpcHttp.layerRemoteHttpClient(async () =>
+                Response.json(descriptorJson("environment-mac")),
+              ),
+            ),
+          );
+        yield* Effect.gen(function* () {
+          const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+          yield* registry.start;
+          yield* awaitConnectionState(
+            registry,
+            ENVIRONMENT,
+            (state) => state.phase === "connected",
+          );
+          const sessionsBefore = (yield* Ref.get(harness.sessions)).length;
+          const listed = (name: string) =>
+            view([
+              computer({
+                deviceId: "mac",
+                name,
+                url: "https://mac.t3.example.test",
+                environmentId: ENVIRONMENT,
+              }),
+            ]);
+
+          // The same view again changes nothing: the learned routes do not hide the entry.
+          yield* sync(listed("Mac"));
+          expect(yield* Ref.get(harness.releasedSessions)).toBe(0);
+
+          yield* sync(listed("Studio Mac"));
+          const entry = (yield* SubscriptionRef.get(registry.entries)).get(ENVIRONMENT);
+          expect(labelsOf(entry)).toEqual(Array.from({ length: 6 }, () => "Studio Mac"));
+          expect(yield* Ref.get(harness.releasedSessions)).toBe(0);
+          expect((yield* Ref.get(harness.sessions)).length).toBe(sessionsBefore);
+
+          // Leaving the registry's list removes it, learned routes and all.
+          yield* sync(view([]));
+          expect((yield* SubscriptionRef.get(registry.entries)).has(ENVIRONMENT)).toBe(false);
+          expect(yield* Ref.get(forgotten)).toEqual(["environment-mac"]);
+        }).pipe(Effect.provide(harness.layer), Effect.scoped);
+      }),
+    );
+  });
 });
