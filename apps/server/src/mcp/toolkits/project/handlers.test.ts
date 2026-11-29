@@ -7,6 +7,7 @@ import {
   GitCommandError,
   ProjectId,
   ProviderInstanceId,
+  RunId,
   ProviderDriverKind,
   type ServerProvider,
   type Project as ProjectRecord,
@@ -64,6 +65,10 @@ const clientLaunchHarness = (input: {
   readonly workspaceRoot?: string;
   readonly checkWorktreeBase?: ThreadLaunch.ThreadLaunchService["Service"]["checkWorktreeBase"];
   readonly hostedAppUrl?: string;
+  /** fork: thread graph. Who calls, when not a plain outside client. */
+  readonly callerScope?: Partial<McpInvocationContext.McpInvocationScope>;
+  /** fork: thread graph. The calling thread's shell, for a thread caller. */
+  readonly callerShell?: OrchestrationV2ThreadShell;
   /** The orchestrator refuses the new thread's mode, as under a managed ceiling. */
   readonly refusedByCeiling?: true;
 }) => {
@@ -118,10 +123,12 @@ const clientLaunchHarness = (input: {
       },
       issuedAt: 0,
       capabilities: new Set(["orchestration" as const]),
+      ...input.callerScope,
     }),
     Layer.mock(ThreadManagement.ThreadManagementService)({
       // A thread exists once a launch started it.
       getThreadShell: (threadId) => {
+        if (threadId === input.callerShell?.id) return Effect.succeed(input.callerShell);
         const launch = input.launched.find((candidate) => candidate.threadId === threadId);
         return Effect.succeed(
           launch === undefined
@@ -676,6 +683,75 @@ it.effect("a launch retried with the same clientRequestId replays the first one"
     expect(ids[2]).not.toEqual(ids[0]);
     // Without a key every launch is new.
     expect(ids[3]).not.toEqual(ids[4]);
+  }),
+);
+
+// fork: thread graph
+it.effect("a launch records the thread that asked for it, here or across a link", () =>
+  Effect.gen(function* () {
+    const launchedBy = Effect.fn("test.launchedBy")(function* (caller: {
+      readonly callerScope?: Partial<McpInvocationContext.McpInvocationScope>;
+      readonly callerShell?: OrchestrationV2ThreadShell;
+    }) {
+      const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+      const { projectId, dependencies } = clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        launched,
+        ...caller,
+      });
+      const toolkit = yield* ProjectToolkit.pipe(
+        Effect.provide(
+          McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(
+            Layer.provide(dependencies),
+          ),
+        ),
+      );
+      yield* toolkit
+        .handle("t3_thread_launch", { title: "Batch", projectId, message: "Do the batch" })
+        .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+      expect(launched).toHaveLength(1);
+      return launched[0]?.launchedBy;
+    });
+    const linked = {
+      sessionId: "session-link",
+      label: "Laptop",
+      access: "full-access" as const,
+      linked: true,
+    };
+
+    expect(yield* launchedBy({})).toBeUndefined();
+    const callerId = ThreadId.make("thread:caller");
+    const providerInstanceId = ProviderInstanceId.make("claudeAgent");
+    expect(
+      yield* launchedBy({
+        callerScope: {
+          client: undefined,
+          thread: { threadId: callerId, providerSessionId: "session", providerInstanceId },
+        },
+        callerShell: {
+          id: callerId,
+          projectId: ProjectId.make("project:client-target"),
+          modelSelection: { instanceId: providerInstanceId, model: "claude-opus" },
+          providerInstanceId,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          activeRunId: RunId.make("run:caller"),
+          archivedAt: null,
+          deletedAt: null,
+          pendingBackgroundTasks: [],
+        } as unknown as OrchestrationV2ThreadShell,
+      }),
+    ).toEqual({ threadId: callerId });
+    const remote = {
+      environmentId: EnvironmentId.make("environment:laptop"),
+      threadId: ThreadId.make("thread:remote-coordinator"),
+      title: "Coordinator",
+    };
+    expect(
+      yield* launchedBy({ callerScope: { client: { ...linked, senderThread: remote } } }),
+    ).toEqual({ threadId: remote.threadId, environmentId: remote.environmentId });
+    // A link that names no thread records nothing.
+    expect(yield* launchedBy({ callerScope: { client: linked } })).toBeUndefined();
   }),
 );
 

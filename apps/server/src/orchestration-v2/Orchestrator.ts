@@ -4151,6 +4151,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ? {}
         : { delegatedFrom: command.delegatedFrom }),
       ...(command.workflowRun === undefined ? {} : { workflowRun: command.workflowRun }),
+      // fork: thread graph. Like `delegatedFrom`, only stamped work names another environment.
+      ...(command.launchedBy === undefined ||
+      (command.launchedBy.environmentId !== undefined && command.linkOrigin === undefined)
+        ? {}
+        : { launchedBy: command.launchedBy }),
       lineage: {
         parentThreadId: null,
         relationshipToParent: null,

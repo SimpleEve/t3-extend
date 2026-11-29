@@ -1,6 +1,7 @@
 import {
   FORK_PUSH_WS_METHODS, // fork: UnifiedPush registrations
   FORK_THEME_BACKGROUND_WS_METHODS, // fork: theme background upload
+  THREAD_RELATION_GRAPH_WS_METHODS, // fork: thread graph
   FORK_DEVICE_KEYS_RPC_AGGREGATES, // fork: self-hosted pairing
   ORCHESTRATION_V2_WS_METHODS,
   WS_METHODS,
@@ -93,6 +94,8 @@ const RPC_AGGREGATES = {
   ...FORK_DEVICE_KEYS_RPC_AGGREGATES, // fork: self-hosted pairing
   [FORK_THEME_BACKGROUND_WS_METHODS.createUploadUrl]: "server", // fork: theme background upload
   [FORK_THEME_BACKGROUND_WS_METHODS.adoptPublished]: "server", // fork: theme background adopt
+  [THREAD_RELATION_GRAPH_WS_METHODS.subscribe]: "orchestration", // fork: thread graph
+  [THREAD_RELATION_GRAPH_WS_METHODS.messages]: "orchestration", // fork: thread graph
   [WS_METHODS.peerLinksSubscribeThread]: "peerLinks",
   [WS_METHODS.peerLinksThreadHistoryPage]: "peerLinks",
   [WS_METHODS.peerLinksThreadItem]: "peerLinks",

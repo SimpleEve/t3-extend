@@ -1,0 +1,560 @@
+import { assert, it } from "@effect/vitest";
+import {
+  CommandId,
+  EnvironmentId,
+  EventId,
+  MessageId,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ThreadId,
+  THREAD_RELATION_PROMPT_HEAD_MAX_CHARS,
+  ThreadRelationGraphStreamItem,
+  type NodeId,
+  type OrchestrationV2LinkOrigin,
+  type OrchestrationV2ThreadLaunchedBy,
+  type ServerProvider,
+  type ThreadRelationGraph as ThreadRelationGraphResult,
+} from "@t3tools/contracts";
+import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
+
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import * as CommandReceiptStore from "./CommandReceiptStore.ts";
+import * as EventSink from "./EventSink.ts";
+import * as Orchestrator from "./Orchestrator.ts";
+import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as ThreadManagement from "./ThreadManagementService.ts";
+import * as ThreadRelationGraph from "./ThreadRelationGraph.ts";
+
+const here = EnvironmentId.make("environment:here");
+const elsewhere = EnvironmentId.make("environment:elsewhere");
+const driver = ProviderDriverKind.make("codex");
+const instanceId = ProviderInstanceId.make("codex");
+const modelSelection = { instanceId, model: "gpt-5.4" };
+const projectId = ProjectId.make("project:thread-relation-graph");
+
+const adapter = {
+  instanceId,
+  driver,
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
+  openSession: () => Effect.die("provider execution is disabled in graph tests"),
+} as ProviderAdapter.ProviderAdapterV2["Service"];
+
+function makeLayer(name: string) {
+  const layerDatabase = SqlitePersistence.layerMemory;
+  const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
+    { name },
+    ProviderAdapterRegistry.layerFromAdapters([adapter]),
+    { databaseLayer: layerDatabase, runEffectWorker: false },
+  );
+  const layerThreadManagement = ThreadManagement.layer.pipe(
+    Layer.provide(layerOrchestrator),
+    Layer.provide(ServerSettings.layerTest()),
+    Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
+  );
+  const layerGraph = ThreadRelationGraph.layer.pipe(
+    // No wait before a re-read, so a test awaits the delta itself rather than the test clock.
+    Layer.provide(Layer.succeed(ThreadRelationGraph.RebuildDelay, Duration.zero)),
+    Layer.provide(layerThreadManagement),
+    Layer.provide(OrchestrationEventStore.layer),
+    Layer.provide(
+      Layer.mock(ServerEnvironment.ServerEnvironment)({
+        getEnvironmentId: Effect.succeed(here),
+      }),
+    ),
+    Layer.provide(
+      Layer.mock(ProviderRegistry.ProviderRegistry)({
+        getProviders: Effect.succeed([{ instanceId, driver } as unknown as ServerProvider]),
+      }),
+    ),
+    Layer.provide(layerDatabase),
+  );
+  return Layer.mergeAll(layerGraph, layerOrchestrator);
+}
+
+const createThread = (input: {
+  readonly id: ThreadId;
+  readonly title: string;
+  readonly by?: "user" | "agent";
+  readonly launchedBy?: OrchestrationV2ThreadLaunchedBy;
+  readonly linkOrigin?: OrchestrationV2LinkOrigin;
+  /** The first message, with the thread whose agent sent it. */
+  readonly message?: { readonly text: string; readonly sender?: ThreadId };
+}) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const agent = input.by === "agent";
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make(`create:${input.id}`),
+      threadId: input.id,
+      projectId,
+      title: input.title,
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: agent ? "agent" : "user",
+      creationSource: agent ? "mcp" : "web",
+      ...(input.launchedBy === undefined ? {} : { launchedBy: input.launchedBy }),
+      ...(input.linkOrigin === undefined ? {} : { linkOrigin: input.linkOrigin }),
+      ...(input.message === undefined
+        ? {}
+        : {
+            initialMessage: {
+              messageId: MessageId.make(`message:${input.id}`),
+              text: input.message.text,
+              attachments: [],
+              ...(input.message.sender === undefined
+                ? {}
+                : { senderThreadId: input.message.sender }),
+            },
+          }),
+    });
+    // Threads are told apart by creation time, as launches that follow one another are.
+    yield* TestClock.adjust("1 millis");
+  });
+
+const send = (input: {
+  readonly key: string;
+  readonly from: ThreadId;
+  readonly to: ThreadId;
+  readonly text: string;
+}) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make(`send:${input.key}`),
+      threadId: input.to,
+      messageId: MessageId.make(`message:${input.key}`),
+      senderThreadId: input.from,
+      text: input.text,
+      attachments: [],
+      dispatchMode: { type: "queue_after_active" },
+      createdBy: "agent",
+      creationSource: "mcp",
+    });
+    yield* TestClock.adjust("1 millis");
+  });
+
+const delegate = (parentThreadId: ThreadId, key: string, task: string) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const before = yield* orchestrator.getThreadProjection(parentThreadId);
+    const run = before.runs[0]!;
+    yield* orchestrator.dispatch({
+      type: "delegated_task.request",
+      commandId: CommandId.make(`delegate:${key}`),
+      parentThreadId,
+      parentRunId: run.id,
+      parentNodeId: run.rootNodeId!,
+      task,
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      completionWake: "always",
+      createdBy: "agent",
+      creationSource: "mcp",
+    });
+    yield* TestClock.adjust("1 millis");
+    const after = yield* orchestrator.getThreadProjection(parentThreadId);
+    const known = new Set(before.subagents.map((row) => row.id));
+    const row = after.subagents.find((candidate) => !known.has(candidate.id))!;
+    return { taskId: row.id, childThreadId: row.childThreadId! };
+  });
+
+/** Ends a delegated task and its child's turn, as the provider's terminal events would. */
+const completeTask = (
+  parentThreadId: ThreadId,
+  task: { taskId: NodeId; childThreadId: ThreadId },
+) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const sink = yield* EventSink.EventSinkV2;
+    const parent = yield* orchestrator.getThreadProjection(parentThreadId);
+    const child = yield* orchestrator.getThreadProjection(task.childThreadId);
+    const row = parent.subagents.find((candidate) => candidate.id === task.taskId)!;
+    const now = yield* DateTime.now;
+    yield* sink.write({
+      events: [
+        {
+          id: EventId.make(`event:complete-run:${task.childThreadId}`),
+          type: "run.updated",
+          threadId: task.childThreadId,
+          runId: child.runs[0]!.id,
+          occurredAt: now,
+          payload: { ...child.runs[0]!, status: "completed", completedAt: now },
+        },
+        {
+          id: EventId.make(`event:complete-task:${task.taskId}`),
+          type: "subagent.updated",
+          threadId: parentThreadId,
+          runId: row.runId!,
+          nodeId: row.id,
+          driver,
+          providerInstanceId: instanceId,
+          occurredAt: now,
+          payload: {
+            ...row,
+            status: "completed",
+            result: "done",
+            completedAt: now,
+            updatedAt: now,
+          },
+        },
+      ],
+    });
+  });
+
+const A = ThreadId.make("thread:graph:A");
+const B = ThreadId.make("thread:graph:B");
+const C = ThreadId.make("thread:graph:C");
+
+/** A coordinates; it launched B and C. B delegated three tasks, one finished. C wrote to A twice. */
+const seedDemoTree = Effect.gen(function* () {
+  yield* createThread({
+    id: A,
+    title: "总主控",
+    message: { text: "Run the whole plan" },
+  });
+  yield* createThread({
+    id: B,
+    title: "Batch one",
+    by: "agent",
+    launchedBy: { threadId: A },
+    message: { text: "Own batch one", sender: A },
+  });
+  yield* createThread({
+    id: C,
+    title: "Batch two",
+    by: "agent",
+    launchedBy: { threadId: A },
+    message: { text: "Own batch two", sender: A },
+  });
+  const implement = yield* delegate(B, "implement", "/eo-implement the first batch");
+  const testing = yield* delegate(B, "test", "/eo-test the first batch");
+  const review = yield* delegate(B, "review", "/eo-review the first batch");
+  yield* completeTask(B, testing);
+  yield* send({
+    key: "c-to-a-1",
+    from: C,
+    to: A,
+    text: "Batch two is half done\n\nDetails later\nmore",
+  });
+  yield* send({ key: "c-to-a-2", from: C, to: A, text: "Batch two is done" });
+  return { implement, testing, review };
+});
+
+const nodeOf = (graph: ThreadRelationGraphResult, threadId: ThreadId) =>
+  graph.nodes.find((node) => node.threadId === threadId)!;
+
+const links = (graph: ThreadRelationGraphResult) =>
+  graph.edges
+    .filter((edge) => edge.kind !== "message")
+    .map((edge) => `${edge.kind}${edge.inferred ? "?" : ""} ${edge.from} ${edge.to}`)
+    .toSorted();
+
+const messageCounts = (graph: ThreadRelationGraphResult) =>
+  graph.edges
+    .filter((edge) => edge.kind === "message")
+    .map((edge) => `${edge.from} ${edge.to} ${edge.count}`)
+    .toSorted();
+
+it.effect("draws one tree from every thread in it, with who messaged whom", () =>
+  Effect.gen(function* () {
+    const tasks = yield* seedDemoTree;
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    const graph = yield* graphs.build(A);
+
+    for (const start of [B, C, tasks.testing.childThreadId, tasks.review.childThreadId]) {
+      const other = yield* graphs.build(start);
+      assert.equal(other.rootThreadId, A);
+      assert.deepEqual(
+        other.nodes.map((node) => node.threadId),
+        graph.nodes.map((node) => node.threadId),
+      );
+      assert.deepEqual(other.edges, graph.edges);
+    }
+
+    const { implement, testing, review } = tasks;
+    assert.equal(graph.rootThreadId, A);
+    assert.equal(graph.nodes.length, 6);
+    assert.deepEqual(
+      links(graph),
+      [
+        `launch ${A} ${B}`,
+        `launch ${A} ${C}`,
+        `spawn ${B} ${implement.childThreadId}`,
+        `spawn ${B} ${testing.childThreadId}`,
+        `spawn ${B} ${review.childThreadId}`,
+      ].toSorted(),
+    );
+    assert.deepEqual(
+      messageCounts(graph),
+      [
+        `${A} ${B} 1`,
+        `${A} ${C} 1`,
+        `${C} ${A} 2`,
+        `${B} ${implement.childThreadId} 1`,
+        `${B} ${testing.childThreadId} 1`,
+        `${B} ${review.childThreadId} 1`,
+      ].toSorted(),
+    );
+
+    assert.deepInclude(nodeOf(graph, A), {
+      origin: null,
+      status: "running",
+      title: "总主控",
+      driver,
+      model: "gpt-5.4",
+      environmentId: here,
+      promptHead: "Run the whole plan",
+    });
+    assert.deepInclude(nodeOf(graph, B), { origin: "launched", status: "running" });
+    assert.deepInclude(nodeOf(graph, testing.childThreadId), {
+      origin: "subagent",
+      status: "completed",
+      promptHead: "/eo-test the first batch",
+    });
+    assert.isNotNull(nodeOf(graph, testing.childThreadId).endedAt);
+    assert.deepInclude(nodeOf(graph, review.childThreadId), { status: "running", endedAt: null });
+    // A launch is not lineage: B stays a top-level thread, and its subagents inherit nothing.
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const launched = (yield* orchestrator.getThreadProjection(B)).thread;
+    assert.deepEqual(launched.launchedBy, { threadId: A });
+    assert.isNull(launched.lineage.parentThreadId);
+    assert.isUndefined(
+      (yield* orchestrator.getThreadProjection(review.childThreadId)).thread.launchedBy,
+    );
+
+    const between = yield* graphs.messages({ a: A, b: C });
+    assert.deepEqual(
+      between.messages.map((message) => [
+        message.senderThreadId,
+        message.threadId,
+        message.preview,
+      ]),
+      [
+        [A, C, "Own batch two"],
+        [C, A, "Batch two is half done\nDetails later"],
+        [C, A, "Batch two is done"],
+      ],
+    );
+    assert.isFalse(between.hasEarlier);
+    const newest = yield* graphs.messages({ a: C, b: A, limit: 1 });
+    assert.deepEqual(
+      newest.messages.map((message) => message.preview),
+      ["Batch two is done"],
+    );
+    assert.isTrue(newest.hasEarlier);
+  }).pipe(Effect.provide(makeLayer("thread-relation-graph-demo"))),
+);
+
+it.effect("sends the tree once, then only what changes in it", () =>
+  Effect.gen(function* () {
+    const tasks = yield* seedDemoTree;
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    const items = yield* Queue.unbounded<ThreadRelationGraphStreamItem>();
+    const fiber = yield* graphs.subscribe(A).pipe(
+      Stream.runForEach((item) => Queue.offer(items, item)),
+      Effect.forkScoped,
+    );
+    const first = yield* Queue.take(items);
+    assert.equal(first.kind, "snapshot");
+
+    yield* completeTask(B, tasks.review);
+    const finished = yield* Queue.take(items);
+    assert.equal(finished.kind, "delta");
+    if (finished.kind !== "delta") return;
+    assert.deepEqual(
+      finished.nodes.map((node) => [node.threadId, node.status]),
+      [[tasks.review.childThreadId, "completed"]],
+    );
+    assert.deepEqual(
+      [finished.edges, finished.removedEdges, finished.removedThreadIds],
+      [[], [], []],
+    );
+
+    const added = yield* delegate(B, "fix", "/eo-fix what review found");
+    const grown = yield* Queue.take(items);
+    assert.equal(grown.kind, "delta");
+    if (grown.kind !== "delta") return;
+    assert.deepEqual(
+      grown.nodes.map((node) => node.threadId),
+      [added.childThreadId],
+    );
+    assert.sameDeepMembers(
+      grown.edges.map((edge) => [edge.kind, edge.from, edge.to]),
+      [
+        ["spawn", B, added.childThreadId],
+        ["message", B, added.childThreadId],
+      ],
+    );
+    yield* Fiber.interrupt(fiber);
+  }).pipe(Effect.scoped, Effect.provide(makeLayer("thread-relation-graph-live"))),
+);
+
+it.effect("hangs older agent launches under whoever sent their first message, as a guess", () =>
+  Effect.gen(function* () {
+    const older = ThreadId.make("thread:graph:older");
+    const silent = ThreadId.make("thread:graph:silent");
+    const mine = ThreadId.make("thread:graph:mine");
+    yield* createThread({ id: A, title: "Coordinator", message: { text: "Go" } });
+    yield* createThread({
+      id: older,
+      title: "Launched before launches were recorded",
+      by: "agent",
+      message: { text: "Do the old work", sender: A },
+    });
+    yield* createThread({ id: silent, title: "No clues", by: "agent" });
+    // The user's own thread that an agent happens to write to first is nobody's child.
+    yield* createThread({ id: mine, title: "Mine" });
+    yield* send({ key: "to-mine", from: A, to: mine, text: "hello" });
+
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    for (const start of [A, older]) {
+      const graph = yield* graphs.build(start);
+      assert.equal(graph.rootThreadId, A);
+      assert.deepEqual(links(graph), [`launch? ${A} ${older}`]);
+      assert.deepInclude(nodeOf(graph, older), { origin: "launched" });
+    }
+    for (const alone of [silent, mine]) {
+      const graph = yield* graphs.build(alone);
+      assert.equal(graph.rootThreadId, alone);
+      assert.deepEqual(
+        graph.nodes.map((node) => node.threadId),
+        [alone],
+      );
+    }
+  }).pipe(Effect.provide(makeLayer("thread-relation-graph-legacy"))),
+);
+
+it.effect("shows the thread elsewhere that launched a tree, only for work a link started", () =>
+  Effect.gen(function* () {
+    const stamped = ThreadId.make("thread:graph:stamped");
+    const unstamped = ThreadId.make("thread:graph:unstamped");
+    const coordinator = ThreadId.make("thread:remote:coordinator");
+    const launchedBy = { threadId: coordinator, environmentId: elsewhere };
+    yield* createThread({
+      id: stamped,
+      title: "Launched from the laptop",
+      by: "agent",
+      launchedBy,
+      linkOrigin: { sessionId: "session:link", label: "Laptop", access: "full-access" },
+    });
+    yield* createThread({
+      id: unstamped,
+      title: "A client cannot claim a remote parent",
+      launchedBy,
+    });
+
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    const graph = yield* graphs.build(stamped);
+    assert.equal(graph.rootThreadId, coordinator);
+    assert.deepEqual(links(graph), [`launch ${coordinator} ${stamped}`]);
+    assert.deepInclude(nodeOf(graph, coordinator), {
+      environmentId: elsewhere,
+      status: "unknown",
+      title: null,
+      origin: "remote",
+    });
+    assert.deepEqual(
+      (yield* graphs.build(unstamped)).nodes.map((node) => node.threadId),
+      [unstamped],
+    );
+    const missing = yield* graphs.build(ThreadId.make("thread:missing")).pipe(Effect.flip);
+    assert.equal(missing.reason, "not_found");
+  }).pipe(Effect.provide(makeLayer("thread-relation-graph-remote"))),
+);
+
+const encodeItem = Schema.encodeEffect(Schema.fromJsonString(ThreadRelationGraphStreamItem));
+
+it.effect("holds a 200-thread tree in a bounded snapshot and a small delta", () =>
+  Effect.gen(function* () {
+    const longPrompt = `/eo-implement ${"Carry out this part of the plan and report back. ".repeat(40)}`;
+    yield* createThread({ id: A, title: "Coordinator", message: { text: "Go" } });
+    const managers = Array.from({ length: 9 }, (_, index) =>
+      ThreadId.make(`thread:graph:manager:${index}`),
+    );
+    for (const [index, manager] of managers.entries()) {
+      yield* createThread({
+        id: manager,
+        title: `Batch coordinator ${index + 1}`,
+        by: "agent",
+        launchedBy: { threadId: A },
+        message: { text: longPrompt, sender: A },
+      });
+    }
+    let lastTask: { taskId: NodeId; childThreadId: ThreadId } | undefined;
+    for (let index = 0; index < 190; index++) {
+      lastTask = yield* delegate(managers[index % managers.length]!, `scale-${index}`, longPrompt);
+    }
+
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    const graph = yield* graphs.build(A);
+    assert.equal(graph.nodes.length, 200);
+    assert.isUndefined(graph.truncated);
+    assert.isAtMost(
+      Math.max(...graph.nodes.map((node) => node.promptHead?.length ?? 0)),
+      THREAD_RELATION_PROMPT_HEAD_MAX_CHARS,
+    );
+    // 199 links and 199 message counts; 2,000 characters of prompt per thread stay behind.
+    const snapshot = yield* encodeItem({ kind: "snapshot", graph });
+    assert.isBelow(Buffer.byteLength(snapshot), 220 * 1024);
+
+    const next = ThreadRelationGraph.diffThreadRelationGraphs(graph, yield* graphs.build(A));
+    assert.isNull(next, "an unchanged tree sends nothing");
+    const finishedTask = yield* Effect.succeed(lastTask!);
+    const owner = managers[189 % managers.length]!;
+    yield* completeTask(owner, finishedTask);
+    const delta = ThreadRelationGraph.diffThreadRelationGraphs(graph, yield* graphs.build(A));
+    assert.deepEqual(
+      delta?.nodes.map((node) => node.threadId),
+      [finishedTask.childThreadId],
+    );
+    assert.isBelow(Buffer.byteLength(yield* encodeItem(delta!)), 2 * 1024);
+  }).pipe(Effect.provide(makeLayer("thread-relation-graph-scale"))),
+);
+
+it.effect("ignores the events that stream while a turn runs", () =>
+  Effect.gen(function* () {
+    const members = new Set<string>([A]);
+    const event = (type: string, threadId: ThreadId, payload: unknown) =>
+      ({ sequence: 1, event: { type, threadId, payload } }) as never;
+    const changes = (type: string, threadId: ThreadId, payload: unknown) =>
+      ThreadRelationGraph.changesThreadRelationGraph(event(type, threadId, payload), members);
+    assert.isFalse(changes("message.updated", A, { role: "assistant", streaming: true }));
+    assert.isFalse(changes("turn-item.updated", A, { type: "command_execution" }));
+    assert.isFalse(changes("node.updated", A, {}));
+    assert.isFalse(changes("thread.visit-recorded", A, {}));
+    assert.isFalse(changes("run.updated", B, {}));
+    assert.isTrue(changes("run.updated", A, {}));
+    assert.isTrue(changes("subagent.updated", A, {}));
+    // A thread joins as soon as it is created, so its own events are heard before the next read.
+    assert.isTrue(
+      changes("thread.created", B, {
+        lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: B },
+        launchedBy: { threadId: A },
+      }),
+    );
+    assert.isTrue(changes("run.updated", B, {}));
+  }),
+);
