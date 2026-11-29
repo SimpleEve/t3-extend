@@ -325,6 +325,52 @@ describe("Your server settings, joined", () => {
     await expect.element(page.getByText("Rename Mac mini")).not.toBeInTheDocument();
   });
 
+  it("leaves the name alone and sends nothing when the rename is cancelled", async () => {
+    using _bridge = setup();
+    await using _screen = await render(ui(), { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Rename Mac mini" }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Something else");
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    await expect.element(page.getByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
+    expect(mocks.rename).not.toHaveBeenCalled();
+    expect(mocks.refreshStatus).not.toHaveBeenCalled();
+    // The list still shows the old name, and reopening starts from it, not from the discarded text.
+    await expect.element(page.getByText("Mac mini", { exact: true })).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Rename Mac mini" }));
+    await expect.element(page.getByRole("textbox", { name: "Name" })).toHaveValue("Mac mini");
+  });
+
+  it.each([
+    ["empty", ""],
+    ["only spaces", "   "],
+    ["only a tab and spaces", " \t  "],
+  ])("cannot save a name that is %s", async (_label, text) => {
+    using _bridge = setup();
+    await using _screen = await render(ui(), { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Rename Mac mini" }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Name" }), text);
+    await expect.element(page.getByRole("button", { name: "Save" })).toBeDisabled();
+    // Enter in the field must not save it either.
+    await userEvent.keyboard("{Enter}");
+    expect(mocks.rename).not.toHaveBeenCalled();
+  });
+
+  it("caps a name at forty characters, whatever they are, and saves exactly forty", async () => {
+    using _bridge = setup();
+    await using _screen = await render(ui(), { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Rename Mac mini" }));
+    const input = page.getByRole("textbox", { name: "Name" });
+    const mixed = `${"a".repeat(20)}${"😀".repeat(20)}`;
+    await userEvent.fill(input, `${mixed}over the limit`);
+    await expect.element(input).toHaveValue(mixed);
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(mocks.rename).toHaveBeenCalledTimes(1));
+    expect(mocks.rename.mock.calls[0]![0]).toEqual({
+      environmentId: "primary",
+      input: { deviceId: "mac-mini", name: mixed },
+    });
+  });
+
   it("lets a name of forty emoji be typed whole, and no more", async () => {
     using _bridge = setup();
     await using _screen = await render(ui(), { router: false });
