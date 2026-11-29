@@ -72,6 +72,7 @@ import { SelfHostSettings } from "../components/settings/SelfHostSettings";
 import { useSearchableSetting } from "../components/settings/settingsSearch";
 import { SettingsRow } from "../components/settings/settingsLayout";
 import { VisibilityMark } from "./VisibilityMark";
+import { RenameDialog } from "./YourServerRename";
 import { VisibilityRow } from "./YourServerVisibility";
 
 const isDeviceKeysError = Schema.is(DeviceKeysError);
@@ -213,6 +214,7 @@ function JoinedRows({
   const noticeAt = useClockWindowStart((nowMs) => serverNoticeWindow(current, nowMs));
   const notice = serverNotice(current, noticeAt);
   const [removing, setRemoving] = useState<DeviceListEntry | null>(null);
+  const [renaming, setRenaming] = useState<DeviceListEntry | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [pendingComputers, setPendingComputers] = useState<{
     readonly name: string;
@@ -263,6 +265,7 @@ function JoinedRows({
                 waiting={waiting.has(device.id)}
                 visibility={current.visibility}
                 devices={listed}
+                onRename={() => setRenaming(device)}
                 onRemove={() => setRemoving(device)}
               />
             ))}
@@ -280,6 +283,11 @@ function JoinedRows({
         }
       />
       <VisibilityRow environmentId={environmentId} status={current} devices={listed} />
+      <RenameDialog
+        environmentId={environmentId}
+        device={renaming}
+        onClose={() => setRenaming(null)}
+      />
       <RemoveDialog
         environmentId={environmentId}
         device={removing}
@@ -382,12 +390,14 @@ function DeviceItem({
   waiting,
   visibility,
   devices,
+  onRename,
   onRemove,
 }: {
   readonly device: DeviceListEntry;
   readonly waiting: boolean;
   readonly visibility: DevicesStatus["visibility"];
   readonly devices: ReadonlyArray<DeviceListEntry>;
+  readonly onRename: () => void;
   readonly onRemove: () => void;
 }) {
   const t = useT();
@@ -433,6 +443,14 @@ function DeviceItem({
           {device.online ? t("Online") : t("Offline")}
         </Badge>
       ) : null}
+      <Button
+        size="xs"
+        variant="outline"
+        aria-label={t("Rename {name}", { name: device.name })}
+        onClick={onRename}
+      >
+        {t("Rename")}
+      </Button>
       {device.self ? null : (
         <Button
           size="xs"

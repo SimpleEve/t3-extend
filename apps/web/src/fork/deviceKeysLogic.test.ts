@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { DevicesSnapshot } from "@t3tools/contracts";
+import { DeviceKeysError, type DevicesSnapshot } from "@t3tools/contracts";
 
 import {
   describeVisibility,
@@ -13,6 +13,8 @@ import {
   serverNotice,
   serverNoticeWindow,
   snapshotToView,
+  describeDevicesError,
+  systemNameSource,
   visibilityDetailAddsToLabel,
   visibilityDraftReady,
   visibilityLimited,
@@ -343,5 +345,59 @@ describe("the Visibility setting", () => {
     expect(describeVisibilityRegistry(t, "unknown")).toBeNull();
     expect(describeVisibilityRegistry(t, "unsupported")).toMatch(/needs an update/);
     expect(describeVisibilityRegistry(t, "pending")).toMatch(/has not received/);
+  });
+});
+
+describe("renaming a device", () => {
+  const pin = { origin: "https://t3.example.com", registryId: null };
+  const english = (text: string) => text;
+
+  it("says a taken name is taken, and keeps the other refusals general", () => {
+    const rejected = (registryCode?: string) =>
+      new DeviceKeysError({
+        reason: "registry_rejected",
+        message: "x",
+        ...(registryCode === undefined ? {} : { registryCode }),
+      });
+    expect(describeDevicesError(english, rejected("name_taken"))).toBe(
+      "That name is already used by another device",
+    );
+    expect(describeDevicesError(english, rejected("forbidden"))).toBe(
+      "Your server did not accept the request.",
+    );
+    expect(
+      describeDevicesError(
+        english,
+        new DeviceKeysError({
+          reason: "invalid_input",
+          registryCode: "name_invalid",
+          message: "x",
+        }),
+      ),
+    ).toBe("That name is not allowed. Use 1 to 40 characters.");
+  });
+
+  it("reads this computer's system name from its own server, another's from its address, a phone's from nowhere", () => {
+    expect(systemNameSource({ kind: "computer", self: true, url: undefined }, pin)).toEqual({
+      kind: "self",
+    });
+    expect(
+      systemNameSource({ kind: "computer", self: false, url: "https://mini.t3.example.com" }, pin),
+    ).toEqual({ kind: "computer", httpBaseUrl: "https://mini.t3.example.com" });
+    expect(
+      systemNameSource({ kind: "phone", self: false, url: "https://x.t3.example.com" }, pin),
+    ).toEqual({ kind: "unavailable", reason: "phone" });
+  });
+
+  it("does not ask an address that is not one of the registry's computers", () => {
+    for (const url of [undefined, "https://evil.example.org", "http://mini.t3.example.com"]) {
+      expect(systemNameSource({ kind: "computer", self: false, url }, pin)).toEqual({
+        kind: "unavailable",
+        reason: "no-address",
+      });
+    }
+    expect(
+      systemNameSource({ kind: "computer", self: false, url: "https://mini.t3.example.com" }, null),
+    ).toEqual({ kind: "unavailable", reason: "no-address" });
   });
 });
