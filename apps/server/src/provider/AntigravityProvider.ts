@@ -18,9 +18,11 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
+import * as Fiber from "effect/Fiber";
 import * as FiberHandle from "effect/FiberHandle";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -343,6 +345,9 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const usageRead = yield* FiberHandle.make<void, never>();
   const republish = yield* Deferred.make<Effect.Effect<ServerProvider>>();
   const scope = yield* Effect.scope;
+  // fork: the republish the last finished read started, so a manual read waits for that one
+  // instead of publishing a second time.
+  const lastRepublish = yield* Ref.make<Fiber.Fiber<void> | undefined>(undefined);
   const startUsageRead = (probeUsage: Effect.Effect<ServerProviderUsageLimits>) =>
     FiberHandle.run(
       usageRead,
@@ -368,6 +373,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
             Effect.provideService(PublishingUsage, true),
             Effect.ignoreCause({ log: true }),
             Effect.forkIn(scope),
+            Effect.flatMap((fiber) => Ref.set(lastRepublish, fiber)),
           ),
         ),
       ),
@@ -379,12 +385,24 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     yield* startUsageRead(options.probeUsage);
   });
   // fork: reads the account in use now, for a manual refresh that has to answer once the numbers
-  // are out. A read already under way is waited for, not repeated. The caller's own republish
-  // follows it, so the new limits are published before this returns.
+  // are out. A read already under way is waited for, not repeated, and so is the republish it
+  // starts; one is made here only when the read ended without it (signed out or in meanwhile, and
+  // then the new account's limits come with its session start).
   const readUsageNow = Effect.fn("AntigravityProvider.readUsageNow")(function* () {
     if (!options.probeUsage) return;
-    yield* startUsageRead(options.probeUsage);
+    yield* Ref.set(lastRepublish, undefined);
+    // A handle whose scope has closed interrupts the caller; for a refresh that is nothing to do.
+    const started = yield* startUsageRead(options.probeUsage).pipe(
+      Effect.as(true),
+      Effect.catchCause(() => Effect.succeed(false)),
+    );
+    if (!started) return;
     yield* FiberHandle.awaitEmpty(usageRead);
+    const republishing = yield* Ref.get(lastRepublish);
+    if (republishing !== undefined) {
+      yield* Fiber.await(republishing);
+      return;
+    }
     yield* Deferred.await(republish).pipe(
       Effect.flatten,
       Effect.provideService(PublishingUsage, true),

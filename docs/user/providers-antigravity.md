@@ -95,8 +95,9 @@ automatically** to stop this. The refresh button next to an account, or next to 
 on demand whatever that setting says. **All accounts** reads the account in use as well, the way T3
 reads it anyway, without starting agy. Leaving the page while it runs stops the reads of the other
 accounts without counting as a failure. If a read fails the old reading stays, and the row says why;
-a sign-in Google no longer accepts needs the account to sign in again, and is not tried again for hours. T3 lifts an
-out-of-quota mark early only when a new reading shows every window the account had, all with quota.
+a sign-in Google no longer accepts needs the account to sign in again, and is not tried again for
+hours. T3 lifts an out-of-quota mark early only when a new reading shows every window the account
+had, all with quota.
 
 Rotating between accounts to get more quota may break Google's terms. That is your decision and
 your risk. Accounts on one machine still share its network address; see

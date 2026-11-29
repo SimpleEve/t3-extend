@@ -14,10 +14,12 @@ import {
 } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as EffectAcpErrors from "effect-acp/errors";
@@ -776,6 +778,27 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       return { calls, release, started, probeUsage };
     });
 
+    /** The used percent of every snapshot published from now on, in order. */
+    const watchPublished = Effect.fn("watchPublished")(function* (
+      harness: Effect.Success<ReturnType<typeof makeHarness>>,
+    ) {
+      const seen = yield* Ref.make<ReadonlyArray<number | undefined>>([]);
+      yield* Effect.forkChild(
+        harness.provider.snapshot.streamChanges.pipe(
+          Stream.runForEach((snapshot) =>
+            Ref.update(seen, (all) => [...all, snapshot.usageLimits?.windows[0]?.usedPercent]),
+          ),
+        ),
+      );
+      yield* Effect.yieldNow;
+      return seen;
+    });
+
+    /** Lets republishes that are queued behind the one just awaited run, so a count is final. */
+    const settle = Effect.forEach(Array.from({ length: 50 }), () => Effect.yieldNow, {
+      discard: true,
+    });
+
     it.effect("reads the quota, publishes it, and only then answers", () =>
       Effect.gen(function* () {
         const reads = yield* gatedReads();
@@ -786,15 +809,15 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         const first = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
         yield* harness.initialize;
         yield* first;
-        const published = yield* harness.nextPublish(
-          (snapshot) => snapshot.usageLimits?.windows[0]?.usedPercent === 77,
-        );
+        const seen = yield* watchPublished(harness);
         // The republish after the read is a health check; hold it, to see the answer wait for it.
         const republishGate = yield* Deferred.make<void>();
         yield* Ref.set(
           harness.probe,
           Deferred.await(republishGate).pipe(Effect.as(initializeResult)),
         );
+        yield* settle;
+        const checksBefore = yield* Ref.get(harness.probeCalls);
         const request = yield* Effect.forkChild(harness.provider.readUsageNow);
         yield* Deferred.await(reads.started);
         yield* Deferred.succeed(reads.release, undefined);
@@ -802,8 +825,12 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         expect(request.pollUnsafe()).toBeUndefined();
         yield* Deferred.succeed(republishGate, undefined);
         yield* Fiber.join(request);
-        expect((yield* published).usageLimits?.windows[0]?.usedPercent).toBe(77);
+        // The new limits are out by the time the request answers.
+        expect(yield* Ref.get(seen)).toContain(77);
         expect(yield* Ref.get(reads.calls)).toBe(2);
+        // One manual read publishes once: the read's own republish is the one the request waited for.
+        yield* settle;
+        expect((yield* Ref.get(harness.probeCalls)) - checksBefore).toBe(1);
       }),
     );
 
@@ -817,16 +844,17 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         // The health check starts a read, which is held.
         yield* harness.initialize;
         yield* Deferred.await(reads.started);
-        const published = yield* harness.nextPublish(
-          (snapshot) => snapshot.usageLimits?.windows[0]?.usedPercent === 77,
-        );
+        const seen = yield* watchPublished(harness);
         const request = yield* Effect.forkChild(harness.provider.readUsageNow);
         yield* Effect.yieldNow;
         expect(request.pollUnsafe()).toBeUndefined();
         yield* Deferred.succeed(reads.release, undefined);
         yield* Fiber.join(request);
-        expect((yield* published).usageLimits?.windows[0]?.usedPercent).toBe(77);
+        expect(yield* Ref.get(seen)).toContain(77);
         expect(yield* Ref.get(reads.calls)).toBe(1);
+        // The health check that started the read, and the single republish after it.
+        yield* settle;
+        expect(yield* Ref.get(harness.probeCalls)).toBe(2);
       }),
     );
 
@@ -835,6 +863,21 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         const harness = yield* makeHarness({ storedSignIn: Effect.succeed(true) });
         yield* harness.initialize;
         yield* harness.provider.readUsageNow;
+      }),
+    );
+
+    it.effect("answers without being interrupted once the provider's scope has closed", () =>
+      Effect.gen(function* () {
+        const scope = yield* Scope.make();
+        const reads = yield* gatedReads();
+        const harness = yield* makeHarness({
+          storedSignIn: Effect.succeed(true),
+          probeUsage: reads.probeUsage,
+        }).pipe(Effect.provideService(Scope.Scope, scope));
+        yield* Scope.close(scope, Exit.void);
+        const exit = yield* Effect.exit(harness.provider.readUsageNow);
+        expect(Exit.isSuccess(exit)).toBe(true);
+        expect(yield* Ref.get(reads.calls)).toBe(0);
       }),
     );
 
