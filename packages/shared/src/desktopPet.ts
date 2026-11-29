@@ -147,6 +147,8 @@ export interface PetWindowInit {
   readonly update: PetStatusUpdate;
   /** Where the orb sits in its window, which the page lays the orb and its bubble out by. */
   readonly orbCorner: PetOrbCorner;
+  /** The pet's size as it is now, which the page draws itself at (see `petPageZoom`). */
+  readonly scale: number;
 }
 
 /** What the desktop process pushes to the pet window. */
@@ -162,6 +164,7 @@ export type PetWindowEvent =
   | { readonly type: "visibility"; readonly visible: boolean }
   | { readonly type: "dock"; readonly edge: PetEdge | null }
   | { readonly type: "orb"; readonly corner: PetOrbCorner }
+  | { readonly type: "scale"; readonly scale: number }
   | { readonly type: "drag"; readonly active: boolean }
   | { readonly type: "walk"; readonly direction: "left" | "right" | null }
   | { readonly type: "source"; readonly source: PetStatusSource }
@@ -191,10 +194,15 @@ export interface PetBridge {
     size: { readonly width: number; readonly height: number } | null,
   ) => void;
   /**
-   * Resizes the pet by a factor of its current size while the pointer is over it. The desktop
-   * process clamps, keeps the bottom center fixed, and saves the result once the gesture settles.
+   * Sets the pet's size while its resize handle is dragged. The desktop process clamps, keeps the
+   * bottom center fixed, and saves the result once the gesture settles.
    */
-  readonly scaleBy: (factor: number) => void;
+  readonly setScale: (scale: number) => void;
+  /**
+   * The zoom this page inherited from its origin's other windows (the main window's own zoom);
+   * 1 unless the user zoomed the app. The page undoes it so the pet keeps its size.
+   */
+  readonly inheritedZoom: () => number;
   readonly showMenu: () => void;
   readonly openThread: (target: PetOpenThreadTarget) => void;
   readonly openApp: () => void;

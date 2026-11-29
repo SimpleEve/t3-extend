@@ -96,6 +96,13 @@
       "loop": true
     }
   },
+  "orb": {
+    "image": "orb.webp",
+    "cell": [172, 172],
+    "frames": 4,
+    "durations": [90, 70, 130, 70],
+    "pixelArt": true
+  },
   "reactions": {
     "click": "greet",
     "doubleClick": "greet"

@@ -1,4 +1,6 @@
-// fork: desktop pet. The Electron window behind the controller's port.
+// fork: desktop pet. The Electron window behind the controller's port. It never sets web contents
+// zoom: Chromium keeps zoom per origin and the pet page shares its origin with the main window, so
+// a zoom set here would resize the whole app. The page draws itself at the size it is told.
 import type { BrowserWindow, Rectangle } from "electron";
 
 import * as Channels from "./petChannels.ts";
@@ -11,8 +13,6 @@ export class ElectronPetWindow implements PetWindowPort {
   constructor(window: BrowserWindow, platform: NodeJS.Platform) {
     this.window = window;
     this.platform = platform;
-    // A page that loads starts at zoom 1, so the wanted zoom is applied again once it has.
-    window.webContents.on("did-finish-load", () => this.applyZoom());
   }
   getBounds() {
     return this.window.getBounds();
@@ -44,14 +44,6 @@ export class ElectronPetWindow implements PetWindowPort {
       // Electron's temporary UIElement transformation would remove the app from the Dock.
       skipTransformProcessType: true,
     });
-  }
-  private zoom = 1;
-  setZoomFactor(factor: number) {
-    this.zoom = factor;
-    this.applyZoom();
-  }
-  private applyZoom() {
-    if (!this.window.isDestroyed()) this.window.webContents.setZoomFactor(this.zoom);
   }
   reload() {
     if (!this.window.isDestroyed()) this.window.webContents.reload();

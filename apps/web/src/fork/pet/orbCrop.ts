@@ -1,6 +1,7 @@
 // fork: desktop pet. The square of a pack's sprite the orb shows, centred on the pixels the pet
-// really covers (packs draw it at different places and sizes). Measured once per pack on the
-// resting frame; every frame the orb plays uses the same square, so a blink never moves the head.
+// really covers (packs draw it at different places and sizes). Measured once, on the idle row's
+// first frame, for a pack that has no orb animation of its own; a pack that has one frames its
+// heads itself and is drawn as it is.
 
 export interface OrbCrop {
   /** In pixels of one cell; may reach past the cell when the pet touches its edge. */

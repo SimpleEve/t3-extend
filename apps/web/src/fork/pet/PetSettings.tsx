@@ -255,7 +255,7 @@ export function PetSettings() {
         <SettingsRow
           id={setting("pet-size").id}
           title={t("Size")}
-          description={t("You can also scroll or pinch over the pet to resize it.")}
+          description={t("You can also drag the handle in the pet's corner to resize it.")}
           control={
             <PetSizeSlider
               scale={settings.scale}

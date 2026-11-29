@@ -298,27 +298,92 @@ describe("inspectPetPack", () => {
     expect(codes(inspectPetPack(packInput({ files })))).toEqual(["disallowed-file"]);
   });
 
-  it("checks the orb strip against its cell and state count", () => {
-    const manifest = manifestJson({
-      orb: { image: "orb.webp", cell: [96, 96], states: ["idle", "working", "waiting"] },
-    });
+  describe("orb animation", () => {
+    const orb = {
+      image: "orb.webp",
+      cell: [96, 96],
+      frames: 6,
+      durations: [120, 80, 80, 80, 80, 120],
+    };
     const files = [...packInput().files, { path: "orb.webp", size: 1000 }];
-    const good = inspectPetPack(
-      packInput({
-        files,
-        manifestJson: manifest,
-        imageSizes: { "spritesheet.webp": SHEET, "orb.webp": { width: 288, height: 96 } },
-      }),
-    );
-    expect(good.ok).toBe(true);
-    const bad = inspectPetPack(
-      packInput({
-        files,
-        manifestJson: manifest,
-        imageSizes: { "spritesheet.webp": SHEET, "orb.webp": { width: 96, height: 96 } },
-      }),
-    );
-    expect(codes(bad)).toEqual(["atlas-size-mismatch"]);
+    const inspect = (orbJson: unknown, size = { width: 576, height: 96 }, withFile = true) =>
+      inspectPetPack(
+        packInput({
+          files: withFile ? files : packInput().files,
+          manifestJson: manifestJson({ orb: orbJson }),
+          imageSizes: { "spritesheet.webp": SHEET, "orb.webp": size },
+        }),
+      );
+
+    it("reads a valid orb with its own durations", () => {
+      const result = parsePetManifest(manifestJson({ orb: { ...orb, pixelArt: true } }));
+      expect(result.ok && result.manifest.orb).toEqual({
+        image: "orb.webp",
+        cell: [96, 96],
+        frames: 6,
+        durations: [120, 80, 80, 80, 80, 120],
+        pixelArt: true,
+      });
+      expect(inspect(orb).ok).toBe(true);
+    });
+
+    it("derives the durations from fps, or from the default rate", () => {
+      const withFps = parsePetManifest(
+        manifestJson({ orb: { image: "orb.webp", cell: [64, 64], frames: 3, fps: 10 } }),
+      );
+      expect(withFps.ok && withFps.manifest.orb?.durations).toEqual([100, 100, 100]);
+      const plain = parsePetManifest(
+        manifestJson({ orb: { image: "orb.webp", cell: [64, 64], frames: 2 } }),
+      );
+      expect(plain.ok && plain.manifest.orb).toMatchObject({
+        durations: [125, 125],
+        pixelArt: false,
+      });
+    });
+
+    it("needs no orb at all", () => {
+      const result = parsePetManifest(manifestJson());
+      expect(result.ok && result.manifest.orb).toBeUndefined();
+    });
+
+    it.each([
+      ["a cell that is not square", { ...orb, cell: [96, 64] }],
+      ["no frame count", { image: "orb.webp", cell: [96, 96] }],
+      ["a frame count of zero", { ...orb, frames: 0 }],
+      ["too many frames", { ...orb, frames: 33, durations: undefined }],
+      ["an orb that is not an object", "orb.webp"],
+      ["an fps out of range", { ...orb, durations: undefined, fps: 120 }],
+      ["a duration that is not a number", { ...orb, durations: [120, "x", 80, 80, 80, 120] }],
+      ["a duration that is too short", { ...orb, durations: [1, 80, 80, 80, 80, 120] }],
+      ["a pixelArt that is not a boolean", { ...orb, pixelArt: "yes" }],
+    ])("rejects %s", (_name, orbJson) => {
+      const result = parsePetManifest(manifestJson({ orb: orbJson }));
+      expect(result.ok).toBe(false);
+      expect(codes(result)).toContain("orb-invalid");
+    });
+
+    it("rejects durations that do not match the frames", () => {
+      const result = parsePetManifest(manifestJson({ orb: { ...orb, durations: [100, 100] } }));
+      expect(codes(result)).toEqual(["durations-mismatch"]);
+    });
+
+    it("rejects an orb image outside the pack or of the wrong type", () => {
+      expect(
+        codes(parsePetManifest(manifestJson({ orb: { ...orb, image: "../orb.webp" } }))),
+      ).toEqual(["unsafe-path"]);
+      expect(codes(parsePetManifest(manifestJson({ orb: { ...orb, image: "orb.gif" } })))).toEqual([
+        "wrong-extension",
+      ]);
+    });
+
+    it("rejects an orb whose image file is missing", () => {
+      expect(codes(inspect(orb, undefined, false))).toContain("file-missing");
+    });
+
+    it("checks the strip against its cell and frame count", () => {
+      expect(codes(inspect(orb, { width: 96, height: 96 }))).toEqual(["atlas-size-mismatch"]);
+      expect(codes(inspect(orb, { width: 576, height: 100 }))).toEqual(["atlas-size-mismatch"]);
+    });
   });
 
   it("reports nothing to inspect when pet.json is absent", () => {
@@ -533,14 +598,17 @@ describe.each(["asou", "floppy-guardian", "retro-computer"])("built-in %s pack",
     const sheet = read("spritesheet.webp");
     const size = readPetImageSize(new Uint8Array(sheet));
     expect(size).toEqual({ width: 1536, height: 2496 });
+    const orb = read("orb.webp");
+    const orbSize = readPetImageSize(new Uint8Array(orb));
     const result = inspectPetPack({
       files: [
         { path: "pet.json", size: read("pet.json").length },
         { path: "spritesheet.webp", size: sheet.length },
+        { path: "orb.webp", size: orb.length },
         { path: "LICENSE", size: read("LICENSE").length },
       ],
       manifestJson: JSON.parse(read("pet.json").toString("utf8")),
-      imageSizes: { "spritesheet.webp": size },
+      imageSizes: { "spritesheet.webp": size, "orb.webp": orbSize },
       rejectNonCommercial: true,
     });
     expect(result).toMatchObject({ ok: true, origin: "t3pet" });
@@ -554,5 +622,14 @@ describe.each(["asou", "floppy-guardian", "retro-computer"])("built-in %s pack",
     // The pack ships no levelup row, so the app plays jump for it.
     expect(states.levelup).toMatchObject({ source: "fallback", playsAs: "jump" });
     expect(states.idle.frameMs).toEqual([260, 200, 260, 120, 120, 320]);
+    // The orb ships its own blink: a square strip of framed heads, open eyes first.
+    const orbSpec = result.manifest.orb;
+    expect(orbSpec).toMatchObject({ image: "orb.webp", frames: 4, pixelArt: true });
+    expect(orbSpec?.cell[0]).toBe(orbSpec?.cell[1]);
+    expect(orbSpec?.durations).toEqual([90, 70, 130, 70]);
+    expect(orbSize).toEqual({
+      width: (orbSpec?.cell[0] ?? 0) * 4,
+      height: orbSpec?.cell[1],
+    });
   });
 });

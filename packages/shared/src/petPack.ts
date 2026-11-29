@@ -58,6 +58,7 @@ const ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,63}$/;
 const MAX_PATH_LENGTH = 128;
 const MAX_TEXT_LENGTH = 200;
 const MAX_CELL_SIDE = 1024;
+const MAX_ORB_FRAMES = 32;
 const MAX_GRID_ROWS = 64;
 const MIN_FRAME_MS = 16;
 const MAX_FRAME_MS = 10_000;
@@ -128,11 +129,19 @@ export interface PetManifest {
     readonly pixelArt: boolean;
   };
   readonly states: Readonly<Partial<Record<PetStateId, PetStateSpec>>>;
+  /**
+   * The orb's own animation: one row of square cells, each with the head already centred and
+   * framed for the circle. It plays whatever the pet's state; without it the orb shows one still
+   * frame cut from the idle row.
+   */
   readonly orb?:
     | {
         readonly image: string;
         readonly cell: readonly [number, number];
-        readonly states: readonly string[];
+        readonly frames: number;
+        /** How long each frame stays, from `durations` or from `fps`. */
+        readonly durations: readonly number[];
+        readonly pixelArt: boolean;
       }
     | undefined;
   readonly reactions: {
@@ -343,6 +352,55 @@ function parseStates(
   return states;
 }
 
+function parseOrb(value: unknown, issues: PetPackIssue[]): PetManifest["orb"] {
+  const cell = isRecord(value) ? readPair(value.cell, MAX_CELL_SIDE, MAX_CELL_SIDE) : null;
+  if (!isRecord(value) || cell === null || cell[0] !== cell[1]) {
+    issues.push({ code: "orb-invalid", path: "orb" });
+    return undefined;
+  }
+  if (!isSafePackPath(value.image)) {
+    issues.push({ code: "unsafe-path", path: "orb.image" });
+    return undefined;
+  }
+  if (!hasExtension(value.image, IMAGE_EXTENSIONS)) {
+    issues.push({ code: "wrong-extension", path: "orb.image" });
+    return undefined;
+  }
+  const { frames, fps, durations, pixelArt } = value;
+  if (
+    !isPositiveInt(frames, MAX_ORB_FRAMES) ||
+    (fps !== undefined && (typeof fps !== "number" || !(fps >= 1 && fps <= 60))) ||
+    (pixelArt !== undefined && typeof pixelArt !== "boolean")
+  ) {
+    issues.push({ code: "orb-invalid", path: "orb" });
+    return undefined;
+  }
+  let frameMs: number[];
+  if (durations === undefined) {
+    frameMs = Array.from({ length: frames }, () =>
+      Math.round(1000 / ((fps as number | undefined) ?? PET_DEFAULT_FPS)),
+    );
+  } else if (
+    !Array.isArray(durations) ||
+    durations.some((ms) => typeof ms !== "number" || !(ms >= MIN_FRAME_MS && ms <= MAX_FRAME_MS))
+  ) {
+    issues.push({ code: "orb-invalid", path: "orb.durations" });
+    return undefined;
+  } else if (durations.length !== frames) {
+    issues.push({ code: "durations-mismatch", path: "orb.durations" });
+    return undefined;
+  } else {
+    frameMs = durations as number[];
+  }
+  return {
+    image: value.image,
+    cell,
+    frames,
+    durations: frameMs,
+    pixelArt: pixelArt === true,
+  };
+}
+
 function isNonCommercial(license: string): boolean {
   return /(^|[^a-z])nc([^a-z]|$)/iu.test(license) || /non-?commercial/iu.test(license);
 }
@@ -403,25 +461,7 @@ export function parsePetManifest(
 
   const states = atlas === null ? {} : parseStates(raw.states, atlas.grid, issues);
 
-  let orb: PetManifest["orb"];
-  if (raw.orb !== undefined) {
-    const orbRaw = raw.orb;
-    const cell = isRecord(orbRaw) ? readPair(orbRaw.cell, MAX_CELL_SIDE, MAX_CELL_SIDE) : null;
-    if (!isRecord(orbRaw) || cell === null || !isSafePackPath(orbRaw.image)) {
-      issues.push({ code: "orb-invalid", path: "orb" });
-    } else if (!hasExtension(orbRaw.image, IMAGE_EXTENSIONS)) {
-      issues.push({ code: "wrong-extension", path: "orb.image" });
-    } else {
-      const listed = orbRaw.states;
-      const orbStates =
-        Array.isArray(listed) &&
-        listed.every((entry) => typeof entry === "string") &&
-        listed.length > 0
-          ? (listed as string[])
-          : ["idle"];
-      orb = { image: orbRaw.image, cell, states: orbStates };
-    }
-  }
+  const orb = raw.orb === undefined ? undefined : parseOrb(raw.orb, issues);
 
   const reactions: { click?: PetStateId; doubleClick?: PetStateId } = {};
   if (raw.reactions !== undefined) {
@@ -600,7 +640,7 @@ function checkReferencedFiles(
       issues.push({ code: "image-unreadable", path: manifest.orb.image });
     } else {
       const [cellW, cellH] = manifest.orb.cell;
-      if (orbSize.width !== cellW * manifest.orb.states.length || orbSize.height !== cellH) {
+      if (orbSize.width !== cellW * manifest.orb.frames || orbSize.height !== cellH) {
         issues.push({
           code: "atlas-size-mismatch",
           path: manifest.orb.image,
