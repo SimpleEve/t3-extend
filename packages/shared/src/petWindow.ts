@@ -80,6 +80,12 @@ export interface PetPoint {
 const PET_DESIGN_SIZE = { width: 240, height: 260 } as const;
 /** The orb's page and window are both this square, whatever the pet's size. */
 export const ORB_SIDE = 80;
+/**
+ * The room the pet's window always keeps above the pet for its bubble, in screen points (the
+ * bubble is never scaled). Kept even when there is no bubble, so pointing at the pet never resizes
+ * its window: a window that resizes under the pointer paints the pet in the wrong place for a frame.
+ */
+export const PET_BUBBLE_ROOM = { width: 224, height: 96 } as const;
 /** At scale 1 the pet is drawn at this share of its design size. */
 const PET_DEFAULT_SHARE = 2 / 3;
 

@@ -588,15 +588,6 @@ export const make = Effect.gen(function* () {
         controller?.dragMove(cursor.x, cursor.y);
       });
       handle(Channels.PET_DRAG_END_CHANNEL, "pet", () => controller?.dragEnd());
-      handle(Channels.PET_SET_CONTENT_SIZE_CHANNEL, "pet", ({ raw }) => {
-        if (raw === null) return controller?.setContentSize(null);
-        if (typeof raw === "object" && raw !== null) {
-          const { width, height } = raw as Record<string, unknown>;
-          if (finiteNumber(width) && finiteNumber(height)) {
-            controller?.setContentSize({ width, height });
-          }
-        }
-      });
       handle(Channels.PET_RESIZE_START_CHANNEL, "pet", ({ raw }) => {
         if (typeof raw !== "object" || raw === null) return;
         const { edge, offset } = raw as Record<string, unknown>;

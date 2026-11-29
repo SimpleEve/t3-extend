@@ -39,7 +39,6 @@ import {
 
 import { useT } from "~/hooks/useT";
 import { cn } from "~/lib/utils";
-import { observeResize } from "~/lib/observeResize";
 import { opaqueTop, orbCropFromPixels, orbDrawRects } from "./orbCrop";
 import { OrbLife } from "./orbLife";
 import { PetAnimator } from "./petAnimator";
@@ -164,7 +163,6 @@ function Bubble({
   others,
   onOpen,
   onShowAll,
-  bubbleRef,
   spacing = "mb-1.5",
 }: {
   /** The thread a click on the bubble opens. */
@@ -174,7 +172,6 @@ function Bubble({
   readonly onOpen: (entry: PetThreadEntry) => void;
   /** Adds an "All" button that opens the thread list. */
   readonly onShowAll?: () => void;
-  readonly bubbleRef: React.Ref<HTMLDivElement>;
   /** The gap on the side that faces the pet or orb. */
   readonly spacing?: string;
 }) {
@@ -182,7 +179,6 @@ function Bubble({
   const labels = useCategoryLabels();
   return (
     <div
-      ref={bubbleRef}
       data-pet-hit=""
       data-pet-bubble=""
       style={{ width: BUBBLE_WIDTH }}
@@ -196,7 +192,7 @@ function Bubble({
         onClick={() => onOpen(entry)}
         className="block w-full cursor-pointer px-3 py-2 text-left"
       >
-        <span className="line-clamp-2 block text-sm font-medium leading-snug">{entry.title}</span>
+        <span className="line-clamp-2 text-sm font-medium leading-snug">{entry.title}</span>
         <span className={cn("mt-1 block text-xs text-muted-foreground", onShowAll && "pr-10")}>
           {labels[entry.category]}
           {others > 0 ? ` · ${t("and {count} more", { count: others })}` : ""}
@@ -279,32 +275,6 @@ export function UndoInheritedZoom({
       </div>
     </div>
   );
-}
-
-/**
- * Reports the room a bubble needs above the pet, in screen points. The bubble is never scaled
- * with the pet: it sits a fixed gap above the pet's head, reaching down into the clear space at
- * the top of the pet's frame (`overlap`), and the window grows only by what does not fit there.
- */
-function useBubbleRoom(bridge: PetBridge, element: HTMLElement | null, overlap: number) {
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the window's real size is outside the page, so the page reports what it needs
-  useEffect(() => {
-    if (element === null) {
-      bridge.setContentSize(null);
-      return;
-    }
-    const report = () =>
-      bridge.setContentSize({
-        width: BUBBLE_WIDTH + 16,
-        height: Math.max(0, element.offsetHeight + BUBBLE_GAP - overlap),
-      });
-    report();
-    const stop = observeResize(element, report);
-    return () => {
-      stop();
-      bridge.setContentSize(null);
-    };
-  }, [bridge, element, overlap]);
 }
 
 /**
@@ -478,7 +448,6 @@ function PetStage({ bridge, status, update, state }: StageProps) {
   const { pack, visible } = state;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [animator, setAnimator] = useState<PetAnimator | null>(null);
-  const [bubbleElement, setBubbleElement] = useState<HTMLElement | null>(null);
   /** The top of the pet's head in its cell, measured once per pack on the resting frame. */
   const [headTop, setHeadTop] = useState<number | null>(null);
   const reducedMotion = useSyncExternalStore(subscribeReducedMotion, readReducedMotion);
@@ -636,9 +605,10 @@ function PetStage({ bridge, status, update, state }: StageProps) {
   const zoom = petPageZoom("pet", state.scale);
   const frame = petWindowSize("pet", state.scale);
   // The clear space above the pet (or its badge) grows with the pet; the bubble reaches into it.
+  // The window always has room for the bubble above the pet (PET_BUBBLE_ROOM), so showing it
+  // never resizes the window.
   const petTop = Math.min(headTop ?? BADGE_TOP, BADGE_TOP);
   const overlap = Math.max(0, (PET_WINDOW_SIZE.height - cellHeight + petTop) * zoom);
-  useBubbleRoom(bridge, showBubble ? bubbleElement : null, overlap);
 
   return (
     <div
@@ -647,13 +617,7 @@ function PetStage({ bridge, status, update, state }: StageProps) {
     >
       {showBubble && next !== null ? (
         <div className="relative z-10" style={{ marginBottom: BUBBLE_GAP - overlap }}>
-          <Bubble
-            entry={next}
-            others={status.others}
-            onOpen={openNext}
-            bubbleRef={setBubbleElement}
-            spacing=""
-          />
+          <Bubble entry={next} others={status.others} onOpen={openNext} spacing="" />
         </div>
       ) : null}
       <div
@@ -1053,7 +1017,6 @@ function PetOrb({ bridge, status, state }: StageProps) {
             openNext();
           }}
           onShowAll={() => setListOpen(true)}
-          bubbleRef={null}
           spacing={spacing}
         />
       ) : null}
