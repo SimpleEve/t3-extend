@@ -14,6 +14,7 @@ import { readThreadPreviewState, resetPreviewStateForTests } from "./previewStat
 import { planNextReopen, type ReopenOwnerState, reopenClosedView } from "./reopenClosedView";
 import {
   hostRightPanel,
+  migratePersistedRightPanelState,
   selectThreadRightPanelState,
   type ThreadRightPanelState,
   useRightPanelStore,
@@ -44,6 +45,33 @@ beforeEach(() => {
 });
 
 describe("reopenClosedView", () => {
+  // fork: thread graph
+  it("keeps the thread graph tab through a reload and reopens it after closing", async () => {
+    const panels = useRightPanelStore.getState();
+    const surfaces = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces;
+    const graph = { id: "thread-graph", kind: "thread-graph" };
+    panels.open(threadRef, "diff");
+    panels.open(threadRef, "thread-graph");
+    panels.open(threadRef, "thread-graph");
+    expect(surfaces()).toEqual([{ id: "diff", kind: "diff" }, graph]);
+    const reloaded = migratePersistedRightPanelState({
+      byThreadKey: useRightPanelStore.getState().byThreadKey,
+    });
+    expect(Object.values(reloaded.byThreadKey)[0]?.surfaces).toContainEqual(graph);
+
+    panels.closeSurface(threadRef, "thread-graph");
+    const entry = useClosedViewStore.getState().entries[0]!;
+    const { storage, name } = useClosedViewStore.persist.getOptions();
+    await storage!.setItem(name!, { state: { entries: [entry] }, version: 0 });
+    await useClosedViewStore.persist.rehydrate();
+    expect(useClosedViewStore.getState().entries).toEqual([entry]);
+    expect(await reopenClosedView(entry, { openPreview: vi.fn(), workspaceAvailable: true })).toBe(
+      true,
+    );
+    expect(surfaces()).toContainEqual(graph);
+  });
+
   it.each([
     { relativePath: "src/app.ts", line: 18, folderTrail: undefined },
     { relativePath: "apps", line: null, folderTrail: "apps/web/src" },

@@ -157,6 +157,12 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     useRightPanelStore.getState().open(activeThreadRef, "files");
   };
   const addFilesSurfaceStable = useStableCallback(addFilesSurface);
+  // fork: thread graph
+  const addThreadGraphSurface = () => {
+    if (!activeThreadRef || !isServerThread) return;
+    useRightPanelStore.getState().open(activeThreadRef, "thread-graph");
+  };
+  const addThreadGraphSurfaceStable = useStableCallback(addThreadGraphSurface);
   const addPullRequestsSurface = () => {
     if (!activeThreadRef || !pullRequestsSurfaceAvailable) return;
     useRightPanelStore.getState().open(activeThreadRef, "pull-requests");
@@ -345,6 +351,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     addFilesSurfaceStable,
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,
+    addThreadGraphSurfaceStable, // fork: thread graph
     closePreviewPanelStable,
     copyRightPanelFilePathStable,
     createBrowserSurface,
