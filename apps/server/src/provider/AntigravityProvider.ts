@@ -340,14 +340,13 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
 
   // The quota read can take 30 seconds, so it never blocks readiness or a session start.
   // One read runs at a time; sign-in and sign-out interrupt it so a stale account never lands.
-  const usageRead = yield* FiberHandle.make();
+  const usageRead = yield* FiberHandle.make<void, never>();
   const republish = yield* Deferred.make<Effect.Effect<ServerProvider>>();
   const scope = yield* Effect.scope;
-  const refreshUsage = Effect.fn("AntigravityProvider.refreshUsage")(function* () {
-    if (!options.probeUsage || (yield* PublishingUsage)) return;
-    yield* FiberHandle.run(
+  const startUsageRead = (probeUsage: Effect.Effect<ServerProviderUsageLimits>) =>
+    FiberHandle.run(
       usageRead,
-      options.probeUsage.pipe(
+      probeUsage.pipe(
         Effect.flatMap((probed) =>
           SubscriptionRef.update(metadata, (state) => ({
             ...state,
@@ -374,6 +373,22 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       ),
       // Store the fiber before it runs, so a sign-out during the read can interrupt it.
       { onlyIfMissing: true, startImmediately: false },
+    );
+  const refreshUsage = Effect.fn("AntigravityProvider.refreshUsage")(function* () {
+    if (!options.probeUsage || (yield* PublishingUsage)) return;
+    yield* startUsageRead(options.probeUsage);
+  });
+  // fork: reads the account in use now, for a manual refresh that has to answer once the numbers
+  // are out. A read already under way is waited for, not repeated. The caller's own republish
+  // follows it, so the new limits are published before this returns.
+  const readUsageNow = Effect.fn("AntigravityProvider.readUsageNow")(function* () {
+    if (!options.probeUsage) return;
+    yield* startUsageRead(options.probeUsage);
+    yield* FiberHandle.awaitEmpty(usageRead);
+    yield* Deferred.await(republish).pipe(
+      Effect.flatten,
+      Effect.provideService(PublishingUsage, true),
+      Effect.ignoreCause({ log: true }),
     );
   });
   const resetUsage = Effect.gen(function* () {
@@ -718,6 +733,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     onSessionStarted,
     onConfigOptionsUpdated,
     onAvailableCommands,
+    readUsageNow: readUsageNow(), // fork:
     // The new sign-in may be another account. Clear and republish its limits so a failed read
     // cannot fall back to them; the session start then reads the new account's limits.
     onSignedIn: resetUsage.pipe(

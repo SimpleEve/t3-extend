@@ -90,7 +90,10 @@ export function pickNextAntigravityProbe(
 export interface AntigravityAccountProber {
   /** Reads one saved account that is not in use. Resolves to what became of the read. */
   readonly probe: (id: string) => Effect.Effect<AntigravityProbeResult | "skipped">;
-  /** The manual refresh: one account when named, else every account that is not in use, one by one. */
+  /**
+   * The manual refresh: one account when named, else every account. Those not in use are read one
+   * by one with a lent token; the one in use is read live, beside them, and waited for.
+   */
   readonly refresh: (id?: string) => Effect.Effect<void, ProviderSetupError>;
   /** Looks for a due account every tick, forever. Reads at most one account per look. */
   readonly schedule: Effect.Effect<never>;
@@ -110,6 +113,11 @@ export const makeAntigravityAccountProber = Effect.fn("makeAntigravityAccountPro
     ) => Effect.Effect<AntigravityProbeOutcome>;
     /** Runs once after each read that changed what the account list shows. */
     readonly onProbed: Effect.Effect<void>;
+    /**
+     * Reads the account in use the way the health check does, without starting agy, publishes it, and
+     * returns when that has happened. A read already under way is waited for. Never fails.
+     */
+    readonly readCurrent: Effect.Effect<void>;
     /** The instance's lifetime: leaving it stops a manual refresh that is still running. */
     readonly lifetime: Scope.Scope;
     readonly timeout?: Duration.Duration;
@@ -159,10 +167,18 @@ export const makeAntigravityAccountProber = Effect.fn("makeAntigravityAccountPro
         (account) => probe(account.id),
         { discard: true },
       );
+      // The account in use is read live, not by lease. Asking for every account, or for it by name,
+      // reads it; with none in use there is nothing to read.
+      const readsCurrent = accounts.some(
+        (account) => account.current && (id === undefined || account.id === id),
+      );
       // The sweep belongs to the instance, not to the request: a request that goes away stops it, and
       // so does an instance that is disabled or rebuilt, so it never runs on an old proxy or pool.
       const fiber = yield* Effect.forkIn(sweep, input.lifetime);
-      const exit = yield* Fiber.await(fiber).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber)));
+      const [exit] = yield* Effect.all(
+        [Fiber.await(fiber), readsCurrent ? input.readCurrent : Effect.void],
+        { concurrency: "unbounded" },
+      ).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber)));
       if (exit._tag === "Failure" && Cause.hasInterruptsOnly(exit.cause)) return;
       yield* exit;
     });

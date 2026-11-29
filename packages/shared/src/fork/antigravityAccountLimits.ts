@@ -156,11 +156,9 @@ export function mergeAntigravityAccounts(input: {
       snapshot: liveReading === undefined ? true : undefined,
       current: account.current,
       exhaustedUntil: Number.isFinite(exhaustedUntil) ? exhaustedUntil : undefined,
-      // The one in use is read live; the others can be read on request.
-      refresh:
-        account.current || !account.refreshable
-          ? undefined
-          : { environmentId, instanceId: provider.instanceId, accountId: account.id },
+      refresh: account.refreshable
+        ? { environmentId, instanceId: provider.instanceId, accountId: account.id }
+        : undefined,
       probeFailure:
         failure === undefined || !Number.isFinite(failedAt)
           ? undefined

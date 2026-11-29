@@ -214,6 +214,7 @@ const scheduleHarness = Effect.fn("AntigravityBackgroundProbeTest.scheduleHarnes
     onProbed: Effect.sync(() => {
       probed++;
     }),
+    readCurrent: Effect.void,
     lifetime: yield* Effect.scope,
   });
   return { pool, accounts, prober, reads, probed: () => probed };
@@ -223,6 +224,8 @@ const scheduleHarness = Effect.fn("AntigravityBackgroundProbeTest.scheduleHarnes
 const harness = Effect.fn("AntigravityBackgroundProbeTest.harness")(function* (
   options: {
     readonly outcome?: (email: string, reads: number) => AntigravityProbeOutcome | "hang";
+    /** Runs between the live read's start and finish. */
+    readonly currentRead?: Effect.Effect<void>;
   } = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -247,6 +250,8 @@ const harness = Effect.fn("AntigravityBackgroundProbeTest.harness")(function* (
       ? Effect.never
       : Effect.succeed(outcome ?? { _tag: "Read", token: text, limits: reading() });
   };
+  // What the live read of the account in use reports: when it began, and when it finished.
+  const currentReads: Array<"started" | "finished"> = [];
   const prober = yield* makeAntigravityAccountProber({
     instanceId,
     pool,
@@ -254,9 +259,19 @@ const harness = Effect.fn("AntigravityBackgroundProbeTest.harness")(function* (
     onProbed: Effect.sync(() => {
       probed++;
     }),
+    readCurrent: Effect.sync(() => {
+      currentReads.push("started");
+    }).pipe(
+      Effect.andThen(options.currentRead ?? Effect.void),
+      Effect.andThen(
+        Effect.sync(() => {
+          currentReads.push("finished");
+        }),
+      ),
+    ),
     lifetime: yield* Effect.scope,
   });
-  return { pool, prober, reads, probed: () => probed, a: a!, b: b!, c: c! };
+  return { pool, prober, reads, currentReads, probed: () => probed, a: a!, b: b!, c: c! };
 });
 
 describe("the background reader's schedule", () => {
@@ -351,6 +366,7 @@ describe("the background reader's schedule", () => {
         pool,
         read: () => Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
         onProbed: Effect.void,
+        readCurrent: Effect.void,
         lifetime: yield* Effect.scope,
       });
       const fiber = yield* Effect.forkChild(prober.probe(a.id));
@@ -379,22 +395,79 @@ describe("manual refresh", () => {
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
-  it.effect("reads every account that is not in use, one by one, and never the one in use", () =>
+  it.effect(
+    "reads every account that is not in use with a lent token, and the one in use live",
+    () =>
+      Effect.gen(function* () {
+        const { prober, reads, currentReads, probed } = yield* harness();
+        yield* prober.refresh();
+        // The one in use never has its token lent out; it is read by `readCurrent`, once.
+        expect(reads).toEqual(["a@example.com", "c@example.com"]);
+        expect(currentReads).toEqual(["started", "finished"]);
+        expect(probed()).toBe(2);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("reads the account in use live when it is named, and no other account", () =>
     Effect.gen(function* () {
-      const { prober, reads, probed } = yield* harness();
-      yield* prober.refresh();
-      expect(reads).toEqual(["a@example.com", "c@example.com"]);
-      expect(probed()).toBe(2);
+      const { prober, reads, currentReads, b } = yield* harness();
+      yield* prober.refresh(b.id);
+      expect(reads).toEqual([]);
+      expect(currentReads).toEqual(["started", "finished"]);
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
-  it.effect("does nothing for the account in use and rejects one it does not know", () =>
+  it.effect("does not read the account in use when another account is named", () =>
     Effect.gen(function* () {
-      const { prober, reads, b } = yield* harness();
-      yield* prober.refresh(b.id);
-      expect(reads).toEqual([]);
+      const { prober, currentReads, a } = yield* harness();
+      yield* prober.refresh(a.id);
+      expect(currentReads).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("rejects an account it does not know, without reading any", () =>
+    Effect.gen(function* () {
+      const { prober, reads, currentReads } = yield* harness();
       const error = yield* prober.refresh("0123456789abcdef").pipe(Effect.flip);
       expect(error._tag).toBe("ProviderSetupError");
+      expect(reads).toEqual([]);
+      expect(currentReads).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("answers only after the live read of the account in use has finished", () =>
+    Effect.gen(function* () {
+      const gate = yield* Deferred.make<void>();
+      const reading = yield* Deferred.make<void>();
+      const { prober, currentReads } = yield* harness({
+        currentRead: Deferred.succeed(reading, undefined).pipe(
+          Effect.andThen(Deferred.await(gate)),
+        ),
+      });
+      const request = yield* Effect.forkChild(prober.refresh());
+      yield* Deferred.await(reading);
+      // The live read is under way, so the request cannot have answered.
+      expect(currentReads).toEqual(["started"]);
+      expect(request.pollUnsafe()).toBeUndefined();
+      yield* Deferred.succeed(gate, undefined);
+      yield* Fiber.join(request);
+      expect(currentReads).toEqual(["started", "finished"]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("starts the live read beside the sweep rather than after it", () =>
+    Effect.gen(function* () {
+      const swept = yield* Deferred.make<void>();
+      const { prober, currentReads } = yield* harness({
+        outcome: () => "hang",
+        currentRead: Deferred.succeed(swept, undefined).pipe(Effect.asVoid),
+      });
+      const request = yield* Effect.forkChild(prober.refresh());
+      // Every other account hangs, yet the account in use is read and finishes.
+      yield* Deferred.await(swept);
+      yield* Effect.yieldNow;
+      expect(currentReads).toEqual(["started", "finished"]);
+      yield* Fiber.interrupt(request);
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
@@ -415,6 +488,7 @@ describe("manual refresh", () => {
         onProbed: Effect.sync(() => {
           published++;
         }),
+        readCurrent: Effect.void,
         lifetime: yield* Effect.scope,
       });
       const fiber = yield* Effect.forkChild(watched.probe(a.id));
@@ -444,6 +518,7 @@ describe("an interrupted read", () => {
         return Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never));
       },
       onProbed: Effect.void,
+      readCurrent: Effect.void,
       lifetime,
     });
     const untouched = (id: string) =>
@@ -487,6 +562,7 @@ describe("an interrupted read", () => {
         },
         read: (text) => Effect.succeed({ _tag: "Read", token: text, limits: reading(5) }),
         onProbed: Effect.void,
+        readCurrent: Effect.void,
         lifetime: yield* Effect.scope,
       });
       const fiber = yield* Effect.forkChild(prober.probe(a.id));
@@ -859,6 +935,7 @@ describe("reading a saved account with agy", () => {
         pool,
         read,
         onProbed: Effect.void,
+        readCurrent: Effect.void,
         lifetime: yield* Effect.scope,
         timeout: Duration.seconds(2),
       });

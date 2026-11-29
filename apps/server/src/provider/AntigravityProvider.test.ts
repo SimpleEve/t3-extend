@@ -746,6 +746,96 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
     }),
   );
 
+  describe("a manual read of the account in use", () => {
+    const limits = (usedPercent: number) =>
+      ({
+        checkedAt: "2026-10-09T12:00:00.000Z",
+        windows: [{ id: "gemini-5h", kind: "session", label: "Gemini · 5-hour", usedPercent }],
+      }) satisfies ServerProviderUsageLimits;
+
+    /** The first read answers at once; every later one waits for `release`, and counts itself. */
+    const gatedReads = Effect.fn("gatedReads")(function* (options?: {
+      readonly gateFirst?: boolean;
+    }) {
+      const calls = yield* Ref.make(0);
+      const release = yield* Deferred.make<void>();
+      const started = yield* Deferred.make<void>();
+      const probeUsage = Ref.modify(calls, (count) => [count, count + 1] as const).pipe(
+        Effect.flatMap((count) =>
+          count === 0 && options?.gateFirst !== true
+            ? Effect.succeed(limits(10))
+            : Deferred.succeed(started, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.as(limits(77)),
+              ),
+        ),
+      );
+      return { calls, release, started, probeUsage };
+    });
+
+    it.effect("reads the quota, publishes it, and only then answers", () =>
+      Effect.gen(function* () {
+        const reads = yield* gatedReads();
+        const harness = yield* makeHarness({
+          storedSignIn: Effect.succeed(true),
+          probeUsage: reads.probeUsage,
+        });
+        const first = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
+        yield* harness.initialize;
+        yield* first;
+        const published = yield* harness.nextPublish(
+          (snapshot) => snapshot.usageLimits?.windows[0]?.usedPercent === 77,
+        );
+        // The republish after the read is a health check; hold it, to see the answer wait for it.
+        const republishGate = yield* Deferred.make<void>();
+        yield* Ref.set(
+          harness.probe,
+          Deferred.await(republishGate).pipe(Effect.as(initializeResult)),
+        );
+        const request = yield* Effect.forkChild(harness.provider.readUsageNow);
+        yield* Deferred.await(reads.started);
+        yield* Deferred.succeed(reads.release, undefined);
+        yield* Effect.yieldNow;
+        expect(request.pollUnsafe()).toBeUndefined();
+        yield* Deferred.succeed(republishGate, undefined);
+        yield* Fiber.join(request);
+        expect((yield* published).usageLimits?.windows[0]?.usedPercent).toBe(77);
+        expect(yield* Ref.get(reads.calls)).toBe(2);
+      }),
+    );
+
+    it.effect("waits for a read already under way instead of starting another", () =>
+      Effect.gen(function* () {
+        const reads = yield* gatedReads({ gateFirst: true });
+        const harness = yield* makeHarness({
+          storedSignIn: Effect.succeed(true),
+          probeUsage: reads.probeUsage,
+        });
+        // The health check starts a read, which is held.
+        yield* harness.initialize;
+        yield* Deferred.await(reads.started);
+        const published = yield* harness.nextPublish(
+          (snapshot) => snapshot.usageLimits?.windows[0]?.usedPercent === 77,
+        );
+        const request = yield* Effect.forkChild(harness.provider.readUsageNow);
+        yield* Effect.yieldNow;
+        expect(request.pollUnsafe()).toBeUndefined();
+        yield* Deferred.succeed(reads.release, undefined);
+        yield* Fiber.join(request);
+        expect((yield* published).usageLimits?.windows[0]?.usedPercent).toBe(77);
+        expect(yield* Ref.get(reads.calls)).toBe(1);
+      }),
+    );
+
+    it.effect("does nothing for an instance that cannot read quota", () =>
+      Effect.gen(function* () {
+        const harness = yield* makeHarness({ storedSignIn: Effect.succeed(true) });
+        yield* harness.initialize;
+        yield* harness.provider.readUsageNow;
+      }),
+    );
+  });
+
   describe("sign-in state follows the stored token and the quota read", () => {
     const quotaOk = {
       checkedAt: "2026-10-09T12:00:00.000Z",

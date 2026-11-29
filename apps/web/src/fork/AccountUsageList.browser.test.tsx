@@ -123,6 +123,36 @@ describe("Antigravity accounts listed by machine", () => {
   });
 });
 
+describe("refreshing Usage > Limits", () => {
+  it("offers a refresh on every account, the one in use too, and one that reads them all", async () => {
+    const presentations = new Map([
+      [
+        EnvironmentId.make("env-a"),
+        environment("Laptop", [
+          antigravity([
+            { ...saved("a1", "mine@example.com", 30), current: true },
+            saved("a2", "other@example.com", 45),
+          ]),
+        ]),
+      ],
+    ]);
+    await using screen = await render(
+      <UsageLimitsPooled presentations={presentations} now={now} />,
+    );
+    await expect.element(screen.getByText("mine@example.com")).toBeVisible();
+    // One button per account, the account in use among them, and one for all of them.
+    expect(
+      screen.container.querySelectorAll('button[aria-label="Refresh this account"]'),
+    ).toHaveLength(2);
+    expect(
+      screen.container.querySelectorAll('button[aria-label="Refresh all accounts"]'),
+    ).toHaveLength(1);
+    expect(
+      screen.container.querySelectorAll('button[aria-label="Refresh other accounts"]'),
+    ).toHaveLength(0);
+  });
+});
+
 describe("folding Usage > Limits", () => {
   const twoMachines = () =>
     new Map([
