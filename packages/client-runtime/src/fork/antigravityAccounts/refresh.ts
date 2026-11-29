@@ -6,7 +6,7 @@ import { isAtomCommandInterrupted, type AtomCommandResult } from "../../state/ru
 
 // fork: which Antigravity accounts the Usage screens can ask the server to read again.
 
-/** One saved account, or, without `accountId`, every account of that instance that is not in use. */
+/** One saved account, or, without `accountId`, every account of that instance. */
 export interface AccountRefreshTarget {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
@@ -18,7 +18,7 @@ export function accountRefreshKey(target: AccountRefreshTarget, all = false): st
   return `${target.environmentId}:${target.instanceId}:${all ? "*" : (target.accountId ?? "*")}`;
 }
 
-/** The account's own target, or null for the account in use, which is read live. */
+/** The account's own target, or null when the server cannot read it on request. */
 export function accountRefreshTarget(account: LimitAccount): AccountRefreshTarget | null {
   return account.refresh === undefined
     ? null

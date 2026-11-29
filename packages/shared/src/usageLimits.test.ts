@@ -2162,6 +2162,34 @@ describe("Antigravity instances with several accounts", () => {
     expect(accounts.find((account) => account.email === "b@example.com")?.refresh).toBeDefined();
   });
 
+  it("offers a refresh on the account in use too, when the server says it can be read on request", () => {
+    const accounts = accountsOf([
+      withoutLiveReading([
+        { id: "aaaaaaaaaaaaaaaa", email: "a@example.com", current: true, refreshable: true },
+        { id: "bbbbbbbbbbbbbbbb", email: "b@example.com", current: false, refreshable: true },
+      ]),
+    ]);
+    const refreshOf = (email: string) =>
+      accounts.find((account) => account.email === email)?.refresh;
+    expect(refreshOf("a@example.com")).toEqual({
+      environmentId,
+      instanceId: "antigravity",
+      accountId: "aaaaaaaaaaaaaaaa",
+    });
+    expect(refreshOf("b@example.com")?.accountId).toBe("bbbbbbbbbbbbbbbb");
+  });
+
+  it("offers no refresh on the account in use when the server does not say it can be read", () => {
+    const accounts = accountsOf([
+      instance([
+        { id: "aaaaaaaaaaaaaaaa", email: "a@example.com", current: true },
+        { id: "bbbbbbbbbbbbbbbb", email: "b@example.com", current: false, refreshable: true },
+      ]),
+    ]);
+    expect(accounts.find((account) => account.email === "a@example.com")?.refresh).toBeUndefined();
+    expect(accounts.find((account) => account.email === "b@example.com")?.refresh).toBeDefined();
+  });
+
   it("carries each account's subscription tier, and none for an account Google named no tier for", () => {
     const accounts = accountsOf([
       instance([

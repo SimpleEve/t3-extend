@@ -14,10 +14,12 @@ import {
 } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as EffectAcpErrors from "effect-acp/errors";
@@ -149,6 +151,8 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     // fork: the saved Google accounts of a separate sign-in, read whenever a snapshot is built.
     readonly accounts?: Effect.Effect<ReadonlyArray<ServerProviderAccount>>;
     readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
+    /** fork: what the provider forgets when the account changes. */
+    readonly clearUsage?: Effect.Effect<void>;
   } = {},
 ) {
   const silentCalls = yield* Ref.make(0);
@@ -180,6 +184,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
       ...(options.rememberedRuntimeModes
         ? { rememberedRuntimeModes: options.rememberedRuntimeModes }
         : {}),
+      ...(options.clearUsage ? { clearUsage: options.clearUsage } : {}),
       rememberRuntimeModes: (modes) => Ref.update(savedRuntimeModes, (saved) => [...saved, modes]),
       probe: Ref.update(probeCalls, (count) => count + 1).pipe(
         Effect.andThen(Ref.get(probe)),
@@ -745,6 +750,188 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       });
     }),
   );
+
+  describe("a manual read of the account in use", () => {
+    const limits = (usedPercent: number) =>
+      ({
+        checkedAt: "2026-10-09T12:00:00.000Z",
+        windows: [{ id: "gemini-5h", kind: "session", label: "Gemini · 5-hour", usedPercent }],
+      }) satisfies ServerProviderUsageLimits;
+
+    /** The first read answers at once; every later one waits for `release`, and counts itself. */
+    const gatedReads = Effect.fn("gatedReads")(function* (options?: {
+      readonly gateFirst?: boolean;
+    }) {
+      const calls = yield* Ref.make(0);
+      const release = yield* Deferred.make<void>();
+      const started = yield* Deferred.make<void>();
+      const probeUsage = Ref.modify(calls, (count) => [count, count + 1] as const).pipe(
+        Effect.flatMap((count) =>
+          count === 0 && options?.gateFirst !== true
+            ? Effect.succeed(limits(10))
+            : Deferred.succeed(started, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.as(limits(77)),
+              ),
+        ),
+      );
+      return { calls, release, started, probeUsage };
+    });
+
+    /** The used percent of every snapshot published from now on, in order. */
+    const watchPublished = Effect.fn("watchPublished")(function* (
+      harness: Effect.Success<ReturnType<typeof makeHarness>>,
+    ) {
+      const seen = yield* Ref.make<ReadonlyArray<number | undefined>>([]);
+      yield* Effect.forkChild(
+        harness.provider.snapshot.streamChanges.pipe(
+          Stream.runForEach((snapshot) =>
+            Ref.update(seen, (all) => [...all, snapshot.usageLimits?.windows[0]?.usedPercent]),
+          ),
+        ),
+      );
+      yield* Effect.yieldNow;
+      return seen;
+    });
+
+    /** Lets republishes that are queued behind the one just awaited run, so a count is final. */
+    const settle = Effect.forEach(Array.from({ length: 50 }), () => Effect.yieldNow, {
+      discard: true,
+    });
+
+    it.effect("reads the quota, publishes it, and only then answers", () =>
+      Effect.gen(function* () {
+        const reads = yield* gatedReads();
+        const harness = yield* makeHarness({
+          storedSignIn: Effect.succeed(true),
+          probeUsage: reads.probeUsage,
+        });
+        const first = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
+        yield* harness.initialize;
+        yield* first;
+        const seen = yield* watchPublished(harness);
+        // The republish after the read is a health check; hold it, to see the answer wait for it.
+        const republishGate = yield* Deferred.make<void>();
+        yield* Ref.set(
+          harness.probe,
+          Deferred.await(republishGate).pipe(Effect.as(initializeResult)),
+        );
+        yield* settle;
+        const checksBefore = yield* Ref.get(harness.probeCalls);
+        const request = yield* Effect.forkChild(harness.provider.readUsageNow);
+        yield* Deferred.await(reads.started);
+        yield* Deferred.succeed(reads.release, undefined);
+        yield* Effect.yieldNow;
+        expect(request.pollUnsafe()).toBeUndefined();
+        yield* Deferred.succeed(republishGate, undefined);
+        yield* Fiber.join(request);
+        // The new limits are out by the time the request answers.
+        expect(yield* Ref.get(seen)).toContain(77);
+        expect(yield* Ref.get(reads.calls)).toBe(2);
+        // One manual read publishes once: the read's own republish is the one the request waited for.
+        yield* settle;
+        expect((yield* Ref.get(harness.probeCalls)) - checksBefore).toBe(1);
+      }),
+    );
+
+    it.effect("waits for a read already under way instead of starting another", () =>
+      Effect.gen(function* () {
+        const reads = yield* gatedReads({ gateFirst: true });
+        const harness = yield* makeHarness({
+          storedSignIn: Effect.succeed(true),
+          probeUsage: reads.probeUsage,
+        });
+        // The health check starts a read, which is held.
+        yield* harness.initialize;
+        yield* Deferred.await(reads.started);
+        const seen = yield* watchPublished(harness);
+        const request = yield* Effect.forkChild(harness.provider.readUsageNow);
+        yield* Effect.yieldNow;
+        expect(request.pollUnsafe()).toBeUndefined();
+        yield* Deferred.succeed(reads.release, undefined);
+        yield* Fiber.join(request);
+        expect(yield* Ref.get(seen)).toContain(77);
+        expect(yield* Ref.get(reads.calls)).toBe(1);
+        // The health check that started the read, and the single republish after it.
+        yield* settle;
+        expect(yield* Ref.get(harness.probeCalls)).toBe(2);
+      }),
+    );
+
+    it.effect("does nothing for an instance that cannot read quota", () =>
+      Effect.gen(function* () {
+        const harness = yield* makeHarness({ storedSignIn: Effect.succeed(true) });
+        yield* harness.initialize;
+        yield* harness.provider.readUsageNow;
+      }),
+    );
+
+    it.effect("answers without being interrupted once the provider's scope has closed", () =>
+      Effect.gen(function* () {
+        const scope = yield* Scope.make();
+        const reads = yield* gatedReads();
+        const harness = yield* makeHarness({
+          storedSignIn: Effect.succeed(true),
+          probeUsage: reads.probeUsage,
+        }).pipe(Effect.provideService(Scope.Scope, scope));
+        yield* Scope.close(scope, Exit.void);
+        const exit = yield* Effect.exit(harness.provider.readUsageNow);
+        expect(Exit.isSuccess(exit)).toBe(true);
+        expect(yield* Ref.get(reads.calls)).toBe(0);
+      }),
+    );
+
+    // sign-in and sign-out clear the in-flight read; a manual refresh waiting on it must still answer,
+    // and the interrupted account's numbers must never land.
+    it.effect("answers and forgets the old account when a new sign-in interrupts the read", () =>
+      Effect.gen(function* () {
+        const reads = yield* gatedReads({ gateFirst: true });
+        const cleared = yield* Ref.make(0);
+        const harness = yield* makeHarness({
+          storedSignIn: Effect.succeed(true),
+          probeUsage: reads.probeUsage,
+          clearUsage: Ref.update(cleared, (count) => count + 1),
+        });
+        yield* harness.initialize;
+        yield* Deferred.await(reads.started);
+        const request = yield* Effect.forkChild(harness.provider.readUsageNow);
+        yield* Effect.yieldNow;
+        // The read is still held, so the request cannot have answered.
+        expect(request.pollUnsafe()).toBeUndefined();
+        yield* harness.provider.onSignedIn;
+        yield* Fiber.join(request);
+        expect(yield* Ref.get(cleared)).toBe(1);
+        // Waiting for the in-flight read never starts a second one.
+        expect(yield* Ref.get(reads.calls)).toBe(1);
+        expect((yield* harness.provider.snapshot.getSnapshot).usageLimits).toBeUndefined();
+      }),
+    );
+
+    it.effect(
+      "answers when a sign-out interrupts the read, without the old account's numbers",
+      () =>
+        Effect.gen(function* () {
+          const reads = yield* gatedReads({ gateFirst: true });
+          const cleared = yield* Ref.make(0);
+          const harness = yield* makeHarness({
+            storedSignIn: Effect.succeed(true),
+            probeUsage: reads.probeUsage,
+            clearUsage: Ref.update(cleared, (count) => count + 1),
+          });
+          yield* harness.initialize;
+          yield* Deferred.await(reads.started);
+          const request = yield* Effect.forkChild(harness.provider.readUsageNow);
+          yield* Effect.yieldNow;
+          expect(request.pollUnsafe()).toBeUndefined();
+          yield* harness.provider.onSignedOut;
+          yield* Fiber.join(request);
+          expect(yield* Ref.get(cleared)).toBe(1);
+          const snapshot = yield* harness.provider.snapshot.getSnapshot;
+          expect(snapshot.usageLimits).toBeUndefined();
+          expect(snapshot.auth.status).not.toBe("authenticated");
+        }),
+    );
+  });
 
   describe("sign-in state follows the stored token and the quota read", () => {
     const quotaOk = {

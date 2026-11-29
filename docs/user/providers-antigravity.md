@@ -92,10 +92,12 @@ about every 45 minutes. While its saved sign-in is still good the quota is read 
 Once it has expired T3 starts agy briefly on a private copy of it to renew it, sends no prompt, so no
 quota is used, and never touches the account in use. Turn off **Update other accounts' quota
 automatically** to stop this. The refresh button next to an account, or next to **All accounts**, reads
-on demand whatever that setting says; leaving the page while it runs stops it without counting as a
-failure. If a read fails the old reading stays, and the row says why; a sign-in Google no longer
-accepts needs the account to sign in again, and is not tried again for hours. T3 lifts an
-out-of-quota mark early only when a new reading shows every window the account had, all with quota.
+on demand whatever that setting says. **All accounts** reads the account in use as well, the way T3
+reads it anyway, without starting agy. Leaving the page while it runs stops the reads of the other
+accounts without counting as a failure. If a read fails the old reading stays, and the row says why;
+a sign-in Google no longer accepts needs the account to sign in again, and is not tried again for
+hours. T3 lifts an out-of-quota mark early only when a new reading shows every window the account
+had, all with quota.
 
 Rotating between accounts to get more quota may break Google's terms. That is your decision and
 your risk. Accounts on one machine still share its network address; see

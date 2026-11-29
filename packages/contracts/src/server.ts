@@ -72,7 +72,7 @@ export const ServerProviderAccount = Schema.Struct({
   usageLimits: Schema.optional(ServerProviderUsageLimits),
   /** The subscription tier Google reports for this account, such as "Pro"; absent until it has been read. */
   plan: Schema.optional(TrimmedNonEmptyString),
-  /** The server can read this account's quota on request; absent on a server that cannot. */
+  /** The server can read this account's quota on request, the one in use too; absent on a server that cannot. */
   refreshable: Schema.optional(Schema.Boolean),
   /** Why the last background read of this account failed; absent after a read that worked. */
   usageProbeFailure: Schema.optional(

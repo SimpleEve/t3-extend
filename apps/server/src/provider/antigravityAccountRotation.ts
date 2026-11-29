@@ -59,8 +59,8 @@ export const antigravityServerAccounts = Effect.fn("AntigravityAccount.serverAcc
         ? {}
         : { exhaustedUntil: DateTime.formatIso(DateTime.makeUnsafe(account.exhaustedUntil)) }),
       ...(plan === undefined ? {} : { plan }),
-      // The account in use is read live; every other one can be read on request.
-      ...(account.current || !options.readUsageLimits ? {} : { refreshable: true }),
+      // Every account can be read on request: the others with a lent token, the one in use live.
+      ...(options.readUsageLimits ? { refreshable: true } : {}),
       ...(reading === null || reading === undefined ? {} : { usageLimits: withoutPlan(reading) }),
       ...(account.probe.failure === null || !options.readUsageLimits
         ? {}

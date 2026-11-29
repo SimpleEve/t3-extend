@@ -1,4 +1,4 @@
-// fork: reads the quota of Antigravity accounts that are not in use, from Usage > Limits.
+// fork: reads the quota of Antigravity accounts again, from Usage > Limits.
 import { useAtomValue } from "@effect/atom-react";
 import {
   accountRefreshFailed,
@@ -56,7 +56,7 @@ export function useAccountUsageRefresh(): AccountUsageRefresh {
   return { isBusy, refresh, failed };
 }
 
-/** A small button that reads the account (or, without an account id, every other account). */
+/** A small button that reads the account (or, without an account id, every account). */
 export function RefreshAccountButton({
   target,
   controller,
@@ -112,7 +112,7 @@ export function ProbeFailureNote({ account }: { readonly account: LimitAccount }
   );
 }
 
-/** Reads every account that is not in use, on each instance the pool's accounts belong to. */
+/** Reads every account, the one in use too, on each instance the pool's accounts belong to. */
 export function RefreshAllAccountsButton({
   accounts,
   controller,
@@ -131,7 +131,7 @@ export function RefreshAllAccountsButton({
   );
   if (targets.length === 0) return null;
   const busy = permitted.some((target) => controller.isBusy(target));
-  const label = busy ? t("Refreshing…") : t("Refresh other accounts");
+  const label = busy ? t("Refreshing…") : t("Refresh all accounts");
   return (
     <Tooltip>
       <TooltipTrigger

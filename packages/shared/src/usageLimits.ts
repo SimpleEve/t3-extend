@@ -334,7 +334,7 @@ export interface LimitAccount {
   readonly current?: boolean | undefined;
   /** fork: the subscription tier Google reports for an Antigravity account, such as "Pro". */
   readonly tier?: string | undefined;
-  /** fork: where a saved account that is not in use can be read again on request. */
+  /** fork: where a saved account can be read again on request. */
   readonly refresh?:
     | {
         readonly environmentId: EnvironmentId;

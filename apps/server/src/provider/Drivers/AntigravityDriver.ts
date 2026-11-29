@@ -678,8 +678,8 @@ export const AntigravityDriver: ProviderDriver<
               accountChange("removeMethod", accountPool.remove(methodId)),
           }
         : {}),
-      // fork: reading another account never touches the one agy runs on, so nothing stops. Only
-      // with quota reading on; the prober exists only then.
+      // fork: reading another account never touches the one agy runs on, so nothing stops; the one
+      // in use is read live alongside. Only with quota reading on; the prober exists only then.
       ...(accountPool && settings.readUsageLimits
         ? {
             refreshAccounts: (methodId?: string) =>
@@ -782,6 +782,8 @@ export const AntigravityDriver: ProviderDriver<
             ),
             // The provider is made below; the account list is republished once per finished read.
             onProbed: Effect.suspend(() => provider.onAccountsChanged),
+            // The account in use is read the way the health check reads it, not by an agy of its own.
+            readCurrent: Effect.suspend(() => provider.readUsageNow),
             // A manual refresh stops with the instance, so it never outlives its proxy or pool.
             lifetime: yield* Effect.scope,
           })
