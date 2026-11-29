@@ -50,11 +50,6 @@ vi.mock(import("~/fork/deviceKeysStore"), async (original) => ({
     setVisibility: "setVisibility",
   } as never,
   deviceSystemName: "systemName" as never,
-  readDirectoryView: (() => ({
-    pin: { origin: "https://t3.example.com", registryId: null },
-    computers: [],
-    recordsEnvironmentIds: false,
-  })) as never,
   refreshDevicesStatus: mocks.refreshStatus,
 }));
 vi.mock(import("~/state/environments"), async (original) => ({

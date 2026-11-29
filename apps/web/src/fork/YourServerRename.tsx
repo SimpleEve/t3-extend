@@ -6,12 +6,7 @@ import * as Schema from "effect/Schema";
 import { useState } from "react";
 
 import { describeDevicesError, systemNameSource } from "~/fork/deviceKeysLogic";
-import {
-  deviceSystemName,
-  devicesCommands,
-  readDirectoryView,
-  refreshDevicesStatus,
-} from "~/fork/deviceKeysStore";
+import { deviceSystemName, devicesCommands, refreshDevicesStatus } from "~/fork/deviceKeysStore";
 import { useT } from "~/hooks/useT";
 import { usePrimaryEnvironment } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -35,10 +30,13 @@ const MAX_NAME_LENGTH = 40;
 
 export function RenameDialog({
   environmentId,
+  registryOrigin,
   device,
   onClose,
 }: {
   readonly environmentId: EnvironmentId;
+  /** The registry this computer joined; another computer's address must sit under it. */
+  readonly registryOrigin: string | null;
   readonly device: DeviceListEntry | null;
   readonly onClose: () => void;
 }) {
@@ -58,6 +56,7 @@ export function RenameDialog({
           <RenameForm
             key={target.id}
             environmentId={environmentId}
+            registryOrigin={registryOrigin}
             device={target}
             onClose={onClose}
           />
@@ -69,10 +68,12 @@ export function RenameDialog({
 
 function RenameForm({
   environmentId,
+  registryOrigin,
   device,
   onClose,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly registryOrigin: string | null;
   readonly device: DeviceListEntry;
   readonly onClose: () => void;
 }) {
@@ -84,7 +85,10 @@ function RenameForm({
   const [name, setName] = useState(device.name);
   const [pending, setPending] = useState<"save" | "reset" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const source = systemNameSource(device, readDirectoryView()?.pin ?? null);
+  const source = systemNameSource(
+    device,
+    registryOrigin === null ? null : { origin: registryOrigin, registryId: null },
+  );
   const trimmed = name.trim();
   const canSave = pending === null && trimmed !== "" && trimmed !== device.name;
 

@@ -285,6 +285,7 @@ function JoinedRows({
       <VisibilityRow environmentId={environmentId} status={current} devices={listed} />
       <RenameDialog
         environmentId={environmentId}
+        registryOrigin={current.registryOrigin}
         device={renaming}
         onClose={() => setRenaming(null)}
       />
