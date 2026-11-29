@@ -130,8 +130,8 @@ export interface PetManifest {
   };
   readonly states: Readonly<Partial<Record<PetStateId, PetStateSpec>>>;
   /**
-   * The orb's own animation: one row of square cells, each with the head already centred and
-   * framed for the circle. It plays whatever the pet's state; without it the orb shows one still
+   * The orb's own animation: one row of square cells, each with the whole pet centred in it, drawn
+   * as it is with no frame round it. It plays whatever the pet's state; without it the orb shows one still
    * frame cut from the idle row.
    */
   readonly orb?:

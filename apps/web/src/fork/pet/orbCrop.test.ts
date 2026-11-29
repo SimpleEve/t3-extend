@@ -25,41 +25,31 @@ const centerOf = (crop: { x: number; y: number; size: number }) => ({
 });
 
 describe("orbCropFromPixels", () => {
-  it("centres the square on the pet's head wherever the pack drew it", () => {
+  it("centres the square on the whole pet wherever the pack drew it", () => {
     for (const [x, y] of [
       [20, 34],
       [60, 10],
       [4, 60],
     ] as const) {
-      // A 100 by 80 head on top of a 100 by 20 body.
+      // A 100 by 80 head on top of a 60 by 40 body: the body counts too, so nothing is cut off.
       const crop = orbCropFromPixels(
         cell([
           { x, y, w: 100, h: 80 },
-          { x, y: y + 80, w: 100, h: 20 },
+          { x: x + 20, y: y + 80, w: 60, h: 40 },
         ]),
         W,
         H,
       );
       expect(centerOf(crop).x).toBeCloseTo(x + 50, 5);
-      expect(centerOf(crop).y).toBeCloseTo(y + 30, 5);
+      expect(centerOf(crop).y).toBeCloseTo(y + 60, 5);
+      expect(crop.size).toBeGreaterThanOrEqual(120);
     }
   });
 
-  it("is sized by the head, with a little room around it", () => {
+  it("is sized by the pet's longer side, with a little room around it", () => {
     const crop = orbCropFromPixels(cell([{ x: 40, y: 30, w: 120, h: 100 }]), W, H);
     expect(crop.size).toBeGreaterThan(120);
-    expect(crop.size).toBeLessThan(120 * 1.2);
-  });
-
-  it("ignores a tail or a prop low down, which would pull the head off centre", () => {
-    const head = { x: 50, y: 20, w: 90, h: 70 };
-    const alone = orbCropFromPixels(cell([head]), W, H);
-    const withTail = orbCropFromPixels(
-      cell([head, { x: 140, y: 150, w: 40, h: 40 }, { x: 50, y: 90, w: 90, h: 100 }]),
-      W,
-      H,
-    );
-    expect(centerOf(withTail).x).toBeCloseTo(centerOf(alone).x, 0);
+    expect(crop.size).toBeLessThan(120 * 1.1);
   });
 
   it("does not count faint pixels, such as the soft edge of a shadow", () => {

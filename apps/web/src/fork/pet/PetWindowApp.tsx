@@ -664,9 +664,9 @@ function PetStage({ bridge, status, update, state }: StageProps) {
   );
 }
 
-/** The face inside the orb, in CSS pixels. */
-const ORB_AVATAR = 50;
-/** The room the orb's body, its edge and glow take on the 80 pixel window. */
+/** The mini pet's square, in CSS pixels. */
+const ORB_AVATAR = 62;
+/** The room the mini pet, its glow and badge take on the 80 pixel window. */
 const ORB_BOX = 70;
 
 const DPR_QUERY = (ratio: number) => `(resolution: ${ratio}dppx)`;
@@ -684,9 +684,9 @@ function subscribeDevicePixelRatio(listener: () => void) {
 const readDevicePixelRatio = () => window.devicePixelRatio;
 
 /**
- * A pack's own orb strip: square cells with the head already framed, drawn as they are. The orb
+ * A pack's own orb strip: square cells with the whole pet already centred, drawn as they are. It
  * rests on the first cell and plays the rest now and then (OrbLife), whatever the pet is doing;
- * the ring and the badge carry the state.
+ * the glow and the badge carry the state.
  */
 function OrbStripAvatar({
   orb,
@@ -754,18 +754,14 @@ function OrbStripAvatar({
   }, [life, reducedMotion]);
 
   return (
-    <canvas
-      ref={canvasRef}
-      className="block rounded-full"
-      style={{ width: ORB_AVATAR, height: ORB_AVATAR }}
-    />
+    <canvas ref={canvasRef} className="block" style={{ width: ORB_AVATAR, height: ORB_AVATAR }} />
   );
 }
 
 /**
  * What the orb shows for a pack without an orb animation (a Codex pack, an imported or older
- * one): one still frame, the head of the pet's resting pose cropped to a circle. It is measured
- * and drawn once, so the orb never animates and never redraws.
+ * one): one still frame, the whole resting pose centred in the square. It is measured and drawn
+ * once, so the orb never animates and never redraws.
  */
 function OrbStillAvatar({ pack }: { readonly pack: PetPackPayload }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -810,7 +806,7 @@ function OrbStillAvatar({ pack }: { readonly pack: PetPackPayload }) {
       );
       const rects = orbDrawRects(crop, { width: cellWidth, height: cellHeight }, side);
       if (rects === null) return;
-      context.imageSmoothingEnabled = true;
+      context.imageSmoothingEnabled = !pack.manifest.atlas.pixelArt;
       context.imageSmoothingQuality = "high";
       context.clearRect(0, 0, side, side);
       context.drawImage(
@@ -832,11 +828,7 @@ function OrbStillAvatar({ pack }: { readonly pack: PetPackPayload }) {
   }, [sheetUrl, pack.manifest, cellWidth, cellHeight, ratio]);
 
   return (
-    <canvas
-      ref={canvasRef}
-      className="block rounded-full"
-      style={{ width: ORB_AVATAR, height: ORB_AVATAR }}
-    />
+    <canvas ref={canvasRef} className="block" style={{ width: ORB_AVATAR, height: ORB_AVATAR }} />
   );
 }
 
@@ -844,7 +836,7 @@ function OrbAvatar({ pack }: { readonly pack: PetPackPayload }) {
   const reducedMotion = useSyncExternalStore(subscribeReducedMotion, readReducedMotion);
   const { orb } = pack.manifest;
   if (orb === undefined) return <OrbStillAvatar pack={pack} />;
-  // The strip is read with the pack; until it arrives the orb is just an empty circle.
+  // The strip is read with the pack; until it arrives the orb is empty.
   return pack.orb === null ? (
     <div style={{ width: ORB_AVATAR, height: ORB_AVATAR }} />
   ) : (
@@ -853,28 +845,20 @@ function OrbAvatar({ pack }: { readonly pack: PetPackPayload }) {
 }
 
 /**
- * The orb's body. A status shows as a thin edge in its colour with a faint glow, so it reads on
- * a light or a dark desktop without the weight of a thick hoop; resting, it is plain.
+ * The orb's body: the mini pet with no frame round it, so there is nothing for its outline to sit
+ * off-centre in. A status shows as a glow in its colour that follows the pet's outline; resting,
+ * only a soft shadow, so it reads on a light or a dark desktop.
  */
 function OrbBody({ pack, status }: { readonly pack: PetPackPayload; readonly status: PetStatus }) {
   const color = STATUS_COLOR[status.resident];
-  const active = status.resident !== "idle";
-  const rest = "0 1px 2px rgb(0 0 0 / 0.12), 0 4px 14px rgb(0 0 0 / 0.16)";
+  const rest = "drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.35)) drop-shadow(0 3px 5px rgb(0 0 0 / 0.2))";
+  const glow = `drop-shadow(0 0 1px ${mix(color, 95)}) drop-shadow(0 0 3px ${mix(color, 70)})`;
   return (
     <div
       className="relative flex shrink-0 items-center justify-center"
       style={{ width: ORB_BOX, height: ORB_BOX }}
     >
-      <div
-        className="flex items-center justify-center rounded-full border border-border bg-popover"
-        style={{
-          width: ORB_BOX - 6,
-          height: ORB_BOX - 6,
-          borderWidth: 1.5,
-          borderColor: active ? mix(color, 72) : undefined,
-          boxShadow: active ? `0 0 11px 1px ${mix(color, 30)}, ${rest}` : rest,
-        }}
-      >
+      <div style={{ filter: status.resident === "idle" ? rest : `${glow} ${rest}` }}>
         <OrbAvatar pack={pack} />
       </div>
       <PetBadge status={status} className="-top-0.5 -right-0.5 ring-2 ring-popover" />
