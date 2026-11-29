@@ -98,7 +98,7 @@
   },
   "orb": {
     "image": "orb.webp",
-    "cell": [176, 176],
+    "cell": [175, 175],
     "frames": 4,
     "durations": [90, 70, 130, 70],
     "pixelArt": true

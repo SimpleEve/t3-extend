@@ -1,7 +1,7 @@
-// fork: desktop pet. The square of a pack's sprite the orb shows, centred on the pixels the pet
-// really covers (packs draw it at different places and sizes). Measured once, on the idle row's
-// first frame, for a pack that has no orb animation of its own; a pack that has one frames its
-// heads itself and is drawn as it is.
+// fork: desktop pet. The square of a pack's sprite the orb shows: the whole pet, centred on the
+// pixels it really covers (packs draw it at different places and sizes). Measured once, on the idle
+// row's first frame, for a pack that has no orb animation of its own; a pack that has one centres
+// its cells itself and is drawn as it is.
 
 export interface OrbCrop {
   /** In pixels of one cell; may reach past the cell when the pet touches its edge. */
@@ -25,10 +25,8 @@ export interface OrbDrawRects {
 
 /** Pixels at least this opaque count as the pet; the same limit the pet's click-through uses. */
 const OPAQUE_ALPHA = 24;
-/** The head is taken to be the top of the pet: this share of its height. */
-const HEAD_SHARE = 0.6;
-/** Room around the head, so its outline is not cut by the circle's edge. */
-const MARGIN = 1.12;
+/** Room round the pet, so its glow is not cut at the square's edge. */
+const MARGIN = 1.04;
 /** With nothing to measure, the middle of the cell. */
 const FALLBACK_SHARE = 0.74;
 
@@ -73,12 +71,10 @@ export function orbCropFromPixels(rgba: ArrayLike<number>, width: number, height
     const size = width * FALLBACK_SHARE;
     return { x: (width - size) / 2, y: height * 0.03, size };
   }
-  const headRows = Math.max(1, Math.round((whole.bottom - whole.top) * HEAD_SHARE));
-  const head = opaqueBounds(rgba, width, whole.top, whole.top + headRows) ?? whole;
-  const size = Math.max(head.right - head.left, head.bottom - head.top) * MARGIN;
+  const size = Math.max(whole.right - whole.left, whole.bottom - whole.top) * MARGIN;
   return {
-    x: (head.left + head.right) / 2 - size / 2,
-    y: (head.top + head.bottom) / 2 - size / 2,
+    x: (whole.left + whole.right) / 2 - size / 2,
+    y: (whole.top + whole.bottom) / 2 - size / 2,
     size,
   };
 }
