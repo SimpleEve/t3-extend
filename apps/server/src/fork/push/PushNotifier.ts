@@ -22,6 +22,7 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import * as DeviceKeysService from "../deviceKeys/DeviceKeysService.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as SessionStore from "../../auth/SessionStore.ts";
@@ -88,6 +89,8 @@ export const make = Effect.gen(function* () {
   const sessions = yield* SessionStore.SessionStore;
   const transport = yield* PushTransport.PushTransport;
   const apns = yield* PushApns.PushApns;
+  // Optional: only a server that runs the device keys can say what it is called on the user's own server.
+  const deviceKeys = yield* Effect.serviceOption(DeviceKeysService.DeviceKeysService);
   const scope = yield* Effect.scope;
 
   // Last phase seen per thread; only moves into a new alertable phase notify.
@@ -95,6 +98,14 @@ export const make = Effect.gen(function* () {
   // A completion waits before alerting, because a continuation can follow within moments.
   const completionDeadlines = new Map<ThreadId, number>();
   let seeded = false;
+
+  // What this computer is called on the user's server follows a rename at once, while a phone's
+  // saved label only changes when the phone registers again. Unjoined servers keep the old order.
+  const ownDeviceName: Effect.Effect<string | null> = Option.match(deviceKeys, {
+    onNone: () => Effect.succeed(null),
+    onSome: (keys) =>
+      Effect.map(keys.status, (status) => (status.state === "joined" ? status.name : null)),
+  });
 
   const deliverOnce = Effect.fn("PushNotifier.deliverOnce")(function* (job: DeliveryJob) {
     // An iPhone is pushed to directly through Apple, with the alert text already written out.
@@ -181,6 +192,7 @@ export const make = Effect.gen(function* () {
   }) {
     const environmentId = yield* serverEnvironment.getEnvironmentId;
     const descriptor = yield* serverEnvironment.getDescriptor;
+    const deviceName = yield* ownDeviceName;
     const nowMs = (yield* DateTime.now).epochMilliseconds;
     const active = yield* activeSessionIds;
     if (Option.isSome(active)) {
@@ -202,7 +214,7 @@ export const make = Effect.gen(function* () {
           payload: buildPushPayload({
             kind: input.kind,
             environmentId,
-            environmentLabel: registration.environmentLabel || descriptor.label,
+            environmentLabel: deviceName || registration.environmentLabel || descriptor.label,
             threadId: input.shell.id,
             threadTitle: input.shell.title,
             projectTitle: input.project.title,
@@ -320,13 +332,14 @@ export const make = Effect.gen(function* () {
       }
       const environmentId = yield* serverEnvironment.getEnvironmentId;
       const descriptor = yield* serverEnvironment.getDescriptor;
+      const deviceName = yield* ownDeviceName;
       const nowMs = (yield* DateTime.now).epochMilliseconds;
       const result = yield* deliver({
         registration,
         payload: buildPushPayload({
           kind: "test",
           environmentId,
-          environmentLabel: registration.environmentLabel || descriptor.label,
+          environmentLabel: deviceName || registration.environmentLabel || descriptor.label,
           threadId: "",
           threadTitle: "",
           projectTitle: "",

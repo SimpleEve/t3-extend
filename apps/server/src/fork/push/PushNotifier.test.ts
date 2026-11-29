@@ -29,6 +29,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as SessionStore from "../../auth/SessionStore.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import * as DeviceKeysService from "../deviceKeys/DeviceKeysService.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as PushNotifier from "./PushNotifier.ts";
@@ -148,6 +149,11 @@ const makeHarness = Effect.fnUntraced(function* (
     readonly readShell?: (threadId: ThreadId) => Effect.Effect<OrchestrationV2ThreadShell | null>;
     readonly project?: Option.Option<{ readonly id: ProjectId; readonly title: string }>;
     readonly apns?: PushApns.PushApns["Service"];
+    /** What this computer is called on the user's own server, when it has joined one. */
+    readonly deviceKeysStatus?: {
+      readonly state: "joined" | "not_joined";
+      readonly name: string | null;
+    };
     /** Runs while a delivery is on its way, like a phone registering again meanwhile. */
     readonly duringDelivery?: (
       registrations: PushRegistrations.PushRegistrations["Service"],
@@ -273,6 +279,12 @@ const makeHarness = Effect.fnUntraced(function* (
         getDescriptor: Effect.succeed({ label: "Server label" } as never),
       }),
       Effect.provideService(PushTransport.PushTransport, transport),
+      (made) =>
+        options.deviceKeysStatus === undefined
+          ? made
+          : Effect.provideService(made, DeviceKeysService.DeviceKeysService, {
+              status: Effect.succeed(options.deviceKeysStatus),
+            } as never),
     );
 
     let eventCounter = 0;
@@ -452,6 +464,26 @@ describe("push delivery", () => {
     });
     return { ...harness, receiver };
   });
+
+  it.effect("names a joined computer the way the user's server does", () =>
+    Effect.gen(function* () {
+      const { notifier, sent, receiver } = yield* registered({
+        deviceKeysStatus: { state: "joined", name: "Studio Mac" },
+      });
+      yield* notifier.sendTest({ sessionId: session("session-1"), deviceId: "device-1" });
+      assert.equal(open(receiver, sent[0]!).environmentLabel, "Studio Mac");
+    }),
+  );
+
+  it.effect("keeps the phone's label while the computer has not joined a server", () =>
+    Effect.gen(function* () {
+      const { notifier, sent, receiver } = yield* registered({
+        deviceKeysStatus: { state: "not_joined", name: null },
+      });
+      yield* notifier.sendTest({ sessionId: session("session-1"), deviceId: "device-1" });
+      assert.equal(open(receiver, sent[0]!).environmentLabel, "Mac mini");
+    }),
+  );
 
   it.effect("sends an encrypted test notification that only the phone can read", () =>
     Effect.gen(function* () {

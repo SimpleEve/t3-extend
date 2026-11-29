@@ -750,7 +750,8 @@ const layerServerRestart = Layer.effect(
 
 const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   AgentAwarenessRelay.layer,
-  ForkPush.layer, // fork: UnifiedPush notifications
+  // fork: UnifiedPush notifications; the device keys layer is shared with the line below, so pushes can name this computer as the user's server does
+  ForkPush.layer.pipe(Layer.provide(ForkDeviceKeys.layer)),
   ForkDeviceKeys.layer, // fork: self-hosted pairing
   ProviderHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
   HeldHooksWaker.layer,
