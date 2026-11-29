@@ -149,6 +149,8 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     // fork: the saved Google accounts of a separate sign-in, read whenever a snapshot is built.
     readonly accounts?: Effect.Effect<ReadonlyArray<ServerProviderAccount>>;
     readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
+    /** fork: what the provider forgets when the account changes. */
+    readonly clearUsage?: Effect.Effect<void>;
   } = {},
 ) {
   const silentCalls = yield* Ref.make(0);
@@ -180,6 +182,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
       ...(options.rememberedRuntimeModes
         ? { rememberedRuntimeModes: options.rememberedRuntimeModes }
         : {}),
+      ...(options.clearUsage ? { clearUsage: options.clearUsage } : {}),
       rememberRuntimeModes: (modes) => Ref.update(savedRuntimeModes, (saved) => [...saved, modes]),
       probe: Ref.update(probeCalls, (count) => count + 1).pipe(
         Effect.andThen(Ref.get(probe)),
@@ -833,6 +836,57 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         yield* harness.initialize;
         yield* harness.provider.readUsageNow;
       }),
+    );
+
+    // sign-in and sign-out clear the in-flight read; a manual refresh waiting on it must still answer,
+    // and the interrupted account's numbers must never land.
+    it.effect("answers and forgets the old account when a new sign-in interrupts the read", () =>
+      Effect.gen(function* () {
+        const reads = yield* gatedReads({ gateFirst: true });
+        const cleared = yield* Ref.make(0);
+        const harness = yield* makeHarness({
+          storedSignIn: Effect.succeed(true),
+          probeUsage: reads.probeUsage,
+          clearUsage: Ref.update(cleared, (count) => count + 1),
+        });
+        yield* harness.initialize;
+        yield* Deferred.await(reads.started);
+        const request = yield* Effect.forkChild(harness.provider.readUsageNow);
+        yield* Effect.yieldNow;
+        // The read is still held, so the request cannot have answered.
+        expect(request.pollUnsafe()).toBeUndefined();
+        yield* harness.provider.onSignedIn;
+        yield* Fiber.join(request);
+        expect(yield* Ref.get(cleared)).toBe(1);
+        // Waiting for the in-flight read never starts a second one.
+        expect(yield* Ref.get(reads.calls)).toBe(1);
+        expect((yield* harness.provider.snapshot.getSnapshot).usageLimits).toBeUndefined();
+      }),
+    );
+
+    it.effect(
+      "answers when a sign-out interrupts the read, without the old account's numbers",
+      () =>
+        Effect.gen(function* () {
+          const reads = yield* gatedReads({ gateFirst: true });
+          const cleared = yield* Ref.make(0);
+          const harness = yield* makeHarness({
+            storedSignIn: Effect.succeed(true),
+            probeUsage: reads.probeUsage,
+            clearUsage: Ref.update(cleared, (count) => count + 1),
+          });
+          yield* harness.initialize;
+          yield* Deferred.await(reads.started);
+          const request = yield* Effect.forkChild(harness.provider.readUsageNow);
+          yield* Effect.yieldNow;
+          expect(request.pollUnsafe()).toBeUndefined();
+          yield* harness.provider.onSignedOut;
+          yield* Fiber.join(request);
+          expect(yield* Ref.get(cleared)).toBe(1);
+          const snapshot = yield* harness.provider.snapshot.getSnapshot;
+          expect(snapshot.usageLimits).toBeUndefined();
+          expect(snapshot.auth.status).not.toBe("authenticated");
+        }),
     );
   });
 
