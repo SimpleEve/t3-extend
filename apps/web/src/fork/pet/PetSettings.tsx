@@ -195,6 +195,7 @@ export function PetSettings() {
   const pet = usePetSettings();
   const [importIssues, setImportIssues] = useState<readonly PetPackIssue[] | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [importWarnings, setImportWarnings] = useState<readonly PetPackIssue[]>([]);
   const [replaceAsk, setReplaceAsk] = useState<{
     readonly existing: PetPackInfo;
     readonly incoming: PetPackInfo;
@@ -216,6 +217,7 @@ export function PetSettings() {
   const importPack = async (options?: { readonly replace?: boolean }) => {
     setImportIssues(null);
     setImportError(null);
+    setImportWarnings([]);
     setReplaceAsk(null);
     const result = await bridge?.importPack(options).catch((error: unknown) => ({
       ok: false as const,
@@ -223,6 +225,7 @@ export function PetSettings() {
       message: error instanceof Error ? error.message : String(error),
     }));
     if (result === undefined || result.ok) {
+      if (result !== undefined) setImportWarnings(result.warnings);
       await pet.refreshPacks();
       return;
     }
@@ -347,6 +350,18 @@ export function PetSettings() {
             <p>{t("That folder is not a valid pet pack:")}</p>
             <ul className="list-disc pl-5">
               {importIssues.slice(0, 5).map((issue) => (
+                <li key={`${issue.code}:${issue.path ?? ""}:${issue.detail ?? ""}`}>
+                  {describePetIssue(issue, t)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {importWarnings.length > 0 ? (
+          <div role="status" className="space-y-0.5 px-4 pb-3 text-sm text-muted-foreground">
+            <p>{t("The pet was imported, but its orb animation is not used:")}</p>
+            <ul className="list-disc pl-5">
+              {importWarnings.slice(0, 5).map((issue) => (
                 <li key={`${issue.code}:${issue.path ?? ""}:${issue.detail ?? ""}`}>
                   {describePetIssue(issue, t)}
                 </li>

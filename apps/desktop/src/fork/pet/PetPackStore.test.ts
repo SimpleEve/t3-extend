@@ -74,6 +74,46 @@ describe("PetPackStore", () => {
     expect(await store.load("missing")).toBeNull();
   });
 
+  it("lists and loads an installed pack written with the older orb shape", async () => {
+    await writePack(NodePath.join(petsRoot, "old-orb"), {
+      ...validFiles("old-orb", {
+        orb: { image: "orb.png", cell: [16, 16], states: ["idle", "waiting"] },
+      }),
+      "orb.png": png(32, 16),
+    });
+    const listed = (await store.list()).find((pack) => pack.manifest.id === "old-orb");
+    expect(listed?.manifest.orb).toMatchObject({ frames: 2, cell: [16, 16] });
+    const payload = await store.load("old-orb");
+    expect(payload?.orb?.length).toBe(33);
+  });
+
+  it("keeps an installed pack whose orb is malformed, without the orb", async () => {
+    await writePack(NodePath.join(petsRoot, "bad-orb"), {
+      ...validFiles("bad-orb", { orb: { image: "orb.png", cell: [16, 12], frames: 2 } }),
+      "orb.png": png(32, 12),
+    });
+    const listed = (await store.list()).find((pack) => pack.manifest.id === "bad-orb");
+    expect(listed).toBeDefined();
+    expect(listed?.manifest.orb).toBeUndefined();
+    const payload = await store.load("bad-orb");
+    expect(payload?.spritesheet.length).toBe(33);
+    expect(payload?.orb).toBeNull();
+  });
+
+  it("imports a pack with a bad orb and says what was left out", async () => {
+    const source = await writePack(
+      NodePath.join(incoming, "half"),
+      validFiles("half", { orb: { image: "missing.png", cell: [16, 16], frames: 2 } }),
+    );
+    const result = await store.importFolder(source);
+    expect(result).toMatchObject({
+      ok: true,
+      pack: { manifest: { id: "half" } },
+      warnings: [{ code: "file-missing", path: "orb.image" }],
+    });
+    expect((await store.load("half"))?.orb).toBeNull();
+  });
+
   it("refuses a built-in pack that carries a non-commercial license", async () => {
     await writePack(
       NodePath.join(builtinRoot, "nc-pet"),

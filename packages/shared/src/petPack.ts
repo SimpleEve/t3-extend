@@ -352,27 +352,40 @@ function parseStates(
   return states;
 }
 
-function parseOrb(value: unknown, issues: PetPackIssue[]): PetManifest["orb"] {
+/**
+ * The orb is decoration: a problem anywhere in it leaves the orb without its own animation (it
+ * shows one still frame) and is reported as a warning, never as a reason to refuse the pack.
+ */
+function parseOrb(value: unknown, warnings: PetPackIssue[]): PetManifest["orb"] {
   const cell = isRecord(value) ? readPair(value.cell, MAX_CELL_SIDE, MAX_CELL_SIDE) : null;
   if (!isRecord(value) || cell === null || cell[0] !== cell[1]) {
-    issues.push({ code: "orb-invalid", path: "orb" });
+    warnings.push({ code: "orb-invalid", path: "orb" });
     return undefined;
   }
   if (!isSafePackPath(value.image)) {
-    issues.push({ code: "unsafe-path", path: "orb.image" });
+    warnings.push({ code: "unsafe-path", path: "orb.image" });
     return undefined;
   }
   if (!hasExtension(value.image, IMAGE_EXTENSIONS)) {
-    issues.push({ code: "wrong-extension", path: "orb.image" });
+    warnings.push({ code: "wrong-extension", path: "orb.image" });
     return undefined;
   }
-  const { frames, fps, durations, pixelArt } = value;
+  const { fps, durations, pixelArt, states } = value;
+  // Packs written for the first draft of the format list `states` (one cell each) instead of
+  // counting `frames`; that still reads as a strip of that many cells at the default rate.
+  const frames =
+    value.frames === undefined &&
+    Array.isArray(states) &&
+    states.length > 0 &&
+    states.every((entry) => typeof entry === "string")
+      ? states.length
+      : value.frames;
   if (
     !isPositiveInt(frames, MAX_ORB_FRAMES) ||
     (fps !== undefined && (typeof fps !== "number" || !(fps >= 1 && fps <= 60))) ||
     (pixelArt !== undefined && typeof pixelArt !== "boolean")
   ) {
-    issues.push({ code: "orb-invalid", path: "orb" });
+    warnings.push({ code: "orb-invalid", path: "orb" });
     return undefined;
   }
   let frameMs: number[];
@@ -384,10 +397,10 @@ function parseOrb(value: unknown, issues: PetPackIssue[]): PetManifest["orb"] {
     !Array.isArray(durations) ||
     durations.some((ms) => typeof ms !== "number" || !(ms >= MIN_FRAME_MS && ms <= MAX_FRAME_MS))
   ) {
-    issues.push({ code: "orb-invalid", path: "orb.durations" });
+    warnings.push({ code: "orb-invalid", path: "orb.durations" });
     return undefined;
   } else if (durations.length !== frames) {
-    issues.push({ code: "durations-mismatch", path: "orb.durations" });
+    warnings.push({ code: "durations-mismatch", path: "orb.durations" });
     return undefined;
   } else {
     frameMs = durations as number[];
@@ -406,7 +419,13 @@ function isNonCommercial(license: string): boolean {
 }
 
 export type PetManifestResult =
-  | { readonly ok: true; readonly manifest: PetManifest; readonly issues: readonly [] }
+  | {
+      readonly ok: true;
+      readonly manifest: PetManifest;
+      readonly issues: readonly [];
+      /** Problems the pack lives with: the part they concern is left out. */
+      readonly warnings: readonly PetPackIssue[];
+    }
   | { readonly ok: false; readonly issues: readonly PetPackIssue[] };
 
 /** Parses and checks a `t3pet/1` manifest on its own; the files it names are checked later. */
@@ -461,7 +480,8 @@ export function parsePetManifest(
 
   const states = atlas === null ? {} : parseStates(raw.states, atlas.grid, issues);
 
-  const orb = raw.orb === undefined ? undefined : parseOrb(raw.orb, issues);
+  const warnings: PetPackIssue[] = [];
+  const orb = raw.orb === undefined ? undefined : parseOrb(raw.orb, warnings);
 
   const reactions: { click?: PetStateId; doubleClick?: PetStateId } = {};
   if (raw.reactions !== undefined) {
@@ -510,6 +530,7 @@ export function parsePetManifest(
   return {
     ok: true,
     issues: [],
+    warnings,
     manifest: {
       format: PET_FORMAT,
       id: id as string,
@@ -548,6 +569,8 @@ export type PetPackInspection =
       /** True when the pack has no LICENSE file and the importer must write one. */
       readonly needsGeneratedLicense: boolean;
       readonly issues: readonly [];
+      /** What was left out of the pack, such as an orb animation that did not check out. */
+      readonly warnings: readonly PetPackIssue[];
     }
   | { readonly ok: false; readonly issues: readonly PetPackIssue[] };
 
@@ -610,7 +633,6 @@ function checkReferencedFiles(
     if (!present.has(path)) issues.push({ code: "file-missing", path: label, detail: path });
   };
   need(manifest.atlas.image, "atlas.image");
-  if (manifest.orb) need(manifest.orb.image, "orb.image");
   if (manifest.preview) need(manifest.preview, "preview");
   for (const [key, path] of Object.entries(manifest.sounds)) need(path, `sounds.${key}`);
 
@@ -632,23 +654,29 @@ function checkReferencedFiles(
       }
     }
   }
-  if (manifest.orb && present.has(manifest.orb.image)) {
-    const orbSize = input.imageSizes[manifest.orb.image];
-    if (orbSize && orbSize.width * orbSize.height > PET_IMAGE_MAX_PIXELS) {
-      issues.push({ code: "image-too-large", path: manifest.orb.image });
-    } else if (!orbSize) {
-      issues.push({ code: "image-unreadable", path: manifest.orb.image });
-    } else {
-      const [cellW, cellH] = manifest.orb.cell;
-      if (orbSize.width !== cellW * manifest.orb.frames || orbSize.height !== cellH) {
-        issues.push({
-          code: "atlas-size-mismatch",
-          path: manifest.orb.image,
-          detail: `${orbSize.width}x${orbSize.height}`,
-        });
-      }
-    }
+}
+
+/**
+ * Whether the orb's strip is there and as big as its cells say. A strip that is not is a warning
+ * and the orb goes without its animation; it never refuses the pack.
+ */
+function orbFilesProblem(
+  orb: NonNullable<PetManifest["orb"]>,
+  input: PetPackInspectionInput,
+): PetPackIssue | null {
+  if (!input.files.some((file) => file.path === orb.image)) {
+    return { code: "file-missing", path: "orb.image", detail: orb.image };
   }
+  const size = input.imageSizes[orb.image];
+  if (size && size.width * size.height > PET_IMAGE_MAX_PIXELS) {
+    return { code: "image-too-large", path: orb.image };
+  }
+  if (!size) return { code: "image-unreadable", path: orb.image };
+  const [cellWidth, cellHeight] = orb.cell;
+  if (size.width !== cellWidth * orb.frames || size.height !== cellHeight) {
+    return { code: "atlas-size-mismatch", path: orb.image, detail: `${size.width}x${size.height}` };
+  }
+  return null;
 }
 
 /**
@@ -664,6 +692,7 @@ export function inspectPetPack(input: PetPackInspectionInput): PetPackInspection
     return { ok: false, issues: dedupe(issues) };
   }
 
+  const warnings: PetPackIssue[] = [];
   let manifest: PetManifest | null = null;
   if (codex) {
     const raw = input.manifestJson as Json;
@@ -700,15 +729,25 @@ export function inspectPetPack(input: PetPackInspectionInput): PetPackInspection
     const parsed = parsePetManifest(input.manifestJson, {
       rejectNonCommercial: input.rejectNonCommercial === true,
     });
-    if (parsed.ok) manifest = parsed.manifest;
-    else issues.push(...parsed.issues);
+    if (parsed.ok) {
+      manifest = parsed.manifest;
+      warnings.push(...parsed.warnings);
+    } else issues.push(...parsed.issues);
   }
 
   if (manifest !== null) checkReferencedFiles(manifest, input, issues);
   if (issues.length > 0 || manifest === null) return { ok: false, issues: dedupe(issues) };
+  if (manifest.orb !== undefined) {
+    const problem = orbFilesProblem(manifest.orb, input);
+    if (problem !== null) {
+      warnings.push(problem);
+      manifest = { ...manifest, orb: undefined };
+    }
+  }
   return {
     ok: true,
     manifest,
+    warnings: dedupe(warnings),
     origin: codex ? "codex" : "t3pet",
     needsGeneratedLicense: !input.files.some((file) => isLicenseFile(file.path)),
     issues: [],

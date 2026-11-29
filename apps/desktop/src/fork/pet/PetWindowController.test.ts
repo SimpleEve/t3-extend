@@ -464,6 +464,154 @@ describe("PetWindowController resize", () => {
   });
 });
 
+describe("PetWindowController resize handle", () => {
+  const place = (x: number, edge: "left" | "right" | null = null, y = 700) =>
+    ({ lastDisplayId: "main", byDisplay: { main: { x, y, edge } } }) satisfies PetPlacements;
+
+  /**
+   * The handle is 20 points wide and sits 2 points inside the corner of the sprite's cell, which
+   * ends at 90% of the window's width on the right and 10% on the left: its centre is a part of
+   * the window's width and a fixed number of points.
+   */
+  const grabFor = (side: "left" | "right") =>
+    side === "right" ? { edge: 0.9, offset: -12 } : { edge: 0.1, offset: 12 };
+
+  /**
+   * Presses the handle where the user would, drags the cursor to each stop in turn, and says how
+   * far the handle's centre was from the cursor after each.
+   */
+  function dragHandle(
+    t: ReturnType<typeof setup>,
+    side: "left" | "right",
+    cursorStops: readonly number[],
+  ) {
+    t.controller.setInteractive(true);
+    const grab = grabFor(side);
+    const centreOf = (rect: PetRect) => rect.x + grab.edge * rect.width + grab.offset;
+    const press = centreOf(t.window.bounds);
+    t.controller.resizeStart(grab);
+    const gaps: number[] = [];
+    for (const stop of cursorStops) {
+      t.controller.resizeMove(stop);
+      gaps.push(centreOf(t.window.bounds) - stop);
+    }
+    t.controller.resizeEnd();
+    return { press, gaps };
+  }
+
+  it("keeps the handle under the cursor for a free pet, whichever way it is dragged", () => {
+    const t = setup({}, place(700));
+    t.controller.start();
+    expect(t.controller.growSide).toBe("right");
+    // A pet 160 wide on a bottom center of 700 has its right handle at 620 + 0.9 * 160 - 12.
+    const { press, gaps } = dragHandle(t, "right", [740, 800, 780, 760]);
+    expect(press).toBeCloseTo(752, 0);
+    for (const gap of gaps) expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+    // The pet grew and shrank on the spot it stands on.
+    const bounds = t.window.bounds;
+    expect(Math.abs(bounds.x + bounds.width / 2 - 700)).toBeLessThanOrEqual(1);
+    expect(bounds.y + bounds.height).toBe(700);
+  });
+
+  it("keeps the handle under the cursor for a pet docked to the left edge", () => {
+    const t = setup({}, place(80, "left"));
+    t.controller.start();
+    expect(t.controller.growSide).toBe("right");
+    // Interactive, a docked pet is flush with its edge.
+    const { gaps } = dragHandle(t, "right", [100, 200, 270, 120]);
+    for (const gap of gaps) expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+    expect(t.window.bounds.x).toBe(0);
+  });
+
+  it("keeps the handle under the cursor for a pet docked to the right edge, from its other corner", () => {
+    const t = setup({}, place(1360, "right"));
+    t.controller.start();
+    expect(t.controller.growSide).toBe("left");
+    const { gaps } = dragHandle(t, "left", [1380, 1300, 1200, 1250]);
+    for (const gap of gaps) expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+    expect(t.window.bounds.x + t.window.bounds.width).toBe(1440);
+  });
+
+  it("keeps the handle under the cursor for a pet near the right edge that is not docked", () => {
+    const t = setup({}, place(1400));
+    t.controller.start();
+    // The pet has no room to its right, so it grows the other way.
+    expect(t.controller.growSide).toBe("left");
+    // Already at the edge (it was moved in to fit), growing past 160 points wide pushes it in and the handle
+    // keeps following the cursor from there; shrinking again leaves it where it was pushed to.
+    const { gaps } = dragHandle(t, "left", [1330, 1250, 1180, 1200, 1230]);
+    for (const gap of gaps) expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+    const bounds = t.window.bounds;
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(1440);
+    expect(bounds.y + bounds.height).toBe(700);
+  });
+
+  it("says which way each place grows, as the pet is placed and when it is pointed at", () => {
+    const t = setup({}, place(300));
+    t.controller.start();
+    const grows = () =>
+      t.window.events.filter((event) => event.type === "grow").map((event) => event.side);
+    expect(grows()).toEqual(["right"]);
+    t.controller.setInteractive(true);
+    expect(grows()).toEqual(["right", "right"]);
+    // Dropped against the right edge, it docks and grows leftward.
+    t.controller.setInteractive(false);
+    t.controller.dragStart(0, 0);
+    t.controller.dragMove(2000, 0);
+    t.controller.dragEnd();
+    expect(grows().at(-1)).toBe("left");
+  });
+
+  it("asks for the smallest size when the cursor crosses the pivot, and the largest when far past it", () => {
+    const t = setup({}, place(700));
+    t.controller.start();
+    t.controller.setInteractive(true);
+    t.controller.resizeStart(grabFor("right"));
+    t.controller.resizeMove(500);
+    expect(t.window.bounds.width).toBe(64);
+    t.controller.resizeMove(1400);
+    expect(t.window.bounds.width).toBe(320);
+  });
+
+  it("ignores a drag that has not been started, one that was ended, and nonsense", () => {
+    const t = setup({}, place(700));
+    t.controller.start();
+    t.controller.setInteractive(true);
+    const start = t.window.bounds;
+    t.controller.resizeMove(900);
+    expect(t.window.bounds).toEqual(start);
+    t.controller.resizeStart({ edge: Number.NaN, offset: 0 });
+    t.controller.resizeMove(900);
+    expect(t.window.bounds).toEqual(start);
+    t.controller.resizeStart(grabFor("right"));
+    t.controller.resizeMove(Number.NaN);
+    expect(t.window.bounds).toEqual(start);
+    t.controller.resizeEnd();
+    t.controller.resizeMove(900);
+    expect(t.window.bounds).toEqual(start);
+  });
+
+  it("does not resize the orb", () => {
+    const t = setup({ mode: "orb" }, place(700));
+    t.controller.start();
+    t.controller.resizeStart(grabFor("right"));
+    t.controller.resizeMove(900);
+    expect(t.scales).toEqual([]);
+  });
+
+  it("reports the size it settled on, once per change", () => {
+    const t = setup({}, place(700));
+    t.controller.start();
+    t.controller.setInteractive(true);
+    t.controller.resizeStart(grabFor("right"));
+    t.controller.resizeMove(780);
+    t.controller.resizeMove(780);
+    expect(t.scales).toHaveLength(1);
+    // 700 + 0.4 * width - 12 = 780
+    expect(t.scales[0]).toBeCloseTo(230 / 160, 1);
+  });
+});
+
 describe("PetWindowController crashes", () => {
   it("destroys and rebuilds a window whose page died, so no dead window eats clicks", () => {
     const t = setup();

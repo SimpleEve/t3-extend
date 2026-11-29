@@ -597,9 +597,15 @@ export const make = Effect.gen(function* () {
           }
         }
       });
-      handle(Channels.PET_SET_SCALE_CHANNEL, "pet", ({ raw }) => {
-        if (finiteNumber(raw)) controller?.scaleTo(raw);
+      handle(Channels.PET_RESIZE_START_CHANNEL, "pet", ({ raw }) => {
+        if (typeof raw !== "object" || raw === null) return;
+        const { edge, offset } = raw as Record<string, unknown>;
+        if (finiteNumber(edge) && finiteNumber(offset)) controller?.resizeStart({ edge, offset });
       });
+      handle(Channels.PET_RESIZE_MOVE_CHANNEL, "pet", () => {
+        controller?.resizeMove(Electron.screen.getCursorScreenPoint().x);
+      });
+      handle(Channels.PET_RESIZE_END_CHANNEL, "pet", () => controller?.resizeEnd());
       handle(Channels.PET_SHOW_MENU_CHANNEL, "pet", ({ event }) =>
         popupMenu(controller?.form ?? "pet", event.sender),
       );

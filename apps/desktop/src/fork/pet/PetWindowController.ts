@@ -6,6 +6,9 @@
 // the stroll) are tested with fakes; the Electron adapter lives in DesktopPet.ts.
 import {
   clampPetScale,
+  type PetResizeGrab,
+  PET_SCALE_MAX,
+  PET_SCALE_MIN,
   type PetSettings,
   type PetStatusReport,
   type PetWindowEvent,
@@ -82,6 +85,8 @@ export interface PetControllerListener {
 const WALK_TICK_MS = 33;
 const RETUCK_DELAY_MS = 600;
 const MAX_CONTENT_SIDE = 640;
+/** Halvings of the size range a resize searches: far finer than a pixel. */
+const RESIZE_SEARCH_STEPS = 24;
 
 type Size = { readonly width: number; readonly height: number };
 
@@ -107,6 +112,8 @@ export class PetWindowController {
   private contentSize: Size | null = null;
   private interactive = false;
   private drag: DragState | null = null;
+  /** While the resize handle is held: where on the pet the pointer grabbed it. */
+  private resizeGrab: PetResizeGrab | null = null;
   private status: PetStatusReport = { resident: "idle", attention: 0 };
   private walkState: PetWalkState = { direction: null, untilChangeMs: 3_000 };
   private walkLast = 0;
@@ -189,6 +196,8 @@ export class PetWindowController {
     this.window?.setIgnoreMouseEvents(!interactive);
     this.interactive = interactive;
     this.updateWalk();
+    // The pointer has come to rest on the pet, which is where its handle is about to show up.
+    if (interactive && this.shown === "pet") this.announceGrowSide();
     // Only the pet slides out of its edge; the orb never moves when it is pointed at.
     if (this.edge === null || this.shown !== "pet") return;
     // A tucked window slides out while the pointer is on it and back in shortly after it leaves.
@@ -226,6 +235,61 @@ export class PetWindowController {
     this.settings = { ...this.settings, scale: next };
     this.listener.scaleChanged(next);
     this.applySize();
+  }
+
+  /**
+   * The resize handle was pressed. From now on the pet is sized so that the pointer keeps the
+   * place on it it grabbed (`resizeMove`).
+   */
+  resizeStart(grab: PetResizeGrab): void {
+    const valid =
+      this.shown === "pet" &&
+      this.window !== undefined &&
+      Number.isFinite(grab.edge) &&
+      Number.isFinite(grab.offset);
+    this.resizeGrab = valid ? grab : null;
+  }
+
+  /**
+   * Sizes the pet so the grabbed spot is under the cursor (`cursorX`, screen points). It solves
+   * against `petRectAt`, the one place that knows where the window stands at a size (free, docked
+   * or pushed in); the spot moves steadily one way as the size grows, so a bisection is enough.
+   */
+  resizeMove(cursorX: number): void {
+    const grab = this.resizeGrab;
+    if (grab === null || this.drag !== null || !Number.isFinite(cursorX)) return;
+    const spotAt = (scale: number) => {
+      const rect = this.petRectAt(scale, this.contentSize);
+      return rect === null ? Number.NaN : rect.x + grab.edge * rect.width + grab.offset;
+    };
+    let low = PET_SCALE_MIN;
+    let high = PET_SCALE_MAX;
+    const rising = spotAt(high) > spotAt(low);
+    for (let step = 0; step < RESIZE_SEARCH_STEPS; step += 1) {
+      const middle = (low + high) / 2;
+      if (spotAt(middle) < cursorX === rising) low = middle;
+      else high = middle;
+    }
+    this.scaleTo((low + high) / 2);
+  }
+
+  resizeEnd(): void {
+    this.resizeGrab = null;
+  }
+
+  /**
+   * Which way the pet has room to grow, which is the corner its handle is in so that the cursor
+   * can follow it: away from the edge it is docked to, else toward the more open side of its place.
+   */
+  get growSide(): "left" | "right" {
+    if (this.edge !== null) return this.edge === "left" ? "right" : "left";
+    const area = this.currentDisplay()?.workArea;
+    if (area === undefined || this.anchor === null) return "right";
+    return area.x + area.width - this.anchor.x >= this.anchor.x - area.x ? "right" : "left";
+  }
+
+  private announceGrowSide(): void {
+    this.broadcast({ type: "grow", side: this.growSide });
   }
 
   /** Puts the window at the size the pet now has; a drag in progress gets it when it ends. */
@@ -305,6 +369,7 @@ export class PetWindowController {
     this.cancelRetuck = null;
     this.refreshOrbCorner();
     this.reposition();
+    this.announceGrowSide();
     this.broadcast({ type: "drag", active: false });
     this.broadcast({ type: "dock", edge: this.edge });
     this.updateWalk();
@@ -330,6 +395,7 @@ export class PetWindowController {
     this.window = undefined;
     this.shown = null;
     this.drag = null;
+    this.resizeGrab = null;
     this.interactive = false;
     this.sync();
   }
@@ -345,6 +411,7 @@ export class PetWindowController {
     this.destroyWindow();
     this.shown = null;
     this.drag = null;
+    this.resizeGrab = null;
     this.interactive = false;
     this.sync();
   }
@@ -435,11 +502,17 @@ export class PetWindowController {
         area: display.workArea,
       });
     }
-    const content = this.contentSize;
-    const zoom = petPageZoom(kind, this.settings.scale);
+    return this.petRectAt(this.settings.scale, this.contentSize);
+  }
+
+  /** Where the pet's window stands at a size, with room for a bubble when `content` is given. */
+  private petRectAt(scale: number, content: Size | null): PetRect | null {
+    const display = this.currentDisplay();
+    if (this.anchor === null || display === null) return null;
+    const zoom = petPageZoom("pet", scale);
     const size =
       content === null
-        ? petWindowSize(kind, this.settings.scale)
+        ? petWindowSize("pet", scale)
         : { width: Math.round(content.width * zoom), height: Math.round(content.height * zoom) };
     const area = display.workArea;
     let rect = clampRectToArea(boundsFromAnchor(this.anchor, size), area);
@@ -495,6 +568,7 @@ export class PetWindowController {
       window.send({ type: "form", form: visible });
       if (!window.isVisible()) window.show();
       window.send({ type: "visibility", visible: true });
+      window.send({ type: "grow", side: this.growSide });
       window.send({ type: "dock", edge: this.edge });
     }
     this.shown = visible;

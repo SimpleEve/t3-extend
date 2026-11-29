@@ -117,6 +117,43 @@ describe("usePetPointer resting", () => {
   });
 });
 
+describe("usePetPointer release", () => {
+  it("keeps the window listening, and the handle showing, when a gesture ends over the pet", async () => {
+    const view = await setup({ hit: (x) => x < 50, near: (x) => x < 50 });
+    await using _screen = view.screen;
+    using _timers = fakeTimers();
+    await view.fire("pointermove", 20);
+    await view.wait(HOVER_DELAY_MS + 30);
+    expect(latest!.resting).toBe(true);
+    view.bridge.setInteractive.mockClear();
+    await act(() => latest!.release({ clientX: 20, clientY: 5 }));
+    expect(latest!.resting).toBe(true);
+    expect(view.bridge.setInteractive).not.toHaveBeenCalledWith(false);
+  });
+
+  it("makes the window click through when a gesture ends away from the pet", async () => {
+    const view = await setup({ hit: (x) => x < 50, near: (x) => x < 50 });
+    await using _screen = view.screen;
+    using _timers = fakeTimers();
+    await view.fire("pointermove", 20);
+    await view.wait(HOVER_DELAY_MS + 30);
+    await act(() => latest!.release({ clientX: 80, clientY: 5 }));
+    expect(view.bridge.setInteractive).toHaveBeenLastCalledWith(false);
+    expect(latest!.resting).toBe(false);
+  });
+
+  it("makes the window click through when a gesture ends outside the window", async () => {
+    const view = await setup({ hit: () => true });
+    await using _screen = view.screen;
+    using _timers = fakeTimers();
+    await view.fire("pointermove", 20);
+    await view.wait(HOVER_DELAY_MS + 30);
+    await act(() => latest!.release({ clientX: -40, clientY: -40 }));
+    expect(view.bridge.setInteractive).toHaveBeenLastCalledWith(false);
+    expect(latest!.resting).toBe(false);
+  });
+});
+
 describe("usePetPointer", () => {
   it("treats a quick press and release as one click, after the double click window", async () => {
     const view = await setup();

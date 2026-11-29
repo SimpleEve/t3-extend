@@ -29,6 +29,7 @@ import {
   useState,
   useSyncExternalStore,
   type PointerEvent,
+  type ReactNode,
 } from "react";
 
 import { useT } from "~/hooks/useT";
@@ -38,7 +39,7 @@ import { orbCropFromPixels, orbDrawRects } from "./orbCrop";
 import { OrbLife } from "./orbLife";
 import { PetAnimator } from "./petAnimator";
 import { PetResizeGrip } from "./PetResizeGrip";
-import { usePetPointer } from "./usePetPointer";
+import { usePetPointer, type PetPointerPoint } from "./usePetPointer";
 
 const PetSelfSource = lazy(() => import("./petSelfSource"));
 
@@ -184,6 +185,40 @@ function useInheritedZoom(bridge: PetBridge) {
   return zoom;
 }
 
+/**
+ * Lays everything out in screen points whatever zoom the main window gave their shared origin:
+ * a box `zoom` times the viewport, drawn `1 / zoom` as big, fills the window exactly. Pointer
+ * positions and rects stay in the viewport's own units.
+ */
+export function UndoInheritedZoom({
+  bridge,
+  children,
+}: {
+  readonly bridge: PetBridge;
+  readonly children: ReactNode;
+}) {
+  const zoom = useInheritedZoom(bridge);
+  return (
+    <div className="h-full w-full overflow-hidden">
+      <div
+        className="h-full w-full"
+        style={
+          zoom === 1
+            ? undefined
+            : {
+                width: `${zoom * 100}%`,
+                height: `${zoom * 100}%`,
+                transform: `scale(${1 / zoom})`,
+                transformOrigin: "0 0",
+              }
+        }
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** Reports the window's size when a bubble or list makes it larger than the pet. */
 function useContentSize(
   bridge: PetBridge,
@@ -265,6 +300,8 @@ interface WindowState {
   readonly docked: boolean;
   readonly orbCorner: PetOrbCorner;
   readonly scale: number;
+  /** Which lower corner of the pet its resize handle is in: the side with room to grow. */
+  readonly growSide: "left" | "right";
 }
 
 function reduceWindowState(state: WindowState, event: PetWindowEvent): WindowState {
@@ -283,6 +320,8 @@ function reduceWindowState(state: WindowState, event: PetWindowEvent): WindowSta
       return { ...state, orbCorner: event.corner };
     case "scale":
       return event.scale === state.scale ? state : { ...state, scale: event.scale };
+    case "grow":
+      return event.side === state.growSide ? state : { ...state, growSide: event.side };
     case "drag":
       return { ...state, dragging: event.active };
     case "walk":
@@ -314,6 +353,7 @@ export function PetWindowApp({
     docked: false,
     orbCorner: init.orbCorner,
     scale: init.scale,
+    growSide: "right",
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop process pushes window events over IPC
   useEffect(
@@ -339,7 +379,7 @@ export function PetWindowApp({
 
   const common = { bridge, status: update.status, update, state };
   return (
-    <>
+    <UndoInheritedZoom bridge={bridge}>
       {state.source === "self" ? (
         <Suspense fallback={null}>
           <PetSelfSource
@@ -357,7 +397,7 @@ export function PetWindowApp({
           <PetOrb {...common} />
         )
       ) : null}
-    </>
+    </UndoInheritedZoom>
   );
 }
 
@@ -456,7 +496,7 @@ function PetStage({ bridge, status, update, state }: StageProps) {
     if (heard.reaction !== null && visible) animator?.react(heard.reaction);
   });
 
-  const alphaAt = (event: PointerEvent<HTMLElement>) => {
+  const alphaAt = (event: PetPointerPoint) => {
     const canvas = canvasRef.current;
     if (canvas === null || event.target !== canvas) return 0;
     const rect = canvas.getBoundingClientRect();
@@ -467,9 +507,9 @@ function PetStage({ bridge, status, update, state }: StageProps) {
       canvas.getContext("2d", { willReadFrequently: true })?.getImageData(x, y, 1, 1).data[3] ?? 0
     );
   };
-  const isHit = (event: PointerEvent<HTMLElement>) =>
+  const isHit = (event: PetPointerPoint) =>
     (event.target as Element).closest("[data-pet-hit]") !== null || alphaAt(event) > OPAQUE_ALPHA;
-  const isNear = (event: PointerEvent<HTMLElement>) => {
+  const isNear = (event: PetPointerPoint) => {
     const rect = canvasRef.current?.getBoundingClientRect();
     return (
       rect !== undefined &&
@@ -497,10 +537,9 @@ function PetStage({ bridge, status, update, state }: StageProps) {
   const [resizing, setResizing] = useState(false);
   const showBubble = pointer.hovering && status.top !== null && !state.dragging && !resizing;
   useContentSize(bridge, PET_WINDOW_SIZE, showBubble ? bubbleElement : null, BUBBLE_WIDTH + 16);
-  const inheritedZoom = useInheritedZoom(bridge);
   // The window is the design canvas times the pet's zoom, so the page draws the canvas that much
   // bigger itself. The window's zoom is not ours to set: it is shared with the main window.
-  const zoom = petPageZoom("pet", state.scale) / inheritedZoom;
+  const zoom = petPageZoom("pet", state.scale);
 
   return (
     <div className="flex h-full w-full items-end justify-center overflow-hidden">
@@ -536,14 +575,17 @@ function PetStage({ bridge, status, update, state }: StageProps) {
             <PetResizeGrip
               visible={(pointer.resting && !state.dragging) || resizing}
               zoom={zoom}
-              scale={state.scale}
-              measureWidth={() =>
-                (canvasRef.current?.getBoundingClientRect().width ?? 0) * inheritedZoom
-              }
-              onScale={bridge.setScale}
-              onActiveChange={(active) => {
-                setResizing(active);
-                if (!active) pointer.reset();
+              side={state.growSide}
+              onStart={({ edge, offset }) => {
+                setResizing(true);
+                // The offset is in the page's units; the desktop process works in screen points.
+                bridge.resizeStart({ edge, offset: offset * bridge.inheritedZoom() });
+              }}
+              onMove={bridge.resizeMove}
+              onEnd={(event) => {
+                setResizing(false);
+                bridge.resizeEnd();
+                pointer.release(event);
               }}
             />
           </div>

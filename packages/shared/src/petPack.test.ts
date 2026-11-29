@@ -347,42 +347,128 @@ describe("inspectPetPack", () => {
     });
 
     it.each([
-      ["a cell that is not square", { ...orb, cell: [96, 64] }],
-      ["no frame count", { image: "orb.webp", cell: [96, 96] }],
-      ["a frame count of zero", { ...orb, frames: 0 }],
-      ["too many frames", { ...orb, frames: 33, durations: undefined }],
-      ["an orb that is not an object", "orb.webp"],
-      ["an fps out of range", { ...orb, durations: undefined, fps: 120 }],
-      ["a duration that is not a number", { ...orb, durations: [120, "x", 80, 80, 80, 120] }],
-      ["a duration that is too short", { ...orb, durations: [1, 80, 80, 80, 80, 120] }],
-      ["a pixelArt that is not a boolean", { ...orb, pixelArt: "yes" }],
-    ])("rejects %s", (_name, orbJson) => {
-      const result = parsePetManifest(manifestJson({ orb: orbJson }));
+      ["a cell that is not square", { ...orb, cell: [96, 64] }, "orb-invalid"],
+      ["no frame count", { image: "orb.webp", cell: [96, 96] }, "orb-invalid"],
+      ["a frame count of zero", { ...orb, frames: 0 }, "orb-invalid"],
+      ["too many frames", { ...orb, frames: 33, durations: undefined }, "orb-invalid"],
+      ["an orb that is not an object", "orb.webp", "orb-invalid"],
+      ["an fps out of range", { ...orb, durations: undefined, fps: 120 }, "orb-invalid"],
+      [
+        "a duration that is not a number",
+        { ...orb, durations: [120, "x", 80, 80, 80, 120] },
+        "orb-invalid",
+      ],
+      [
+        "a duration that is too short",
+        { ...orb, durations: [1, 80, 80, 80, 80, 120] },
+        "orb-invalid",
+      ],
+      ["a pixelArt that is not a boolean", { ...orb, pixelArt: "yes" }, "orb-invalid"],
+      [
+        "durations that do not match the frames",
+        { ...orb, durations: [100, 100] },
+        "durations-mismatch",
+      ],
+      ["an orb image outside the pack", { ...orb, image: "../orb.webp" }, "unsafe-path"],
+      ["an orb image of the wrong type", { ...orb, image: "orb.gif" }, "wrong-extension"],
+    ])("ignores %s: the pack still loads, without an orb, and warns", (_name, orbJson, code) => {
+      const parsed = parsePetManifest(manifestJson({ orb: orbJson }));
+      expect(parsed.ok && parsed.manifest.orb).toBeUndefined();
+      expect(parsed.ok && parsed.warnings.map((warning) => warning.code)).toEqual([code]);
+      const inspected = inspect(orbJson);
+      expect(inspected.ok).toBe(true);
+      expect(inspected.ok && inspected.manifest.orb).toBeUndefined();
+      expect(inspected.ok && inspected.warnings.map((warning) => warning.code)).toEqual([code]);
+      // The rest of the pack is untouched.
+      expect(inspected.ok && inspected.manifest.id).toBe("lion-guardian");
+    });
+
+    it("still refuses a pack whose other fields are broken, orb or not", () => {
+      const result = inspectPetPack(
+        packInput({ manifestJson: manifestJson({ orb, id: "Not Valid" }) }),
+      );
       expect(result.ok).toBe(false);
-      expect(codes(result)).toContain("orb-invalid");
+      expect(codes(result)).toContain("invalid-id");
     });
 
-    it("rejects durations that do not match the frames", () => {
-      const result = parsePetManifest(manifestJson({ orb: { ...orb, durations: [100, 100] } }));
-      expect(codes(result)).toEqual(["durations-mismatch"]);
+    it("warns and drops the orb when its image file is missing", () => {
+      const result = inspect(orb, undefined, false);
+      expect(result.ok && result.manifest.orb).toBeUndefined();
+      expect(result.ok && result.warnings.map((warning) => warning.code)).toEqual(["file-missing"]);
     });
 
-    it("rejects an orb image outside the pack or of the wrong type", () => {
-      expect(
-        codes(parsePetManifest(manifestJson({ orb: { ...orb, image: "../orb.webp" } }))),
-      ).toEqual(["unsafe-path"]);
-      expect(codes(parsePetManifest(manifestJson({ orb: { ...orb, image: "orb.gif" } })))).toEqual([
-        "wrong-extension",
+    it("warns and drops the orb when its strip does not match its cell and frame count", () => {
+      for (const size of [
+        { width: 96, height: 96 },
+        { width: 576, height: 100 },
+      ]) {
+        const result = inspect(orb, size);
+        expect(result.ok && result.manifest.orb).toBeUndefined();
+        expect(result.ok && result.warnings.map((warning) => warning.code)).toEqual([
+          "atlas-size-mismatch",
+        ]);
+      }
+      const unreadable = inspectPetPack(
+        packInput({
+          files,
+          manifestJson: manifestJson({ orb }),
+          imageSizes: { "spritesheet.webp": SHEET, "orb.webp": null },
+        }),
+      );
+      expect(unreadable.ok && unreadable.warnings.map((warning) => warning.code)).toEqual([
+        "image-unreadable",
       ]);
     });
 
-    it("rejects an orb whose image file is missing", () => {
-      expect(codes(inspect(orb, undefined, false))).toContain("file-missing");
+    it("keeps a good orb without any warning", () => {
+      const result = inspect(orb);
+      expect(result.ok && result.warnings).toEqual([]);
+      expect(result.ok && result.manifest.orb?.frames).toBe(6);
     });
 
-    it("checks the strip against its cell and frame count", () => {
-      expect(codes(inspect(orb, { width: 96, height: 96 }))).toEqual(["atlas-size-mismatch"]);
-      expect(codes(inspect(orb, { width: 576, height: 100 }))).toEqual(["atlas-size-mismatch"]);
+    describe("the older shape, a list of states instead of a frame count", () => {
+      const legacy = { image: "orb.webp", cell: [96, 96], states: ["idle", "waiting", "failed"] };
+
+      it("reads as that many frames at the default rate", () => {
+        const result = parsePetManifest(manifestJson({ orb: legacy }));
+        expect(result.ok && result.warnings).toEqual([]);
+        expect(result.ok && result.manifest.orb).toEqual({
+          image: "orb.webp",
+          cell: [96, 96],
+          frames: 3,
+          durations: [125, 125, 125],
+          pixelArt: false,
+        });
+        expect(inspect(legacy, { width: 288, height: 96 }).ok).toBe(true);
+      });
+
+      it("takes the frame count over the list when both are there", () => {
+        const result = parsePetManifest(manifestJson({ orb: { ...legacy, frames: 2 } }));
+        expect(result.ok && result.manifest.orb?.frames).toBe(2);
+      });
+
+      it("takes durations and fps beside the list", () => {
+        const result = parsePetManifest(manifestJson({ orb: { ...legacy, fps: 10 } }));
+        expect(result.ok && result.manifest.orb?.durations).toEqual([100, 100, 100]);
+      });
+
+      it("checks the strip against the list's length", () => {
+        const wrong = inspect(legacy, { width: 576, height: 96 });
+        expect(wrong.ok && wrong.manifest.orb).toBeUndefined();
+        expect(wrong.ok && wrong.warnings.map((warning) => warning.code)).toEqual([
+          "atlas-size-mismatch",
+        ]);
+      });
+
+      it("ignores an empty or malformed list without refusing the pack", () => {
+        for (const states of [[], "idle", [1, 2]]) {
+          const result = parsePetManifest(manifestJson({ orb: { ...legacy, states } }));
+          expect(result.ok && result.manifest.orb).toBeUndefined();
+          expect(result.ok && result.warnings.map((warning) => warning.code)).toEqual([
+            "orb-invalid",
+          ]);
+        }
+      });
     });
   });
 

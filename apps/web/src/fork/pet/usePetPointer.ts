@@ -12,9 +12,15 @@ export const HOVER_DELAY_MS = 280;
 /** Letting go after holding this long is not a click. */
 export const HOLD_CANCELS_CLICK_MS = 300;
 
+/** What hit-testing needs of a pointer: the element it is over, and where. */
+export type PetPointerPoint = Pick<
+  ReactPointerEvent<HTMLElement>,
+  "target" | "clientX" | "clientY"
+>;
+
 interface PetPointerOptions {
   readonly bridge: PetBridge;
-  readonly isHit: (event: ReactPointerEvent<HTMLElement>) => boolean;
+  readonly isHit: (event: PetPointerPoint) => boolean;
   readonly onClick: () => void;
   readonly onDoubleClick: () => void;
   /**
@@ -22,7 +28,7 @@ interface PetPointerOptions {
    * there), though it may be on a transparent part of the sprite. Counts as hit for `resting`
    * only; the window stays click-through there.
    */
-  readonly isNear?: (event: ReactPointerEvent<HTMLElement>) => boolean;
+  readonly isNear?: (event: PetPointerPoint) => boolean;
   /** The pointer came onto the pet, or pressed it. */
   readonly onAttention?: () => void;
   readonly onDragChange?: (dragging: boolean) => void;
@@ -62,6 +68,17 @@ export function usePetPointer(options: PetPointerOptions) {
     hoverTimer.current = setTimeout(() => setHovering(true), HOVER_DELAY_MS);
   };
 
+  /** Takes in where the pointer is: whether the window should listen, and the hover and rest timers. */
+  const track = (point: PetPointerPoint) => {
+    const hit = options.isHit(point);
+    if (hit && !interactive.current) options.onAttention?.();
+    setInteractive(hit);
+    if (hit) startHover();
+    else stopHover();
+    if (hit || options.isNear?.(point) === true) startRest();
+    else stopRest();
+  };
+
   const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
     const current = press.current;
     if (current !== null) {
@@ -78,13 +95,7 @@ export function usePetPointer(options: PetPointerOptions) {
       if (current.dragging) bridge.dragMove();
       return;
     }
-    const hit = options.isHit(event);
-    if (hit && !interactive.current) options.onAttention?.();
-    setInteractive(hit);
-    if (hit) startHover();
-    else stopHover();
-    if (hit || options.isNear?.(event) === true) startRest();
-    else stopRest();
+    track(event);
   };
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
@@ -139,9 +150,21 @@ export function usePetPointer(options: PetPointerOptions) {
     stopRest();
   };
 
+  /**
+   * A gesture that held the pointer elsewhere (the resize handle) is over. The pointer is where it
+   * was let go, which says nothing of what is under it now, since a captured pointer reports the
+   * element that holds it, so it is looked up by position. Over the pet it stays that way, with
+   * the handle still showing; anywhere else the window clicks through.
+   */
+  const release = (point: { readonly clientX: number; readonly clientY: number }) => {
+    const target = document.elementFromPoint(point.clientX, point.clientY);
+    if (target === null) reset();
+    else track({ target, clientX: point.clientX, clientY: point.clientY });
+  };
+
   const onContextMenu = (event: React.MouseEvent<HTMLElement>) => {
     event.preventDefault();
-    if (options.isHit(event as unknown as ReactPointerEvent<HTMLElement>)) {
+    if (options.isHit(event)) {
       stopHover();
       bridge.showMenu();
     }
@@ -153,6 +176,7 @@ export function usePetPointer(options: PetPointerOptions) {
     /** The pointer has rested on the pet, or near it (`isNear`), for the hover delay. */
     resting,
     reset,
+    release,
     handlers: { onPointerMove, onPointerDown, onPointerUp, onPointerLeave, onContextMenu },
   };
 }
