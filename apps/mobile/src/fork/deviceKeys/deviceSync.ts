@@ -17,6 +17,7 @@ import {
   fetchRegistryInfo,
   joinRegistry,
   listRegistryDevices,
+  renameRegistryDevice,
   type RegistryEnvironment,
 } from "./registryClient";
 
@@ -64,6 +65,17 @@ export type JoinFailure =
   | "unreachable"
   | "wrong-server"
   | "storage";
+
+export type RenameFailure =
+  | "name-invalid"
+  | "name-taken"
+  | "rate-limited"
+  | "unreachable"
+  | "not-joined";
+
+export type RenameResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly failure: RenameFailure };
 
 export type JoinResult =
   | { readonly ok: true }
@@ -130,6 +142,18 @@ const failureOfRegistry = (error: unknown): JoinFailure => {
       return "rate-limited";
     default:
       return error.status === 429 ? "rate-limited" : "invite-invalid";
+  }
+};
+
+const failureOfRename = (error: unknown): RenameFailure => {
+  if (!(error instanceof RegistryError) || error.kind !== "rejected") return "unreachable";
+  switch (error.code) {
+    case "name_taken":
+      return "name-taken";
+    case "name_invalid":
+      return "name-invalid";
+    default:
+      return error.status === 429 || error.code === "rate_limited" ? "rate-limited" : "unreachable";
   }
 };
 
@@ -319,6 +343,28 @@ export function createDeviceSync(deps: DeviceSyncDeps) {
       } finally {
         busy = false;
       }
+      await refresh({ force: true });
+      return { ok: true };
+    },
+
+    /** Renames this phone: a phone cannot rename another device, and the registry would refuse it. */
+    rename: async (name: string): Promise<RenameResult> => {
+      const current = joined();
+      if (current === null || key === null) return { ok: false, failure: "not-joined" };
+      const normalized = normalizeDeviceName(name);
+      if (normalized === null) return { ok: false, failure: "name-invalid" };
+      const { membership } = current;
+      try {
+        await renameRegistryDevice(
+          deps.registry,
+          { origin: membership.origin, registryId: membership.registryId, key },
+          membership.deviceId,
+          normalized,
+        );
+      } catch (error) {
+        return { ok: false, failure: failureOfRename(error) };
+      }
+      // The list shows the new name once it is read again.
       await refresh({ force: true });
       return { ok: true };
     },

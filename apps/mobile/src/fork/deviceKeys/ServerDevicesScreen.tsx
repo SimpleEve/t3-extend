@@ -24,10 +24,14 @@ import {
   describeDevice,
   describeInviteProblem,
   describeJoinFailure,
+  describeRenameFailure,
   serverNotice,
 } from "./serverDevicesPresentation";
 
 const hostOf = (origin: string) => new URL(origin).host;
+
+/** What the phone calls itself in its own system settings; also the name offered when it joins. */
+const systemDeviceName = () => Device.deviceName ?? Device.modelName ?? "Phone";
 
 function useWaitingDeviceIds(): ReadonlySet<string> {
   const environments = useSyncExternalStore(
@@ -55,7 +59,7 @@ export function ServerDevicesScreen() {
     if (busy.current) return;
     busy.current = true;
     void deviceSync
-      .join(text, Device.deviceName ?? Device.modelName ?? "Phone")
+      .join(text, systemDeviceName())
       .then((result) => {
         if (!result.ok) Dialog.alert(t("Can't join"), describeJoinFailure(t, result.failure));
       })
@@ -106,6 +110,34 @@ export function ServerDevicesScreen() {
       onConfirm: () => void deviceSync.leave(),
     });
 
+  const renameTo = (name: string) =>
+    void deviceSync.rename(name).then((result) => {
+      if (!result.ok) Dialog.alert(t("Can't rename"), describeRenameFailure(t, result.failure));
+    });
+
+  const rename = (current: string) =>
+    Dialog.prompt({
+      title: t("Rename this phone"),
+      message: t("Every device on your server sees the new name."),
+      initialValue: current,
+      confirmText: t("Save"),
+      cancelText: t("Cancel"),
+      onConfirm: (name) => {
+        if (name.trim() !== current) renameTo(name);
+      },
+    });
+
+  const resetName = () => {
+    const name = systemDeviceName();
+    Dialog.confirm({
+      title: t("Reset to system name"),
+      message: t("This phone's name goes back to {name}.", { name }),
+      confirmText: t("Reset"),
+      cancelText: t("Cancel"),
+      onConfirm: () => renameTo(name),
+    });
+  };
+
   const refresh = () => {
     setRefreshing(true);
     void deviceSync.refresh({ force: true }).finally(() => setRefreshing(false));
@@ -126,7 +158,7 @@ export function ServerDevicesScreen() {
         }
       >
         {state._tag === "joined" ? (
-          <JoinedServer state={state} onLeave={leave} />
+          <JoinedServer state={state} onRename={rename} onResetName={resetName} onLeave={leave} />
         ) : state._tag === "not-joined" ? (
           <>
             {state.removed ? (
@@ -181,9 +213,13 @@ export function ServerDevicesScreen() {
 
 function JoinedServer({
   state,
+  onRename,
+  onResetName,
   onLeave,
 }: {
   readonly state: Extract<ReturnType<typeof useDeviceSyncState>, { _tag: "joined" }>;
+  readonly onRename: (current: string) => void;
+  readonly onResetName: () => void;
   readonly onLeave: () => void;
 }) {
   const t = useT();
@@ -191,6 +227,10 @@ function JoinedServer({
   // Upstream's minute clock: the labels below change at most once a minute.
   const nowMs = useNowMinuteMs();
   const notice = serverNotice(t, state, nowMs);
+  // The list carries the current name; the saved membership only has the one given at joining.
+  const ownName =
+    state.devices.find((device) => device.id === state.membership.deviceId)?.name ??
+    state.membership.name;
   return (
     <>
       {notice === null ? null : <Notice message={notice} icon="exclamationmark.triangle" />}
@@ -210,6 +250,18 @@ function JoinedServer({
             description={describeDevice(t, device, { waiting: waiting.has(device.id), nowMs })}
           />
         ))}
+      </SettingsSection>
+      <SettingsSection footer={t("A phone can only rename itself.")}>
+        <ListActionRow
+          icon="pencil"
+          label={t("Rename this phone")}
+          onPress={() => onRename(ownName)}
+        />
+        <ListActionRow
+          icon="arrow.uturn.backward"
+          label={t("Reset to system name")}
+          onPress={onResetName}
+        />
       </SettingsSection>
       <SettingsSection>
         <ListActionRow

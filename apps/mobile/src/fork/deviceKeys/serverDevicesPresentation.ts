@@ -5,7 +5,7 @@ import type { Translator } from "@t3tools/client-runtime/i18n";
 import type { InviteReading } from "@t3tools/client-runtime/fork/deviceKeys/inviteReading";
 
 import { relativeTime } from "../../lib/time";
-import type { DeviceSyncState, JoinFailure } from "./deviceSync";
+import type { DeviceSyncState, JoinFailure, RenameFailure } from "./deviceSync";
 
 export function describeJoinFailure(t: Translator, failure: JoinFailure): string {
   switch (failure) {
@@ -32,6 +32,21 @@ export function describeJoinFailure(t: Translator, failure: JoinFailure): string
       return t("The server at that address is not the one this invite was made for.");
     case "storage":
       return t("This phone could not save its device key.");
+  }
+}
+
+export function describeRenameFailure(t: Translator, failure: RenameFailure): string {
+  switch (failure) {
+    case "name-invalid":
+      return t("That name is not allowed. Use 1 to 40 characters.");
+    case "name-taken":
+      return t("That name is already used by another device");
+    case "rate-limited":
+      return t("Your server asked to slow down. Try again in a moment.");
+    case "unreachable":
+      return t("Can't reach your server.");
+    case "not-joined":
+      return t("This phone has not joined a server.");
   }
 }
 

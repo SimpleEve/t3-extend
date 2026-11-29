@@ -13,6 +13,7 @@ const { Children, mocks } = vi.hoisted(() => ({
     state: { _tag: "loading" } as unknown,
     join: vi.fn(),
     leave: vi.fn(),
+    rename: vi.fn(),
     refresh: vi.fn(),
     alert: vi.fn(),
     confirm: vi.fn(),
@@ -69,7 +70,12 @@ vi.mock("../../lib/clock", () => ({
   useNowMinuteMs: () => Date.parse("2026-11-03T12:00:00.000Z"),
 }));
 vi.mock("./deviceKeysStore", () => ({
-  deviceSync: { join: mocks.join, leave: mocks.leave, refresh: mocks.refresh },
+  deviceSync: {
+    join: mocks.join,
+    leave: mocks.leave,
+    rename: mocks.rename,
+    refresh: mocks.refresh,
+  },
   useDeviceSyncState: () => mocks.state,
 }));
 vi.mock("./deviceKeysRuntime", () => ({
@@ -233,8 +239,10 @@ describe("the phone's server page, joined", () => {
     expect(host.textContent).toContain("Pixel (this phone)");
     expect(host.textContent).toContain("Waiting for that computer to confirm…");
     expect(host.textContent).toContain("Connected to t3.example.com.");
-    // A phone does not invite or remove: the only action is leaving.
+    // A phone does not invite or remove: it renames itself and leaves.
     expect([...host.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+      "Rename this phone",
+      "Reset to system name",
       "Leave this server",
     ]);
   });
@@ -245,6 +253,49 @@ describe("the phone's server page, joined", () => {
     expect(host.querySelector("[role=status]")!.textContent).toBe(
       "Can't reach your server right now. Last synced 10 minutes ago.",
     );
+  });
+
+  it("renames the phone from a prompt that starts with its current name", async () => {
+    mocks.state = joined();
+    mocks.rename.mockResolvedValue({ ok: true });
+    render();
+    press("Rename this phone");
+    const request = mocks.prompt.mock.calls[0]![0] as {
+      initialValue: string;
+      onConfirm: (value: string) => void;
+    };
+    expect(request.initialValue).toBe("Pixel");
+    request.onConfirm("Pixel");
+    expect(mocks.rename).not.toHaveBeenCalled();
+    await act(async () => request.onConfirm("Pixel 9"));
+    expect(mocks.rename).toHaveBeenCalledWith("Pixel 9");
+    expect(mocks.alert).not.toHaveBeenCalled();
+  });
+
+  it("says when the registry refuses the new name", async () => {
+    mocks.state = joined();
+    mocks.rename.mockResolvedValue({ ok: false, failure: "name-taken" });
+    render();
+    press("Rename this phone");
+    await act(async () =>
+      (mocks.prompt.mock.calls[0]![0] as { onConfirm: (value: string) => void }).onConfirm("Mac"),
+    );
+    expect(mocks.alert).toHaveBeenCalledWith(
+      "Can't rename",
+      "That name is already used by another device",
+    );
+  });
+
+  it("resets to the name the phone has in its own settings, after a confirmation", async () => {
+    mocks.state = joined();
+    mocks.rename.mockResolvedValue({ ok: true });
+    render();
+    press("Reset to system name");
+    expect(mocks.rename).not.toHaveBeenCalled();
+    await act(async () =>
+      (mocks.confirm.mock.calls[0]![0] as { onConfirm: () => void }).onConfirm(),
+    );
+    expect(mocks.rename).toHaveBeenCalledWith("Pixel 9");
   });
 
   it("leaves only after a confirmation", () => {

@@ -177,6 +177,11 @@ export default {
   // The phone's page for the server it joined.
   "Join your server": "加入你的服务器",
   "Can't join": "无法加入",
+  "Can't rename": "无法重命名",
+  "Rename this phone": "重命名这部手机",
+  "This phone's name goes back to {name}.": "这部手机的名称会恢复为 {name}。",
+  "A phone can only rename itself.": "手机只能重命名自己。",
+  "This phone has not joined a server.": "这部手机还没有加入服务器。",
   "Paste invite": "粘贴邀请",
   "This invite is for a computer. Create one for a phone to join here.":
     "这个邀请是给电脑用的。请为手机另外创建一个。",

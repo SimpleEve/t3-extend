@@ -2,7 +2,7 @@ import type { RegistryDevice } from "@t3tools/contracts";
 import { translatorFor } from "@t3tools/client-runtime/i18n";
 import { describe, expect, it } from "vite-plus/test";
 
-import { describeDevice, serverNotice } from "./serverDevicesPresentation";
+import { describeDevice, describeRenameFailure, serverNotice } from "./serverDevicesPresentation";
 import type { DeviceSyncState } from "./deviceSync";
 
 const t = translatorFor("en");
@@ -67,5 +67,17 @@ describe("a device's second line", () => {
     ],
   ])("reads %# correctly", (entry, opts, expected) => {
     expect(describeDevice(t, entry, opts)).toBe(expected);
+  });
+});
+
+describe("why a rename was refused", () => {
+  it("names the taken name apart from the other refusals", () => {
+    expect(describeRenameFailure(t, "name-taken")).toBe(
+      "That name is already used by another device",
+    );
+    expect(describeRenameFailure(t, "name-invalid")).toBe(
+      "That name is not allowed. Use 1 to 40 characters.",
+    );
+    expect(describeRenameFailure(t, "unreachable")).toBe("Can't reach your server.");
   });
 });
