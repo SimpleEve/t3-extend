@@ -2,7 +2,7 @@
 export default {
   "Desktop pet": "桌宠",
   "Pet: Show or hide the desktop pet": "桌宠：显示或隐藏",
-  "Pet: Collapse to an orb or expand": "桌宠：缩成圆球或展开",
+  "Pet: Shrink to mini or expand": "桌宠：缩成迷你或展开",
   "Meet your desktop pet": "认识一下你的桌宠",
   "A small companion that shows when a thread needs you, failed, or finished. Click it to open the app, at the thread that needs you. You can change this later in Settings → Desktop pet.":
     "一个小伙伴，有线程等你、出错或做完时会提醒你。点它会打开应用，并跳到需要你的线程。之后可以在 设置 → 桌宠 里修改。",
@@ -57,16 +57,17 @@ export default {
   "Import a pet pack folder, or a pet made for Codex. The folder is copied; the original is left untouched.":
     "可以导入宠物资源包，或 Codex 的宠物。会复制一份，原文件夹不动。",
   "That folder is not a valid pet pack:": "这个文件夹不是有效的宠物包：",
-  "The pet was imported, but its orb animation is not used:":
-    "宠物已导入，但没有用到它的圆球动画：",
+  "The pet was imported, but its mini animation is not used:":
+    "宠物已导入，但没有用到它的迷你形态动画：",
   "Could not import the pet: {error}": "导入失败：{error}",
   "Projects to watch": "关注的项目",
   "Needs you": "等你处理",
   "and {count} more": "还有 {count} 个",
+  "All threads": "全部会话",
   "All quiet": "一切平静",
   "Pet settings...": "桌宠设置...",
   "Turn off pet": "关闭桌宠",
-  "Collapse to orb": "缩成圆球",
+  "Shrink to mini": "缩成迷你",
   "Hide pet": "隐藏桌宠",
   "Mute pet sounds": "关闭音效",
   "Unmute pet sounds": "打开音效",

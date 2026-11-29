@@ -44,6 +44,7 @@ const PACK = {
 } as unknown as PetPackPayload;
 
 async function setup(options: {
+  form?: "pet" | "orb";
   scale?: number;
   entries: readonly PetThreadEntry[];
   openAppOnClick?: boolean;
@@ -68,7 +69,7 @@ async function setup(options: {
     publishStatus: vi.fn(),
   };
   const init: PetWindowInit = {
-    form: "pet",
+    form: options.form ?? "pet",
     settings: {
       ...DEFAULT_PET_SETTINGS,
       enabled: true,
@@ -90,7 +91,11 @@ async function setup(options: {
       router: false,
     },
   );
-  const root = screen.container.querySelector<HTMLElement>("[data-pet-frame]")!.parentElement!;
+  // The element that takes the pointer: the pet's stage, or the mini form's whole page.
+  const root =
+    options.form === "orb"
+      ? screen.container.querySelector<HTMLElement>("[data-pet-hit]")!.parentElement!.parentElement!
+      : screen.container.querySelector<HTMLElement>("[data-pet-frame]")!.parentElement!;
   root.setPointerCapture = () => {};
   root.releasePointerCapture = () => {};
   root.hasPointerCapture = () => true;
@@ -124,8 +129,10 @@ async function setup(options: {
     await fire("pointerup");
     await wait(400);
   };
-  const bubble = () => screen.container.querySelector<HTMLElement>("button[data-pet-hit]");
-  return { screen, bridge, root, canvas, fire, wait, hover, click, bubble };
+  const bubble = () => screen.container.querySelector<HTMLElement>("[data-pet-bubble]");
+  /** The bubble's main button, which opens the thread it shows. */
+  const bubbleOpen = () => bubble()?.querySelector<HTMLButtonElement>("button") ?? null;
+  return { screen, bridge, root, canvas, fire, wait, hover, click, bubble, bubbleOpen };
 }
 
 const ATTENTION = [entry("a", "waiting"), entry("b", "failed"), entry("c", "review")];
@@ -142,7 +149,7 @@ describe("PetWindowApp bubble", () => {
       const box = bubble.getBoundingClientRect();
       expect(box.width).toBe(208);
       // Text-sm, as the orb's bubble: a scaled bubble would be 5 points at 0.4 and 27 at 2.
-      const fontSize = parseFloat(getComputedStyle(bubble.firstElementChild!).fontSize);
+      const fontSize = parseFloat(getComputedStyle(bubble.querySelector("span")!).fontSize);
       expect(fontSize).toBeGreaterThan(12.5);
       expect(fontSize).toBeLessThan(14.5);
       const frame = view.screen.container
@@ -198,7 +205,7 @@ describe("PetWindowApp click", () => {
     using _timers = fakeTimers();
     await view.hover();
     expect(view.bubble()!.textContent).toContain("Thread a");
-    await act(() => view.bubble()!.click());
+    await act(() => view.bubbleOpen()!.click());
     expect(view.bridge.openThread).toHaveBeenLastCalledWith(
       expect.objectContaining({ threadId: "a" }),
     );
@@ -237,5 +244,57 @@ describe("PetWindowApp click", () => {
     await view.click();
     expect(view.bridge.openThread).not.toHaveBeenCalled();
     expect(view.bridge.openApp).not.toHaveBeenCalled();
+  });
+});
+
+describe("PetWindowApp mini form", () => {
+  it("opens the threads that need a look one per click, like the pet", async () => {
+    const view = await setup({ form: "orb", entries: [...ATTENTION, entry("w", "working")] });
+    await using _screen = view.screen;
+    using _timers = fakeTimers();
+    for (let round = 0; round < 4; round += 1) await view.click();
+    expect(view.bridge.openThread.mock.calls.map(([target]) => target.threadId)).toEqual([
+      "a",
+      "b",
+      "c",
+      "a",
+    ]);
+    expect(view.screen.container.querySelector("[data-pet-list]")).toBeNull();
+  });
+
+  it("shows the next thread in its bubble, and the bubble's All opens the list", async () => {
+    const view = await setup({ form: "orb", entries: ATTENTION });
+    await using _screen = view.screen;
+    using _timers = fakeTimers();
+    await view.click();
+    await view.hover();
+    expect(view.bubbleOpen()!.textContent).toContain("Thread b");
+    const all = [...view.bubble()!.querySelectorAll("button")].find(
+      (button) => button.textContent === "All",
+    )!;
+    await act(() => all.click());
+    expect(view.screen.container.querySelector("[data-pet-list]")).not.toBeNull();
+    expect(view.bridge.openThread).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the list from its badge, and closes it again", async () => {
+    const view = await setup({ form: "orb", entries: ATTENTION });
+    await using _screen = view.screen;
+    using _timers = fakeTimers();
+    const badge = view.screen.container.querySelector<HTMLButtonElement>("[data-pet-badge]")!;
+    await act(() => badge.click());
+    expect(view.screen.container.querySelector("[data-pet-list]")).not.toBeNull();
+    await act(() => badge.click());
+    expect(view.screen.container.querySelector("[data-pet-list]")).toBeNull();
+    expect(view.bridge.openThread).not.toHaveBeenCalled();
+  });
+
+  it("opens the list on a click when the click is set not to open the app", async () => {
+    const view = await setup({ form: "orb", entries: ATTENTION, openAppOnClick: false });
+    await using _screen = view.screen;
+    using _timers = fakeTimers();
+    await view.click();
+    expect(view.screen.container.querySelector("[data-pet-list]")).not.toBeNull();
+    expect(view.bridge.openThread).not.toHaveBeenCalled();
   });
 });
