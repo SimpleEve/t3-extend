@@ -183,7 +183,7 @@ export type SystemNameSource =
  * checks; a phone has no server to ask.
  */
 export function systemNameSource(
-  device: Pick<DeviceListEntry, "kind" | "self" | "url">,
+  device: Pick<DeviceListEntry, "kind" | "self"> & { readonly url?: string | undefined },
   pin: PinnedRegistry | null,
 ): SystemNameSource {
   if (device.kind === "phone") return { kind: "unavailable", reason: "phone" };

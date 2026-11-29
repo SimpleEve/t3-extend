@@ -178,6 +178,7 @@ export default {
   "Join your server": "加入你的服务器",
   "Can't join": "无法加入",
   "Can't rename": "无法重命名",
+  Reset: "重置",
   "Rename this phone": "重命名这部手机",
   "This phone's name goes back to {name}.": "这部手机的名称会恢复为 {name}。",
   "A phone can only rename itself.": "手机只能重命名自己。",
