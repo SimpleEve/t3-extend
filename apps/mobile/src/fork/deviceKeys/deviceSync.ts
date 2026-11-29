@@ -70,6 +70,7 @@ export type RenameFailure =
   | "name-invalid"
   | "name-taken"
   | "rate-limited"
+  | "rejected"
   | "unreachable"
   | "not-joined";
 
@@ -146,14 +147,16 @@ const failureOfRegistry = (error: unknown): JoinFailure => {
 };
 
 const failureOfRename = (error: unknown): RenameFailure => {
-  if (!(error instanceof RegistryError) || error.kind !== "rejected") return "unreachable";
+  // No answer is unreachable; any answer the registry gave, even a refusal we have no word for
+  // (a revoked key, a device that was removed), is a server that did not accept the request.
+  if (!(error instanceof RegistryError) || error.kind === "unreachable") return "unreachable";
   switch (error.code) {
     case "name_taken":
       return "name-taken";
     case "name_invalid":
       return "name-invalid";
     default:
-      return error.status === 429 || error.code === "rate_limited" ? "rate-limited" : "unreachable";
+      return error.status === 429 || error.code === "rate_limited" ? "rate-limited" : "rejected";
   }
 };
 

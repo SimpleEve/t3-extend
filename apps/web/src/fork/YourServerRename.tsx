@@ -5,7 +5,7 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 
-import { describeDevicesError, systemNameSource } from "~/fork/deviceKeysLogic";
+import { describeDevicesError, limitDeviceName, systemNameSource } from "~/fork/deviceKeysLogic";
 import { deviceSystemName, devicesCommands, refreshDevicesStatus } from "~/fork/deviceKeysStore";
 import { useT } from "~/hooks/useT";
 import { usePrimaryEnvironment } from "~/state/environments";
@@ -24,9 +24,6 @@ import { Input } from "../components/ui/input";
 import { Spinner } from "../components/ui/spinner";
 
 const isDeviceKeysError = Schema.is(DeviceKeysError);
-
-/** The registry keeps names to 1–40 characters. */
-const MAX_NAME_LENGTH = 40;
 
 export function RenameDialog({
   environmentId,
@@ -143,10 +140,9 @@ function RenameForm({
               size="sm"
               autoFocus
               value={name}
-              maxLength={MAX_NAME_LENGTH}
               disabled={pending !== null}
               onChange={(event) => {
-                setName(event.target.value);
+                setName(limitDeviceName(event.target.value));
                 setError(null);
               }}
               onKeyDown={(event) => {

@@ -104,7 +104,11 @@ export const make = Effect.gen(function* () {
   const ownDeviceName: Effect.Effect<string | null> = Option.match(deviceKeys, {
     onNone: () => Effect.succeed(null),
     onSome: (keys) =>
-      Effect.map(keys.status, (status) => (status.state === "joined" ? status.name : null)),
+      // `name` is the one given at joining until the list of devices has been read, and a rename
+      // since then is only in the list, so wait for it.
+      Effect.map(keys.status, (status) =>
+        status.state === "joined" && status.fetchedAt !== null ? status.name : null,
+      ),
   });
 
   const deliverOnce = Effect.fn("PushNotifier.deliverOnce")(function* (job: DeliveryJob) {

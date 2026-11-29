@@ -560,6 +560,25 @@ describe("renaming the phone", () => {
     expect(nameOfPhone(sync.state())).toBe("Pixel");
   });
 
+  it("tells a registry that refuses the request from one that cannot be reached", async () => {
+    const { sync, registry } = await joined();
+    const me = joinedState(sync.state()).membership.deviceId;
+    // A revoked key or a removed device: the registry answered, it did not accept.
+    for (const [status, error] of [
+      [401, "device_unknown"],
+      [403, "forbidden"],
+    ] as const) {
+      registry.state.reply.set(
+        `/v1/devices/${me}`,
+        () => new Response(JSON.stringify({ error }), { status }),
+      );
+      expect(await sync.rename("Pixel 9")).toEqual({ ok: false, failure: "rejected" });
+    }
+    registry.state.reply.delete(`/v1/devices/${me}`);
+    registry.state.unreachable = true;
+    expect(await sync.rename("Pixel 9")).toEqual({ ok: false, failure: "unreachable" });
+  });
+
   it("does nothing before the phone has joined", async () => {
     const { sync, registry } = setup();
     await sync.load();

@@ -468,17 +468,28 @@ describe("push delivery", () => {
   it.effect("names a joined computer the way the user's server does", () =>
     Effect.gen(function* () {
       const { notifier, sent, receiver } = yield* registered({
-        deviceKeysStatus: { state: "joined", name: "Studio Mac" },
+        deviceKeysStatus: { state: "joined", name: "Studio Mac", fetchedAt: 1_000 },
       });
       yield* notifier.sendTest({ sessionId: session("session-1"), deviceId: "device-1" });
       assert.equal(open(receiver, sent[0]!).environmentLabel, "Studio Mac");
     }),
   );
 
+  it.effect("keeps the phone's label while the list of devices has not been read yet", () =>
+    Effect.gen(function* () {
+      // After a restart the name is still the one given at joining, which a rename may have changed.
+      const { notifier, sent, receiver } = yield* registered({
+        deviceKeysStatus: { state: "joined", name: "Name at joining", fetchedAt: null },
+      });
+      yield* notifier.sendTest({ sessionId: session("session-1"), deviceId: "device-1" });
+      assert.equal(open(receiver, sent[0]!).environmentLabel, "Mac mini");
+    }),
+  );
+
   it.effect("keeps the phone's label while the computer has not joined a server", () =>
     Effect.gen(function* () {
       const { notifier, sent, receiver } = yield* registered({
-        deviceKeysStatus: { state: "not_joined", name: null },
+        deviceKeysStatus: { state: "not_joined", name: null, fetchedAt: null },
       });
       yield* notifier.sendTest({ sessionId: session("session-1"), deviceId: "device-1" });
       assert.equal(open(receiver, sent[0]!).environmentLabel, "Mac mini");

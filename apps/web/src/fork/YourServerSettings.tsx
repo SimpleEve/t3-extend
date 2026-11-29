@@ -26,6 +26,7 @@ import {
   describeVisibilityShort,
   deviceSeesThisComputer,
   inviteDeadlineLabel,
+  limitDeviceName,
   serverNotice,
   serverNoticeWindow,
   visibilityLimited,
@@ -587,8 +588,7 @@ function JoinForm({
             <Input
               size="sm"
               value={name}
-              maxLength={40}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => setName(limitDeviceName(event.target.value))}
             />
           </label>
           {error === null ? null : <p className="text-xs text-destructive">{error}</p>}

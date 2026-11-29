@@ -282,7 +282,7 @@ describe("the phone's server page, joined", () => {
     );
     expect(mocks.alert).toHaveBeenCalledWith(
       "Can't rename",
-      "That name is already used by another device",
+      "That name is already used by another device.",
     );
   });
 

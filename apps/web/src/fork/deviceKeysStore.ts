@@ -107,6 +107,9 @@ const signAssertion = createEnvironmentRpcCommand(connectionAtomRuntime, {
 const reconcile = createEnvironmentCommand(connectionAtomRuntime, {
   label: "environment-data:devices:reconcile",
   execute: (view: DeviceDirectoryView | null) => reconcileDeviceEnvironments(view),
+  // One view at a time, in the order they arrive: two overlapping syncs would race on the same
+  // saved environments (a rename landing before the register it follows, or a removal overtaking it).
+  concurrency: { mode: "serial", key: () => "devices" },
 });
 
 /** The label another computer's own server reports, which is that computer's system name. */

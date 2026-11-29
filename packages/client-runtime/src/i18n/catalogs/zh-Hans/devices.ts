@@ -121,7 +121,7 @@ export default {
   "That computer is not available to this device.": "那台电脑不对这台设备开放。",
 
   "Something went wrong. Try again.": "出了点问题。请重试。",
-  "That name is already used by another device": "这个名称已被另一台设备使用",
+  "That name is already used by another device.": "这个名称已被另一台设备使用。",
   "Every device on your server sees the new name.": "你服务器上的所有设备都会看到新名称。",
   "Reset to system name": "恢复为系统名称",
   "A phone has no system name to go back to.": "手机没有可恢复的系统名称。",

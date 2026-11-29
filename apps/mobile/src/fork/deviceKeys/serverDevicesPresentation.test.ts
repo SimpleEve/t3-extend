@@ -73,11 +73,12 @@ describe("a device's second line", () => {
 describe("why a rename was refused", () => {
   it("names the taken name apart from the other refusals", () => {
     expect(describeRenameFailure(t, "name-taken")).toBe(
-      "That name is already used by another device",
+      "That name is already used by another device.",
     );
     expect(describeRenameFailure(t, "name-invalid")).toBe(
       "That name is not allowed. Use 1 to 40 characters.",
     );
     expect(describeRenameFailure(t, "unreachable")).toBe("Can't reach your server.");
+    expect(describeRenameFailure(t, "rejected")).toBe("Your server did not accept the request.");
   });
 });

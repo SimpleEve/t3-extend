@@ -40,9 +40,11 @@ export function describeRenameFailure(t: Translator, failure: RenameFailure): st
     case "name-invalid":
       return t("That name is not allowed. Use 1 to 40 characters.");
     case "name-taken":
-      return t("That name is already used by another device");
+      return t("That name is already used by another device.");
     case "rate-limited":
       return t("Your server asked to slow down. Try again in a moment.");
+    case "rejected":
+      return t("Your server did not accept the request.");
     case "unreachable":
       return t("Can't reach your server.");
     case "not-joined":

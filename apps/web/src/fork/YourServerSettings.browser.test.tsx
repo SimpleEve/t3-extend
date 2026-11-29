@@ -325,6 +325,16 @@ describe("Your server settings, joined", () => {
     await expect.element(page.getByText("Rename Mac mini")).not.toBeInTheDocument();
   });
 
+  it("lets a name of forty emoji be typed whole, and no more", async () => {
+    using _bridge = setup();
+    await using _screen = await render(ui(), { router: false });
+    await userEvent.click(page.getByRole("button", { name: "Rename Mac mini" }));
+    const input = page.getByRole("textbox", { name: "Name" });
+    // Two UTF-16 units each, so a native maxLength of 40 would stop at twenty.
+    await userEvent.fill(input, "😀".repeat(45));
+    await expect.element(input).toHaveValue("😀".repeat(40));
+  });
+
   it("says when another device already has the name, and keeps the dialog open", async () => {
     using _bridge = setup();
     mocks.rename.mockResolvedValue(
@@ -341,7 +351,7 @@ describe("Your server settings, joined", () => {
     await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Mac");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect
-      .element(page.getByText("That name is already used by another device"))
+      .element(page.getByText("That name is already used by another device."))
       .toBeVisible();
     expect(mocks.refreshStatus).not.toHaveBeenCalled();
     await expect.element(page.getByRole("textbox", { name: "Name" })).toBeVisible();

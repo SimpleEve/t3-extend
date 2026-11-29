@@ -15,6 +15,7 @@ import {
   snapshotToView,
   describeDevicesError,
   systemNameSource,
+  limitDeviceName,
   visibilityDetailAddsToLabel,
   visibilityDraftReady,
   visibilityLimited,
@@ -360,7 +361,7 @@ describe("renaming a device", () => {
         ...(registryCode === undefined ? {} : { registryCode }),
       });
     expect(describeDevicesError(english, rejected("name_taken"))).toBe(
-      "That name is already used by another device",
+      "That name is already used by another device.",
     );
     expect(describeDevicesError(english, rejected("forbidden"))).toBe(
       "Your server did not accept the request.",
@@ -399,5 +400,16 @@ describe("renaming a device", () => {
     expect(
       systemNameSource({ kind: "computer", self: false, url: "https://mini.t3.example.com" }, null),
     ).toEqual({ kind: "unavailable", reason: "no-address" });
+  });
+});
+
+describe("the length of a device name", () => {
+  it("counts characters the way the registry does, not UTF-16 units", () => {
+    // Each of these is two UTF-16 units but one character, so forty of them are a valid name.
+    const forty = "😀".repeat(40);
+    expect(limitDeviceName(forty)).toBe(forty);
+    expect(limitDeviceName(`${forty}😀`)).toBe(forty);
+    expect(limitDeviceName("a".repeat(45))).toBe("a".repeat(40));
+    expect(limitDeviceName("Mac mini")).toBe("Mac mini");
   });
 });
