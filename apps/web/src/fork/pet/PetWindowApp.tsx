@@ -121,32 +121,49 @@ function useCategoryLabels() {
 function PetBadge({
   status,
   className,
+  onClick,
 }: {
   readonly status: PetStatus;
   /** Where it sits, and anything that sets it apart from what it overlaps. */
   readonly className: string;
+  /** Makes the badge a button of its own. */
+  readonly onClick?: () => void;
 }) {
+  const t = useT();
   const { resident, counts } = status;
   if (resident === "idle" || resident === "working") return null;
-  const base =
-    "absolute flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-semibold leading-none text-white shadow";
-  if (resident === "waiting") {
-    return (
-      <span className={cn(base, "bg-destructive", className)}>
-        {counts.waiting > 1 ? counts.waiting : "!"}
-      </span>
-    );
-  }
-  if (resident === "failed") {
-    return <span className={cn(base, "bg-destructive", className)}>×</span>;
-  }
-  return <span className={cn(base, "bg-success", className)}>✓</span>;
+  const look = cn(
+    "absolute flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-semibold leading-none text-white shadow",
+    resident === "review" ? "bg-success" : "bg-destructive",
+    className,
+  );
+  const mark =
+    resident === "waiting"
+      ? counts.waiting > 1
+        ? counts.waiting
+        : "!"
+      : resident === "failed"
+        ? "×"
+        : "✓";
+  if (onClick === undefined) return <span className={look}>{mark}</span>;
+  return (
+    <button
+      type="button"
+      data-pet-badge=""
+      aria-label={t("All threads")}
+      onClick={onClick}
+      className={cn(look, "cursor-pointer")}
+    >
+      {mark}
+    </button>
+  );
 }
 
 function Bubble({
   entry,
   others,
   onOpen,
+  onShowAll,
   bubbleRef,
   spacing = "mb-1.5",
 }: {
@@ -155,31 +172,66 @@ function Bubble({
   /** How many other threads need a look, as the status counts them. */
   readonly others: number;
   readonly onOpen: (entry: PetThreadEntry) => void;
-  readonly bubbleRef: React.Ref<HTMLButtonElement>;
+  /** Adds an "All" button that opens the thread list. */
+  readonly onShowAll?: () => void;
+  readonly bubbleRef: React.Ref<HTMLDivElement>;
   /** The gap on the side that faces the pet or orb. */
   readonly spacing?: string;
 }) {
   const t = useT();
   const labels = useCategoryLabels();
   return (
-    <button
+    <div
       ref={bubbleRef}
-      type="button"
       data-pet-hit=""
-      onClick={() => onOpen(entry)}
+      data-pet-bubble=""
       style={{ width: BUBBLE_WIDTH }}
       className={cn(
         spacing,
-        "cursor-pointer rounded-xl border border-border bg-popover px-3 py-2 text-left text-popover-foreground shadow-lg",
+        "relative overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg",
       )}
     >
-      <span className="line-clamp-2 block text-sm font-medium leading-snug">{entry.title}</span>
-      <span className="mt-1 block text-xs text-muted-foreground">
-        {labels[entry.category]}
-        {others > 0 ? ` · ${t("and {count} more", { count: others })}` : ""}
-      </span>
-    </button>
+      <button
+        type="button"
+        onClick={() => onOpen(entry)}
+        className="block w-full cursor-pointer px-3 py-2 text-left"
+      >
+        <span className="line-clamp-2 block text-sm font-medium leading-snug">{entry.title}</span>
+        <span className={cn("mt-1 block text-xs text-muted-foreground", onShowAll && "pr-10")}>
+          {labels[entry.category]}
+          {others > 0 ? ` · ${t("and {count} more", { count: others })}` : ""}
+        </span>
+      </button>
+      {onShowAll ? (
+        <button
+          type="button"
+          onClick={onShowAll}
+          className="absolute right-1.5 bottom-1.5 cursor-pointer rounded-md px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          {t("All")}
+        </button>
+      ) : null}
+    </div>
   );
+}
+
+/**
+ * What a click opens: the threads that need a look, one per click, in order (see petCycle). Both
+ * forms share it, so the bubble always shows what the next click opens.
+ */
+function usePetCycle(bridge: PetBridge, status: PetStatus) {
+  const cycle = petCycleList(status);
+  const [cursor, setCursor] = useState<PetCycleCursor | null>(null);
+  const next = petCycleNext(cycle, cursor);
+  const openNext = () => {
+    if (next === null) {
+      bridge.openApp();
+      return;
+    }
+    bridge.openThread(next);
+    setCursor(petCycleAdvance(cycle, next));
+  };
+  return { next, openNext };
 }
 
 /** The zoom the page inherits from the main window's, which shares its origin; usually 1. */
@@ -562,17 +614,7 @@ function PetStage({ bridge, status, update, state }: StageProps) {
   };
 
   // A click, or one on the bubble, opens the thread the bubble shows and moves on to the next.
-  const cycle = petCycleList(status);
-  const [cursor, setCursor] = useState<PetCycleCursor | null>(null);
-  const next = petCycleNext(cycle, cursor);
-  const openNext = () => {
-    if (next === null) {
-      bridge.openApp();
-      return;
-    }
-    bridge.openThread(next);
-    setCursor(petCycleAdvance(cycle, next));
-  };
+  const { next, openNext } = usePetCycle(bridge, status);
   const onClick = () => {
     if (!state.settings.openAppOnClick) animator?.react(resolvePetReaction(pack.manifest, "click"));
     else openNext();
@@ -849,7 +891,15 @@ function OrbAvatar({ pack }: { readonly pack: PetPackPayload }) {
  * off-centre in. A status shows as a glow in its colour that follows the pet's outline; resting,
  * only a soft shadow, so it reads on a light or a dark desktop.
  */
-function OrbBody({ pack, status }: { readonly pack: PetPackPayload; readonly status: PetStatus }) {
+function OrbBody({
+  pack,
+  status,
+  onBadge,
+}: {
+  readonly pack: PetPackPayload;
+  readonly status: PetStatus;
+  readonly onBadge: () => void;
+}) {
   const color = STATUS_COLOR[status.resident];
   const rest = "drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.35)) drop-shadow(0 3px 5px rgb(0 0 0 / 0.2))";
   const glow = `drop-shadow(0 0 1px ${mix(color, 95)}) drop-shadow(0 0 3px ${mix(color, 70)})`;
@@ -861,7 +911,11 @@ function OrbBody({ pack, status }: { readonly pack: PetPackPayload; readonly sta
       <div style={{ filter: status.resident === "idle" ? rest : `${glow} ${rest}` }}>
         <OrbAvatar pack={pack} />
       </div>
-      <PetBadge status={status} className="-top-0.5 -right-0.5 ring-2 ring-popover" />
+      <PetBadge
+        status={status}
+        className="-top-0.5 -right-0.5 ring-2 ring-popover"
+        onClick={onBadge}
+      />
     </div>
   );
 }
@@ -885,6 +939,7 @@ function OrbList({
     <div
       ref={listRef}
       data-pet-hit=""
+      data-pet-list=""
       style={{ width: LIST_WIDTH, maxHeight: LIST_MAX_HEIGHT }}
       className={cn(
         spacing,
@@ -927,15 +982,25 @@ function OrbList({
 function PetOrb({ bridge, status, state }: StageProps) {
   const { pack } = state;
   const [listOpen, setListOpen] = useState(false);
+  const { next, openNext } = usePetCycle(bridge, status);
 
   const openEntry = (entry: PetThreadEntry) => {
     setListOpen(false);
     bridge.openThread(entry);
   };
+  const toggleList = () => setListOpen((open) => !open);
   const pointer = usePetPointer({
     bridge,
     isHit: (event) => (event.target as Element).closest("[data-pet-hit]") !== null,
-    onClick: () => setListOpen((open) => !open),
+    // A click walks through the threads like the pet's; the badge and the bubble's "All" open the
+    // list. With the click set not to open the app, it opens the list as it always did.
+    onClick: () => {
+      if (!state.settings.openAppOnClick) toggleList();
+      else {
+        setListOpen(false);
+        openNext();
+      }
+    },
     onDoubleClick: () => {
       setListOpen(false);
       bridge.setMode("pet");
@@ -969,8 +1034,7 @@ function PetOrb({ bridge, status, state }: StageProps) {
     },
   };
 
-  const top = status.top;
-  const showBubble = pointer.hovering && !listOpen && top !== null && !state.dragging;
+  const showBubble = pointer.hovering && !listOpen && next !== null && !state.dragging;
   // The window always has room for a bubble or the list, so nothing here reports a size: a window
   // that resized while pointed at would paint the orb in the wrong place for a frame.
   const { h, v } = state.orbCorner;
@@ -980,11 +1044,15 @@ function PetOrb({ bridge, status, state }: StageProps) {
     <div style={h === "left" ? { marginLeft: inset } : { marginRight: inset }}>
       {listOpen ? (
         <OrbList status={status} onOpen={openEntry} listRef={null} spacing={spacing} />
-      ) : showBubble && top !== null ? (
+      ) : showBubble && next !== null ? (
         <Bubble
-          entry={top}
+          entry={next}
           others={status.others}
-          onOpen={openEntry}
+          onOpen={() => {
+            setListOpen(false);
+            openNext();
+          }}
+          onShowAll={() => setListOpen(true)}
           bubbleRef={null}
           spacing={spacing}
         />
@@ -1004,7 +1072,7 @@ function PetOrb({ bridge, status, state }: StageProps) {
       {v === "bottom" ? side : null}
       <div className="flex shrink-0 items-center justify-center" style={ORB_WINDOW_SIZE}>
         <div data-pet-hit="">
-          <OrbBody pack={pack} status={status} />
+          <OrbBody pack={pack} status={status} onBadge={toggleList} />
         </div>
       </div>
       {v === "top" ? side : null}

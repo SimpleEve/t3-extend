@@ -359,7 +359,7 @@ export function PetSettings() {
         ) : null}
         {importWarnings.length > 0 ? (
           <div role="status" className="space-y-0.5 px-4 pb-3 text-sm text-muted-foreground">
-            <p>{t("The pet was imported, but its orb animation is not used:")}</p>
+            <p>{t("The pet was imported, but its mini animation is not used:")}</p>
             <ul className="list-disc pl-5">
               {importWarnings.slice(0, 5).map((issue) => (
                 <li key={`${issue.code}:${issue.path ?? ""}:${issue.detail ?? ""}`}>

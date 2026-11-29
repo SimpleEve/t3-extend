@@ -287,7 +287,7 @@ const PET_SEARCH_ITEMS = [
     desktopOnly: true,
     searchTerms: [
       "desktop pet companion mascot lion asou floppy disk retro computer orb avatar status agents threads tray",
-      "桌宠 宠物 吉祥物 阿守 狮子 圆球 状态 托盘 开关",
+      "桌宠 宠物 吉祥物 阿守 狮子 迷你 圆球 状态 托盘 开关",
     ],
   },
   {

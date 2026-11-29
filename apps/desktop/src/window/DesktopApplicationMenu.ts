@@ -431,7 +431,7 @@ export const make = Effect.gen(function* () {
                   click: () => runFork(pet.value.dispatch({ type: "toggle" })),
                 },
                 {
-                  label: translate(getUiLocale(), "Collapse to orb"),
+                  label: translate(getUiLocale(), "Shrink to mini"),
                   click: () => runFork(pet.value.dispatch({ type: "toggle-orb" })),
                 },
               ]

@@ -22,7 +22,7 @@ export function useCommandPalettePetItems(): CommandPaletteActionItem[] {
     {
       kind: "action",
       value: "action:pet:orb",
-      title: t("Pet: Collapse to an orb or expand"),
+      title: t("Pet: Shrink to mini or expand"),
       searchTerms: ["pet", "desktop pet", "orb", "collapse", "expand", "ball"],
       icon: <PawPrintIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "pet.orb",

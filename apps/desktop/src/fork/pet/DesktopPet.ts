@@ -347,7 +347,7 @@ export const make = Effect.gen(function* () {
     const template: Electron.MenuItemConstructorOptions[] =
       form === "pet"
         ? [
-            { label: t("Collapse to orb"), click: dispatchEvent({ type: "collapse" }) },
+            { label: t("Shrink to mini"), click: dispatchEvent({ type: "collapse" }) },
             { label: t("Hide pet"), click: dispatchEvent({ type: "hide" }) },
             {
               label: settings.sound ? t("Mute pet sounds") : t("Unmute pet sounds"),
@@ -400,7 +400,7 @@ export const make = Effect.gen(function* () {
       tray.setContextMenu(
         Electron.Menu.buildFromTemplate([
           { label: t("Show or hide pet"), click: () => void dispatch({ type: "toggle" }) },
-          { label: t("Collapse to orb"), click: () => void dispatch({ type: "toggle-orb" }) },
+          { label: t("Shrink to mini"), click: () => void dispatch({ type: "toggle-orb" }) },
           { type: "separator" },
           { label: t("Open {appName}", { appName: environment.displayName }), click: openApp },
           { label: t("Pet settings..."), click: openSettings },
