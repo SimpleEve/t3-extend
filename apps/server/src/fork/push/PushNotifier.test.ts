@@ -153,6 +153,8 @@ const makeHarness = Effect.fnUntraced(function* (
     readonly deviceKeysStatus?: {
       readonly state: "joined" | "not_joined";
       readonly name: string | null;
+      /** Null until the list of devices has been read. */
+      readonly fetchedAt: number | null;
     };
     /** Runs while a delivery is on its way, like a phone registering again meanwhile. */
     readonly duringDelivery?: (
