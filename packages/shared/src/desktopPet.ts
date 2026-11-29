@@ -172,6 +172,11 @@ export type PetWindowEvent =
   | { readonly type: "scale"; readonly scale: number }
   /** Which way the pet has room to grow, and so which corner its resize handle is in. */
   | { readonly type: "grow"; readonly side: "left" | "right" }
+  /**
+   * How far right of the window's centre the pet stands, in screen points: 0 unless the window is
+   * wider than the pet (a bubble's room) and was pushed against a screen or dock edge.
+   */
+  | { readonly type: "shift"; readonly x: number }
   | { readonly type: "drag"; readonly active: boolean }
   | { readonly type: "walk"; readonly direction: "left" | "right" | null }
   | { readonly type: "source"; readonly source: PetStatusSource }
@@ -202,7 +207,10 @@ export interface PetBridge {
   readonly dragStart: () => void;
   readonly dragMove: () => void;
   readonly dragEnd: () => void;
-  /** Resizes the window around its bottom center for a bubble or list; null restores its size. */
+  /**
+   * The room a bubble needs above the pet, in screen points (the bubble is never scaled with the
+   * pet): the window grows by its height and is at least as wide; null restores the pet's size.
+   */
   readonly setContentSize: (
     size: { readonly width: number; readonly height: number } | null,
   ) => void;

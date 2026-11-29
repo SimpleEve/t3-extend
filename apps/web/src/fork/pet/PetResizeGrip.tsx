@@ -28,7 +28,7 @@ export function PetResizeGrip({
   /** Which lower corner of the sprite the handle is in. */
   readonly side: "left" | "right";
   /**
-   * Where the pointer pressed: `edge` is how far across the window the sprite's cell ends on the
+   * Where the pointer pressed: `edge` is how far across the pet's frame the sprite's cell ends on the
    * handle's side (0 to 1; it grows with the pet), `offset` how far the pointer is from that edge
    * in the page's units (the handle keeps its size, so this does not grow).
    */
@@ -94,7 +94,11 @@ export function PetResizeGrip({
         dragging.current = event.pointerId;
         const cell = event.currentTarget.parentElement?.getBoundingClientRect();
         const edge = cell === undefined ? event.clientX : side === "right" ? cell.right : cell.left;
-        onStart({ edge: edge / window.innerWidth, offset: event.clientX - edge });
+        // Against the pet's own frame, not the window: a bubble makes the window wider than the pet.
+        const frame = event.currentTarget.closest("[data-pet-frame]")?.getBoundingClientRect();
+        const left = frame?.left ?? 0;
+        const width = frame?.width ?? window.innerWidth;
+        onStart({ edge: (edge - left) / width, offset: event.clientX - edge });
       }}
       onPointerMove={(event) => {
         if (dragging.current !== event.pointerId) return;

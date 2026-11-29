@@ -20,7 +20,7 @@ The rules are the sidebar's own, so the pet never asks for help while the sideba
 
 ## Using it
 
-- **Hover** to see the thread it points at and how many others need you. **Click** to bring T3 Extend forward: straight to that thread if one needs you, otherwise to wherever the app was. Turn this off in settings and a click only makes the pet wave.
+- **Hover** to see the thread a click will open and how many others need you; the bubble keeps its size however big or small the pet is. **Click** to bring T3 Extend forward and jump to a thread that needs you, then click again for the next one, and so on round the list (clicking the bubble does the same). The order is the one in the table above, newest first; it starts again from the top when the thread you last opened is dealt with or something more urgent turns up. With nothing waiting on you, a click opens a working thread, or just brings the app forward when there is none. Turn this off in settings and a click only makes the pet wave.
 - **Double-click** to make it wave. **Drag** to move it; near a screen edge it docks and peeks in. Pressing and holding for a moment, then letting go, does nothing, and dragging, double-clicking, right-clicking and hovering never bring the app forward.
 - **Drag the handle** in the pet's bottom corner to resize it, from 40% to 200%. The handle appears when you rest the pointer on the pet, on the side with room to grow (the right, unless the pet is near or docked to the right edge of the screen); the pet grows and shrinks from its feet, or from the edge it is docked to, and the handle stays under the pointer. The same size is a slider in settings.
 - **Right-click** for the menu: collapse to an orb, hide, switch pet, settings, turn off.

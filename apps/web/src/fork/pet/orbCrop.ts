@@ -61,6 +61,11 @@ function opaqueBounds(
   return right === -1 ? null : { left, top, right: right + 1, bottom: bottom + 1 };
 }
 
+/** The first row of a cell's RGBA pixels the pet covers, or null when the cell is empty. */
+export function opaqueTop(rgba: ArrayLike<number>, width: number, height: number): number | null {
+  return opaqueBounds(rgba, width, 0, height)?.top ?? null;
+}
+
 /** The square to show, from the RGBA pixels of the pet's resting frame (one whole cell). */
 export function orbCropFromPixels(rgba: ArrayLike<number>, width: number, height: number): OrbCrop {
   const whole = opaqueBounds(rgba, width, 0, height);

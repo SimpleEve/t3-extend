@@ -270,7 +270,7 @@ export function PetSettings() {
           id={setting("pet-click").id}
           title={t("Open T3 Extend when the pet is clicked")}
           description={t(
-            "A click brings the app forward, to the thread that needs you if there is one. Off, a click only makes the pet wave.",
+            "A click brings the app forward, to a thread that needs you; click again for the next one. Off, a click only makes the pet wave.",
           )}
           control={
             <Switch
