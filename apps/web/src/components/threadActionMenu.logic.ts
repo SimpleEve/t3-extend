@@ -6,6 +6,7 @@ import { m, type MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
   | "find"
+  | "thread-graph" // fork: thread graph
   | "new-thread-on-branch"
   | "filter-by-project"
   | "turn-into-project"
@@ -127,12 +128,15 @@ export interface ThreadActionMenuState {
   readonly canShareWithGuest?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
+  /** fork: thread graph. Set by menus of the open thread, where the right panel can show it. */
+  readonly canShowThreadGraph?: boolean;
 }
 
 /** Local navigation, read markers, and copying remain available to read-only clients. */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
   return ![
     "find",
+    "thread-graph", // fork: thread graph
     "new-thread-on-branch",
     "project-settings",
     "mark-unread",
@@ -162,6 +166,10 @@ export function buildThreadActionMenuItems(
   const items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canFind
       ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
+      : []),
+    // fork: thread graph
+    ...(state.canShowThreadGraph
+      ? [{ id: "thread-graph" as const, label: resolve(msg("Thread graph")), icon: "network" }]
       : []),
     ...(state.branch
       ? [

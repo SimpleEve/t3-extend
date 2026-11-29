@@ -18,6 +18,8 @@ function deferred<T>() {
 }
 
 const state = vi.hoisted(() => ({
+  threadGraph: false, // fork: thread graph
+  openPanel: vi.fn(),
   granted: new Set<string>(),
   effects: [] as string[],
   completed: deferred<void>(),
@@ -51,6 +53,7 @@ vi.mock("../state/session", () => ({
 vi.mock("../state/entities", () => ({
   readEnvironmentServerConfigLoaded: () => true,
   readEnvironmentSupportsAutoSettleOptOut: () => true,
+  readEnvironmentSupportsThreadGraph: () => state.threadGraph, // fork: thread graph
   readThreadShell: () => ({
     id: "thread",
     environmentId: "secondary",
@@ -64,6 +67,9 @@ vi.mock("../state/entities", () => ({
   useProjects: () => [{ id: "project", environmentId: "secondary" }],
 }));
 vi.mock("../state/environments", () => ({ usePrimaryEnvironmentId: () => "primary" }));
+vi.mock("../rightPanelStore", () => ({
+  useRightPanelStore: { getState: () => ({ open: state.openPanel }) },
+}));
 vi.mock("../state/threads", () => ({ threadEnvironment: { updateMetadata: "metadata" } }));
 vi.mock("../state/use-atom-command", () => ({
   useAtomCommand: () => async () => {
@@ -161,6 +167,7 @@ const createMenu = (options: { readonly onFind?: (threadRef: typeof target) => v
   });
 
 beforeEach(() => {
+  state.threadGraph = false;
   state.granted = new Set(["primary"]);
   state.effects = [];
   state.completed = deferred<void>();
@@ -181,6 +188,21 @@ describe("thread menu permissions", () => {
       expect(state.effects).toEqual([]);
     },
   );
+
+  // fork: thread graph
+  it("opens the thread graph without task permission, only where the server has it", async () => {
+    createMenu().openMenu(position);
+    expect(state.show.mock.calls[0]![0].some((item) => item.id === "thread-graph")).toBe(false);
+    state.threadGraph = true;
+    state.show.mockResolvedValue("thread-graph");
+    state.openPanel.mockReset().mockImplementation(() => recordEffect("panel"));
+    createMenu().openMenu(position);
+    await state.completed.promise;
+    expect(state.openPanel).toHaveBeenCalledExactlyOnceWith(target, "thread-graph");
+    const item = state.show.mock.calls[1]![0].find((entry) => entry.id === "thread-graph");
+    expect(item).toMatchObject({ label: "Thread graph" });
+    expect(item?.disabled).not.toBe(true);
+  });
 
   it("offers find only to a header that can open it, without task permission", async () => {
     createMenu().openMenu(position);

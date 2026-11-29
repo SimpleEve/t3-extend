@@ -28,6 +28,7 @@ import {
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
+import { useRightPanelStore } from "../rightPanelStore"; // fork: thread graph
 import { m } from "../i18n/messages";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { threadEnvironment } from "../state/threads";
@@ -36,6 +37,7 @@ import { readEnvironmentScope } from "../state/session";
 import {
   readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
+  readEnvironmentSupportsThreadGraph, // fork: thread graph
   readThreadShell,
   useProjects,
 } from "../state/entities";
@@ -152,6 +154,7 @@ export function useThreadActionMenu(input: {
       snoozePresets,
       canShareWithGuest,
       canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+      canShowThreadGraph: readEnvironmentSupportsThreadGraph(threadRef.environmentId), // fork: thread graph
     });
     const run = async (action: ThreadActionMenuId) => {
       const api = readLocalApi();
@@ -197,6 +200,9 @@ export function useThreadActionMenu(input: {
       switch (action) {
         case "find":
           onFind?.(threadRef);
+          return;
+        case "thread-graph": // fork: thread graph
+          useRightPanelStore.getState().open(threadRef, "thread-graph");
           return;
         case "project-settings": {
           const project = projects.find(

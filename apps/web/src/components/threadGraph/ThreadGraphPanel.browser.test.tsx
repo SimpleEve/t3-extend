@@ -5,11 +5,13 @@ import { RegistryContext } from "@effect/atom-react";
 import {
   DEFAULT_CLIENT_SETTINGS,
   EnvironmentId,
+  MessageId,
   ProviderDriverKind,
   ThreadId,
   ThreadRelationGraphError,
   type ThreadRelationEdge,
   type ThreadRelationGraph,
+  type ThreadRelationMessagesResult,
   type ThreadRelationNode,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -19,9 +21,12 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
+import { isMessageJumpActivation } from "../../lib/assistantCitationNavigation";
 
 const state = vi.hoisted(() => ({
   graphAtom: null as unknown,
+  messagesAtom: null as unknown,
+  messagesInput: vi.fn(),
   navigate: vi.fn(),
   openLinked: vi.fn(),
   environments: new Map<string, unknown>(),
@@ -33,7 +38,13 @@ vi.mock("@tanstack/react-router", async (original) => ({
   useNavigate: () => state.navigate,
 }));
 vi.mock("../../state/threadRelationGraph", () => ({
-  threadRelationGraphEnvironment: { graph: () => state.graphAtom },
+  threadRelationGraphEnvironment: {
+    graph: () => state.graphAtom,
+    messages: (target: { input: unknown }) => {
+      state.messagesInput(target.input);
+      return state.messagesAtom;
+    },
+  },
 }));
 vi.mock("../../state/entities", () => ({
   readThreadShell: () => null,
@@ -184,6 +195,12 @@ const rowIds = (container: HTMLElement) =>
 const row = (container: HTMLElement, id: string) =>
   container.querySelector<HTMLElement>(`[data-thread-graph-row="${id}"]`)!;
 
+/** Animations that never finish; a one-off hover or toggle transition is fine. */
+const endlessAnimations = (container: HTMLElement) =>
+  container
+    .getAnimations({ subtree: true })
+    .filter((animation) => animation.effect?.getComputedTiming().endTime === Infinity);
+
 it("shows the same tree from any member and highlights the current thread", async () => {
   for (const current of ["a", "b", "impl", "plain"]) {
     await using screen = await render(mount(current).ui);
@@ -223,7 +240,7 @@ it("marks each status with its own static shape and folds ended threads", async 
   await ended.click();
   await expect.poll(() => rowIds(screen.container)).not.toContain("test");
 
-  expect(screen.container.getAnimations({ subtree: true })).toEqual([]);
+  expect(endlessAnimations(screen.container)).toEqual([]);
 });
 
 it("collapses and reopens a branch", async () => {
@@ -381,4 +398,142 @@ it("asks for an update on a server without the thread graph", async () => {
   await using screen = await render(mount("a", { environments: [[LOCAL, older]] }).ui);
   await expect.element(screen.getByText("Thread graph is not available")).toBeVisible();
   expect(screen.container.querySelector("[data-thread-graph-row]")).toBeNull();
+});
+
+/** C sent A two messages, and A sent B eight. */
+const talking: ThreadRelationGraph = {
+  ...graph,
+  edges: [
+    ...graph.edges,
+    edge("message", "c", "a", { count: 2, lastAt: ago(3) }),
+    edge("message", "a", "b", { count: 8, lastAt: ago(2) }),
+  ],
+};
+
+const message = (id: string, preview: string) => ({
+  messageId: MessageId.make(id),
+  threadId: ThreadId.make("a"),
+  senderThreadId: ThreadId.make("c"),
+  createdAt: ago(4),
+  preview,
+});
+
+/** Counts how often the list is read from the server. */
+function stubMessages(result: ThreadRelationMessagesResult) {
+  const reads = { count: 0 };
+  state.messagesInput.mockReset();
+  state.messagesAtom = Atom.make(() => {
+    reads.count += 1;
+    return AsyncResult.success(result);
+  });
+  return reads;
+}
+
+const twoMessages: ThreadRelationMessagesResult = {
+  hasEarlier: false,
+  messages: [
+    message("m1", "Batch two is ready.\nAll checks pass."),
+    message("m2", "Waiting on your decision."),
+  ],
+};
+
+const line = (container: HTMLElement, a: string, b: string) =>
+  container.querySelector<SVGGElement>(`[data-thread-graph-line="${a} ${b}"]`)!;
+
+it("draws the threads that messaged each other, wider for more messages", async () => {
+  await using screen = await render(mount("a", { result: AsyncResult.success(talking) }).ui);
+  await screen.getByRole("button", { name: "Messages", exact: true }).click();
+  await expect
+    .element(
+      screen.getByRole("button", { name: "2 messages between Ship the release and Batch two" }),
+    )
+    .toHaveTextContent("2");
+  await expect
+    .element(
+      screen.getByRole("button", { name: "8 messages between Ship the release and Batch one" }),
+    )
+    .toHaveTextContent("8");
+  const width = (a: string, b: string) =>
+    Number(line(screen.container, a, b).querySelector("path")!.getAttribute("stroke-width"));
+  expect(width("a", "b")).toBeGreaterThan(width("a", "c"));
+  // Threads that sent and received nothing stay out of the drawing.
+  expect(
+    [...screen.container.querySelectorAll("[data-thread-graph-comms-node]")].map((item) =>
+      item.getAttribute("data-thread-graph-comms-node"),
+    ),
+  ).toEqual(["a", "b", "c"]);
+  expect(endlessAnimations(screen.container)).toEqual([]);
+});
+
+it("lists a line's messages and jumps to the one clicked", async () => {
+  const mounted = mount("c", { result: AsyncResult.success(talking) });
+  stubMessages(twoMessages);
+  await using screen = await render(mounted.ui);
+  await screen.getByRole("button", { name: "Messages", exact: true }).click();
+  const count = screen.getByRole("button", {
+    name: "2 messages between Ship the release and Batch two",
+  });
+  await count.click();
+  await expect.element(count).toHaveAttribute("aria-pressed", "true");
+  expect(state.messagesInput).toHaveBeenLastCalledWith({ a: "a", b: "c" });
+  const first = screen.getByRole("button", { name: /Batch two is ready/ });
+  await expect.element(first).toBeVisible();
+  // Sender, recipient and time, then both previewed lines.
+  expect(first.element().textContent).toMatch(
+    /^Batch two.*Ship the release.*\d{1,2}:\d{2}.*Batch two is ready\.\s+All checks pass\.$/s,
+  );
+  await first.click();
+  const [navigation] = state.navigate.mock.calls.at(-1)!;
+  expect(navigation).toMatchObject({
+    to: "/$environmentId/$threadId",
+    params: { environmentId: LOCAL, threadId: "a" },
+  });
+  expect(navigation.hash).toContain("assistant-citation=");
+  expect(isMessageJumpActivation(navigation.state.assistantCitationActivation)).toBe(true);
+
+  await screen.getByRole("button", { name: "Close message list" }).click();
+  await expect.element(first).not.toBeInTheDocument();
+});
+
+it("selects a line by clicking the line itself", async () => {
+  const mounted = mount("a", { result: AsyncResult.success(talking) });
+  stubMessages(twoMessages);
+  await using screen = await render(mounted.ui);
+  await screen.getByRole("button", { name: "Messages", exact: true }).click();
+  await expect.poll(() => line(screen.container, "a", "c")).not.toBeNull();
+  const hit = line(screen.container, "a", "c").querySelectorAll("path")[1]!;
+  hit.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  await expect.element(screen.getByText("Waiting on your decision.")).toBeVisible();
+});
+
+it("reads the list again when a selected pair gets another message", async () => {
+  const mounted = mount("a", { result: AsyncResult.success(talking) });
+  const reads = stubMessages(twoMessages);
+  await using screen = await render(mounted.ui);
+  await screen.getByRole("button", { name: "Messages", exact: true }).click();
+  await screen
+    .getByRole("button", { name: "2 messages between Ship the release and Batch two" })
+    .click();
+  await expect.element(screen.getByText("Waiting on your decision.")).toBeVisible();
+  const before = reads.count;
+  // An unrelated change leaves the list alone.
+  mounted.set({ ...talking, generatedAt: ago(1) });
+  mounted.set({
+    ...talking,
+    edges: talking.edges.map((item) =>
+      item.kind === "message" && item.from === "c" ? { ...item, count: 3, lastAt: ago(0) } : item,
+    ),
+  });
+  await expect
+    .element(
+      screen.getByRole("button", { name: "3 messages between Ship the release and Batch two" }),
+    )
+    .toBeVisible();
+  await expect.poll(() => reads.count).toBe(before + 1);
+});
+
+it("says so when nobody in the tree has sent a message", async () => {
+  await using screen = await render(mount("a").ui);
+  await screen.getByRole("button", { name: "Messages", exact: true }).click();
+  await expect.element(screen.getByText("No messages between these threads yet.")).toBeVisible();
 });

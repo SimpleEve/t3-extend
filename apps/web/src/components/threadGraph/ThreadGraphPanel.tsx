@@ -3,6 +3,7 @@ import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { ScopedThreadRef, ThreadRelationGraph } from "@t3tools/contracts";
 import { inferThreadRoles } from "@t3tools/shared/threadRoles";
 import { useGT } from "gt-react";
+import { useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -10,7 +11,9 @@ import { useEnvironment } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { threadRelationGraphEnvironment } from "../../state/threadRelationGraph";
 import { Button } from "../ui/button";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { buildThreadGraphTree } from "./threadGraph.logic";
+import { ThreadGraphComms } from "./ThreadGraphComms";
 import { ThreadGraphTree } from "./ThreadGraphTree";
 
 function Notice({ title, description }: { title: string; description?: string }) {
@@ -31,26 +34,55 @@ function ThreadGraphView(props: { graph: ThreadRelationGraph; threadRef: ScopedT
   // Node times come from the server, so elapsed time is measured on its clock.
   const nowMs = toServerClock(props.threadRef.environmentId, Date.parse(`${minute}Z`));
   const { graph } = props;
+  const [view, setView] = useState<"tree" | "comms">("tree");
   const tree = buildThreadGraphTree(graph);
   const roles = inferThreadRoles(graph);
   const running = graph.nodes.filter((node) => node.status === "running").length;
   const attention = graph.nodes.filter((node) => node.status === "attention").length;
-  const hasInferred = graph.edges.some((edge) => edge.inferred === true);
+  const hasInferred = view === "tree" && graph.edges.some((edge) => edge.inferred === true);
   return (
     <>
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-2xs text-muted-foreground">
-        <span className="shrink-0">{gt("{count} threads", { count: graph.nodes.length })}</span>
-        {running > 0 ? (
-          <span className="shrink-0">{gt("{count} running", { count: running })}</span>
-        ) : null}
-        {attention > 0 ? (
-          <span className="shrink-0 text-warning">
-            {gt("{count} need you", { count: attention })}
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-2 text-2xs text-muted-foreground">
+        <ToggleGroup
+          aria-label={gt("Thread graph view")}
+          className="shrink-0"
+          variant="segmented"
+          value={[view]}
+          onValueChange={(value) => {
+            const next = value[0];
+            if (next === "tree" || next === "comms") setView(next);
+          }}
+        >
+          <Toggle value="tree">{gt("Tree", { $context: "thread graph view" })}</Toggle>
+          <Toggle value="comms">{gt("Messages", { $context: "thread graph view" })}</Toggle>
+        </ToggleGroup>
+        <span className="ms-auto flex min-w-0 items-center gap-2 overflow-hidden pe-1 whitespace-nowrap">
+          {attention > 0 ? (
+            <span className="text-warning">
+              {gt("{count, plural, one {{count} needs you} other {{count} need you}}", {
+                count: attention,
+              })}
+            </span>
+          ) : null}
+          {running > 0 ? <span>{gt("{count} running", { count: running })}</span> : null}
+          <span className="@max-[22rem]:hidden">
+            {gt("{count, plural, one {{count} thread} other {{count} threads}}", {
+              count: graph.nodes.length,
+            })}
           </span>
-        ) : null}
+        </span>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {tree === null ? null : (
+      {tree === null ? null : view === "comms" ? (
+        <ThreadGraphComms
+          key={graph.rootThreadId}
+          graph={graph}
+          tree={tree}
+          panelRef={props.threadRef}
+          nowMs={nowMs}
+          timestampFormat={timestampFormat}
+        />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <ThreadGraphTree
             key={graph.rootThreadId}
             tree={tree}
@@ -59,13 +91,13 @@ function ThreadGraphView(props: { graph: ThreadRelationGraph; threadRef: ScopedT
             nowMs={nowMs}
             timestampFormat={timestampFormat}
           />
-        )}
-        {graph.nodes.length === 1 ? (
-          <p className="px-4 py-2 text-xs text-muted-foreground">
-            {gt("This thread has not launched other threads, and none launched it.")}
-          </p>
-        ) : null}
-      </div>
+          {graph.nodes.length === 1 ? (
+            <p className="px-4 py-2 text-xs text-muted-foreground">
+              {gt("This thread has not launched other threads, and none launched it.")}
+            </p>
+          ) : null}
+        </div>
+      )}
       {hasInferred || graph.truncated === true ? (
         <div className="flex shrink-0 flex-col gap-1 border-t px-3 py-1.5 text-2xs text-muted-foreground">
           {hasInferred ? (

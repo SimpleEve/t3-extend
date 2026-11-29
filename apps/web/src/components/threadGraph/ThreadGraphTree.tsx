@@ -30,18 +30,41 @@ const ROW_INSET_PX = 4;
 
 const rowPadding = (depth: number) => ({ paddingInlineStart: ROW_INSET_PX + depth * INDENT_PX });
 
-/** The elbow from a parent to its child; dashed where the link was guessed. */
-function Connector({ depth, inferred }: { depth: number; inferred: boolean }) {
+const guideStart = (level: number) => ROW_INSET_PX + (level - 1) * INDENT_PX + 8;
+
+/** The lines that join rows to their parents. A guessed link has a dashed elbow. */
+function Guides({ row }: { row: ThreadGraphRow }) {
+  const elbow = row.type !== "model" && row.depth > 0;
+  const inferred = row.type === "thread" && row.branch.inferred;
   return (
-    <span
-      aria-hidden
-      data-thread-graph-link={inferred ? "inferred" : "recorded"}
-      className={cn(
-        "pointer-events-none absolute top-0 h-1/2 w-2 rounded-bl-sm border-b border-s",
-        inferred ? "border-dashed border-muted-foreground/60" : "border-border",
-      )}
-      style={{ insetInlineStart: ROW_INSET_PX + (depth - 1) * INDENT_PX + 8 }}
-    />
+    <>
+      {row.trunks.map((level) => (
+        <span
+          key={level}
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 border-s border-border"
+          style={{ insetInlineStart: guideStart(level) }}
+        />
+      ))}
+      {elbow ? (
+        <span
+          aria-hidden
+          data-thread-graph-link={inferred ? "inferred" : "recorded"}
+          className={cn(
+            "pointer-events-none absolute top-0 h-1/2 w-2 rounded-bl-sm border-s border-b",
+            inferred ? "border-dashed border-muted-foreground/60" : "border-border",
+          )}
+          style={{ insetInlineStart: guideStart(row.depth) }}
+        />
+      ) : null}
+      {elbow && row.continues ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 bottom-0 border-s border-border"
+          style={{ insetInlineStart: guideStart(row.depth) }}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -74,7 +97,7 @@ function ThreadRow(props: {
       )}
       style={rowPadding(row.depth)}
     >
-      {row.depth > 0 ? <Connector depth={row.depth} inferred={inferred} /> : null}
+      <Guides row={row} />
       {row.expanded === null ? (
         <span className="w-4 shrink-0" />
       ) : (
@@ -122,7 +145,7 @@ function ThreadRow(props: {
           </span>
           <span
             className={cn(
-              "min-w-0 flex-1 truncate text-xs",
+              "min-w-24 flex-1 truncate text-xs",
               current ? "font-medium text-foreground" : "text-foreground/90",
               !current && isEndedThreadStatus(node.status) && "text-muted-foreground",
             )}
@@ -135,7 +158,7 @@ function ThreadRow(props: {
             </span>
           )}
           {row.showModel && node.model !== null ? (
-            <span className="max-w-28 shrink truncate text-2xs text-muted-foreground/70 @max-[22rem]:max-w-16">
+            <span className="max-w-28 min-w-0 shrink truncate text-2xs text-muted-foreground/70 @max-[22rem]:hidden">
               {node.model}
             </span>
           ) : null}
@@ -217,9 +240,10 @@ export function ThreadGraphTree(props: {
             <li
               key={`model:${row.parentId}`}
               role="presentation"
-              className="flex h-6 items-center pe-2 text-2xs text-muted-foreground/80"
+              className="relative flex h-6 items-center pe-2 text-2xs text-muted-foreground/80"
               style={rowPadding(row.depth)}
             >
+              <Guides row={row} />
               <span className="truncate ps-5">
                 {gt("{count} threads, all on {model}", { count: row.count, model: row.model })}
               </span>
@@ -231,9 +255,10 @@ export function ThreadGraphTree(props: {
             <li
               key={`ended:${row.parentId}`}
               role="presentation"
-              className="flex h-7 items-center pe-2"
+              className="relative flex h-7 items-center pe-2"
               style={rowPadding(row.depth)}
             >
+              <Guides row={row} />
               <button
                 type="button"
                 aria-expanded={row.open}

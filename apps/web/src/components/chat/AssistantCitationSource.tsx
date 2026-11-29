@@ -7,6 +7,7 @@ import {
   type AssistantCitationSourceAnchor,
 } from "~/lib/assistantTextSelection";
 import { m } from "~/i18n/messages";
+import { isMessageJumpActivation } from "~/lib/assistantCitationNavigation"; // fork: thread graph
 import { toastManager } from "../ui/toast";
 import { observeResize } from "~/lib/observeResize";
 
@@ -214,7 +215,8 @@ function observeAssistantCitationSource({
       ) {
         root.focus({ preventScroll: true });
       }
-      if (!range) {
+      // fork: thread graph. A message jump has no saved quote to report missing.
+      if (!range && !isMessageJumpActivation(request.key)) {
         toastManager.add({
           type: "warning",
           title: m(msg("The quoted text has changed")),

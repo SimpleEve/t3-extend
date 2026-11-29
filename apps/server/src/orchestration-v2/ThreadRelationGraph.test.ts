@@ -534,27 +534,25 @@ it.effect("holds a 200-thread tree in a bounded snapshot and a small delta", () 
   }).pipe(Effect.provide(makeLayer("thread-relation-graph-scale"))),
 );
 
-it.effect("ignores the events that stream while a turn runs", () =>
-  Effect.gen(function* () {
-    const members = new Set<string>([A]);
-    const event = (type: string, threadId: ThreadId, payload: unknown) =>
-      ({ sequence: 1, event: { type, threadId, payload } }) as never;
-    const changes = (type: string, threadId: ThreadId, payload: unknown) =>
-      ThreadRelationGraph.changesThreadRelationGraph(event(type, threadId, payload), members);
-    assert.isFalse(changes("message.updated", A, { role: "assistant", streaming: true }));
-    assert.isFalse(changes("turn-item.updated", A, { type: "command_execution" }));
-    assert.isFalse(changes("node.updated", A, {}));
-    assert.isFalse(changes("thread.visit-recorded", A, {}));
-    assert.isFalse(changes("run.updated", B, {}));
-    assert.isTrue(changes("run.updated", A, {}));
-    assert.isTrue(changes("subagent.updated", A, {}));
-    // A thread joins as soon as it is created, so its own events are heard before the next read.
-    assert.isTrue(
-      changes("thread.created", B, {
-        lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: B },
-        launchedBy: { threadId: A },
-      }),
-    );
-    assert.isTrue(changes("run.updated", B, {}));
-  }),
-);
+it("ignores the events that stream while a turn runs", () => {
+  const members = new Set<string>([A]);
+  const event = (type: string, threadId: ThreadId, payload: unknown) =>
+    ({ sequence: 1, event: { type, threadId, payload } }) as never;
+  const changes = (type: string, threadId: ThreadId, payload: unknown) =>
+    ThreadRelationGraph.changesThreadRelationGraph(event(type, threadId, payload), members);
+  assert.isFalse(changes("message.updated", A, { role: "assistant", streaming: true }));
+  assert.isFalse(changes("turn-item.updated", A, { type: "command_execution" }));
+  assert.isFalse(changes("node.updated", A, {}));
+  assert.isFalse(changes("thread.visit-recorded", A, {}));
+  assert.isFalse(changes("run.updated", B, {}));
+  assert.isTrue(changes("run.updated", A, {}));
+  assert.isTrue(changes("subagent.updated", A, {}));
+  // A thread joins as soon as it is created, so its own events are heard before the next read.
+  assert.isTrue(
+    changes("thread.created", B, {
+      lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: B },
+      launchedBy: { threadId: A },
+    }),
+  );
+  assert.isTrue(changes("run.updated", B, {}));
+});

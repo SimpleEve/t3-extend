@@ -86,6 +86,20 @@ export function assistantCitationNavigation(
   };
 }
 
+// fork: thread graph
+const MESSAGE_JUMP_PREFIX = "message-jump:";
+
+/** A jump to a whole message: its quote is only a hint, so a miss is not worth reporting. */
+export function messageJumpNavigation(citation: AssistantCitation, sourceThread: SourceThread) {
+  return {
+    ...assistantCitationRoute(citation, sourceThread),
+    state: { assistantCitationActivation: `${MESSAGE_JUMP_PREFIX}${randomUUID()}` },
+  };
+}
+
+export const isMessageJumpActivation = (activation: string) =>
+  activation.startsWith(MESSAGE_JUMP_PREFIX);
+
 /**
  * Reveals the location's side chat quote in its tab on `parentThreadId`, moving off the side
  * chat's own route. Links, reloads and late-loading shells all land here, not only clicks.

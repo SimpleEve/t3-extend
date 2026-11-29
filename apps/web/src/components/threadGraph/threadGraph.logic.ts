@@ -91,7 +91,7 @@ function sharedChildModel(children: ReadonlyArray<ThreadGraphTreeNode>): string 
     : null;
 }
 
-export type ThreadGraphRow =
+type ThreadGraphRowContent =
   | {
       readonly type: "thread";
       readonly depth: number;
@@ -117,6 +117,37 @@ export type ThreadGraphRow =
       readonly open: boolean;
     };
 
+/** The vertical lines a row draws. Level n joins the rows at depth n to their parent. */
+interface ThreadGraphGuides {
+  /** Levels whose line runs through the whole row. */
+  readonly trunks: ReadonlyArray<number>;
+  /** The row's own line goes on below it, to a later sibling. */
+  readonly continues: boolean;
+}
+
+export type ThreadGraphRow = ThreadGraphRowContent & ThreadGraphGuides;
+
+/** Read bottom up: a level has a line wherever a row of that depth is still to come. */
+function withGuides(rows: ReadonlyArray<ThreadGraphRowContent>): ReadonlyArray<ThreadGraphRow> {
+  const pending = new Set<number>();
+  return rows
+    .toReversed()
+    .map((row): ThreadGraphRow => {
+      // A model header sits between a parent and its children, without a branch of its own.
+      const header = row.type === "model";
+      const trunks = [...pending]
+        .filter((level) => level > 0 && (header ? level <= row.depth : level < row.depth))
+        .toSorted((left, right) => left - right);
+      const continues = !header && pending.has(row.depth);
+      if (!header) {
+        for (const level of pending) if (level > row.depth) pending.delete(level);
+        pending.add(row.depth);
+      }
+      return { ...row, trunks, continues };
+    })
+    .toReversed();
+}
+
 /** Levels open until the user says otherwise: the root and its children show theirs. */
 const DEFAULT_OPEN_DEPTH = 2;
 
@@ -131,7 +162,7 @@ export function threadGraphRows(input: {
   readonly endedOverrides: ReadonlyMap<ThreadId, boolean>;
 }): ReadonlyArray<ThreadGraphRow> {
   const ancestors = threadGraphAncestors(input.tree, input.currentThreadId);
-  const rows: Array<ThreadGraphRow> = [];
+  const rows: Array<ThreadGraphRowContent> = [];
   const visit = (branch: ThreadGraphTreeNode, depth: number, showModel: boolean) => {
     const id = branch.node.threadId;
     const expanded =
@@ -173,7 +204,7 @@ export function threadGraphRows(input: {
     }
   };
   visit(input.tree, 0, true);
-  return rows;
+  return withGuides(rows);
 }
 
 /**
@@ -195,3 +226,181 @@ export function splitElapsed(elapsedMs: number) {
   const hours = Math.floor(minutes / 60);
   return { days: Math.floor(hours / 24), hours: hours % 24, minutes: minutes % 60 };
 }
+
+/** The messages between two threads, both directions, drawn as one line. */
+export interface ThreadMessagePair {
+  readonly a: ThreadId;
+  readonly b: ThreadId;
+  readonly count: number;
+  readonly lastAt: number;
+}
+
+export const threadPairKey = (pair: Pick<ThreadMessagePair, "a" | "b">) => `${pair.a}\n${pair.b}`;
+
+export function threadMessagePairs(
+  graph: Pick<ThreadRelationGraph, "edges">,
+): ReadonlyArray<ThreadMessagePair> {
+  const pairs = new Map<string, ThreadMessagePair>();
+  for (const edge of graph.edges) {
+    if (edge.kind !== "message") continue;
+    const [a, b] = edge.from < edge.to ? [edge.from, edge.to] : [edge.to, edge.from];
+    const key = threadPairKey({ a, b });
+    const pair = pairs.get(key);
+    pairs.set(key, {
+      a,
+      b,
+      count: (pair?.count ?? 0) + (edge.count ?? 1),
+      lastAt: Math.max(
+        pair?.lastAt ?? 0,
+        edge.lastAt === undefined ? 0 : DateTime.toEpochMillis(edge.lastAt),
+      ),
+    });
+  }
+  return [...pairs.values()].toSorted(
+    (left, right) => right.count - left.count || right.lastAt - left.lastAt,
+  );
+}
+
+export const COMMS_NODE_HEIGHT = 28;
+const COMMS_NODE_MAX_WIDTH = 144;
+const COMMS_NODE_MIN_WIDTH = 92;
+const COMMS_COLUMN_GAP = 12;
+/** Room between two lines of one level, and the wider gap that separates levels. */
+const COMMS_WRAP_GAP = 28;
+const COMMS_LEVEL_GAP = 56;
+const COMMS_PADDING = 12;
+/** How far a line between two threads on one line of the layout bows below them. */
+const COMMS_SIDE_BOW = 30;
+
+export interface ThreadCommsBox {
+  readonly threadId: ThreadId;
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface ThreadCommsLayout {
+  readonly width: number;
+  readonly height: number;
+  readonly nodeWidth: number;
+  readonly boxes: ReadonlyArray<ThreadCommsBox>;
+}
+
+/**
+ * A fixed layout, computed once per graph and width: threads that messaged someone, one band
+ * per tree level, in tree order so children sit near their parents. A full band wraps.
+ */
+export function layoutThreadComms(
+  tree: ThreadGraphTreeNode,
+  pairs: ReadonlyArray<ThreadMessagePair>,
+  availableWidth: number,
+): ThreadCommsLayout {
+  const talking = new Set(pairs.flatMap((pair) => [pair.a, pair.b]));
+  const levels: Array<Array<ThreadId>> = [];
+  const walk = (branch: ThreadGraphTreeNode, depth: number) => {
+    if (talking.has(branch.node.threadId)) (levels[depth] ??= []).push(branch.node.threadId);
+    for (const child of branch.children) walk(child, depth + 1);
+  };
+  walk(tree, 0);
+  const bands = levels.filter((level) => level !== undefined);
+  const inner = Math.max(availableWidth - COMMS_PADDING * 2, COMMS_NODE_MIN_WIDTH);
+  const widest = Math.max(1, ...bands.map((band) => band.length));
+  const columns = Math.max(
+    1,
+    Math.min(
+      widest,
+      Math.floor((inner + COMMS_COLUMN_GAP) / (COMMS_NODE_MIN_WIDTH + COMMS_COLUMN_GAP)),
+    ),
+  );
+  const nodeWidth = Math.min(
+    COMMS_NODE_MAX_WIDTH,
+    (inner - COMMS_COLUMN_GAP * (columns - 1)) / columns,
+  );
+  const width = Math.max(availableWidth, nodeWidth + COMMS_PADDING * 2);
+  const boxes: Array<ThreadCommsBox> = [];
+  let y = COMMS_PADDING;
+  for (const [bandIndex, band] of bands.entries()) {
+    for (let start = 0; start < band.length; start += columns) {
+      const line = band.slice(start, start + columns);
+      const lineWidth = line.length * nodeWidth + (line.length - 1) * COMMS_COLUMN_GAP;
+      const left = (width - lineWidth) / 2;
+      for (const [index, threadId] of line.entries()) {
+        boxes.push({ threadId, x: left + index * (nodeWidth + COMMS_COLUMN_GAP), y });
+      }
+      const wraps = start + columns < band.length;
+      y +=
+        COMMS_NODE_HEIGHT +
+        (wraps ? COMMS_WRAP_GAP : bandIndex < bands.length - 1 ? COMMS_LEVEL_GAP : 0);
+    }
+  }
+  return { width, height: y + COMMS_SIDE_BOW + COMMS_PADDING, nodeWidth, boxes };
+}
+
+/**
+ * A curve between two boxes. Boxes on one line connect under their bottom edges; the others
+ * from the upper box's bottom to the lower box's top.
+ */
+function threadCommsCurve(from: ThreadCommsBox, to: ThreadCommsBox, nodeWidth: number) {
+  const [upper, lower] = from.y <= to.y ? [from, to] : [to, from];
+  const x1 = upper.x + nodeWidth / 2;
+  const x2 = lower.x + nodeWidth / 2;
+  const sideBySide = upper.y === lower.y;
+  const y1 = upper.y + COMMS_NODE_HEIGHT;
+  const y2 = sideBySide ? y1 : lower.y;
+  const bend = sideBySide ? COMMS_SIDE_BOW : (y2 - y1) / 2;
+  const c1 = { x: x1, y: y1 + bend };
+  const c2 = { x: x2, y: sideBySide ? y2 + bend : y2 - bend };
+  const pointAt = (t: number) => {
+    const s = 1 - t;
+    const mix = (a: number, b: number, c: number, d: number) =>
+      s * s * s * a + 3 * s * s * t * b + 3 * s * t * t * c + t * t * t * d;
+    return { x: mix(x1, c1.x, c2.x, x2), y: mix(y1, c1.y, c2.y, y2) };
+  };
+  return { path: `M ${x1} ${y1} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${x2} ${y2}`, pointAt };
+}
+
+/** Where along its line a count may sit, best first. */
+const COMMS_LABEL_STOPS = [0.5, 0.35, 0.65, 0.22, 0.78];
+const COMMS_LABEL_WIDTH = 28;
+const COMMS_LABEL_HEIGHT = 20;
+
+export interface ThreadCommsLine {
+  readonly pair: ThreadMessagePair;
+  readonly path: string;
+  readonly label: { readonly x: number; readonly y: number };
+}
+
+/** One line per pair, with each count slid along its line until it clears the earlier ones. */
+export function drawThreadCommsLines(
+  layout: ThreadCommsLayout,
+  pairs: ReadonlyArray<ThreadMessagePair>,
+): ReadonlyArray<ThreadCommsLine> {
+  const boxes = new Map(layout.boxes.map((box) => [box.threadId, box]));
+  const lines: Array<ThreadCommsLine> = [];
+  for (const pair of pairs) {
+    const from = boxes.get(pair.a);
+    const to = boxes.get(pair.b);
+    if (from === undefined || to === undefined) continue;
+    const curve = threadCommsCurve(from, to, layout.nodeWidth);
+    const clear = (point: { readonly x: number; readonly y: number }) =>
+      lines.every(
+        (line) =>
+          Math.abs(line.label.x - point.x) >= COMMS_LABEL_WIDTH ||
+          Math.abs(line.label.y - point.y) >= COMMS_LABEL_HEIGHT,
+      ) &&
+      layout.boxes.every(
+        (box) =>
+          Math.abs(box.x + layout.nodeWidth / 2 - point.x) >=
+            (layout.nodeWidth + COMMS_LABEL_WIDTH / 2) / 2 ||
+          Math.abs(box.y + COMMS_NODE_HEIGHT / 2 - point.y) >=
+            (COMMS_NODE_HEIGHT + COMMS_LABEL_HEIGHT / 2) / 2,
+      );
+    const label =
+      COMMS_LABEL_STOPS.map(curve.pointAt).find(clear) ?? curve.pointAt(COMMS_LABEL_STOPS[0]!);
+    lines.push({ pair, path: curve.path, label });
+  }
+  return lines;
+}
+
+/** Doubling the messages widens the line by the same step, up to a limit. */
+export const threadCommsStrokeWidth = (count: number) =>
+  Math.min(6, 1 + Math.log2(Math.max(1, count)));
