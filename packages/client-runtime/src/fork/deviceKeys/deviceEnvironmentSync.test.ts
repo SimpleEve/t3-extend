@@ -150,6 +150,7 @@ describe("device environment sync", () => {
           environmentId: "environment-mac",
           deviceId: "mac",
           url: "https://mac.t3.example.test",
+          label: "Mac",
         },
       ]);
       const [registration] = yield* Ref.get(rig.registrations);
@@ -215,6 +216,30 @@ describe("device environment sync", () => {
       expect((yield* rig.managed).map((entry) => entry.environmentId)).toEqual(["environment-new"]);
       expect(yield* Ref.get(rig.removed)).toEqual(["environment-mac"]);
       expect(yield* Ref.get(rig.forgotten)).toEqual(["environment-mac"]);
+    }),
+  );
+
+  it.effect("carries a renamed computer's new name to the saved environment", () =>
+    Effect.gen(function* () {
+      const rig = yield* makeRig();
+      const mac = computer({ deviceId: "mac", name: "Mac", environmentId: env("environment-mac") });
+      yield* rig.run(view([mac]));
+      yield* rig.run(view([{ ...mac, name: "Studio Mac" }]));
+      expect((yield* rig.managed).map((entry) => entry.label)).toEqual(["Studio Mac"]);
+      const saved = yield* Ref.get(rig.registrations);
+      expect(saved).toHaveLength(2);
+      expect(saved[1]).toMatchObject({
+        target: { label: "Studio Mac", environmentId: "environment-mac" },
+        profile: { label: "Studio Mac", authorization: "t3x-device" },
+      });
+      // Same environment, so nothing is dropped or signed out, and no credential stays behind.
+      expect(yield* Ref.get(rig.removed)).toEqual([]);
+      expect(yield* Ref.get(rig.forgotten)).toEqual([]);
+      expect([...rig.credentials.keys()]).toEqual([]);
+
+      // The same name again changes nothing.
+      yield* rig.run(view([{ ...mac, name: "Studio Mac" }]));
+      expect(yield* Ref.get(rig.registrations)).toHaveLength(2);
     }),
   );
 

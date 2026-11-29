@@ -101,7 +101,14 @@ export const reconcileDeviceEnvironments = Effect.fn("deviceKeys.reconcileEnviro
   for (const [deviceId, next] of wanted) {
     const connectionId = deviceConnectionId(deviceId);
     const existing = byDevice.get(deviceId);
-    if (existing?.environmentId === next.environmentId && existing.url === next.url) continue;
+    // A new name saves the same way a new address does: register again, then drop the credential.
+    if (
+      existing?.environmentId === next.environmentId &&
+      existing.url === next.url &&
+      existing.label === next.name
+    ) {
+      continue;
+    }
     yield* registry
       .register(
         new BearerConnectionRegistration({

@@ -97,6 +97,8 @@ export interface ManagedDeviceEnvironment {
   readonly environmentId: EnvironmentId;
   readonly deviceId: string;
   readonly url: string;
+  /** The name saved with the environment, which a rename in the registry has to reach. */
+  readonly label: string;
 }
 
 /** The one rule for "this saved environment belongs to the device sync"; nothing else persists an index. */
@@ -117,6 +119,7 @@ export const managedDeviceEnvironment = (
     environmentId: entry.target.environmentId,
     deviceId: profile.connectionId.slice(DEVICE_CONNECTION_PREFIX.length),
     url: profile.httpBaseUrl,
+    label: entry.target.label,
   };
 };
 
