@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { orbCropFromPixels, orbDrawRects } from "./orbCrop.ts";
+import { opaqueTop, orbCropFromPixels, orbDrawRects } from "./orbCrop.ts";
 
 const W = 192;
 const H = 208;
@@ -112,5 +112,24 @@ describe("orbDrawRects", () => {
 
   it("has nothing to draw for a crop wholly outside the cell", () => {
     expect(orbDrawRects({ x: 300, y: 0, size: 50 }, { width: W, height: H }, 50)).toBeNull();
+  });
+});
+
+describe("opaqueTop", () => {
+  it("is the first row the pet covers, ignoring nearly clear pixels", () => {
+    expect(
+      opaqueTop(
+        cell([
+          { x: 10, y: 5, w: 4, h: 4, alpha: 20 },
+          { x: 60, y: 34, w: 40, h: 100 },
+        ]),
+        W,
+        H,
+      ),
+    ).toBe(34);
+  });
+
+  it("is null for an empty cell", () => {
+    expect(opaqueTop(cell([]), W, H)).toBeNull();
   });
 });

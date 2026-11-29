@@ -20,7 +20,12 @@ import {
   type PetStatusUpdate,
   type PetThreadEntry,
 } from "@t3tools/shared/petStatus";
-import { petPageZoom, type PetOrbCorner, type PetShownMode } from "@t3tools/shared/petWindow";
+import {
+  petPageZoom,
+  petWindowSize,
+  type PetOrbCorner,
+  type PetShownMode,
+} from "@t3tools/shared/petWindow";
 import {
   lazy,
   Suspense,
@@ -35,9 +40,10 @@ import {
 import { useT } from "~/hooks/useT";
 import { cn } from "~/lib/utils";
 import { observeResize } from "~/lib/observeResize";
-import { orbCropFromPixels, orbDrawRects } from "./orbCrop";
+import { opaqueTop, orbCropFromPixels, orbDrawRects } from "./orbCrop";
 import { OrbLife } from "./orbLife";
 import { PetAnimator } from "./petAnimator";
+import { petCycleAdvance, petCycleList, petCycleNext, type PetCycleCursor } from "./petCycle";
 import { PetResizeGrip } from "./PetResizeGrip";
 import { usePetPointer, type PetPointerPoint } from "./usePetPointer";
 
@@ -49,6 +55,8 @@ const BUBBLE_WIDTH = 208;
 const LIST_WIDTH = 236;
 const LIST_MAX_HEIGHT = 260;
 const BUBBLE_GAP = 6;
+/** Where the badge's top sits in the pet's cell (`top-5`), so a bubble never covers it. */
+const BADGE_TOP = 20;
 const OPAQUE_ALPHA = 24;
 /** An open orb list closes this long after the pointer leaves its window. */
 const LIST_CLOSE_DELAY_MS = 1_500;
@@ -136,12 +144,16 @@ function PetBadge({
 }
 
 function Bubble({
-  status,
+  entry,
+  others,
   onOpen,
   bubbleRef,
   spacing = "mb-1.5",
 }: {
-  readonly status: PetStatus;
+  /** The thread a click on the bubble opens. */
+  readonly entry: PetThreadEntry;
+  /** How many other threads need a look, as the status counts them. */
+  readonly others: number;
   readonly onOpen: (entry: PetThreadEntry) => void;
   readonly bubbleRef: React.Ref<HTMLButtonElement>;
   /** The gap on the side that faces the pet or orb. */
@@ -149,24 +161,22 @@ function Bubble({
 }) {
   const t = useT();
   const labels = useCategoryLabels();
-  const top = status.top;
-  if (top === null) return null;
   return (
     <button
       ref={bubbleRef}
       type="button"
       data-pet-hit=""
-      onClick={() => onOpen(top)}
+      onClick={() => onOpen(entry)}
       style={{ width: BUBBLE_WIDTH }}
       className={cn(
         spacing,
         "cursor-pointer rounded-xl border border-border bg-popover px-3 py-2 text-left text-popover-foreground shadow-lg",
       )}
     >
-      <span className="line-clamp-2 block text-sm font-medium leading-snug">{top.title}</span>
+      <span className="line-clamp-2 block text-sm font-medium leading-snug">{entry.title}</span>
       <span className="mt-1 block text-xs text-muted-foreground">
-        {labels[top.category]}
-        {status.others > 0 ? ` · ${t("and {count} more", { count: status.others })}` : ""}
+        {labels[entry.category]}
+        {others > 0 ? ` · ${t("and {count} more", { count: others })}` : ""}
       </span>
     </button>
   );
@@ -219,13 +229,12 @@ export function UndoInheritedZoom({
   );
 }
 
-/** Reports the window's size when a bubble or list makes it larger than the pet. */
-function useContentSize(
-  bridge: PetBridge,
-  base: { readonly width: number; readonly height: number },
-  element: HTMLElement | null,
-  width: number,
-) {
+/**
+ * Reports the room a bubble needs above the pet, in screen points. The bubble is never scaled
+ * with the pet: it sits a fixed gap above the pet's head, reaching down into the clear space at
+ * the top of the pet's frame (`overlap`), and the window grows only by what does not fit there.
+ */
+function useBubbleRoom(bridge: PetBridge, element: HTMLElement | null, overlap: number) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the window's real size is outside the page, so the page reports what it needs
   useEffect(() => {
     if (element === null) {
@@ -234,8 +243,8 @@ function useContentSize(
     }
     const report = () =>
       bridge.setContentSize({
-        width: Math.max(base.width, width),
-        height: base.height + element.offsetHeight + BUBBLE_GAP,
+        width: BUBBLE_WIDTH + 16,
+        height: Math.max(0, element.offsetHeight + BUBBLE_GAP - overlap),
       });
     report();
     const stop = observeResize(element, report);
@@ -243,7 +252,7 @@ function useContentSize(
       stop();
       bridge.setContentSize(null);
     };
-  }, [bridge, base, element, width]);
+  }, [bridge, element, overlap]);
 }
 
 /**
@@ -302,6 +311,8 @@ interface WindowState {
   readonly scale: number;
   /** Which lower corner of the pet its resize handle is in: the side with room to grow. */
   readonly growSide: "left" | "right";
+  /** How far right of the window's centre the pet stands, in screen points. */
+  readonly shift: number;
 }
 
 function reduceWindowState(state: WindowState, event: PetWindowEvent): WindowState {
@@ -322,6 +333,8 @@ function reduceWindowState(state: WindowState, event: PetWindowEvent): WindowSta
       return event.scale === state.scale ? state : { ...state, scale: event.scale };
     case "grow":
       return event.side === state.growSide ? state : { ...state, growSide: event.side };
+    case "shift":
+      return event.x === state.shift ? state : { ...state, shift: event.x };
     case "drag":
       return { ...state, dragging: event.active };
     case "walk":
@@ -354,6 +367,7 @@ export function PetWindowApp({
     orbCorner: init.orbCorner,
     scale: init.scale,
     growSide: "right",
+    shift: 0,
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop process pushes window events over IPC
   useEffect(
@@ -413,6 +427,8 @@ function PetStage({ bridge, status, update, state }: StageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [animator, setAnimator] = useState<PetAnimator | null>(null);
   const [bubbleElement, setBubbleElement] = useState<HTMLElement | null>(null);
+  /** The top of the pet's head in its cell, measured once per pack on the resting frame. */
+  const [headTop, setHeadTop] = useState<number | null>(null);
   const reducedMotion = useSyncExternalStore(subscribeReducedMotion, readReducedMotion);
   const sheetUrl = useObjectUrl(pack.spritesheet, mimeOf(pack.manifest.atlas.image));
   const [cellWidth, cellHeight] = pack.manifest.atlas.cell;
@@ -453,6 +469,31 @@ function PetStage({ bridge, status, update, state }: StageProps) {
         resolvePetStates(pack.manifest),
       );
       setAnimator(next);
+      const measure = document.createElement("canvas");
+      measure.width = cellWidth;
+      measure.height = cellHeight;
+      const measureContext = measure.getContext("2d", { willReadFrequently: true });
+      if (measureContext !== null) {
+        const { row } = resolvePetStates(pack.manifest).idle;
+        measureContext.drawImage(
+          image,
+          0,
+          row * cellHeight,
+          cellWidth,
+          cellHeight,
+          0,
+          0,
+          cellWidth,
+          cellHeight,
+        );
+        setHeadTop(
+          opaqueTop(
+            measureContext.getImageData(0, 0, cellWidth, cellHeight).data,
+            cellWidth,
+            cellHeight,
+          ),
+        );
+      }
     };
     image.src = sheetUrl;
     return () => {
@@ -520,44 +561,72 @@ function PetStage({ bridge, status, update, state }: StageProps) {
     );
   };
 
-  const openTop = () => {
+  // A click, or one on the bubble, opens the thread the bubble shows and moves on to the next.
+  const cycle = petCycleList(status);
+  const [cursor, setCursor] = useState<PetCycleCursor | null>(null);
+  const next = petCycleNext(cycle, cursor);
+  const openNext = () => {
+    if (next === null) {
+      bridge.openApp();
+      return;
+    }
+    bridge.openThread(next);
+    setCursor(petCycleAdvance(cycle, next));
+  };
+  const onClick = () => {
     if (!state.settings.openAppOnClick) animator?.react(resolvePetReaction(pack.manifest, "click"));
-    else if (status.top !== null) bridge.openThread(status.top);
-    else bridge.openApp();
+    else openNext();
   };
   const pointer = usePetPointer({
     bridge,
     isHit,
     isNear,
-    onClick: openTop,
+    onClick,
     onDoubleClick: () => animator?.react(resolvePetReaction(pack.manifest, "doubleClick")),
     onAttention: () => animator?.wake(),
   });
 
   const [resizing, setResizing] = useState(false);
-  const showBubble = pointer.hovering && status.top !== null && !state.dragging && !resizing;
-  useContentSize(bridge, PET_WINDOW_SIZE, showBubble ? bubbleElement : null, BUBBLE_WIDTH + 16);
-  // The window is the design canvas times the pet's zoom, so the page draws the canvas that much
-  // bigger itself. The window's zoom is not ours to set: it is shared with the main window.
+  const showBubble = pointer.hovering && next !== null && !state.dragging && !resizing;
+  // The page draws the pet's design canvas `zoom` times bigger itself, so the pet's frame is the
+  // size of the pet on screen. The bubble keeps its own size at any scale.
+  // The window's zoom is not ours to set: it is shared with the main window.
   const zoom = petPageZoom("pet", state.scale);
+  const frame = petWindowSize("pet", state.scale);
+  // The clear space above the pet (or its badge) grows with the pet; the bubble reaches into it.
+  const petTop = Math.min(headTop ?? BADGE_TOP, BADGE_TOP);
+  const overlap = Math.max(0, (PET_WINDOW_SIZE.height - cellHeight + petTop) * zoom);
+  useBubbleRoom(bridge, showBubble ? bubbleElement : null, overlap);
 
   return (
-    <div className="flex h-full w-full items-end justify-center overflow-hidden">
+    <div
+      className="flex h-full w-full select-none flex-col items-center justify-end overflow-hidden"
+      {...pointer.handlers}
+    >
+      {showBubble && next !== null ? (
+        <div className="relative z-10" style={{ marginBottom: BUBBLE_GAP - overlap }}>
+          <Bubble
+            entry={next}
+            others={status.others}
+            onOpen={openNext}
+            bubbleRef={setBubbleElement}
+            spacing=""
+          />
+        </div>
+      ) : null}
       <div
-        className="flex shrink-0 select-none flex-col items-center justify-end"
-        style={{
-          width: PET_WINDOW_SIZE.width,
-          transform: `scale(${zoom})`,
-          transformOrigin: "50% 100%",
-        }}
-        {...pointer.handlers}
+        data-pet-frame=""
+        className="relative flex shrink-0 items-end justify-center"
+        style={{ width: frame.width, height: frame.height, left: state.shift }}
       >
-        {showBubble ? (
-          <Bubble status={status} onOpen={bridge.openThread} bubbleRef={setBubbleElement} />
-        ) : null}
         <div
-          className="flex items-end justify-center"
-          style={{ width: PET_WINDOW_SIZE.width, height: PET_WINDOW_SIZE.height }}
+          className="flex shrink-0 items-end justify-center"
+          style={{
+            width: PET_WINDOW_SIZE.width,
+            height: PET_WINDOW_SIZE.height,
+            transform: `scale(${zoom})`,
+            transformOrigin: "50% 100%",
+          }}
         >
           <div className="relative" style={{ width: cellWidth, height: cellHeight }}>
             <canvas
@@ -916,7 +985,8 @@ function PetOrb({ bridge, status, state }: StageProps) {
     },
   };
 
-  const showBubble = pointer.hovering && !listOpen && status.top !== null && !state.dragging;
+  const top = status.top;
+  const showBubble = pointer.hovering && !listOpen && top !== null && !state.dragging;
   // The window always has room for a bubble or the list, so nothing here reports a size: a window
   // that resized while pointed at would paint the orb in the wrong place for a frame.
   const { h, v } = state.orbCorner;
@@ -926,8 +996,14 @@ function PetOrb({ bridge, status, state }: StageProps) {
     <div style={h === "left" ? { marginLeft: inset } : { marginRight: inset }}>
       {listOpen ? (
         <OrbList status={status} onOpen={openEntry} listRef={null} spacing={spacing} />
-      ) : showBubble ? (
-        <Bubble status={status} onOpen={openEntry} bubbleRef={null} spacing={spacing} />
+      ) : showBubble && top !== null ? (
+        <Bubble
+          entry={top}
+          others={status.others}
+          onOpen={openEntry}
+          bubbleRef={null}
+          spacing={spacing}
+        />
       ) : null}
     </div>
   );

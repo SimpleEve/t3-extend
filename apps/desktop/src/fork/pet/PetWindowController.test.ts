@@ -7,6 +7,7 @@ import {
   orbCellOf,
   ORB_WINDOW_ROOM,
   petPageZoom,
+  petWindowSize,
   type PetMode,
   type PetPlacements,
   type PetRect,
@@ -440,15 +441,18 @@ describe("PetWindowController resize", () => {
     expect(t.window.bounds).toMatchObject({ width: 240, height: 260 });
   });
 
-  it("keeps a bubble's room scaled with the pet", () => {
+  it("keeps a bubble's room as it is while the pet is resized", () => {
     const t = setup();
     t.controller.start();
-    t.controller.setContentSize({ width: 224, height: 320 });
-    t.controller.scaleTo(1.5);
-    expect(t.window.bounds).toMatchObject({
-      width: Math.round(224 * t.window.pageZoom),
-      height: Math.round(320 * t.window.pageZoom),
-    });
+    t.controller.setContentSize({ width: 224, height: 70 });
+    for (const scale of [0.4, 1.5, 2]) {
+      t.controller.scaleTo(scale);
+      const pet = petWindowSize("pet", scale);
+      expect(t.window.bounds).toMatchObject({
+        width: Math.max(pet.width, 224),
+        height: pet.height + 70,
+      });
+    }
   });
 
   it("does nothing while the pet is off, and a settings update does not undo a resize", () => {
@@ -1004,6 +1008,77 @@ describe("PetWindowController expanded content", () => {
     t.controller.dispatch({ type: "collapse" });
     t.controller.dispatch({ type: "expand" });
     expect(t.window.bounds.height).toBe(173);
+  });
+
+  describe("a bubble does not scale with the pet", () => {
+    const place = (x: number, edge: "left" | "right" | null) =>
+      ({ lastDisplayId: "main", byDisplay: { main: { x, y: 700, edge } } }) satisfies PetPlacements;
+    const shiftOf = (t: ReturnType<typeof setup>) =>
+      t.window.events.findLast((event) => event.type === "shift")?.x ?? 0;
+    /** Where the pet itself stands on screen, from where the window is and what the page was told. */
+    const petLeft = (t: ReturnType<typeof setup>, scale: number) => {
+      const { x, width } = t.window.bounds;
+      return x + width / 2 + shiftOf(t) - petWindowSize("pet", scale).width / 2;
+    };
+    const ROOM = { width: 224, height: 70 } as const;
+
+    it.each([0.4, 1, 2])(
+      "is the same size at scale %s, over the pet and flush with its feet",
+      (scale) => {
+        const t = setup({ scale }, place(700, null));
+        t.controller.start();
+        const pet = t.window.bounds;
+        t.controller.setContentSize(ROOM);
+        const grown = t.window.bounds;
+        expect(grown.width).toBe(Math.max(pet.width, ROOM.width));
+        expect(grown.height).toBe(pet.height + ROOM.height);
+        expect(grown.y + grown.height).toBe(pet.y + pet.height);
+        expect(petLeft(t, scale)).toBe(pet.x);
+        t.controller.setContentSize(null);
+        expect(t.window.bounds).toEqual(pet);
+        expect(shiftOf(t)).toBe(0);
+      },
+    );
+
+    it("keeps a docked pet against its edge, with the bubble inside the screen", () => {
+      for (const [edge, x] of [
+        ["left", 20],
+        ["right", 1420],
+      ] as const) {
+        const t = setup({ scale: 0.4 }, place(x, edge));
+        t.controller.start();
+        t.controller.setInteractive(true);
+        const pet = petWindowSize("pet", 0.4);
+        t.controller.setContentSize(ROOM);
+        const bounds = t.window.bounds;
+        expect(bounds.x).toBeGreaterThanOrEqual(0);
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(1440);
+        expect(bounds.width).toBe(ROOM.width);
+        if (edge === "left") expect(petLeft(t, 0.4)).toBe(0);
+        else expect(petLeft(t, 0.4) + pet.width).toBe(1440);
+      }
+    });
+
+    it("keeps a pet that is not docked where it stands when the bubble does not fit beside it", () => {
+      const t = setup({ scale: 0.4 }, place(1400, null));
+      t.controller.start();
+      const pet = t.window.bounds;
+      t.controller.setContentSize(ROOM);
+      expect(t.window.bounds.x + t.window.bounds.width).toBeLessThanOrEqual(1440);
+      expect(petLeft(t, 0.4)).toBe(pet.x);
+      expect(shiftOf(t)).toBeGreaterThan(0);
+    });
+
+    it("does not move the pet's place when it is resized with a bubble up", () => {
+      const t = setup({ scale: 0.4 }, place(1400, null));
+      t.controller.start();
+      t.controller.setContentSize(ROOM);
+      t.controller.scaleTo(0.5);
+      t.controller.scaleTo(0.4);
+      t.controller.setContentSize(null);
+      expect(t.window.bounds.x + t.window.bounds.width / 2).toBeGreaterThan(1400 - 2);
+      expect(t.window.bounds.y + t.window.bounds.height).toBe(700);
+    });
   });
 
   it("bounds a runaway size request", () => {

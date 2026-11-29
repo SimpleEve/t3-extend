@@ -30,7 +30,6 @@ import {
   orbWindowRect,
   isOuterEdge,
   ORB_SIDE,
-  petPageZoom,
   stepWalk,
   visiblePetWindow,
   type PetDisplay,
@@ -90,6 +89,12 @@ const RESIZE_SEARCH_STEPS = 24;
 
 type Size = { readonly width: number; readonly height: number };
 
+interface PetPlacement {
+  readonly rect: PetRect;
+  /** How far right of the window's centre the pet stands, in screen points. */
+  readonly shift: number;
+}
+
 interface DragState {
   readonly startX: number;
   readonly startY: number;
@@ -109,7 +114,10 @@ export class PetWindowController {
   private displayId: string | null = null;
   private edge: PetEdge | null = null;
   private orbCornerState: PetOrbCorner = { h: "left", v: "bottom" };
+  /** The room a bubble needs above the pet, in screen points; null while there is no bubble. */
   private contentSize: Size | null = null;
+  /** The pet's offset from the window's centre as the page last heard it (it starts at 0). */
+  private sentShift = 0;
   private interactive = false;
   private drag: DragState | null = null;
   /** While the resize handle is held: where on the pet the pointer grabbed it. */
@@ -252,15 +260,16 @@ export class PetWindowController {
 
   /**
    * Sizes the pet so the grabbed spot is under the cursor (`cursorX`, screen points). It solves
-   * against `petRectAt`, the one place that knows where the window stands at a size (free, docked
+   * against `petPlacement`, the one place that knows where the window stands at a size (free, docked
    * or pushed in); the spot moves steadily one way as the size grows, so a bisection is enough.
    */
   resizeMove(cursorX: number): void {
     const grab = this.resizeGrab;
     if (grab === null || this.drag !== null || !Number.isFinite(cursorX)) return;
     const spotAt = (scale: number) => {
-      const rect = this.petRectAt(scale, this.contentSize);
-      return rect === null ? Number.NaN : rect.x + grab.edge * rect.width + grab.offset;
+      // The grab is measured against the pet alone, so a bubble that is still up changes nothing.
+      const rect = this.petPlacement(scale, null)?.rect;
+      return rect === undefined ? Number.NaN : rect.x + grab.edge * rect.width + grab.offset;
     };
     let low = PET_SCALE_MIN;
     let high = PET_SCALE_MAX;
@@ -297,17 +306,19 @@ export class PetWindowController {
     if (this.shown === null || this.window === undefined || this.drag !== null) return;
     // The orb has one fixed size, so a new scale only changes the pet's window.
     if (this.shown !== "pet") return;
-    const rect = this.rectFor("pet");
-    if (rect === null) return;
+    const placement = this.placementFor("pet");
+    if (placement === null) return;
     this.window.send({ type: "scale", scale: this.settings.scale });
-    this.window.setBounds(rect);
+    this.place(this.window, placement);
     // The anchor stays exactly where it was, so many small steps cannot creep sideways. Only a
     // pet pushed back into the screen by growing at its edge takes the place it ended up in, so
     // shrinking it again does not send it back.
-    if (this.edge === null && this.anchor !== null) {
-      const unclamped = boundsFromAnchor(this.anchor, rect);
-      if (unclamped.x !== rect.x || unclamped.y !== rect.y) {
-        this.anchor = anchorOf(rect);
+    // This is about the pet alone: a bubble's room is no reason to move it.
+    const pet = this.petPlacement(this.settings.scale, null)?.rect;
+    if (this.edge === null && this.anchor !== null && pet !== undefined) {
+      const unclamped = boundsFromAnchor(this.anchor, pet);
+      if (unclamped.x !== pet.x || unclamped.y !== pet.y) {
+        this.anchor = anchorOf(pet);
         this.walkMoved = true;
       }
     }
@@ -393,6 +404,7 @@ export class PetWindowController {
   /** Call when the system closed the window under us; it is rebuilt on the next sync. */
   windowGone(): void {
     this.window = undefined;
+    this.sentShift = 0;
     this.shown = null;
     this.drag = null;
     this.resizeGrab = null;
@@ -427,6 +439,7 @@ export class PetWindowController {
   }
 
   reloadPage(): void {
+    this.sentShift = 0;
     this.window?.reload();
   }
 
@@ -438,6 +451,7 @@ export class PetWindowController {
   private destroyWindow(): void {
     this.window?.close();
     this.window = undefined;
+    this.sentShift = 0;
   }
 
   private currentDisplay(): PetDisplay | null {
@@ -489,50 +503,78 @@ export class PetWindowController {
   }
 
   private rectFor(kind: PetShownMode): PetRect | null {
+    return this.placementFor(kind)?.rect ?? null;
+  }
+
+  private placementFor(kind: PetShownMode): PetPlacement | null {
     const display = this.currentDisplay();
     if (this.anchor === null || display === null) return null;
     if (kind === "orb") {
       const cell = this.orbCell();
       if (cell === null) return null;
       // Room for a bubble or the list is always there, so pointing at the orb never resizes it.
-      return orbWindowRect({
+      const rect = orbWindowRect({
         cell,
         corner: this.orbCornerState,
         content: ORB_WINDOW_ROOM,
         area: display.workArea,
       });
+      return { rect, shift: 0 };
     }
-    return this.petRectAt(this.settings.scale, this.contentSize);
+    return this.petPlacement(this.settings.scale, this.contentSize);
   }
 
-  /** Where the pet's window stands at a size, with room for a bubble when `content` is given. */
-  private petRectAt(scale: number, content: Size | null): PetRect | null {
+  /**
+   * Where the pet's window stands at a size. With a bubble (`room`, in screen points: the bubble
+   * is not scaled with the pet) the window grows upward for it and is at least as wide, centred on
+   * the pet. Pushed against an edge, the window keeps the pet where it stands, and `shift` says
+   * how far off the window's centre that leaves it.
+   */
+  private petPlacement(scale: number, room: Size | null): PetPlacement | null {
     const display = this.currentDisplay();
     if (this.anchor === null || display === null) return null;
-    const zoom = petPageZoom("pet", scale);
-    const size =
-      content === null
-        ? petWindowSize("pet", scale)
-        : { width: Math.round(content.width * zoom), height: Math.round(content.height * zoom) };
     const area = display.workArea;
-    let rect = clampRectToArea(boundsFromAnchor(this.anchor, size), area);
+    let pet = clampRectToArea(boundsFromAnchor(this.anchor, petWindowSize("pet", scale)), area);
     if (this.edge !== null) {
-      rect = {
-        ...rect,
-        x: this.edge === "left" ? area.x : area.x + area.width - rect.width,
-      };
-      const tucked = content === null && !this.interactive && this.drag === null;
+      pet = { ...pet, x: this.edge === "left" ? area.x : area.x + area.width - pet.width };
+      const tucked = room === null && !this.interactive && this.drag === null;
       // The pet leans in from the edge with most of itself showing.
-      if (tucked) rect = dockedOrbRect(rect, area, this.edge, 0.4);
+      if (tucked) pet = dockedOrbRect(pet, area, this.edge, 0.4);
     }
-    return rect;
+    if (room === null) return { rect: pet, shift: 0 };
+    const width = Math.max(pet.width, room.width);
+    const height = pet.height + room.height;
+    const centre = pet.x + pet.width / 2;
+    const rect = clampRectToArea(
+      { x: Math.round(centre - width / 2), y: pet.y + pet.height - height, width, height },
+      area,
+    );
+    return { rect, shift: Math.round(centre - (rect.x + rect.width / 2)) };
+  }
+
+  /**
+   * Puts the window in place and tells the page where the pet stands in it. Whichever of the two
+   * the page would draw wrongly for a moment goes second: a window that grows is wider than the
+   * page expects, one that shrinks is narrower.
+   */
+  private place(window: PetWindowPort, placement: PetPlacement): void {
+    const { rect, shift } = placement;
+    const grows = rect.width > window.getBounds().width;
+    const announce = () => {
+      if (shift === this.sentShift) return;
+      this.sentShift = shift;
+      window.send({ type: "shift", x: shift });
+    };
+    if (!grows) announce();
+    window.setBounds(rect);
+    if (grows) announce();
   }
 
   private reposition(): void {
     const window = this.window;
     if (window === undefined || this.shown === null || this.drag !== null) return;
-    const rect = this.rectFor(this.shown);
-    if (rect !== null) window.setBounds(rect);
+    const placement = this.placementFor(this.shown);
+    if (placement !== null) this.place(window, placement);
   }
 
   private ensureWindow(): PetWindowPort | undefined {
@@ -562,9 +604,9 @@ export class PetWindowController {
       window.send({ type: "visibility", visible: false });
     } else {
       if (visible === "orb") this.refreshOrbCorner();
-      const rect = this.rectFor(visible);
+      const placement = this.placementFor(visible);
       window.send({ type: "scale", scale: this.settings.scale });
-      if (rect !== null) window.setBounds(rect);
+      if (placement !== null) this.place(window, placement);
       window.send({ type: "form", form: visible });
       if (!window.isVisible()) window.show();
       window.send({ type: "visibility", visible: true });

@@ -79,8 +79,8 @@ export default {
   "Desktop pet size": "桌宠大小",
   "Pet walks around on its own": "桌宠自己走动",
   "Open T3 Extend when the pet is clicked": "单击桌宠时打开 T3 Extend",
-  "A click brings the app forward, to the thread that needs you if there is one. Off, a click only makes the pet wave.":
-    "单击会把应用带到前台，有需要你的线程就直接跳过去。关掉后单击只会让桌宠招手。",
+  "A click brings the app forward, to a thread that needs you; click again for the next one. Off, a click only makes the pet wave.":
+    "单击会把应用带到前台，跳到一个需要你的线程；再点一下就换下一个。关掉后单击只会让桌宠招手。",
   "Hide the pet while an app is full screen": "有应用全屏时隐藏桌宠",
   "Pet sounds": "桌宠音效",
   "Choose or import a pet": "选择或导入宠物",
