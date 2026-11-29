@@ -57,7 +57,6 @@ async function setup(options: {
     dragStart: vi.fn(),
     dragMove: vi.fn(),
     dragEnd: vi.fn(),
-    setContentSize: vi.fn(),
     resizeStart: vi.fn(),
     resizeMove: vi.fn(),
     resizeEnd: vi.fn(),
@@ -167,11 +166,6 @@ describe("PetWindowApp bubble", () => {
         6 - overlap,
         1,
       );
-      // The window grows only by what does not fit in that space, whatever the pet's size.
-      expect(view.bridge.setContentSize).toHaveBeenLastCalledWith({
-        width: 224,
-        height: Math.max(0, box.height + 6 - overlap),
-      });
     },
   );
 

@@ -208,13 +208,6 @@ export interface PetBridge {
   readonly dragMove: () => void;
   readonly dragEnd: () => void;
   /**
-   * The room a bubble needs above the pet, in screen points (the bubble is never scaled with the
-   * pet): the window grows by its height and is at least as wide; null restores the pet's size.
-   */
-  readonly setContentSize: (
-    size: { readonly width: number; readonly height: number } | null,
-  ) => void;
-  /**
    * The resize handle was pressed. The pointer is at `edge * width + offset` from the window's
    * left: `edge` is where the sprite's cell ends on the handle's side as a fraction of the width
    * (it grows with the pet), `offset` the distance from that edge in screen points (it does not).

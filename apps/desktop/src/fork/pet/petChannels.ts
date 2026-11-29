@@ -5,7 +5,6 @@ export const PET_SET_INTERACTIVE_CHANNEL = "t3x:pet:set-interactive";
 export const PET_DRAG_START_CHANNEL = "t3x:pet:drag-start";
 export const PET_DRAG_MOVE_CHANNEL = "t3x:pet:drag-move";
 export const PET_DRAG_END_CHANNEL = "t3x:pet:drag-end";
-export const PET_SET_CONTENT_SIZE_CHANNEL = "t3x:pet:set-content-size";
 export const PET_RESIZE_START_CHANNEL = "t3x:pet:resize-start";
 export const PET_RESIZE_MOVE_CHANNEL = "t3x:pet:resize-move";
 export const PET_RESIZE_END_CHANNEL = "t3x:pet:resize-end";
