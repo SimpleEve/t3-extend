@@ -364,32 +364,35 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       return handle;
     }),
   );
-  const instance = yield* AntigravityDriver.create({
-    instanceId,
-    displayName: "Google test account",
-    enabled: options.enabled ?? true,
-    config: { ...AntigravityDriver.defaultConfig(), ...options.config },
-    environment: [
-      { name: "PATH", value: instancePath },
-      { name: "T3_ACP_ANTIGRAVITY", value: "1" },
-      { name: "T3_ACP_REQUEST_LOG_PATH", value: requestLog },
-      { name: "GEMINI_API_KEY", value: "must-not-be-used" },
-      { name: "google_api_key", value: "must-not-be-used" },
-      { name: "GOOGLE_APPLICATION_CREDENTIALS", value: "/must-not-be-used.json" },
-      { name: "GOOGLE_GENAI_USE_VERTEXAI", value: "true" },
-      { name: "GEMINI_HOME", value: "/must-not-be-used" },
-      { name: "BROWSER", value: "must-not-run" },
-      ...(options.environment ?? []),
-    ].map((variable) => ({ ...variable, sensitive: false })),
-  }).pipe(
-    Effect.provide(layerInstallation),
-    Effect.provideService(
-      AntigravityCliLoginSource,
-      options.cliLoginSource ?? AntigravityCliLoginSource.defaultValue(),
-    ), // fork:
-    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, observedSpawner),
-    Effect.provideService(HttpClient.HttpClient, quotaHost),
-  );
+  // fork: calling it again on the same profile is a server restart.
+  const createInstance = (config: Partial<AntigravitySettings> = {}) =>
+    AntigravityDriver.create({
+      instanceId,
+      displayName: "Google test account",
+      enabled: options.enabled ?? true,
+      config: { ...AntigravityDriver.defaultConfig(), ...options.config, ...config },
+      environment: [
+        { name: "PATH", value: instancePath },
+        { name: "T3_ACP_ANTIGRAVITY", value: "1" },
+        { name: "T3_ACP_REQUEST_LOG_PATH", value: requestLog },
+        { name: "GEMINI_API_KEY", value: "must-not-be-used" },
+        { name: "google_api_key", value: "must-not-be-used" },
+        { name: "GOOGLE_APPLICATION_CREDENTIALS", value: "/must-not-be-used.json" },
+        { name: "GOOGLE_GENAI_USE_VERTEXAI", value: "true" },
+        { name: "GEMINI_HOME", value: "/must-not-be-used" },
+        { name: "BROWSER", value: "must-not-run" },
+        ...(options.environment ?? []),
+      ].map((variable) => ({ ...variable, sensitive: false })),
+    }).pipe(
+      Effect.provide(layerInstallation),
+      Effect.provideService(
+        AntigravityCliLoginSource,
+        options.cliLoginSource ?? AntigravityCliLoginSource.defaultValue(),
+      ), // fork:
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, observedSpawner),
+      Effect.provideService(HttpClient.HttpClient, quotaHost),
+    );
+  const instance = yield* createInstance();
   const refresh = instance.refreshModels;
   if (!refresh) return yield* Effect.die("Antigravity does not expose model refresh.");
   const readRequests = Effect.gen(function* () {
@@ -410,6 +413,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   return {
     keychainReads, // fork:
     quotaRequests, // fork:
+    createInstance, // fork:
     instance,
     refresh,
     makeExecutable,
@@ -1327,6 +1331,290 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         );
         expect(levelOf(yield* h.instance.snapshot.getSnapshot, "gemini-test-low")).toBe("high");
         yield* h.assertClosed;
+      }),
+  );
+
+  // fork: only a session reports the models, so a restart has to bring back the last session's answer.
+  const catalogPath = (h: { readonly path: Path.Path; readonly profileDirectory: string }) =>
+    h.path.join(h.profileDirectory, "t3-catalog.json");
+  const currentTokenPath = (h: { readonly path: Path.Path; readonly profileDirectory: string }) =>
+    h.path.join(h.profileDirectory, "antigravity-acp", "antigravity-oauth-token");
+  const pooledToken = (email: string, expiry: string) =>
+    JSON.stringify({
+      token: { access_token: `access-${email}`, refresh_token: `refresh-${email}`, expiry },
+      id_token_email: email,
+    });
+  /** The test clock starts at the epoch, so this is already past. */
+  const EXPIRED = "1970-01-01T00:00:00Z";
+  /**
+   * Subscribes at once. Every later publish carries the latest limits, so a refresh after this call
+   * delivers a reading even when it finished first.
+   */
+  const published = (
+    instance: { readonly snapshot: { readonly streamChanges: Stream.Stream<ServerProvider> } },
+    predicate: (snapshot: ServerProvider) => boolean,
+  ) =>
+    instance.snapshot.streamChanges.pipe(
+      Stream.filter(predicate),
+      Stream.runHead,
+      Effect.map(Option.getOrUndefined),
+      Effect.forkChild({ startImmediately: true }),
+    );
+
+  for (const readUsageLimits of [false, true]) {
+    it.effect.skipIf(windowsHost)(
+      `starts with the last models and stays signed in on an expired token, with quota reading ${readUsageLimits ? "on" : "off"}`,
+      () =>
+        Effect.gen(function* () {
+          const h = yield* makeHarness({
+            account: "signed-out",
+            pooledAccounts: ["a@example.com"],
+            config: { readUsageLimits },
+            environment: [{ name: "T3_ACP_ANTIGRAVITY_THOUGHT_LEVEL", value: "1" }],
+          });
+          // The session's own quota read has to finish, or its requests would count after restart.
+          const firstRead = yield* published(
+            h.instance,
+            (snapshot) => (snapshot.usageLimits?.windows.length ?? 0) > 0,
+          );
+          yield* h.refresh();
+          if (readUsageLimits) {
+            yield* h.instance.snapshot.refresh;
+            yield* Fiber.join(firstRead);
+          }
+          const before = yield* h.instance.snapshot.getSnapshot;
+          expect(before.models.length).toBeGreaterThan(0);
+          expect(before.slashCommands.length).toBeGreaterThan(0);
+          expect(before.models.some((model) => model.capabilities?.optionDescriptors?.length)).toBe(
+            true,
+          );
+
+          // The access token goes stale while the server is down; only agy renews it.
+          yield* h.fs.writeFileString(currentTokenPath(h), pooledToken("a@example.com", EXPIRED));
+          const launches = h.launches.length;
+          const quotaRequests = h.quotaRequests.count;
+          const restarted = yield* h.createInstance();
+          const first = yield* restarted.snapshot.getSnapshot;
+          expect(first.models).toEqual(before.models);
+          expect(first.slashCommands).toEqual(before.slashCommands);
+          expect(first.auth.status).toBe("authenticated");
+
+          if (readUsageLimits) {
+            const expired = yield* published(
+              restarted,
+              (snapshot) => snapshot.usageLimits?.unavailable !== undefined,
+            );
+            yield* restarted.snapshot.refresh;
+            expect((yield* Fiber.join(expired))?.usageLimits?.unavailable?.message).toContain(
+              "expired",
+            );
+          }
+          // This check runs with the expired reading already recorded.
+          const checked = yield* restarted.snapshot.refresh;
+          expect(checked).toMatchObject({ status: "ready", auth: { status: "authenticated" } });
+          expect(checked.message).toBeUndefined();
+          expect(checked.models).toEqual(before.models);
+          expect(h.launches.length).toBe(launches);
+          expect(h.quotaRequests.count).toBe(quotaRequests);
+        }),
+    );
+  }
+
+  it.effect.skipIf(windowsHost)(
+    "leaves a restored sign-in unchecked when the quota read fails for another reason",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({
+          account: "quota-failed",
+          config: { readUsageLimits: true },
+        });
+        yield* h.refresh();
+        const restarted = yield* h.createInstance();
+        expect((yield* restarted.snapshot.getSnapshot).auth.status).toBe("authenticated");
+        const failed = yield* published(
+          restarted,
+          (snapshot) => snapshot.usageLimits?.unavailable?.reason === "probeFailed",
+        );
+        yield* restarted.snapshot.refresh;
+        yield* Fiber.join(failed);
+        const checked = yield* restarted.snapshot.refresh;
+        expect(checked).toMatchObject({ status: "warning", auth: { status: "unknown" } });
+        expect(checked.models.length).toBeGreaterThan(0);
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "forgets the saved models on sign-out and when agy asks for a new sign-in",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({
+          account: "signed-out",
+          pooledAccounts: ["a@example.com"],
+          // The sign-out capability comes from a non-empty list of sign-in methods.
+          environment: [{ name: "T3_ACP_AUTH_METHOD_ID", value: "oauth-personal" }],
+        });
+        yield* h.refresh();
+        const restarted = yield* h.createInstance();
+        expect((yield* restarted.snapshot.getSnapshot).models.length).toBeGreaterThan(0);
+
+        // The token is still there, so only the deleted file keeps the old answer from returning.
+        h.controls.selected = h.signedOut;
+        yield* restarted.refreshModels!().pipe(Effect.flip);
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
+        const afterRefusal = yield* h.createInstance();
+        expect(yield* afterRefusal.snapshot.getSnapshot).toMatchObject({
+          models: [],
+          auth: { status: "unknown" },
+        });
+
+        h.controls.selected = h.first;
+        yield* afterRefusal.refreshModels!();
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(true);
+        yield* afterRefusal.auth!.logout!(Effect.void);
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
+        expect(yield* afterRefusal.snapshot.getSnapshot).toMatchObject({
+          models: [],
+          slashCommands: [],
+          auth: { status: "unauthenticated" },
+        });
+        const afterSignOut = yield* h.createInstance();
+        expect(yield* afterSignOut.snapshot.getSnapshot).toMatchObject({
+          models: [],
+          slashCommands: [],
+        });
+        expect(yield* afterSignOut.snapshot.refresh).toMatchObject({
+          models: [],
+          auth: { status: "unauthenticated" },
+        });
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)("restores nothing for a profile whose token is gone", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness({ account: "signed-out", pooledAccounts: ["a@example.com"] });
+      yield* h.refresh();
+      const restarted = yield* h.createInstance();
+      expect((yield* restarted.snapshot.getSnapshot).models.length).toBeGreaterThan(0);
+
+      yield* h.fs.remove(currentTokenPath(h));
+      // A running instance drops the file at its next health check.
+      expect(yield* restarted.snapshot.refresh).toMatchObject({
+        auth: { status: "unauthenticated" },
+      });
+      expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
+
+      // And one that starts without a token never shows what is still on disk.
+      yield* h.fs.writeFileString(currentTokenPath(h), pooledToken("a@example.com", EXPIRED));
+      yield* restarted.refreshModels!();
+      expect(yield* h.fs.exists(catalogPath(h))).toBe(true);
+      yield* h.fs.remove(currentTokenPath(h));
+      h.controls.beforeAcquire = Effect.die("A restart without a token must not start agy.");
+      const signedOut = yield* h.createInstance();
+      expect(yield* signedOut.snapshot.getSnapshot).toMatchObject({ models: [] });
+      expect(yield* signedOut.snapshot.refresh).toMatchObject({
+        models: [],
+        auth: { status: "unauthenticated" },
+      });
+      expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
+    }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "never takes one saved account's models and sign-in for another's",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({
+          account: "signed-out",
+          pooledAccounts: ["a@example.com", "b@example.com"],
+        });
+        yield* h.refresh();
+        const restarted = yield* h.createInstance();
+        const first = yield* restarted.snapshot.getSnapshot;
+        expect(first.models.length).toBeGreaterThan(0);
+
+        // The token can change hands without a switch, as when an added account's session fails.
+        yield* h.fs.writeFileString(currentTokenPath(h), pooledToken("a@example.com", EXPIRED));
+        const swapped = yield* h.createInstance();
+        expect(yield* swapped.snapshot.getSnapshot).toMatchObject({
+          models: [],
+          auth: { status: "unknown" },
+        });
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
+
+        // A switch in the app deletes the file at once; the next session speaks for the new account.
+        yield* swapped.refreshModels!();
+        const other = (yield* swapped.snapshot.getSnapshot).auth.accounts?.find(
+          (account) => !account.current,
+        );
+        yield* swapped.auth!.selectMethod!(other!.id, Effect.void);
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
+        const switched = yield* h.createInstance();
+        expect(yield* switched.snapshot.getSnapshot).toMatchObject({
+          models: [],
+          auth: { status: "unknown" },
+        });
+        yield* switched.refreshModels!();
+        const confirmed = yield* h.createInstance();
+        expect(yield* confirmed.snapshot.getSnapshot).toMatchObject({
+          models: first.models,
+          auth: { status: "authenticated" },
+        });
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "ignores a saved catalog of another sign-in method, and survives a damaged one",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({ account: "signed-in" });
+        yield* h.refresh();
+        const models = (yield* h.instance.snapshot.getSnapshot).models;
+        const restartedModels = (config?: Partial<AntigravitySettings>) =>
+          h.createInstance(config).pipe(
+            Effect.flatMap((instance) => instance.snapshot.getSnapshot),
+            Effect.map((snapshot) => snapshot.models),
+          );
+        expect(yield* restartedModels()).toEqual(models);
+
+        expect(
+          yield* restartedModels({
+            authMethod: "oauth-business",
+            gcpProject: "project-id",
+            gcpLocation: "global",
+          }),
+        ).toEqual([]);
+        // Switching back does not bring the old answer back to life.
+        expect(yield* restartedModels()).toEqual([]);
+
+        yield* h.fs.writeFileString(catalogPath(h), '{"version":1,"models":');
+        const damaged = yield* h.createInstance();
+        expect(yield* damaged.snapshot.getSnapshot).toMatchObject({
+          models: [],
+          auth: { status: "unknown" },
+        });
+        yield* damaged.refreshModels!();
+        expect(yield* restartedModels()).toEqual(models);
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "shows a shared CLI login's last models while still asking the agent whether it is signed in",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({ account: "signed-out", config: { loginSource: "cli" } });
+        yield* h.refresh();
+        const models = (yield* h.instance.snapshot.getSnapshot).models;
+        // Its own executable, so no other instance's recent answer is reused.
+        h.controls.selected = h.signedOut;
+        const restarted = yield* h.createInstance();
+        const first = yield* restarted.snapshot.getSnapshot;
+        expect(first.models).toEqual(models);
+        expect(first.auth.status).toBe("unknown");
+        expect(yield* restarted.snapshot.refresh).toMatchObject({
+          models: [],
+          auth: { status: "unauthenticated" },
+        });
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
       }),
   );
 

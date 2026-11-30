@@ -254,6 +254,15 @@ Cmd+Q、SIGTERM 触发的退出，在 `DesktopLifecycle.ts` 里最多等 25 秒�
 
 没处理的：同一实例里别的线程还在跑的 agy 进程仍持有旧账号，它们刷新 token 时可能把旧账号写回当前文件，下一次起 agy 前会按 `exhaustedUntil` 再换一次；这是同一个 token 文件被多个 agy 进程共用的固有问题。新增的 web 和 mobile 界面没有在真实客户端里跑过，只过了类型检查和相关的现有测试。
 
+## Antigravity 重启后沿用上次的模型和登录状态
+
+模型列表只能从真实的 agy 会话拿到，健康检查按设计不起 agy，所以以前每次 server 重启后模型是空的、账号是“未检查”，要手动刷新一次。现在每个实例的 profile 里有一个 `t3-catalog.json`（`antigravityRememberedCatalog.ts`）：模型、slash commands、默认模型、各模型的 thinking levels，以及这份结果属于哪个账号。启动时第一份快照直接用它。**只是把已经拿到的结果存到本地**，不新增网络请求、额度读取、token 刷新和 agy 进程。
+
+- 文件存在就表示“某次会话或登录确认过，之后没有任何相反的证据”。只有会话能创建它（`onSessionStarted`，登录和模型刷新也走这里），之后只由模型探测和 commands 事件更新。退出登录、agy 要求重新登录、切换或移除账号（`onSignedIn`）、健康检查发现 token 文件不在，都删掉它。
+- 读取时核对 `authMethod`、`sharedLogin`（CLI 登录和独立登录可能是两个账号）和账号池的当前账号 id。对不上或文件损坏就删掉，所以设置改回去也不会复活旧结果。账号 id 这一项挡的是没有通知的换号：添加账号时 `agy --login` 已经写了新 token、随后的会话却失败。
+- 登录状态只对有 token 文件的登录方式恢复。独立登录的 access token 很快过期，只有运行中的 agy 能续期，所以打开读额度时重启后第一次读取通常报“已过期”（本地判断，不发请求）。有记录时这一种结果不再把账号降成“未检查”，其他读取失败照旧。代价：停机期间在别处被吊销的登录，要到下一次会话报“需要登录”才显示出来。
+- 共享 CLI 登录只恢复模型和 commands，登录状态仍然问 agent。API key 和 Agent Platform 同样只恢复模型和 commands。
+
 ## Antigravity 后台命令续跑
 
 fork 的 `continuationWithoutPromptEnd` 补丁已删除：上游 #38864（`12be92d034`，`enablePostSettleContinuation` + `wakeOnDetachedRequest` + `replyEndsWithUsageUpdate`）做了同一件事。`packages/provider-acp/src/server/adapter.ts` 和 `AntigravityAdapterV2.ts` 与上游一致。Codex 停止后清审批卡（`finalizeCodexTurn`）还在。
@@ -778,7 +787,7 @@ GitHub Actions 在这个仓库里是开着的，但上游的 27 个 workflow 都
   - 同步后 pnpm 锁文件自动合并是坏的（`ERR_PNPM_LOCKFILE_MISSING_DEPENDENCY`），要 `vp i -- --fix-lockfile --registry=https://registry.npmjs.org/`；整仓库并发 `vp run -r typecheck` 会被 OOM 杀掉几个包（退出码 137），用 `vp run -r --concurrency-limit 3 typecheck`，server 单独跑。`check:changed` 的基准用上一次同步到的上游提交（这次同步后是 `bc0f04da94`）。
 
 - 11-27 同步（`v0.1.13`，`bc0f04da94`）的取舍：
-  - Antigravity 读额度：上游 #43026 删了，fork 保留但每个实例默认关（`readUsageLimits`），做法、保留了哪些共享代码、关闭时界面怎么表现见“Antigravity 账号池、自动切换和网络代理”一节开头。关闭后有一个副作用：健康检查原来靠一次额度读成功把“有 token 的实例”升为已登录，现在没有这一步，有 token 的实例在第一次会话或模型刷新成功前显示“未检查”（和上游一样）；没有 token 仍是未登录。CLIProxyAPI hub 读 Antigravity 额度跟上游删掉，`antigravityUsageLimits.ts` 里只给 hub 用的三个导出（`antigravityUserAgent`、`antigravityAccountFingerprint`、`antigravitySummaryWindows`）取消导出，否则 knip 报未使用。
+  - Antigravity 读额度：上游 #43026 删了，fork 保留但每个实例默认关（`readUsageLimits`），做法、保留了哪些共享代码、关闭时界面怎么表现见“Antigravity 账号池、自动切换和网络代理”一节开头。关闭后有一个副作用：健康检查原来靠一次额度读成功把“有 token 的实例”升为已登录，现在没有这一步，从没有会话确认过的有 token 实例，在第一次会话或模型刷新成功前显示“未检查”（和上游一样；确认过的见“Antigravity 重启后沿用上次的模型和登录状态”）；没有 token 仍是未登录。CLIProxyAPI hub 读 Antigravity 额度跟上游删掉，`antigravityUsageLimits.ts` 里只给 hub 用的三个导出（`antigravityUserAgent`、`antigravityAccountFingerprint`、`antigravitySummaryWindows`）取消导出，否则 knip 报未使用。
   - Antigravity 身份取上游 `5e37e6db56`：ACP `clientInfo` 始终是 `t3-code` / `T3 Code`（这是给 agy 看的协议身份，不算官方身份泄漏，`fork:guard` 没有报），拒绝 agy 1.5.0（`antigravityServesT3Code`、`OPEN_MODEL_ACCESS_RELEASE`），`makeAntigravityAcpRuntime` 的调用方不再传 `runtimeVersion`（fork 的 `antigravityBackgroundProbe.ts` 也去掉了）。
   - 翻译 JSON 整体取上游再跑 `fork:i18n-sync`：fork 在 `zh.json` 里手加过、没进 `messages` 的 37 句（提示词快捷方式、软链、书签等）按旧 `zh.json` 的原文补进 `gt-zh-overrides.json`；其余没中文的 29 个 key 是单位、占位符这类本来就是英文的。上游删掉代码后留在 fork `catalogs/zh-Hans/` 里的 5 条 stale 句子已删。
   - `docs/user` 以上游 `a03c43363b` 的新文本为底，fork 段落重新放进去：T3 Extend 命名、自建连接、UnifiedPush、桌面 Android 新建标签、Tailscale 8443、Antigravity 沿用 agy 登录、遥测默认关闭、omp 权限、Android APK 更新。`appearance.md` 的主题工作室整节保留 fork 版（它是上游内容的超集）。

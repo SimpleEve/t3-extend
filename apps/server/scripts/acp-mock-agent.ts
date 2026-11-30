@@ -2180,6 +2180,8 @@ const program = Effect.gen(function* () {
   );
 
   yield* agent.handleUnknownExtRequest((method, params) => {
+    // fork: agy's own sign-out method, which is not the protocol's `auth/logout`.
+    if (antigravityProfile && method === "logout") return Effect.succeed({});
     if (method === "_test/environment") {
       return Effect.succeed({
         inherited: process.env.T3_ACP_RUNTIME_AMBIENT === "sentinel",
