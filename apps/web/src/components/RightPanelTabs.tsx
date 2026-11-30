@@ -328,9 +328,11 @@ function SurfaceMenuItem(props: {
       className={!props.available ? "data-disabled:pointer-events-auto" : undefined}
       onClick={props.onClick}
       disabled={!props.available}
+      // fork: the thread graph has no shortcut, so an empty one shows nothing.
       aria-keyshortcuts={props.shortcut || undefined}
     >
       {props.children}
+      {/* fork: no shortcut, no hint */}
       {props.shortcut ? <MenuShortcut>{props.shortcut}</MenuShortcut> : null}
     </MenuItem>
   );
@@ -561,6 +563,7 @@ function RightPanelEmptyState(props: {
                   >
                     {messages(action.label)}
                   </span>
+                  {/* fork: no shortcut, no key cap */}
                   {action.shortcut ? <Kbd>{action.shortcut}</Kbd> : null}
                 </button>
                 {action.label === "Browser" && props.browserProfiles.length > 1 ? (
