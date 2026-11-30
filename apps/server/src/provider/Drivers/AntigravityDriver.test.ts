@@ -55,6 +55,12 @@ import {
 import { knownProviderFailureMessage } from "@t3tools/provider-core/server/failure";
 import { resolveProviderCompatibility } from "../providerCompatibility.ts";
 import { makeAntigravityAccountPool } from "../antigravityAccountPool.ts"; // fork:
+import {
+  hydrateCachedProvider,
+  readProviderStatusCache,
+  writeProviderStatusCache,
+} from "../providerStatusCache.ts"; // fork:
+import { mergeProviderSnapshot } from "../ProviderRegistry.ts"; // fork:
 import { AntigravityDriver } from "./AntigravityDriver.ts";
 import * as ProviderHostLive from "../ProviderHostLive.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
@@ -96,6 +102,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     readonly cliLoginSource?: Context.Service.Shape<typeof AntigravityCliLoginSource>;
     // fork: saved Google accounts of a separate sign-in, the last one in use; each reads as its own account.
     readonly pooledAccounts?: ReadonlyArray<string>;
+    // fork: quota requests are counted at once and answered only when this is done.
+    readonly quotaGate?: Deferred.Deferred<void>;
   } = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -164,7 +172,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   const quotaRequests = { count: 0 }; // fork:
   const quotaHost = HttpClient.make((request) => {
     quotaRequests.count += 1; // fork:
-    return Effect.succeed(
+    const answer = Effect.succeed(
       HttpClientResponse.fromWeb(
         request,
         account !== "signed-in" && !options.pooledAccounts
@@ -206,6 +214,10 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
                   }),
       ),
     );
+    // fork:
+    return options.quotaGate
+      ? Deferred.await(options.quotaGate).pipe(Effect.andThen(answer))
+      : answer;
   });
   const instancePath = `${path.join(root, "instance-bin")}:${baseEnv.PATH ?? ""}`;
 
@@ -262,7 +274,18 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     selected: AntigravityInstallation.AntigravityExecutable;
     failResolution: boolean;
     beforeAcquire: Effect.Effect<void>;
-  } = { selected: first, failResolution: false, beforeAcquire: Effect.void };
+    // fork: run inside a health check, and around a file the instance renames into place.
+    beforeResolve: Effect.Effect<void>;
+    beforeRename: (target: string) => Effect.Effect<void>;
+    afterRename: (target: string) => Effect.Effect<void>;
+  } = {
+    selected: first,
+    failResolution: false,
+    beforeAcquire: Effect.void,
+    beforeResolve: Effect.void,
+    beforeRename: () => Effect.void,
+    afterRename: () => Effect.void,
+  };
   const acquisitions: Array<{ binaryPath: string | undefined; path: string | undefined }> = [];
   const releases: Array<string | null> = [];
   const keychainReads = { count: 0 }; // fork:
@@ -292,6 +315,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       ),
     resolve: () =>
       Effect.gen(function* () {
+        yield* controls.beforeResolve; // fork:
         if (controls.failResolution) {
           return yield* new AntigravityInstallation.AntigravityInstallationError({
             operation: "resolve",
@@ -391,6 +415,15 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       ), // fork:
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, observedSpawner),
       Effect.provideService(HttpClient.HttpClient, quotaHost),
+      // fork:
+      Effect.provideService(FileSystem.FileSystem, {
+        ...fs,
+        rename: (from, to) =>
+          Effect.suspend(() => controls.beforeRename(to)).pipe(
+            Effect.andThen(fs.rename(from, to)),
+            Effect.tap(() => controls.afterRename(to)),
+          ),
+      }),
     );
   const instance = yield* createInstance();
   const refresh = instance.refreshModels;
@@ -1491,24 +1524,45 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       }),
   );
 
+  // fork: adding an account moves the token aside, and cancelling puts it back.
+  it.effect.skipIf(windowsHost)(
+    "keeps the saved models while an unfinished account sign-in has the token moved aside",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({ account: "signed-out", pooledAccounts: ["a@example.com"] });
+        yield* h.refresh();
+        const before = yield* h.instance.snapshot.getSnapshot;
+        const pool = yield* makeAntigravityAccountPool(h.profileDirectory);
+
+        yield* pool.beginAdd;
+        const gone = yield* h.instance.snapshot.refresh;
+        expect(gone).toMatchObject({ status: "warning", auth: { status: "unauthenticated" } });
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(true);
+
+        // The sign-in is cancelled.
+        yield* pool.settleAdd;
+        const back = yield* h.instance.snapshot.refresh;
+        expect(back).toMatchObject({ status: "ready", auth: { status: "authenticated" } });
+        expect(back.models).toEqual(before.models);
+        // The registry took the signed-out answer, so only the provider can bring the sign-in back.
+        const registry = [gone, back].reduce(mergeProviderSnapshot, before);
+        expect(registry).toMatchObject({ status: "ready", auth: { status: "authenticated" } });
+        expect(registry.models).toEqual(before.models);
+
+        const restarted = yield* h.createInstance();
+        expect(yield* restarted.snapshot.getSnapshot).toMatchObject({
+          models: before.models,
+          auth: { status: "authenticated" },
+        });
+      }),
+  );
+
   it.effect.skipIf(windowsHost)("restores nothing for a profile whose token is gone", () =>
     Effect.gen(function* () {
       const h = yield* makeHarness({ account: "signed-out", pooledAccounts: ["a@example.com"] });
       yield* h.refresh();
-      const restarted = yield* h.createInstance();
-      expect((yield* restarted.snapshot.getSnapshot).models.length).toBeGreaterThan(0);
-
-      yield* h.fs.remove(currentTokenPath(h));
-      // A running instance drops the file at its next health check.
-      expect(yield* restarted.snapshot.refresh).toMatchObject({
-        auth: { status: "unauthenticated" },
-      });
-      expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
-
-      // And one that starts without a token never shows what is still on disk.
-      yield* h.fs.writeFileString(currentTokenPath(h), pooledToken("a@example.com", EXPIRED));
-      yield* restarted.refreshModels!();
       expect(yield* h.fs.exists(catalogPath(h))).toBe(true);
+
       yield* h.fs.remove(currentTokenPath(h));
       h.controls.beforeAcquire = Effect.die("A restart without a token must not start agy.");
       const signedOut = yield* h.createInstance();
@@ -1519,6 +1573,139 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       });
       expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
     }),
+  );
+
+  // fork: not being able to tell which account is in use says nothing about a change of account.
+  it.effect.skipIf(windowsHost)(
+    "keeps the saved models when the account in use cannot be read at startup",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({ account: "signed-out", pooledAccounts: ["a@example.com"] });
+        yield* h.refresh();
+        const models = (yield* h.instance.snapshot.getSnapshot).models;
+        yield* h.fs.chmod(currentTokenPath(h), 0o000);
+        const restarted = yield* h.createInstance();
+        expect((yield* restarted.snapshot.getSnapshot).models).toEqual(models);
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(true);
+        yield* h.fs.chmod(currentTokenPath(h), 0o600);
+      }),
+  );
+
+  // fork: the registry keeps its own copy, and takes a ready, signed-in report as the whole truth.
+  it.effect.skipIf(windowsHost)(
+    "keeps the registry's cached models when the first quota read after a restart succeeds",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({
+          account: "signed-out",
+          pooledAccounts: ["a@example.com"],
+          config: { readUsageLimits: true },
+        });
+        const firstRead = yield* published(
+          h.instance,
+          (snapshot) => (snapshot.usageLimits?.windows.length ?? 0) > 0,
+        );
+        yield* h.refresh();
+        yield* h.instance.snapshot.refresh;
+        yield* Fiber.join(firstRead);
+        const cachePath = h.path.join(h.profileDirectory, "registry-cache.json");
+        yield* writeProviderStatusCache({
+          filePath: cachePath,
+          provider: yield* h.instance.snapshot.getSnapshot,
+        });
+        const cached = yield* readProviderStatusCache(cachePath);
+        if (!cached) return yield* Effect.die("The registry cache was not written.");
+        expect(cached.models.length).toBeGreaterThan(0);
+
+        const restarted = yield* h.createInstance();
+        const boot = yield* restarted.snapshot.getSnapshot;
+        const read = yield* published(
+          restarted,
+          (snapshot) => (snapshot.usageLimits?.windows.length ?? 0) > 0,
+        );
+        const checked = yield* restarted.snapshot.refresh;
+        const afterRead = yield* Fiber.join(read);
+        if (!afterRead) return yield* Effect.die("The quota read was not published.");
+        expect(afterRead).toMatchObject({ status: "ready", auth: { status: "authenticated" } });
+
+        const registry = [boot, checked, afterRead].reduce(
+          mergeProviderSnapshot,
+          hydrateCachedProvider({ cachedProvider: cached, fallbackProvider: boot }),
+        );
+        expect(registry.models).toEqual(cached.models);
+        expect(registry).toMatchObject({ status: "ready", auth: { status: "authenticated" } });
+      }),
+  );
+
+  // fork: a quota read in flight is shared however long the check or session start takes, so
+  // nothing added to either can turn one read of Google into two.
+  const holdFirstQuotaRead = Effect.gen(function* () {
+    const gate = yield* Deferred.make<void>();
+    const h = yield* makeHarness({
+      account: "signed-out",
+      pooledAccounts: ["a@example.com"],
+      config: { readUsageLimits: true },
+      quotaGate: gate,
+    });
+    // A successful read ends by saving the account's reading.
+    const saved = yield* Deferred.make<void>();
+    h.controls.afterRename = (target) =>
+      target.endsWith("usage.json")
+        ? Deferred.succeed(saved, undefined).pipe(Effect.asVoid)
+        : Effect.void;
+    // The instance runs a check of its own at start, in no set order with one asked for. Two
+    // refreshes see it done, and all of them share the read that is being held.
+    yield* h.instance.snapshot.refresh;
+    yield* h.instance.snapshot.refresh;
+    const landed = { requests: 0 };
+    const letReadLand = Deferred.succeed(gate, undefined).pipe(
+      Effect.andThen(Deferred.await(saved)),
+      // The rest of the read runs without waiting on anything.
+      Effect.andThen(Effect.yieldNow),
+      Effect.andThen(h.instance.snapshot.getSnapshot),
+      Effect.map((snapshot) => {
+        expect(snapshot.usageLimits?.windows.length).toBeGreaterThan(0);
+        landed.requests = h.quotaRequests.count;
+      }),
+      Effect.orDie,
+    );
+    return { h, letReadLand, landed };
+  });
+
+  it.effect.skipIf(windowsHost)(
+    "sends one quota read when it lands in the middle of a health check",
+    () =>
+      Effect.gen(function* () {
+        const { h, letReadLand, landed } = yield* holdFirstQuotaRead;
+        h.controls.beforeResolve = Effect.suspend(() => {
+          h.controls.beforeResolve = Effect.void;
+          return letReadLand;
+        });
+        const checked = yield* h.instance.snapshot.refresh;
+        expect(checked.usageLimits?.windows.length).toBeGreaterThan(0);
+        // A session right after, as when models are refreshed, has the reading too.
+        yield* h.refresh();
+        expect(landed.requests).toBeGreaterThan(0);
+        expect(h.quotaRequests.count).toBe(landed.requests);
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "sends one quota read when it lands in the middle of a session start",
+    () =>
+      Effect.gen(function* () {
+        const { h, letReadLand, landed } = yield* holdFirstQuotaRead;
+        // The session saves its models after it has seen no reading and before it asks for one.
+        let held = false;
+        h.controls.beforeRename = (target) => {
+          if (held || !target.endsWith("t3-catalog.json")) return Effect.void;
+          held = true;
+          return letReadLand;
+        };
+        yield* h.refresh();
+        expect(landed.requests).toBeGreaterThan(0);
+        expect(h.quotaRequests.count).toBe(landed.requests);
+      }),
   );
 
   it.effect.skipIf(windowsHost)(
@@ -1641,7 +1828,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
   );
 
   it.effect.skipIf(windowsHost)(
-    "deletes the saved models with an account it removes, and the next session saves the account in use",
+    "keeps the saved models unless the account in use is removed or replaced",
     () =>
       Effect.gen(function* () {
         const h = yield* makeHarness({
@@ -1659,11 +1846,15 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         expect(before.models.length).toBeGreaterThan(0);
         expect(yield* savedAccount()).toBe(idOf("c@example.com"));
 
-        // Removing a saved account that is not in use still takes the file: no session has spoken yet.
+        // Neither of these changes the account in use.
         yield* h.instance.auth!.removeMethod!(idOf("a@example.com"));
-        expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
-        yield* h.refresh();
+        yield* h.instance.auth!.selectMethod!(idOf("c@example.com"), Effect.void);
         expect(yield* savedAccount()).toBe(idOf("c@example.com"));
+        const restarted = yield* h.createInstance();
+        expect(yield* restarted.snapshot.getSnapshot).toMatchObject({
+          models: before.models,
+          auth: { status: "authenticated" },
+        });
 
         // Removing the account in use: its successor's session saves the file again.
         yield* h.instance.auth!.removeMethod!(idOf("c@example.com"));

@@ -51,7 +51,10 @@ import { resolveUsageLimitsAfterProbe } from "@t3tools/provider-core/server/usag
 import { antigravityThinkingConfig } from "./acp/AntigravityAcpSupport.ts";
 import { withoutLiveReadingCopy } from "./antigravityAccountRotation.ts"; // fork:
 import type { AntigravityRememberedCatalog } from "./antigravityRememberedCatalog.ts"; // fork:
-import { isAntigravityExpiredSignInReading } from "./antigravityUsageLimits.ts"; // fork:
+import {
+  type AntigravityUsageReading,
+  isAntigravityExpiredSignInReading,
+} from "./antigravityUsageLimits.ts"; // fork:
 
 const EMPTY_MODEL_CAPABILITIES = createModelCapabilities({ optionDescriptors: [] });
 const MAX_WORKSPACE_SNAPSHOTS = 32;
@@ -211,6 +214,9 @@ interface AntigravityProviderState {
   // fork: whether the last quota read was accepted. A read Google accepts proves the stored token.
   // "expired" is a stored token only a running agy renews, so it says nothing about the sign-in.
   readonly quotaRead?: "accepted" | "failed" | "expired" | undefined;
+  // fork: replaced by every quota read that lands, so a check or session start can tell that one
+  // did while it ran.
+  readonly landedRead?: symbol | undefined;
   // fork: what agy reported for a sign-in nothing has contradicted since; saved across restarts.
   readonly catalog?: AntigravityRememberedCatalog | undefined;
   // fork: when a shared CLI login last worked, from the agent or a session.
@@ -225,7 +231,7 @@ interface AntigravityProviderOptions {
     EffectAcpErrors.AcpError | ProviderSetupError
   >;
   readonly supportsTextGeneration: Effect.Effect<boolean>;
-  readonly probeUsage?: Effect.Effect<ServerProviderUsageLimits>;
+  readonly probeUsage?: Effect.Effect<AntigravityUsageReading>; // fork:
   readonly clearUsage?: Effect.Effect<void>;
   // fork: whether the profile holds a sign-in token. Absent for sign-in methods without one.
   readonly storedSignIn?: Effect.Effect<boolean>;
@@ -246,7 +252,8 @@ interface AntigravityProviderOptions {
     catalog: AntigravityRememberedCatalog | undefined,
   ) => Effect.Effect<void>;
   // fork: the saved account in use, so one account's catalog is never taken for another's.
-  readonly currentAccount?: Effect.Effect<string | null>;
+  // `undefined` when it cannot be read, which says nothing about a change of account.
+  readonly currentAccount?: Effect.Effect<string | null | undefined>;
 }
 
 const RUNTIME_MODES_WITHOUT_AUTO = [
@@ -291,12 +298,14 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   let restoredSignIn = false;
   if (restored !== undefined) {
     const storedSignIn = options.storedSignIn ? yield* options.storedSignIn : undefined;
-    if (storedSignIn === false || restored.account !== (yield* currentAccount)) {
+    const account = yield* currentAccount;
+    if (storedSignIn === false || (account !== undefined && restored.account !== account)) {
       restored = undefined;
       yield* options.rememberCatalog?.(undefined) ?? Effect.void;
     } else {
-      // Without a token to find, the health check has other ways to learn whether it is signed in.
-      restoredSignIn = storedSignIn === true;
+      // A key or cloud credential has no token to find, and no check would ever restore it. A
+      // shared CLI login has none either, but there the health check asks the agent.
+      restoredSignIn = usesCredentials || storedSignIn === true;
     }
   }
   const initialDraft = {
@@ -407,15 +416,17 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     FiberHandle.run(
       usageRead,
       probeUsage.pipe(
-        Effect.flatMap((probed) =>
-          SubscriptionRef.update(metadata, (state) => ({
+        Effect.flatMap((reading) => {
+          const { signInExpired: _serverOnly, ...probed } = reading; // fork:
+          return SubscriptionRef.update(metadata, (state) => ({
             ...state,
             quotaRead:
               probed.unavailable === undefined
                 ? ("accepted" as const)
-                : isAntigravityExpiredSignInReading(probed)
+                : isAntigravityExpiredSignInReading(reading)
                   ? ("expired" as const) // fork:
                   : ("failed" as const),
+            landedRead: Symbol(), // fork:
             draft: {
               ...state.draft,
               usageLimits: resolveUsageLimitsAfterProbe({
@@ -423,8 +434,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
                 probed,
               }),
             },
-          })),
-        ),
+          }));
+        }),
         // Enrichment cannot change published limits; a health check publishes them.
         Effect.andThen(
           Deferred.await(republish).pipe(
@@ -443,6 +454,15 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     if (!options.probeUsage || (yield* PublishingUsage)) return;
     yield* startUsageRead(options.probeUsage);
   });
+  // fork: a reading that landed while a check or session start ran is as new as the one it would ask
+  // for. Without this, any extra step in between decides whether the two share one read or send two.
+  const refreshUsageUnlessReadSince = Effect.fn("AntigravityProvider.refreshUsageUnlessReadSince")(
+    function* (since: AntigravityProviderState) {
+      const { landedRead } = yield* SubscriptionRef.get(metadata);
+      if (landedRead !== undefined && landedRead !== since.landedRead) return;
+      yield* refreshUsage();
+    },
+  );
   // fork: reads the account in use now, for a manual refresh that has to answer once the numbers
   // are out. A read already under way is waited for, not repeated, and so is the republish it
   // starts; one is made here only when the read ended without it (signed out or in meanwhile, and
@@ -529,7 +549,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       // fork: every check decides again: no token is signed out, a token Google accepts is signed in,
       // and a token that cannot be verified is unchecked. Only a session sign-in outranks it.
       // A session's sign-in, from this run or an earlier one, also outlasts the token's expiry.
-      const confirmed = state.catalog !== undefined && state.catalog.account === account;
+      const confirmed =
+        state.catalog !== undefined && (account === undefined || state.catalog.account === account);
       const auth: ServerProvider["auth"] =
         hasStoredSignIn === undefined
           ? draft.auth
@@ -552,7 +573,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
             : authUncheckedMessage);
       return {
         ...state,
-        ...(hasStoredSignIn === false ? { quotaRead: undefined, catalog: undefined } : {}), // fork:
+        // fork: the saved catalog stays: adding an account moves the token aside for a while.
+        ...(hasStoredSignIn === false ? { quotaRead: undefined } : {}),
         draft: {
           ...draft,
           auth,
@@ -582,16 +604,12 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     };
     // This state is published as it changes, so a failure the managed provider discards stays out.
     const deferFailure = errorMessage !== undefined && (yield* DeferringFailedCheck);
-    const [next, signInLost] = yield* SubscriptionRef.modifySome(metadata, (state) => {
+    const next = yield* SubscriptionRef.modifySome(metadata, (state) => {
       const checked = applyCheck(state);
       const stored = deferFailure && state.draft.status === "ready" ? state : checked;
-      return [
-        [checked, state.catalog !== undefined && stored.catalog === undefined] as const, // fork:
-        stored === state ? Option.none() : Option.some(stored),
-      ];
+      return [checked, stored === state ? Option.none() : Option.some(stored)];
     });
-    if (signInLost) yield* saveCatalog; // fork:
-    if (initialized !== undefined) yield* refreshUsage();
+    if (initialized !== undefined) yield* refreshUsageUnlessReadSince(before); // fork:
     return yield* stamp(next.draft);
   });
 
@@ -647,6 +665,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       const next = {
         authRevision: state.authRevision + 1,
         signInConfirmedAt: confirmedAt, // fork:
+        landedRead: state.landedRead, // fork:
         draft: {
           ...draft,
           installed: true,
@@ -677,14 +696,17 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
             : {}),
         },
       } satisfies AntigravityProviderState;
-      // fork:
-      const catalog: AntigravityRememberedCatalog = {
-        account,
-        models: next.draft.models,
-        slashCommands: next.draft.slashCommands,
-        ...(defaultModelSlug === undefined ? {} : { defaultModel: defaultModelSlug }),
-        thinkingLevels: Object.fromEntries(thinkingLevels),
-      };
+      // fork: without knowing the account, the saved file is better left as it is.
+      const catalog: AntigravityRememberedCatalog | undefined =
+        account === undefined
+          ? state.catalog
+          : {
+              account,
+              models: next.draft.models,
+              slashCommands: next.draft.slashCommands,
+              ...(defaultModelSlug === undefined ? {} : { defaultModel: defaultModelSlug }),
+              thinkingLevels: Object.fromEntries(thinkingLevels),
+            };
       return [
         [draft.supportedRuntimeModes, !Equal.equals(state.catalog, catalog)] as const, // fork:
         { ...next, catalog }, // fork:
@@ -692,7 +714,9 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     });
     if (catalogChanged) yield* saveCatalog; // fork:
     yield* rememberRuntimeModes(previousModes, supportedRuntimeModes);
-    if (!before.draft.usageLimits || before.draft.usageLimits.unavailable) yield* refreshUsage();
+    if (!before.draft.usageLimits || before.draft.usageLimits.unavailable) {
+      yield* refreshUsageUnlessReadSince(before); // fork:
+    }
   });
 
   const onConfigOptionsUpdated = Effect.fn("AntigravityProvider.onConfigOptionsUpdated")(function* (
@@ -772,6 +796,18 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     ...state,
     catalog: undefined,
   })).pipe(Effect.andThen(saveCatalog));
+  // fork: only another account's catalog is worthless. Removing a saved account that is not in use
+  // leaves the one in use as it was.
+  const forgetOtherAccountsCatalog = Effect.gen(function* () {
+    const account = yield* currentAccount;
+    if (account === undefined) return;
+    const forgotten = yield* SubscriptionRef.modifySome(metadata, (state) =>
+      state.catalog === undefined || state.catalog.account === account
+        ? [false, Option.none()]
+        : [true, Option.some({ ...state, catalog: undefined })],
+    );
+    if (forgotten) yield* saveCatalog;
+  });
 
   const clearAccountMetadata = Effect.fn("AntigravityProvider.clearAccountMetadata")(function* () {
     yield* resetUsage;
@@ -802,7 +838,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
         },
       } satisfies AntigravityProviderState,
     ]);
-    // fork: only now, so a session that was starting cannot write the file again.
+    // fork: after the state is cleared. Saves run one at a time and write the state as it then is,
+    // so one already under way cannot leave the old catalog on disk.
     yield* saveCatalog;
     yield* rememberRuntimeModes(previousModes, RUNTIME_MODES_WITHOUT_AUTO);
     discoveredSkills.clear();
@@ -851,12 +888,11 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     // The new sign-in may be another account. Clear and republish its limits so a failed read
     // cannot fall back to them; the session start then reads the new account's limits.
     onSignedIn: resetUsage.pipe(
-      // fork: only the next session can speak for the account that is in use now.
-      Effect.andThen(forgetCatalog),
+      Effect.andThen(forgetOtherAccountsCatalog), // fork:
       Effect.andThen(
         SubscriptionRef.update(metadata, (state) => {
           const { usageLimits: _previousAccount, ...draft } = state.draft;
-          return { ...state, quotaRead: undefined, draft };
+          return { ...state, quotaRead: undefined, landedRead: undefined, draft };
         }),
       ),
       Effect.andThen(
@@ -887,14 +923,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
                 ...state,
                 authRevision: state.authRevision + 1,
                 signInConfirmedAt: confirmedAt,
-                draft: {
-                  ...state.draft,
-                  auth: {
-                    status: "authenticated",
-                    type: options.auth?.type ?? "oauth-personal",
-                    label: options.auth?.label ?? "Google account",
-                  },
-                },
+                draft: { ...state.draft, auth: signedInAuth },
               },
       ),
     ),

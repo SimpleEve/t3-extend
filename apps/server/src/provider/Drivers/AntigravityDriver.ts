@@ -841,8 +841,12 @@ export const AntigravityDriver: ProviderDriver<
       rememberCatalog: catalogFile.save,
       ...(accountPool
         ? {
-            currentAccount: accountPool.list.pipe(
-              Effect.map((accounts) => accounts.find((account) => account.current)?.id ?? null),
+            currentAccount: accountPool.currentId.pipe(
+              Effect.catch((cause) =>
+                Effect.logWarning("Could not read the Antigravity account in use.", { cause }).pipe(
+                  Effect.as(undefined),
+                ),
+              ),
             ),
           }
         : {}),

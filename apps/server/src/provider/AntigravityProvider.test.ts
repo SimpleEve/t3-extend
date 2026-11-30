@@ -556,6 +556,44 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
     }),
   );
 
+  // fork: these have no token to find, so no health check would ever restore their sign-in, and the
+  // models would be listed beside a message asking to connect to load them.
+  it.effect("a key or cloud credential keeps its sign-in with its models across a restart", () =>
+    Effect.gen(function* () {
+      for (const auth of [
+        { type: "gemini-api-key", label: "Gemini API key" },
+        { type: "agent-platform", label: "Agent Platform" },
+      ]) {
+        const first = yield* makeHarness({ auth });
+        yield* first.initialize;
+        yield* first.provider.onSessionStarted(started);
+        const saved = yield* Ref.get(first.savedCatalog);
+        if (!saved) return yield* Effect.die("The session saved nothing.");
+
+        const restarted = yield* makeHarness({ auth, rememberedCatalog: saved });
+        expect(yield* restarted.provider.snapshot.getSnapshot).toMatchObject({
+          models: saved.models,
+          auth: { status: "authenticated", ...auth },
+        });
+        yield* restarted.initialize;
+        const checked = yield* restarted.provider.snapshot.getSnapshot;
+        expect(checked).toMatchObject({
+          status: "ready",
+          models: saved.models,
+          auth: { status: "authenticated" },
+        });
+        expect(checked.message).toBeUndefined();
+
+        yield* restarted.provider.onAuthRequired;
+        expect(yield* restarted.provider.snapshot.getSnapshot).toMatchObject({
+          models: [],
+          auth: { status: "unauthenticated" },
+        });
+        expect(yield* Ref.get(restarted.savedCatalog)).toBeUndefined();
+      }
+    }),
+  );
+
   // fork: a save that was already under way must not put the file back after a sign-out.
   it.effect("a sign-out overtakes a save that started before it", () =>
     Effect.gen(function* () {
