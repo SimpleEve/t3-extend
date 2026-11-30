@@ -59,7 +59,14 @@ const adapter = {
   openSession: () => Effect.die("provider execution is disabled in graph tests"),
 } as ProviderAdapter.ProviderAdapterV2["Service"];
 
-function makeLayer(name: string, options: { readonly maxNodes?: number } = {}) {
+function makeLayer(
+  name: string,
+  options: {
+    readonly maxNodes?: number;
+    readonly onRead?: () => void;
+    readonly rebuildDelay?: Duration.Duration;
+  } = {},
+) {
   const layerDatabase = SqlitePersistence.layerMemory;
   const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
     { name },
@@ -71,15 +78,28 @@ function makeLayer(name: string, options: { readonly maxNodes?: number } = {}) {
     Layer.provide(ServerSettings.layerTest()),
     Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
   );
+  // One shell snapshot is read per rebuild of a tree.
+  const layerCountedThreads = Layer.effect(
+    ThreadManagement.ThreadManagementService,
+    Effect.map(ThreadManagement.ThreadManagementService, (service) => ({
+      ...service,
+      getShellSnapshot: (input: Parameters<typeof service.getShellSnapshot>[0]) => {
+        options.onRead?.();
+        return service.getShellSnapshot(input);
+      },
+    })),
+  ).pipe(Layer.provide(layerThreadManagement));
   const layerGraph = ThreadRelationGraph.layer.pipe(
     // No wait before a re-read, so a test awaits the delta itself rather than the test clock.
-    Layer.provide(Layer.succeed(ThreadRelationGraph.RebuildDelay, Duration.zero)),
+    Layer.provide(
+      Layer.succeed(ThreadRelationGraph.RebuildDelay, options.rebuildDelay ?? Duration.zero),
+    ),
     Layer.provide(
       options.maxNodes === undefined
         ? Layer.empty
         : Layer.succeed(ThreadRelationGraph.MaxNodes, options.maxNodes),
     ),
-    Layer.provide(layerThreadManagement),
+    Layer.provide(layerCountedThreads),
     Layer.provide(OrchestrationEventStore.layer),
     Layer.provide(
       Layer.mock(ServerEnvironment.ServerEnvironment)({
@@ -1053,4 +1073,106 @@ it.effect("shows a task on another machine as a leaf, and a skill named late in 
     });
     assert.isTrue(links(graph).includes(`spawn ${A} ${remote}`));
   }).pipe(Effect.provide(makeLayer("thread-relation-graph-leaf"))),
+);
+
+let treeReads = 0;
+
+it.effect("reads a tree once per change, however many threads in it are watched", () =>
+  Effect.gen(function* () {
+    const tasks = yield* seedDemoTree;
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    const watch = (threadId: ThreadId) =>
+      Effect.gen(function* () {
+        const items = yield* Queue.unbounded<ThreadRelationGraphStreamItem>();
+        const ended = yield* graphs.subscribe(threadId).pipe(
+          Stream.runForEach((item) => Queue.offer(items, item)),
+          Effect.flip,
+          Effect.forkScoped,
+        );
+        return { items, ended };
+      });
+
+    treeReads = 0;
+    const fromRoot = yield* watch(A);
+    const first = yield* Queue.take(fromRoot.items);
+    const fromTask = yield* watch(tasks.review.childThreadId);
+    assert.deepEqual(yield* Queue.take(fromTask.items), first);
+    assert.equal(treeReads, 1);
+
+    // A rename is one commit with nothing following from it.
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    yield* orchestrator.dispatch({
+      type: "thread.metadata.update",
+      commandId: CommandId.make("rename:C"),
+      threadId: C,
+      title: "Batch two, renamed",
+    });
+    const changed = yield* Queue.take(fromRoot.items);
+    assert.equal(changed.kind, "delta");
+    assert.deepEqual(yield* Queue.take(fromTask.items), changed);
+    assert.equal(treeReads, 2);
+
+    // A watcher whose own thread is deleted is told so; the others keep following the tree.
+    yield* remove(tasks.review.childThreadId);
+    assert.equal((yield* Fiber.join(fromTask.ended)).reason, "not_found");
+    const removed = yield* Queue.take(fromRoot.items);
+    assert.equal(removed.kind, "delta");
+    if (removed.kind !== "delta") return;
+    assert.deepEqual(removed.removedThreadIds, [tasks.review.childThreadId]);
+
+    // Once nobody watches, the next watcher reads the tree afresh.
+    yield* Fiber.interrupt(fromRoot.ended);
+    const readsSoFar = treeReads;
+    const again = yield* watch(C);
+    assert.equal((yield* Queue.take(again.items)).kind, "snapshot");
+    assert.equal(treeReads, readsSoFar + 1);
+    yield* Fiber.interrupt(again.ended);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(makeLayer("thread-relation-graph-shared", { onRead: () => (treeReads += 1) })),
+  ),
+);
+
+it.effect("waits for a shared tree to catch up with a thread that has only just joined it", () =>
+  Effect.gen(function* () {
+    yield* seedDemoTree;
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    const watch = (threadId: ThreadId) =>
+      Effect.gen(function* () {
+        const items = yield* Queue.unbounded<ThreadRelationGraphStreamItem>();
+        const ended = yield* graphs.subscribe(threadId).pipe(
+          Stream.runForEach((item) => Queue.offer(items, item)),
+          Effect.forkScoped,
+        );
+        return Effect.raceFirst(
+          Queue.take(items),
+          Fiber.join(ended).pipe(Effect.andThen(Effect.never)),
+        );
+      });
+    const fromRoot = yield* watch(A);
+    yield* fromRoot;
+
+    // The shared tree is not read again until the clock moves.
+    const late = ThreadId.make("thread:graph:late");
+    yield* createThread({
+      id: late,
+      title: "Just launched",
+      by: "agent",
+      launchedBy: { threadId: B },
+    });
+    const fromLate = yield* (yield* watch(late)).pipe(Effect.forkScoped);
+    // A watcher who joined after it has the cached tree, so the late one has seen that tree too.
+    yield* yield* watch(A);
+    yield* TestClock.adjust("1 hour");
+
+    const first = yield* Fiber.join(fromLate);
+    assert.equal(first.kind, "snapshot");
+    if (first.kind !== "snapshot") return;
+    assert.include(ids(first.graph), late);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      makeLayer("thread-relation-graph-late-join", { rebuildDelay: Duration.hours(1) }),
+    ),
+  ),
 );

@@ -30,9 +30,12 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as RcMap from "effect/RcMap";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
@@ -395,7 +398,7 @@ const IGNORED_THREAD_EVENTS: ReadonlySet<string> = new Set([
  */
 export function changesThreadRelationGraph(
   stored: ApplicationStoredEvent,
-  members: Set<string>,
+  members: { has(id: string): boolean; add(id: string): unknown },
 ): boolean {
   if ("aggregateKind" in stored) return false;
   const { event } = stored;
@@ -753,11 +756,18 @@ const make = Effect.gen(function* () {
     return { members, links, tasks, truncated };
   });
 
-  const read = Effect.fn("ThreadRelationGraph.read")(function* (threadId: ThreadId) {
+  const notFound = (threadId: ThreadId) =>
+    new ThreadRelationGraphError({ threadId, reason: "not_found" });
+
+  /** `anchored` reads the tree from a root that may since have been deleted. */
+  const read = Effect.fn("ThreadRelationGraph.read")(function* (
+    threadId: ThreadId,
+    anchored = false,
+  ) {
     const here = yield* environment.getEnvironmentId;
     const start = yield* selectThreadRow(threadId);
-    if (start === undefined || start.deleted === 1) {
-      return yield* new ThreadRelationGraphError({ threadId, reason: "not_found" });
+    if (start === undefined || (start.deleted === 1 && !anchored)) {
+      return yield* notFound(threadId);
     }
     const { root, above } = yield* findRoot(start, here);
     const tree = yield* expand(root, here);
@@ -947,46 +957,129 @@ const make = Effect.gen(function* () {
     },
   );
 
+  /** The tree under `anchor` after each batch of changes that altered it. */
+  const follow = (anchor: ThreadId, first: ThreadRelationGraphResult, afterSequence: number) => {
+    const members = new Set<string>(first.nodes.map((node) => node.threadId));
+    // The newest event the last read is sure to have seen.
+    let covered = afterSequence;
+    // Threads that joined since the last read began, which that read may have been too early for.
+    let joined = new Set<string>();
+    const watched = {
+      has: (id: string) => members.has(id),
+      add: (id: string) => {
+        members.add(id);
+        joined.add(id);
+      },
+    };
+    const rebuild = Effect.gen(function* () {
+      // Taken before the read: everything up to here is committed, so the read sees it.
+      const cursor = yield* events.latestApplicationSequence;
+      joined = new Set();
+      const next = yield* read(anchor, true);
+      covered = cursor;
+      // Only the tree's own threads stay watched, so a thread it merely wrote to is let go.
+      members.clear();
+      for (const node of next.nodes) members.add(node.threadId);
+      for (const id of joined) members.add(id);
+      return next;
+    });
+    return events
+      .streamProjectedApplicationEvents({
+        afterSequence,
+        project: (stored) => ({ sequence: stored.sequence }),
+        filter: (stored) => changesThreadRelationGraph(stored, watched),
+      })
+      .pipe(
+        // One pending change is enough: the next read sees everything committed before it.
+        Stream.buffer({ capacity: 1, strategy: "sliding" }),
+        Stream.filter((change) => change.sequence > covered),
+        Stream.mapEffect(() => awaitRebuild.pipe(Effect.andThen(rebuild))),
+      );
+  };
+
+  // One feed per tree, keyed by its topmost thread here and shared by everyone watching a thread
+  // in it, so a change is read once. It closes when its last watcher leaves.
+  const feeds = yield* RcMap.make({
+    lookup: Effect.fn("ThreadRelationGraph.feed")(function* (rootId: string) {
+      const anchor = ThreadId.make(rootId);
+      // Read the cursor first: what commits during the first read is replayed after it.
+      const afterSequence = yield* events.latestApplicationSequence.pipe(
+        Effect.mapError(readFailed(anchor)),
+      );
+      const first = yield* read(anchor, true).pipe(Effect.mapError(readFailed(anchor)));
+      const feed = yield* SubscriptionRef.make(
+        Result.succeed(first) as Result.Result<ThreadRelationGraphResult, ThreadRelationGraphError>,
+      );
+      let current = first;
+      yield* follow(anchor, first, afterSequence).pipe(
+        Stream.runForEach((next) => {
+          const unchanged =
+            next.rootThreadId === current.rootThreadId &&
+            diffThreadRelationGraphs(current, next) === null;
+          if (unchanged) return Effect.void;
+          current = next;
+          return SubscriptionRef.set(feed, Result.succeed(next));
+        }),
+        Effect.mapError(readFailed(anchor)),
+        Effect.catch((error) => SubscriptionRef.set(feed, Result.fail(error))),
+        Effect.forkScoped,
+      );
+      return feed;
+    }),
+  });
+
+  const liveThreadRow = Effect.fn("ThreadRelationGraph.liveThreadRow")(function* (
+    threadId: ThreadId,
+  ) {
+    const row = yield* selectThreadRow(threadId);
+    if (row === undefined || row.deleted === 1) return yield* notFound(threadId);
+    return row;
+  });
+
+  const rootOf = Effect.fn("ThreadRelationGraph.rootOf")(function* (threadId: ThreadId) {
+    const start = yield* liveThreadRow(threadId);
+    return (yield* findRoot(start, yield* environment.getEnvironmentId)).root.thread_id;
+  });
+
   const subscribe: ThreadRelationGraph["Service"]["subscribe"] = (threadId) =>
     Stream.unwrap(
       Effect.gen(function* () {
-        // Read the cursor first: what commits during the first read is replayed after it.
-        const afterSequence = yield* events.latestApplicationSequence.pipe(
-          Effect.mapError(readFailed(threadId)),
+        const rootId = yield* rootOf(threadId).pipe(Effect.mapError(readFailed(threadId)));
+        const feed = yield* RcMap.get(feeds, rootId);
+        let sent: ThreadRelationGraphResult | undefined;
+        return SubscriptionRef.changes(feed).pipe(
+          // A slow client skips to the latest tree and is sent the difference from what it has.
+          Stream.buffer({ capacity: 1, strategy: "sliding" }),
+          Stream.mapEffect((result) =>
+            Effect.gen(function* () {
+              if (Result.isFailure(result)) {
+                return yield* new ThreadRelationGraphError({
+                  threadId,
+                  reason: result.failure.reason,
+                  cause: result.failure.cause,
+                });
+              }
+              const next = result.success;
+              const own = next.nodes.find((node) => node.threadId === threadId);
+              if (own?.deleted === true) return yield* notFound(threadId);
+              // A tree over the limit may leave the watched thread itself out. Otherwise a tree
+              // without it is either out of date, so the next one is awaited, or it is gone.
+              if (own === undefined && next.truncated !== true) {
+                yield* liveThreadRow(threadId).pipe(Effect.mapError(readFailed(threadId)));
+                return Option.none<ThreadRelationGraphStreamItem>();
+              }
+              const previous = sent;
+              sent = next;
+              return Option.fromNullishOr<ThreadRelationGraphStreamItem | null>(
+                previous === undefined || previous.rootThreadId !== next.rootThreadId
+                  ? { kind: "snapshot", graph: next }
+                  : diffThreadRelationGraphs(previous, next),
+              );
+            }),
+          ),
+          Stream.filter(Option.isSome),
+          Stream.map((item) => item.value),
         );
-        let current = yield* build(threadId);
-        const members = new Set<string>(current.nodes.map((node) => node.threadId));
-        const changes = events
-          .streamProjectedApplicationEvents({
-            afterSequence,
-            project: (stored) => ({ sequence: stored.sequence }),
-            filter: (stored) => changesThreadRelationGraph(stored, members),
-          })
-          .pipe(
-            Stream.mapError(readFailed(threadId)),
-            // One pending change is enough: the next read sees everything committed before it.
-            Stream.buffer({ capacity: 1, strategy: "sliding" }),
-            Stream.mapEffect(() =>
-              awaitRebuild.pipe(
-                Effect.andThen(build(threadId)),
-                Effect.map((next): Option.Option<ThreadRelationGraphStreamItem> => {
-                  const previous = current;
-                  current = next;
-                  for (const node of next.nodes) members.add(node.threadId);
-                  if (previous.rootThreadId !== next.rootThreadId) {
-                    return Option.some({ kind: "snapshot", graph: next });
-                  }
-                  return Option.fromNullishOr(diffThreadRelationGraphs(previous, next));
-                }),
-              ),
-            ),
-            Stream.filter(Option.isSome),
-            Stream.map((item) => item.value),
-          );
-        return Stream.make<[ThreadRelationGraphStreamItem]>({
-          kind: "snapshot",
-          graph: current,
-        }).pipe(Stream.concat(changes));
       }),
     );
 
