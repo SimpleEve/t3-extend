@@ -37,6 +37,7 @@ import {
   makeAntigravityProvider,
   SHARED_SIGN_IN_TTL_MS,
 } from "./AntigravityProvider.ts";
+import type { AntigravityRememberedCatalog } from "./antigravityRememberedCatalog.ts"; // fork:
 import { mergeProviderSnapshot } from "./ProviderRegistry.ts";
 
 const decodeSettings = Schema.decodeSync(AntigravitySettings);
@@ -153,8 +154,15 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
     /** fork: what the provider forgets when the account changes. */
     readonly clearUsage?: Effect.Effect<void>;
+    // fork: what the last run saved.
+    readonly rememberedCatalog?: AntigravityRememberedCatalog;
+    // fork: replaces the save, so a test can hold one in flight.
+    readonly rememberCatalog?: (
+      catalog: AntigravityRememberedCatalog | undefined,
+    ) => Effect.Effect<void>;
   } = {},
 ) {
+  const savedCatalog = yield* Ref.make<AntigravityRememberedCatalog | undefined>(undefined); // fork:
   const silentCalls = yield* Ref.make(0);
   const silentBehavior = yield* Ref.make<Effect.Effect<void>>(Effect.void);
   const savedRuntimeModes = yield* Ref.make<ReadonlyArray<ReadonlyArray<RuntimeMode>>>([]);
@@ -185,6 +193,9 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
         ? { rememberedRuntimeModes: options.rememberedRuntimeModes }
         : {}),
       ...(options.clearUsage ? { clearUsage: options.clearUsage } : {}),
+      // fork:
+      ...(options.rememberedCatalog ? { rememberedCatalog: options.rememberedCatalog } : {}),
+      rememberCatalog: options.rememberCatalog ?? ((catalog) => Ref.set(savedCatalog, catalog)),
       rememberRuntimeModes: (modes) => Ref.update(savedRuntimeModes, (saved) => [...saved, modes]),
       probe: Ref.update(probeCalls, (count) => count + 1).pipe(
         Effect.andThen(Ref.get(probe)),
@@ -223,6 +234,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     silentCalls,
     silentBehavior,
     savedRuntimeModes,
+    savedCatalog, // fork:
   };
 });
 
@@ -497,6 +509,135 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         });
         expect(yield* Ref.get(harness.probeCalls)).toBe(1);
       }
+    }),
+  );
+
+  // fork: only the saved levels let a resumed session rebuild what an earlier run had observed.
+  it.effect("a session resumed after a restart keeps the saved thinking levels and default", () =>
+    Effect.gen(function* () {
+      const catalog = (currentValue: string) =>
+        [
+          {
+            ...modelConfig,
+            currentValue,
+            options: [
+              { value: "neon", name: "Neon" },
+              { value: "carbon", name: "Carbon" },
+            ],
+          },
+          {
+            id: "thought_level",
+            name: "Thinking Level",
+            category: "thought_level",
+            type: "select",
+            currentValue: currentValue === "neon" ? "high" : "low",
+            options: ["low", "high"].map((value) => ({ value, name: value })),
+          },
+        ] satisfies ReadonlyArray<EffectAcpSchema.SessionConfigOption>;
+      const sessionOn = (currentValue: string) => ({
+        ...started,
+        sessionSetupResult: { sessionId: "session-1", configOptions: catalog(currentValue) },
+      });
+      const first = yield* makeHarness();
+      yield* first.initialize;
+      yield* first.provider.onSessionStarted(sessionOn("neon"));
+      yield* first.provider.onConfigOptionsUpdated(catalog("carbon"), { fromCatalogProbe: true });
+      const probed = (yield* first.provider.snapshot.getSnapshot).models;
+      const saved = yield* Ref.get(first.savedCatalog);
+
+      const restarted = yield* makeHarness(saved ? { rememberedCatalog: saved } : {});
+      yield* restarted.initialize;
+      yield* restarted.provider.onSessionStarted(sessionOn("carbon"), "/workspace", {
+        resumed: true,
+      });
+      expect((yield* restarted.provider.snapshot.getSnapshot).models).toEqual(probed);
+      // The same answer as the saved one, so the file is not rewritten.
+      expect(yield* Ref.get(restarted.savedCatalog)).toBeUndefined();
+    }),
+  );
+
+  // fork: these have no token to find, so no health check would ever restore their sign-in, and the
+  // models would be listed beside a message asking to connect to load them.
+  it.effect("a key or cloud credential keeps its sign-in with its models across a restart", () =>
+    Effect.gen(function* () {
+      for (const auth of [
+        { type: "gemini-api-key", label: "Gemini API key" },
+        { type: "agent-platform", label: "Agent Platform" },
+      ]) {
+        const first = yield* makeHarness({ auth });
+        yield* first.initialize;
+        yield* first.provider.onSessionStarted(started);
+        const saved = yield* Ref.get(first.savedCatalog);
+        if (!saved) return yield* Effect.die("The session saved nothing.");
+
+        const restarted = yield* makeHarness({ auth, rememberedCatalog: saved });
+        expect(yield* restarted.provider.snapshot.getSnapshot).toMatchObject({
+          models: saved.models,
+          auth: { status: "authenticated", ...auth },
+        });
+        yield* restarted.initialize;
+        const checked = yield* restarted.provider.snapshot.getSnapshot;
+        expect(checked).toMatchObject({
+          status: "ready",
+          models: saved.models,
+          auth: { status: "authenticated" },
+        });
+        expect(checked.message).toBeUndefined();
+
+        yield* restarted.provider.onAuthRequired;
+        expect(yield* restarted.provider.snapshot.getSnapshot).toMatchObject({
+          models: [],
+          auth: { status: "unauthenticated" },
+        });
+        expect(yield* Ref.get(restarted.savedCatalog)).toBeUndefined();
+      }
+    }),
+  );
+
+  // fork: a save that was already under way must not put the file back after a sign-out.
+  it.effect("a sign-out overtakes a save that started before it", () =>
+    Effect.gen(function* () {
+      const entered = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const firstSave = yield* Ref.make(true);
+      const saves = yield* Ref.make<ReadonlyArray<AntigravityRememberedCatalog | undefined>>([]);
+      const harness = yield* makeHarness({
+        storedSignIn: Effect.succeed(true),
+        rememberCatalog: (catalog) =>
+          Ref.update(saves, (all) => [...all, catalog]).pipe(
+            Effect.andThen(
+              Ref.getAndSet(firstSave, false).pipe(
+                Effect.flatMap((first) =>
+                  first
+                    ? Deferred.succeed(entered, void 0).pipe(
+                        Effect.andThen(Deferred.await(release)),
+                      )
+                    : Effect.void,
+                ),
+              ),
+            ),
+          ),
+      });
+      yield* harness.initialize;
+
+      const session = yield* harness.provider.onSessionStarted(started).pipe(Effect.forkChild);
+      // The save this session started is now held in flight.
+      yield* Deferred.await(entered);
+      const signOut = yield* harness.provider.onSignedOut.pipe(Effect.forkChild);
+      yield* Deferred.succeed(release, void 0);
+      yield* Fiber.join(session);
+      yield* Fiber.join(signOut);
+
+      const all = yield* Ref.get(saves);
+      expect(all.length).toBe(2);
+      expect(all[0]).toBeDefined();
+      // Whatever the order the saves reached the file, the sign-out is what the file ends on.
+      expect(all.at(-1)).toBeUndefined();
+      expect(yield* harness.provider.snapshot.getSnapshot).toMatchObject({
+        models: [],
+        slashCommands: [],
+        auth: { status: "unauthenticated" },
+      });
     }),
   );
 

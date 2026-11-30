@@ -92,6 +92,7 @@ import {
 import { makeAntigravityUsageProbe } from "../antigravityUsageLimits.ts";
 import { makeAntigravityProxyDispatcher } from "../antigravityNetworkProxy.ts"; // fork:
 import { syncAntigravityGlobalMcp } from "../antigravityGlobalMcp.ts"; // fork:
+import { makeAntigravityCatalogFile } from "../antigravityRememberedCatalog.ts"; // fork:
 import {
   makeAntigravityAccountPool,
   type AntigravityAccountPoolError,
@@ -281,6 +282,16 @@ export const AntigravityDriver: ProviderDriver<
       ),
       Effect.orElseSucceed(() => undefined),
     );
+    // fork: the models, commands and sign-in agy last reported, for the first snapshot after a restart.
+    const catalogFile = yield* makeAntigravityCatalogFile({
+      profileDirectory,
+      authMethod: auth.authMethod,
+      sharedLogin,
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    const rememberedCatalog = yield* catalogFile.load;
     for (const directory of [
       directories.runtimeTemp,
       path.join(profileDirectory, "antigravity-acp", "tmp"),
@@ -825,6 +836,20 @@ export const AntigravityDriver: ProviderDriver<
           Effect.provideService(Path.Path, path),
           Effect.catch(() => Effect.logWarning("Could not save Antigravity permission modes.")),
         ),
+      // fork:
+      ...(rememberedCatalog ? { rememberedCatalog } : {}),
+      rememberCatalog: catalogFile.save,
+      ...(accountPool
+        ? {
+            currentAccount: accountPool.currentId.pipe(
+              Effect.catch((cause) =>
+                Effect.logWarning("Could not read the Antigravity account in use.", { cause }).pipe(
+                  Effect.as(undefined),
+                ),
+              ),
+            ),
+          }
+        : {}),
       supportsTextGeneration: isAntigravityTextGenerationAvailable(profileDirectory).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),

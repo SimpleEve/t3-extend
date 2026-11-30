@@ -35,6 +35,7 @@ API keys are stored outside `settings.json`, and ambient `GEMINI_API_KEY` / Goog
 ## Models, planning, and goals
 
 - Models (including Claude and GPT when included in your plan) and thinking levels come from your Antigravity account.
+- The model list stays after a restart or update, with [Read quota from Google](#antigravity-quota-is-not-read-by-default) on or off, and so does a sign-in the instance keeps for itself, API keys and Agent Platform included. If that sign-in ended while T3 Code was not running, you may only find out when the next thread starts. If you cancel adding another account, the list and sign-in come back at the next status check. If you change the account in use and restart before any thread starts, the list may be empty until one does or you refresh models.
 - Use `/plan` for planning, `/compact` to summarize (if supported by your runtime), or `/clear` for a fresh session.
 - **Edit from here** starts a fresh Antigravity session with the kept conversation history.
 - **Native goals**: Send `/goal <objective>` when supported by your runtime. Use **Stop** to interrupt, then tell Antigravity to stop pursuing it before starting new work (`pause`/`resume`/`clear` are not supported).

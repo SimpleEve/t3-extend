@@ -1,6 +1,10 @@
 import * as NodeModule from "node:module";
 
-import type { AntigravitySettings, ServerProviderUsageWindow } from "@t3tools/contracts";
+import type {
+  AntigravitySettings,
+  ServerProviderUsageLimits, // fork:
+  ServerProviderUsageWindow,
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause"; // fork:
 import * as Clock from "effect/Clock";
@@ -66,6 +70,15 @@ const MANUAL_REDIRECT: RequestInit = { redirect: "manual" };
 // fork: a proxy that cannot be used must not let the probe go out directly.
 const PROXY_UNUSABLE =
   "Limits are not available because the Antigravity network proxy cannot be used from the T3 server. Check the proxy address in the provider settings.";
+// fork: the saved access token is stale and only a running agy renews it. Nothing was sent to Google.
+const SIGN_IN_EXPIRED =
+  "Antigravity's saved sign-in has expired. Start an Antigravity turn to renew it, then refresh limits.";
+/** A reading with what only the server needs; the provider strips it before publishing. */
+export type AntigravityUsageReading = ServerProviderUsageLimits & {
+  readonly signInExpired?: true;
+};
+export const isAntigravityExpiredSignInReading = (reading: AntigravityUsageReading): boolean =>
+  reading.signInExpired === true;
 // fork: a failed limits read says why, with short labels only: never a token, project id or body text.
 const NO_QUOTA = "Antigravity did not return usable quota information.";
 const COULD_NOT_READ = "Could not read Antigravity limits. Refresh provider status to retry.";
@@ -598,12 +611,16 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       }
       const { token } = yield* decodeCliToken(stored);
       if (!(Date.parse(token.expiry ?? "") > now + 60_000)) {
-        return makeUnavailableUsageLimits({
-          checkedAt,
-          reason: "probeFailed",
-          message:
-            "Antigravity's saved sign-in has expired. Start an Antigravity turn to renew it, then refresh limits.",
-        });
+        // fork: marked, so the provider need not read the message to know what happened.
+        const expired: AntigravityUsageReading = {
+          ...makeUnavailableUsageLimits({
+            checkedAt,
+            reason: "probeFailed",
+            message: SIGN_IN_EXPIRED,
+          }),
+          signInExpired: true,
+        };
+        return expired;
       }
       accessToken = token.access_token;
       account = yield* request(

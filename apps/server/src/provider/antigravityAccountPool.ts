@@ -196,6 +196,11 @@ export type AntigravityRotationPlan =
 
 export interface AntigravityAccountPool {
   readonly list: Effect.Effect<ReadonlyArray<AntigravityAccount>>;
+  /**
+   * The id of the account in use, or null with no sign-in file. Unlike `list`, which then reports
+   * no account at all, this fails when the file is there and cannot be read or understood.
+   */
+  readonly currentId: Effect.Effect<string | null, AntigravityAccountPoolError>;
   /** Moves the current sign-in into the pool and clears the way for `agy --login`. */
   readonly beginAdd: Effect.Effect<void, AntigravityAccountPoolError>;
   /** Registers whatever `--login` left as the current account, or restores the previous one. */
@@ -456,6 +461,29 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
       }
       return accounts;
     }).pipe(Effect.orElseSucceed((): ReadonlyArray<AntigravityAccount> => [])),
+  );
+
+  const currentId: AntigravityAccountPool["currentId"] = synchronized(
+    Effect.gen(function* () {
+      const text = yield* fs.readFileString(currentPath).pipe(
+        Effect.catchIf(
+          (error) => error.reason._tag === "NotFound",
+          () => Effect.undefined,
+        ),
+      );
+      if (text === undefined) return null;
+      const identity = yield* identify(text);
+      if (identity === undefined) {
+        return yield* poolError("Could not tell which Antigravity account is in use.");
+      }
+      return identity.id;
+    }).pipe(
+      Effect.mapError((cause) =>
+        cause._tag === "AntigravityAccountPoolError"
+          ? cause
+          : poolError("Could not tell which Antigravity account is in use.", cause),
+      ),
+    ),
   );
 
   const beginAdd: AntigravityAccountPool["beginAdd"] = synchronized(
@@ -729,6 +757,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
 
   return {
     list,
+    currentId,
     beginAdd,
     settleAdd,
     select,
