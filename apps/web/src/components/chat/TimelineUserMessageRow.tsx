@@ -502,6 +502,16 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const folded = userMessage.attribution === "agent";
   const [expanded, setExpanded] = useState(false);
   const revealFoldRef = findRevealRef(() => setExpanded(true));
+  // fork: a jump to a folded message opens it once, since its body is what scrolls into view.
+  const citationKey =
+    folded && ctx.citationRequest?.citation.messageId === row.message.id
+      ? ctx.citationRequest.key
+      : null;
+  const [openedForCitation, setOpenedForCitation] = useState<string | null>(null);
+  if (citationKey !== null && citationKey !== openedForCitation) {
+    setOpenedForCitation(citationKey);
+    setExpanded(true);
+  }
   const senderShell = useQuietThreadShell(folded ? senderRef : null);
   const senderTitle = senderShell?.title.trim() || row.message.linkedSender?.title.trim();
   const senderLabel =

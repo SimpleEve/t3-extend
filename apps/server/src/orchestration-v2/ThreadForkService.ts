@@ -104,6 +104,8 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
       const {
         delegatedFrom: _delegatedFrom,
         workflowRun: _workflowRun,
+        // fork: thread graph. A fork is a branch of its source, not a launch of its own.
+        launchedBy: _launchedBy,
         ...inherited
       } = input.sourceProjection.thread;
       const targetThread: OrchestrationV2AppThread = {

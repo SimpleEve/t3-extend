@@ -537,6 +537,16 @@ it.effect("leaves delegated tasks and workflow agent steps out of the top-level 
     yield* launches.launch(
       launchInput({ command: "command:top-level", thread: "thread:top-level" }),
     );
+    // fork: thread graph. An agent's launch records its launcher and stays a top-level thread.
+    const byAgent = yield* launches.launch({
+      ...launchInput({ command: "command:by-agent", thread: "thread:by-agent" }),
+      createdBy: "agent",
+      creationSource: "mcp",
+      launchedBy: { threadId: ThreadId.make("thread:top-level") },
+    });
+    assert.deepEqual(byAgent.projection.thread.launchedBy, {
+      threadId: ThreadId.make("thread:top-level"),
+    });
     const delegated = yield* launches.launch({
       ...launchInput({ command: "command:delegated", thread: "thread:delegated" }),
       createdBy: "agent",
@@ -560,9 +570,9 @@ it.effect("leaves delegated tasks and workflow agent steps out of the top-level 
       },
     });
     const listed = yield* threads.listProjectThreads({ projectId, includeSubagents: false });
-    assert.deepEqual(
+    assert.sameDeepMembers(
       listed.map((thread) => thread.id),
-      [ThreadId.make("thread:top-level")],
+      [ThreadId.make("thread:top-level"), byAgent.threadId],
     );
     const all = yield* threads.listProjectThreads({ projectId, includeSubagents: true });
     assert.includeMembers(

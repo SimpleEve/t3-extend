@@ -82,14 +82,16 @@ const runCli = (
       }),
     });
     const calls: Array<Readonly<Record<string, unknown>>> = [];
-    using _session = vi.spyOn(McpBridge, "mcpToolSession").mockReturnValue(
-      Effect.succeed({
+    const sessionHeaders: Array<McpBridge.McpToolSessionOptions["headers"]> = [];
+    using _session = vi.spyOn(McpBridge, "mcpToolSession").mockImplementation((options) => {
+      sessionHeaders.push(options.headers);
+      return Effect.succeed({
         call: (tool, input) => {
           calls.push(input);
           return call(tool, input);
         },
-      }),
-    );
+      });
+    });
     const error = yield* Command.runWith(workflowCommand, { version: "0.0.0" })([
       ...args,
       "--base-dir",
@@ -98,7 +100,7 @@ const runCli = (
       Effect.flip,
       Effect.orElseSucceed(() => undefined),
     );
-    return { error, calls, errors: yield* TestConsole.errorLines };
+    return { error, calls, errors: yield* TestConsole.errorLines, sessionHeaders };
   }).pipe(
     Effect.scoped,
     // Not this process's own: a test run inside an agent's thread would answer as that thread.
@@ -232,6 +234,21 @@ it.effect("signal from an agent's shell answers in the name of the agent's threa
       const { error } = yield* runCli(answer, call, env);
       assert.isUndefined(error);
       assert.strictEqual(sessionLabels.at(-1), "t3 workflow signal");
+    }
+  }),
+);
+
+// fork: thread graph
+it.effect("start from an agent's shell names the agent's thread for the thread graph", () =>
+  Effect.gen(function* () {
+    const start = ["start", "release", "--key", "trial", "--json"];
+    for (const [env, headers] of [
+      [{ T3CODE_THREAD_ID: "thread:7/a b" }, { "t3-calling-thread": "thread%3A7%2Fa%20b" }],
+      [{}, undefined],
+    ] as const) {
+      const { error, sessionHeaders } = yield* runCli(start, serving("running"), env);
+      assert.isUndefined(error);
+      assert.deepStrictEqual(sessionHeaders, [headers]);
     }
   }),
 );

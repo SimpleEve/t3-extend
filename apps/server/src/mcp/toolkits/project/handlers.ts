@@ -4,6 +4,8 @@ import {
   type ModelSelection,
   ThreadId,
   OrchestratorMcpFailure,
+  type OrchestrationV2LinkedSender, // fork: thread graph
+  type OrchestrationV2LinkOrigin, // fork: thread graph
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
   ProjectId,
   type TaskFolderError,
@@ -196,6 +198,23 @@ const access = Effect.gen(function* () {
   yield* readCaller();
   return yield* Project.ProjectService;
 });
+
+/** fork: thread graph. A linked caller has no thread here, so its link's sender header names it. */
+const launchedByFields = (
+  callerThreadId: ThreadId | undefined,
+  linkedSender: OrchestrationV2LinkedSender | undefined,
+  linkOrigin: OrchestrationV2LinkOrigin | undefined,
+) =>
+  callerThreadId !== undefined
+    ? { launchedBy: { threadId: callerThreadId } }
+    : linkOrigin !== undefined && linkedSender !== undefined
+      ? {
+          launchedBy: {
+            threadId: linkedSender.threadId,
+            environmentId: linkedSender.environmentId,
+          },
+        }
+      : {};
 
 /** Settings, not the project record, hold the default model and actions that new threads use. */
 const withSavedProjectSettings = Effect.gen(function* () {
@@ -494,10 +513,17 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           createdBy: "agent",
           creationSource: "mcp",
           ...(linkOrigin === undefined ? {} : { linkOrigin }),
+          ...launchedByFields(caller?.id, scope.client?.senderThread, linkOrigin), // fork: thread graph
           // Kept only alongside linkOrigin: thread.create drops it otherwise.
-          ...(input.delegatedFrom === undefined ? {} : { delegatedFrom: input.delegatedFrom }),
+          // fork: no link is to this machine, so a claim to come from here is dropped.
+          ...(input.delegatedFrom === undefined ||
+          input.delegatedFrom.environmentId === scope.environmentId
+            ? {}
+            : { delegatedFrom: input.delegatedFrom }),
           // A link's word for it, like `delegatedFrom`: nothing else may name a run.
-          ...(linkOrigin === undefined || input.workflowRun === undefined
+          ...(linkOrigin === undefined ||
+          input.workflowRun === undefined ||
+          input.workflowRun.environmentId === scope.environmentId // fork: as above
             ? {}
             : { workflowRun: input.workflowRun }),
         }).pipe(

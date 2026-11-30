@@ -153,6 +153,14 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
     { tag: "path", attrs: { d: "M3 5a2 2 0 0 0 2 2h3" } },
     { tag: "path", attrs: { d: "M3 3v13a2 2 0 0 0 2 2h3" } },
   ],
+  // fork: thread graph
+  network: [
+    { tag: "rect", attrs: { x: "16", y: "16", width: "6", height: "6", rx: "1" } },
+    { tag: "rect", attrs: { x: "2", y: "16", width: "6", height: "6", rx: "1" } },
+    { tag: "rect", attrs: { x: "9", y: "2", width: "6", height: "6", rx: "1" } },
+    { tag: "path", attrs: { d: "M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" } },
+    { tag: "path", attrs: { d: "M12 12V8" } },
+  ],
   "text-search": [
     { tag: "path", attrs: { d: "M21 5H3" } },
     { tag: "path", attrs: { d: "M10 12H3" } },

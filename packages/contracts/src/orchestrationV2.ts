@@ -182,6 +182,17 @@ export const OrchestrationV2WorkflowOrigin = Schema.Struct({
 });
 export type OrchestrationV2WorkflowOrigin = typeof OrchestrationV2WorkflowOrigin.Type;
 
+/**
+ * fork: thread graph. The thread whose agent launched this one as a top-level thread.
+ * `environmentId` is set only when that thread lives in another environment. Set when the
+ * thread is created and never changed. Unlike `lineage`, it nests nothing in thread lists.
+ */
+export const OrchestrationV2ThreadLaunchedBy = Schema.Struct({
+  threadId: ThreadId,
+  environmentId: Schema.optional(EnvironmentId),
+});
+export type OrchestrationV2ThreadLaunchedBy = typeof OrchestrationV2ThreadLaunchedBy.Type;
+
 export const OrchestrationV2NativeRefStrength = Schema.Literals(["strong", "weak", "none"]);
 export type OrchestrationV2NativeRefStrength = typeof OrchestrationV2NativeRefStrength.Type;
 
@@ -527,6 +538,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   linkOrigin: Schema.optional(OrchestrationV2LinkOrigin),
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
+  launchedBy: Schema.optional(OrchestrationV2ThreadLaunchedBy), // fork: thread graph
   lineage: OrchestrationV2AppThreadLineage,
   forkedFrom: Schema.NullOr(
     Schema.Union([
@@ -3368,6 +3380,8 @@ export const OrchestrationV2Command = Schema.Union([
     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
     /** Only the server sets this, for a thread that is a workflow run's agent step. */
     workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
+    /** fork: thread graph. Only the server sets this; one naming another environment needs `linkOrigin`. */
+    launchedBy: Schema.optional(OrchestrationV2ThreadLaunchedBy),
     importedNativeThread: Schema.optional(
       Schema.Struct({
         ref: Schema.Struct({

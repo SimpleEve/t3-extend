@@ -32,6 +32,7 @@ import { Argument, Command, Flag, GlobalFlag } from "effect/cli";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerConfig from "../config.ts";
 import { mcpToolSession, type McpToolSession } from "../mcp/AcpMcpStdioBridge.ts";
+import * as McpInvocationContext from "../mcp/McpInvocationContext.ts"; // fork: thread graph
 import { expandHomePath } from "../os-jank.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { readLiveServerRuntimeState } from "../serverRuntimeState.ts";
@@ -255,6 +256,8 @@ export const withThreadTools = Effect.fn("cli.thread.withThreadTools")(function*
     readonly baseDir: Option.Option<string>;
     readonly json: boolean;
     readonly clientLabel?: string;
+    /** fork: thread graph. The thread this command ran in, for work that should hang from it. */
+    readonly callingThreadId?: string | undefined;
   },
   run: (tools: ThreadTools) => Effect.Effect<A, E, R>,
 ) {
@@ -284,6 +287,16 @@ export const withThreadTools = Effect.fn("cli.thread.withThreadTools")(function*
       endpoint: new URL("/mcp", origin).href,
       authorization: `Bearer ${issued.token}`,
       clientName: "t3-thread-cli",
+      // fork: thread graph
+      ...(flags.callingThreadId === undefined
+        ? {}
+        : {
+            headers: {
+              [McpInvocationContext.CALLING_THREAD_HEADER]: encodeURIComponent(
+                flags.callingThreadId,
+              ),
+            },
+          }),
     }).pipe(Effect.mapError((cause) => new ThreadServerUnreachableError({ origin, cause })));
     return yield* run(makeThreadTools(session, origin));
   }).pipe(

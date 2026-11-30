@@ -56,6 +56,7 @@ import {
   Files,
   Globe2,
   MessagesSquare,
+  Network, // fork: thread graph
   Plus,
   TerminalSquare,
   Volume2Icon,
@@ -165,6 +166,8 @@ export interface RightPanelTabsProps {
   onAddDevice: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
+  /** fork: thread graph. Absent where the thread has no graph to show. */
+  onAddThreadGraph?: (() => void) | undefined;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
@@ -325,10 +328,12 @@ function SurfaceMenuItem(props: {
       className={!props.available ? "data-disabled:pointer-events-auto" : undefined}
       onClick={props.onClick}
       disabled={!props.available}
-      aria-keyshortcuts={props.shortcut}
+      // fork: the thread graph has no shortcut, so an empty one shows nothing.
+      aria-keyshortcuts={props.shortcut || undefined}
     >
       {props.children}
-      <MenuShortcut>{props.shortcut}</MenuShortcut>
+      {/* fork: no shortcut, no hint */}
+      {props.shortcut ? <MenuShortcut>{props.shortcut}</MenuShortcut> : null}
     </MenuItem>
   );
   if (props.available || !props.disabledReason) return item;
@@ -347,6 +352,8 @@ function RightPanelEmptyState(props: {
   onAddDevice: () => void;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
+  /** fork: thread graph. Absent where the thread has no graph to show. */
+  onAddThreadGraph?: (() => void) | undefined;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
@@ -430,6 +437,20 @@ function RightPanelEmptyState(props: {
             disabledReason:
               props.sideChatDisabledReason ?? messages(SURFACE_UNAVAILABLE_HINTS.sideChat),
             onClick: props.onAddSideChat,
+          },
+        ]
+      : []),
+    // fork: thread graph. It takes no launcher letter.
+    ...(props.onAddThreadGraph
+      ? [
+          {
+            label: msg("Thread graph"),
+            description: msg("See who launched whom and who is messaging whom."),
+            icon: Network,
+            shortcut: "",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddThreadGraph,
           },
         ]
       : []),
@@ -542,7 +563,8 @@ function RightPanelEmptyState(props: {
                   >
                     {messages(action.label)}
                   </span>
-                  <Kbd>{action.shortcut}</Kbd>
+                  {/* fork: no shortcut, no key cap */}
+                  {action.shortcut ? <Kbd>{action.shortcut}</Kbd> : null}
                 </button>
                 {action.label === "Browser" && props.browserProfiles.length > 1 ? (
                   <Menu>
@@ -620,6 +642,8 @@ export function surfaceTitle(
       return `#${surface.number}`;
     case "pull-requests":
       return resolve(msg("Linked items"));
+    case "thread-graph": // fork: thread graph
+      return resolve(msg("Thread graph"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -721,6 +745,8 @@ function SurfaceIcon({
       );
     case "pull-requests":
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
+    case "thread-graph": // fork: thread graph
+      return <Network className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -1250,6 +1276,19 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
           },
         ]
       : []),
+    // fork: thread graph
+    ...(props.onAddThreadGraph
+      ? [
+          {
+            label: msg("Thread graph"),
+            icon: Network,
+            shortcut: "",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddThreadGraph,
+          },
+        ]
+      : []),
   ] as const;
   const canAddSurface = addSurfaceActions.some((action) => action.available);
 
@@ -1726,6 +1765,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
             onAddPullRequests={props.onAddPullRequests}
             onAddDevice={props.onAddDevice}
             onAddSideChat={props.onAddSideChat}
+            onAddThreadGraph={props.onAddThreadGraph} // fork: thread graph
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}
             diffAvailable={props.diffAvailable}

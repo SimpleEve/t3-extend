@@ -88,6 +88,7 @@ import * as DocumentText from "./provider/DocumentText.ts";
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
+import * as ThreadRelationGraph from "./orchestration-v2/ThreadRelationGraph.ts"; // fork: thread graph
 import * as CheckpointStore from "./checkpointing/CheckpointStore.ts";
 import * as SourceControlBuiltInDrivers from "./sourceControl/builtInDrivers.ts";
 import * as SourceControlSignIn from "./sourceControl/SourceControlSignIn.ts";
@@ -685,9 +686,11 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
   ),
 );
 
-const layerOrchestrationApplication = Layer.merge(
+// fork: `mergeAll` rather than `merge`, to add the thread graph.
+const layerOrchestrationApplication = Layer.mergeAll(
   CheckpointDiffQuery.layer,
   NativeChildWorkQuery.layer,
+  ThreadRelationGraph.layer, // fork: thread graph
 ).pipe(Layer.provideMerge(layerCheckpointStore), Layer.provideMerge(layerOrchestrationV2Runtime));
 
 const layerThreadSettlementWorker = Layer.effectDiscard(
@@ -1036,6 +1039,18 @@ const layerMakeServer = Layer.unwrap(
         const receiver = yield* DesktopTelemetryReceiver.DesktopTelemetryReceiver;
         yield* startup.awaitCommandReady.pipe(
           Effect.andThen(receiver.announceServerReady),
+          Effect.ignore,
+          Effect.forkScoped,
+        );
+      }),
+    );
+    // fork: thread graph. Index builds hold up writes, so they wait until the server takes commands.
+    const layerThreadRelationGraphIndexes = Layer.effectDiscard(
+      Effect.gen(function* () {
+        const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
+        const graph = yield* ThreadRelationGraph.ThreadRelationGraph;
+        yield* startup.awaitCommandReady.pipe(
+          Effect.andThen(graph.ensureIndexes),
           Effect.ignore,
           Effect.forkScoped,
         );
@@ -1447,6 +1462,7 @@ const layerMakeServer = Layer.unwrap(
       layerRoutes,
       layerHttpListening,
       layerDesktopReadySignal,
+      layerThreadRelationGraphIndexes, // fork: thread graph
       layerRuntimeState.pipe(Layer.provide(layerLauncher)),
       layerTailscaleServe,
       layerCloudDesiredLinkReconcile,

@@ -1849,6 +1849,52 @@ describe("MessagesTimeline agent messages", () => {
     expect(screen.text()).toContain("drops the index");
   });
 
+  // fork: thread graph
+  it.each([
+    { quote: "The migration drops the index before backfilling it.", matches: true },
+    { quote: "**Not** how it renders", matches: false },
+  ])(
+    "opens a folded agent message a message jump targets (quote matches: $matches)",
+    async ({ quote, matches }) => {
+      setup();
+      using toast = vi.spyOn(toastManager, "add");
+      await using screen = await renderTimeline(
+        [message(AGENT_MESSAGE, { createdBy: "agent", senderThreadId: SENDER_THREAD_ID })],
+        {
+          citationRequest: {
+            key: "message-jump:activation",
+            citation: {
+              ...CITATION_REQUEST.citation,
+              messageId: MessageId.make("message-1"),
+              text: quote,
+              end: quote.length,
+            },
+          },
+          citationHistory: { _tag: "found" },
+        },
+      );
+      await vi.waitFor(() =>
+        expect(screen.button(/^Agent/).getAttribute("aria-expanded")).toBe("true"),
+      );
+      expect(screen.text()).toContain("drops the index");
+      if (matches) {
+        await vi.waitFor(() =>
+          expect(document.querySelector("[data-citation-highlighted]")).not.toBeNull(),
+        );
+      } else {
+        // Focus moves to the message once the jump has scrolled to it.
+        await vi.waitFor(() => {
+          expect(document.activeElement).not.toBe(document.body);
+          expect(document.activeElement?.textContent).toContain("drops the index");
+        });
+      }
+      expect(toast).not.toHaveBeenCalled();
+      // Once per jump: the reader can fold it again.
+      await click(screen.button(/^Agent/));
+      expect(screen.button(/^Agent/).getAttribute("aria-expanded")).toBe("false");
+    },
+  );
+
   it("reveals a find match inside a folded agent message", async () => {
     setup();
     const text = `${"Checked the next file.\n\n".repeat(16)}The migration drops the index.`;

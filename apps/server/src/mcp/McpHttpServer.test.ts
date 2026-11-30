@@ -2380,3 +2380,29 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
+
+// fork: thread graph
+it("takes a calling thread only from a client that is not a link", () => {
+  const request = { headers: { "t3-calling-thread": "thread%3Amine" } } as never;
+  const scope = (linked: boolean): McpInvocationContext.McpInvocationScope => ({
+    environmentId,
+    requestNamespace: "client:test",
+    thread: undefined,
+    client: { sessionId: "s", label: "t3", access: "full-access", linked },
+    capabilities: new Set(["orchestration"]),
+    issuedAt: 0,
+  });
+  const taken = McpHttpServer.withCallerThreads(scope(false), request);
+  expect(taken.client?.callingThreadId).toBe("thread:mine");
+  expect(McpHttpServer.withCallerThreads(scope(true), request).client?.callingThreadId).toBe(
+    undefined,
+  );
+
+  // A link's sender is a thread elsewhere: one claiming to be on this machine is dropped.
+  const sentFrom = (from: string) =>
+    McpHttpServer.withCallerThreads(scope(true), {
+      headers: { "t3-sender-thread": `${encodeURIComponent(from)}/thread%3Ax/Lead` },
+    } as never).client?.senderThread?.environmentId;
+  expect(sentFrom("environment:laptop")).toBe("environment:laptop");
+  expect(sentFrom(environmentId)).toBe(undefined);
+});

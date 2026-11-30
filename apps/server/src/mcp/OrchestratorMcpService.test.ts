@@ -3610,6 +3610,10 @@ describe("OrchestratorMcpService provider resolution", () => {
           };
           const first = yield* service.createThreads(scope, request);
           const child = first.threads[0]!;
+          // fork: thread graph. The thread that asked is on record, outside the new thread's lineage.
+          const made = (yield* orchestrator.getThreadProjection(child.threadId)).thread;
+          assert.deepEqual(made.launchedBy, { threadId: parentThreadId });
+          assert.isNull(made.lineage.parentThreadId);
           const selection = parentEnabled
             ? { instanceId: codexInstanceId, model: "gpt-5.4" }
             : { instanceId: altInstanceId, model: "gpt-5.5" };

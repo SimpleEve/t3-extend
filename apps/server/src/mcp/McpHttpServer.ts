@@ -252,6 +252,7 @@ const withModeLimit = (
 };
 
 const decodeSenderThread = Schema.decodeUnknownOption(OrchestrationV2LinkedSender);
+const decodeCallingThread = Schema.decodeUnknownOption(ThreadId); // fork: thread graph
 
 /** Records the thread a linked environment calls for; a malformed header only loses the name. */
 const withSenderThread = (
@@ -274,10 +275,41 @@ const withSenderThread = (
   } catch {
     return invocation;
   }
-  return Option.isNone(decoded)
+  // fork: no link is to this machine, so a sender claiming to be here is dropped.
+  return Option.isNone(decoded) || decoded.value.environmentId === invocation.environmentId
     ? invocation
     : { ...invocation, client: { ...invocation.client, senderThread: decoded.value } };
 };
+
+/** fork: thread graph. A link's threads live elsewhere, so its word for a local one is dropped. */
+const withCallingThread = (
+  invocation: McpInvocationContext.McpInvocationScope,
+  request: HttpServerRequest.HttpServerRequest,
+): McpInvocationContext.McpInvocationScope => {
+  const header = request.headers[McpInvocationContext.CALLING_THREAD_HEADER];
+  if (
+    header === undefined ||
+    invocation.client === undefined ||
+    invocation.client.linked === true
+  ) {
+    return invocation;
+  }
+  let decoded: Option.Option<ThreadId>;
+  try {
+    decoded = decodeCallingThread(decodeURIComponent(header.trim()));
+  } catch {
+    return invocation;
+  }
+  return Option.isNone(decoded)
+    ? invocation
+    : { ...invocation, client: { ...invocation.client, callingThreadId: decoded.value } };
+};
+
+/** fork: thread graph. The threads a request says it is made for, each from whom it may be. */
+export const withCallerThreads = (
+  invocation: McpInvocationContext.McpInvocationScope,
+  request: HttpServerRequest.HttpServerRequest,
+) => withCallingThread(withSenderThread(invocation, request), request);
 
 // The Linked environments beta is off here: links wait until it is on again.
 const linkedEnvironmentsOff = HttpServerResponse.jsonUnsafe(
@@ -374,7 +406,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
         offerOAuth: Option.isSome(clients) && !looksLikeProviderToken(token),
       });
     }
-    const asked = withModeLimit(withSenderThread(invocation, request), request);
+    const asked = withModeLimit(withCallerThreads(invocation, request), request); // fork: thread graph
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
     const { linkedEnvironments, agentFeedback, workflows } = yield* settingsFlags;

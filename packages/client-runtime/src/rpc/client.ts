@@ -15,6 +15,7 @@ import {
   type ClientGuardedRpcTag,
   FORK_DEVICE_KEYS_WS_METHODS, // fork: self-hosted devices
   ORCHESTRATION_V2_WS_METHODS,
+  THREAD_RELATION_GRAPH_WS_METHODS, // fork: thread graph
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -68,6 +69,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof ORCHESTRATION_V2_WS_METHODS.subscribeCommandOutput
   | typeof ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion
   | typeof ORCHESTRATION_V2_WS_METHODS.searchThreadStream
+  | typeof THREAD_RELATION_GRAPH_WS_METHODS.subscribe // fork: thread graph
   | typeof WS_METHODS.subscribeAuthAccess
   | typeof WS_METHODS.subscribeServerConfig
   | typeof WS_METHODS.subscribeServerLifecycle
