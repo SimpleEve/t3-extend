@@ -515,9 +515,15 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           ...(linkOrigin === undefined ? {} : { linkOrigin }),
           ...launchedByFields(caller?.id, scope.client?.senderThread, linkOrigin), // fork: thread graph
           // Kept only alongside linkOrigin: thread.create drops it otherwise.
-          ...(input.delegatedFrom === undefined ? {} : { delegatedFrom: input.delegatedFrom }),
+          // fork: no link is to this machine, so a claim to come from here is dropped.
+          ...(input.delegatedFrom === undefined ||
+          input.delegatedFrom.environmentId === scope.environmentId
+            ? {}
+            : { delegatedFrom: input.delegatedFrom }),
           // A link's word for it, like `delegatedFrom`: nothing else may name a run.
-          ...(linkOrigin === undefined || input.workflowRun === undefined
+          ...(linkOrigin === undefined ||
+          input.workflowRun === undefined ||
+          input.workflowRun.environmentId === scope.environmentId // fork: as above
             ? {}
             : { workflowRun: input.workflowRun }),
         }).pipe(

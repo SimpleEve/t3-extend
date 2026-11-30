@@ -2397,4 +2397,12 @@ it("takes a calling thread only from a client that is not a link", () => {
   expect(McpHttpServer.withCallerThreads(scope(true), request).client?.callingThreadId).toBe(
     undefined,
   );
+
+  // A link's sender is a thread elsewhere: one claiming to be on this machine is dropped.
+  const sentFrom = (from: string) =>
+    McpHttpServer.withCallerThreads(scope(true), {
+      headers: { "t3-sender-thread": `${encodeURIComponent(from)}/thread%3Ax/Lead` },
+    } as never).client?.senderThread?.environmentId;
+  expect(sentFrom("environment:laptop")).toBe("environment:laptop");
+  expect(sentFrom(environmentId)).toBe(undefined);
 });

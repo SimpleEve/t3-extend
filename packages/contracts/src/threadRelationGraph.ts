@@ -12,7 +12,7 @@ export const THREAD_RELATION_GRAPH_WS_METHODS = {
 
 /** The most threads one graph holds; the rest are left out and the graph says so. */
 export const THREAD_RELATION_GRAPH_MAX_NODES = 1000;
-export const THREAD_RELATION_PROMPT_HEAD_MAX_CHARS = 400;
+export const THREAD_RELATION_PROMPT_HEAD_MAX_CHARS = 160;
 export const THREAD_RELATION_PROMPT_HEAD_MAX_LINES = 6;
 export const THREAD_RELATION_MESSAGES_DEFAULT_LIMIT = 100;
 export const THREAD_RELATION_MESSAGES_MAX_LIMIT = 200;
@@ -37,6 +37,7 @@ export type ThreadRelationNodeStatus = typeof ThreadRelationNodeStatus.Type;
 export const ThreadRelationNodeOrigin = Schema.Literals([
   "subagent",
   "fork",
+  "side-chat",
   "launched",
   "workflow",
   "remote",
@@ -59,6 +60,10 @@ export const ThreadRelationNode = Schema.Struct({
   endedAt: Schema.NullOr(Schema.DateTimeUtc),
   /** The start of the thread's first prompt, bounded. */
   promptHead: Schema.NullOr(Schema.String),
+  /** The `eo-*` skill the prompt names, sent only when `promptHead` stops short of it. */
+  promptSkill: Schema.optional(Schema.String),
+  /** A deleted thread, kept because threads that are still here hang under it. */
+  deleted: Schema.optional(Schema.Boolean),
   origin: Schema.NullOr(ThreadRelationNodeOrigin),
 });
 export type ThreadRelationNode = typeof ThreadRelationNode.Type;
@@ -127,6 +132,8 @@ export const ThreadRelationMessage = Schema.Struct({
   senderThreadId: ThreadId,
   createdAt: Schema.DateTimeUtc,
   preview: Schema.String,
+  /** The first message the receiving thread got, such as the one that launched it. */
+  opening: Schema.optional(Schema.Boolean),
 });
 export type ThreadRelationMessage = typeof ThreadRelationMessage.Type;
 

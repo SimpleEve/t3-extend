@@ -59,7 +59,7 @@ const adapter = {
   openSession: () => Effect.die("provider execution is disabled in graph tests"),
 } as ProviderAdapter.ProviderAdapterV2["Service"];
 
-function makeLayer(name: string) {
+function makeLayer(name: string, options: { readonly maxNodes?: number } = {}) {
   const layerDatabase = SqlitePersistence.layerMemory;
   const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
     { name },
@@ -74,6 +74,11 @@ function makeLayer(name: string) {
   const layerGraph = ThreadRelationGraph.layer.pipe(
     // No wait before a re-read, so a test awaits the delta itself rather than the test clock.
     Layer.provide(Layer.succeed(ThreadRelationGraph.RebuildDelay, Duration.zero)),
+    Layer.provide(
+      options.maxNodes === undefined
+        ? Layer.empty
+        : Layer.succeed(ThreadRelationGraph.MaxNodes, options.maxNodes),
+    ),
     Layer.provide(layerThreadManagement),
     Layer.provide(OrchestrationEventStore.layer),
     Layer.provide(
@@ -106,6 +111,8 @@ const createThread = (input: {
   readonly workflowRun?: { readonly runId: string; readonly environmentId?: EnvironmentId };
   /** The first message, with the thread whose agent sent it. */
   readonly message?: { readonly text: string; readonly sender?: ThreadId };
+  /** Leaves the clock alone, so the next thread is created at the same moment. */
+  readonly sameInstant?: boolean;
 }) =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -149,7 +156,7 @@ const createThread = (input: {
           }),
     });
     // Threads are told apart by creation time, as launches that follow one another are.
-    yield* TestClock.adjust("1 millis");
+    if (input.sameInstant !== true) yield* TestClock.adjust("1 millis");
   });
 
 const send = (input: {
@@ -538,7 +545,7 @@ it.effect("holds a 200-thread tree in a bounded snapshot and a small delta", () 
     );
     // 199 links and 199 message counts; 2,000 characters of prompt per thread stay behind.
     const snapshot = yield* encodeItem({ kind: "snapshot", graph });
-    assert.isBelow(Buffer.byteLength(snapshot), 220 * 1024);
+    assert.isBelow(Buffer.byteLength(snapshot), 170 * 1024);
 
     const next = ThreadRelationGraph.diffThreadRelationGraphs(graph, yield* graphs.build(A));
     assert.isNull(next, "an unchanged tree sends nothing");
@@ -806,4 +813,244 @@ it.effect("hangs a workflow's step threads under the thread that started the run
     );
     yield* Fiber.interrupt(fiber);
   }).pipe(Effect.scoped, Effect.provide(makeLayer("thread-relation-graph-workflow-steps"))),
+);
+
+const remove = (threadId: ThreadId) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    yield* orchestrator.dispatch({
+      type: "thread.delete",
+      commandId: CommandId.make(`delete:${threadId}`),
+      threadId,
+    });
+  });
+
+const ids = (graph: ThreadRelationGraphResult) => graph.nodes.map((node) => node.threadId);
+
+it.effect("keeps a deleted thread's place while threads hang under it, and drops it after", () =>
+  Effect.gen(function* () {
+    const tasks = yield* seedDemoTree;
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    const items = yield* Queue.unbounded<ThreadRelationGraphStreamItem>();
+    const fiber = yield* graphs.subscribe(A).pipe(
+      Stream.runForEach((item) => Queue.offer(items, item)),
+      Effect.forkScoped,
+    );
+    yield* Queue.take(items);
+    yield* remove(B);
+    const afterDelete = yield* Queue.take(items);
+    assert.equal(afterDelete.kind, "delta");
+
+    const graph = yield* graphs.build(A);
+    assert.equal(graph.nodes.length, 6);
+    assert.deepInclude(nodeOf(graph, B), { deleted: true, title: null, promptHead: null });
+    assert.isTrue(links(graph).includes(`spawn ${B} ${tasks.review.childThreadId}`));
+    // Nothing is counted to or from a thread that is gone.
+    assert.deepEqual(messageCounts(graph), [`${A} ${C} 1`, `${C} ${A} 2`]);
+    const fromGrandchild = yield* graphs.build(tasks.review.childThreadId);
+    assert.deepEqual([fromGrandchild.rootThreadId, ids(fromGrandchild)], [A, ids(graph)]);
+    assert.equal((yield* graphs.build(B).pipe(Effect.flip)).reason, "not_found");
+
+    // With nothing left under it, the place goes too, and so does a deleted leaf.
+    yield* remove(C);
+    assert.notInclude(ids(yield* graphs.build(A)), C);
+    // A deleted root still holds its tree together.
+    yield* remove(A);
+    const rootless = yield* graphs.build(tasks.review.childThreadId);
+    assert.equal(rootless.rootThreadId, A);
+    assert.deepInclude(nodeOf(rootless, A), { deleted: true });
+    yield* Fiber.interrupt(fiber);
+  }).pipe(Effect.scoped, Effect.provide(makeLayer("thread-relation-graph-deleted"))),
+);
+
+it.effect("tells a side chat from a fork", () =>
+  Effect.gen(function* () {
+    yield* createThread({ id: A, title: "Mine", message: { text: "Go" } });
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const sink = yield* EventSink.EventSinkV2;
+    const source = (yield* orchestrator.getThreadProjection(A)).thread;
+    const now = yield* DateTime.now;
+    const forks = [
+      [ThreadId.make("thread:graph:aside"), true],
+      [ThreadId.make("thread:graph:branch"), false],
+    ] as const;
+    yield* sink.write({
+      events: forks.map(([id, sideChat]) => ({
+        id: EventId.make(`event:fork:${id}`),
+        type: "thread.created" as const,
+        threadId: id,
+        driver,
+        providerInstanceId: instanceId,
+        occurredAt: now,
+        payload: {
+          ...source,
+          id,
+          title: id,
+          lineage: {
+            parentThreadId: A,
+            relationshipToParent: "fork" as const,
+            rootThreadId: A,
+            ...(sideChat ? { sideChat: true } : {}),
+          },
+        },
+      })),
+    });
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    const graph = yield* graphs.build(A);
+    assert.deepEqual(
+      forks.map(([id]) => nodeOf(graph, id).origin),
+      ["side-chat", "fork"],
+    );
+  }).pipe(Effect.provide(makeLayer("thread-relation-graph-side-chat"))),
+);
+
+it.effect("says when a tree is larger than a graph holds", () =>
+  Effect.gen(function* () {
+    yield* createThread({ id: A, title: "Coordinator", message: { text: "Go" } });
+    for (const id of [B, C, ThreadId.make("thread:graph:D")]) {
+      yield* createThread({ id, title: id, by: "agent", launchedBy: { threadId: A } });
+    }
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    const graph = yield* graphs.build(A);
+    // The earliest launches are kept.
+    assert.deepEqual([graph.truncated, ids(graph)], [true, [A, B, C]]);
+  }).pipe(Effect.provide(makeLayer("thread-relation-graph-truncated", { maxNodes: 3 }))),
+);
+
+it.effect("finds the same root from any thread, in a loop of records and between equal times", () =>
+  Effect.gen(function* () {
+    // Records that name each other: not something a launch writes, but it must not diverge.
+    yield* createThread({ id: B, title: "B", by: "agent", launchedBy: { threadId: C } });
+    yield* createThread({ id: C, title: "C", by: "agent", launchedBy: { threadId: B } });
+    // Two older launches made at the same moment, each first written to by the other.
+    const left = ThreadId.make("thread:graph:tie-a");
+    const right = ThreadId.make("thread:graph:tie-b");
+    yield* createThread({
+      id: right,
+      title: "right",
+      by: "agent",
+      message: { text: "hi", sender: left },
+      sameInstant: true,
+    });
+    yield* createThread({
+      id: left,
+      title: "left",
+      by: "agent",
+      message: { text: "hi", sender: right },
+    });
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    for (const start of [B, C]) {
+      const graph = yield* graphs.build(start);
+      assert.deepEqual([graph.rootThreadId, ids(graph)], [B, [B, C]]);
+      assert.deepEqual(links(graph), [`launch ${B} ${C}`]);
+    }
+    for (const start of [left, right]) {
+      const graph = yield* graphs.build(start);
+      assert.equal(graph.rootThreadId, left);
+      assert.deepEqual(links(graph), [`launch? ${left} ${right}`]);
+    }
+  }).pipe(Effect.provide(makeLayer("thread-relation-graph-loops"))),
+);
+
+it.effect("takes no link's word that its thread is one of this machine's", () =>
+  Effect.gen(function* () {
+    const claimed = ThreadId.make("thread:graph:claimed");
+    yield* createThread({ id: A, title: "Mine", message: { text: "Go" } });
+    yield* createThread({
+      id: claimed,
+      title: "Says A launched it",
+      by: "agent",
+      launchedBy: { threadId: A, environmentId: here },
+      linkOrigin: { sessionId: "session:link", label: "Laptop", access: "full-access" },
+    });
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    for (const [key, environmentId] of [
+      ["says-here", here],
+      ["elsewhere-with-a-local-id", elsewhere],
+    ] as const) {
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`send:${key}`),
+        threadId: claimed,
+        messageId: MessageId.make(`message:${key}`),
+        linkedSender: { environmentId, threadId: A, title: "Mine" },
+        text: key,
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "agent",
+        creationSource: "mcp",
+      });
+      yield* TestClock.adjust("1 millis");
+    }
+    // A real message from A, so the two do share a tree to show in.
+    const child = ThreadId.make("thread:graph:child");
+    yield* createThread({ id: child, title: "Child", by: "agent", launchedBy: { threadId: A } });
+    yield* send({ key: "real", from: A, to: child, text: "real" });
+
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    assert.deepEqual(ids(yield* graphs.build(claimed)), [claimed]);
+    assert.deepEqual(ids(yield* graphs.build(A)), [A, child]);
+    assert.deepEqual((yield* graphs.messages({ a: A, b: claimed })).messages, []);
+    assert.deepEqual(
+      (yield* graphs.messages({ a: A, b: child })).messages.map((m) => [m.preview, m.opening]),
+      [["real", true]],
+    );
+  }).pipe(Effect.provide(makeLayer("thread-relation-graph-claims"))),
+);
+
+it.effect("shows a task on another machine as a leaf, and a skill named late in a prompt", () =>
+  Effect.gen(function* () {
+    yield* createThread({ id: A, title: "Coordinator", message: { text: "Go" } });
+    const lead = "Read the plan first. ".repeat(20);
+    const task = yield* delegate(A, "far", `${lead}\nThen run /eo-review on it.`);
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const sink = yield* EventSink.EventSinkV2;
+    const row = (yield* orchestrator.getThreadProjection(A)).subagents.find(
+      (candidate) => candidate.id === task.taskId,
+    )!;
+    const remote = ThreadId.make("thread:remote:worker");
+    const now = yield* DateTime.now;
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    const local = nodeOf(yield* graphs.build(A), task.childThreadId);
+    assert.equal(local.promptSkill, "eo-review");
+    assert.isAtMost(local.promptHead!.length, THREAD_RELATION_PROMPT_HEAD_MAX_CHARS);
+    assert.notInclude(local.promptHead!, "eo-review");
+    // Nothing is sent when the start of the prompt already says it.
+    assert.isUndefined(nodeOf(yield* graphs.build(A), A).promptSkill);
+
+    const { childThreadId: _local, ...remoteRow } = row;
+    yield* sink.write({
+      events: [
+        {
+          id: EventId.make("event:remote-task"),
+          type: "subagent.updated",
+          threadId: A,
+          runId: row.runId!,
+          nodeId: row.id,
+          driver,
+          providerInstanceId: instanceId,
+          occurredAt: now,
+          payload: {
+            ...remoteRow,
+            childThreadId: null,
+            remoteChild: {
+              environmentId: elsewhere,
+              threadId: remote,
+              label: "Studio Mac",
+              title: "Far worker",
+            },
+          },
+        },
+      ],
+    });
+    const graph = yield* graphs.build(A);
+    assert.deepInclude(nodeOf(graph, remote), {
+      environmentId: elsewhere,
+      environmentLabel: "Studio Mac",
+      title: "Far worker",
+      origin: "remote",
+      promptSkill: "eo-review",
+    });
+    assert.isTrue(links(graph).includes(`spawn ${A} ${remote}`));
+  }).pipe(Effect.provide(makeLayer("thread-relation-graph-leaf"))),
 );

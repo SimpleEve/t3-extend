@@ -275,7 +275,8 @@ const withSenderThread = (
   } catch {
     return invocation;
   }
-  return Option.isNone(decoded)
+  // fork: no link is to this machine, so a sender claiming to be here is dropped.
+  return Option.isNone(decoded) || decoded.value.environmentId === invocation.environmentId
     ? invocation
     : { ...invocation, client: { ...invocation.client, senderThread: decoded.value } };
 };

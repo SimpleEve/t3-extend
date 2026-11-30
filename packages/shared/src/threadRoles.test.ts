@@ -1,7 +1,7 @@
 import { EnvironmentId, ThreadId, type ThreadRelationEdge } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { inferThreadRoles, inferThreadSubRole } from "./threadRoles.ts";
+import { inferThreadRoles, findThreadSkill, inferThreadSubRole } from "./threadRoles.ts";
 
 describe("inferThreadSubRole", () => {
   it.each([
@@ -96,4 +96,12 @@ describe("inferThreadRoles", () => {
     const roles = inferThreadRoles({ rootThreadId: id("A"), nodes: [node("A")], edges: [] });
     expect(roles.get(id("A"))).toEqual({ main: null, sub: null });
   });
+});
+
+it("takes a skill the server found past the prompt's bounded start", () => {
+  const later = `${"Read the plan first. ".repeat(20)}Then run /EO-Review on it.`;
+  expect(findThreadSkill(later)).toBe("eo-review");
+  expect(findThreadSkill("eo-fixture-loader")).toBeNull();
+  // It wins over a keyword in what was sent, as it would had the whole prompt been.
+  expect(inferThreadSubRole("Fix it", "Read the plan first.", "eo-review")).toBe("review");
 });

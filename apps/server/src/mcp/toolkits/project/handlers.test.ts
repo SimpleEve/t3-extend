@@ -755,6 +755,46 @@ it.effect("a launch records the thread that asked for it, here or across a link"
   }),
 );
 
+// fork: thread graph
+it.effect("a launch drops a link's claim that the work comes from this machine", () =>
+  Effect.gen(function* () {
+    const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+    const { projectId, dependencies } = clientLaunchHarness({
+      runtimeModeCeiling: "full-access",
+      launched,
+      callerScope: {
+        client: { sessionId: "session-link", label: "Laptop", access: "full-access", linked: true },
+      },
+    });
+    const toolkit = yield* ProjectToolkit.pipe(
+      Effect.provide(
+        McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(Layer.provide(dependencies)),
+      ),
+    );
+    for (const environment of ["environment", "environment:laptop"]) {
+      const environmentId = EnvironmentId.make(environment);
+      yield* toolkit
+        .handle("t3_thread_launch", {
+          title: "Batch",
+          projectId,
+          message: "Do the batch",
+          delegatedFrom: { environmentId, threadId: ThreadId.make("thread:x"), title: "Lead" },
+          workflowRun: { environmentId, runId: "run-1", workflow: "fix", step: "write" },
+        })
+        .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+    }
+    expect(
+      launched.map((launch) => [
+        launch.delegatedFrom?.environmentId,
+        launch.workflowRun?.environmentId,
+      ]),
+    ).toEqual([
+      [undefined, undefined],
+      ["environment:laptop", "environment:laptop"],
+    ]);
+  }),
+);
+
 it.effect("a launch key of any length or content gives a short id and never a defect", () =>
   Effect.gen(function* () {
     const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];

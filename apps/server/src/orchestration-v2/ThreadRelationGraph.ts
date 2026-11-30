@@ -21,6 +21,7 @@ import {
   type ThreadRelationNodeStatus,
 } from "@t3tools/contracts";
 import { turnItemCanChangeUserWait } from "@t3tools/shared/agentAwareness";
+import { findThreadSkill } from "@t3tools/shared/threadRoles";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -42,6 +43,17 @@ import {
 } from "../workflows/forkWorkflowRunStarters.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
+/** The most threads one graph holds. A reference so a test can reach it with a small tree. */
+export const MaxNodes = Context.Reference<number>(
+  "t3/orchestration-v2/ThreadRelationGraph/MaxNodes",
+  {
+    defaultValue: () => THREAD_RELATION_GRAPH_MAX_NODES,
+  },
+);
+
+/** How far into a first prompt a skill name is looked for. */
+const SKILL_SCAN_CHARS = 2_000;
+
 /** How long a change waits for others before the tree is read again, which bounds the rate. */
 export const RebuildDelay = Context.Reference<Duration.Duration>(
   "t3/orchestration-v2/ThreadRelationGraph/RebuildDelay",
@@ -55,6 +67,9 @@ const ROOT_EXPRESSION =
   "CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.lineage.rootThreadId') END";
 const SENDER_EXPRESSION =
   "CASE WHEN json_valid(payload_json) THEN coalesce(json_extract(payload_json, '$.senderThreadId'), json_extract(payload_json, '$.linkedSender.threadId')) END";
+/** Null for a sender on this machine, which a message names by `senderThreadId`. */
+const LINKED_ENVIRONMENT_EXPRESSION =
+  "CASE WHEN json_extract(payload_json, '$.senderThreadId') IS NULL THEN json_extract(payload_json, '$.linkedSender.environmentId') END";
 const WORKFLOW_RUN_EXPRESSION =
   "CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.workflowRun.runId') END";
 
@@ -91,6 +106,8 @@ interface ThreadRow {
   readonly creation_source: string | null;
   readonly workflow_run_id: string | null;
   readonly workflow_environment_id: string | null;
+  readonly side_chat: number | null;
+  readonly deleted: number;
   readonly created_at: string;
 }
 
@@ -146,19 +163,23 @@ function parentLink(
       kind: row.relationship === "fork" ? "fork" : "spawn",
     };
   }
-  if (row.delegated_from_thread_id !== null && row.delegated_from_environment_id !== null) {
-    return row.delegated_from_environment_id === here
-      ? { where: "here", threadId: row.delegated_from_thread_id, kind: "spawn" }
-      : {
-          where: "elsewhere",
-          environmentId: row.delegated_from_environment_id,
-          threadId: row.delegated_from_thread_id,
-          kind: "spawn",
-          title: row.delegated_from_title,
-        };
+  // Only a link names an environment, and none is linked to itself, so one claiming to be this
+  // machine is ignored rather than hung under whichever local thread it names.
+  if (
+    row.delegated_from_thread_id !== null &&
+    row.delegated_from_environment_id !== null &&
+    row.delegated_from_environment_id !== here
+  ) {
+    return {
+      where: "elsewhere",
+      environmentId: row.delegated_from_environment_id,
+      threadId: row.delegated_from_thread_id,
+      kind: "spawn",
+      title: row.delegated_from_title,
+    };
   }
-  if (row.launched_by_thread_id !== null) {
-    return row.launched_by_environment_id === null || row.launched_by_environment_id === here
+  if (row.launched_by_thread_id !== null && row.launched_by_environment_id !== here) {
+    return row.launched_by_environment_id === null
       ? { where: "here", threadId: row.launched_by_thread_id, kind: "launch" }
       : {
           where: "elsewhere",
@@ -185,9 +206,23 @@ const isInferableLaunch = (row: ThreadRow) =>
   row.created_by === "agent" &&
   row.creation_source === "mcp";
 
-/** A launcher exists before what it launches, which also keeps guessed links from forming loops. */
-const createdNoLater = (parent: ThreadRow, child: ThreadRow) =>
-  parent.created_at <= child.created_at;
+const byCreation = (left: ThreadRow, right: ThreadRow) =>
+  left.created_at.localeCompare(right.created_at) || left.thread_id.localeCompare(right.thread_id);
+
+/**
+ * A launcher exists before what it launches. Ids break a tie, so guessed links never form a loop
+ * and every starting point guesses the same way.
+ */
+const precedes = (parent: ThreadRow, child: ThreadRow) => byCreation(parent, child) < 0;
+
+/** The bounded start of a prompt, and its skill when that lies further in than the start. */
+function promptFields(text: string | null): Pick<ThreadRelationNode, "promptHead" | "promptSkill"> {
+  const promptHead = boundPromptHead(text);
+  const skill = findThreadSkill(text ?? "");
+  return skill === null || skill === findThreadSkill(promptHead ?? "")
+    ? { promptHead }
+    : { promptHead, promptSkill: skill };
+}
 
 function boundPromptHead(text: string | null): string | null {
   if (text === null) return null;
@@ -206,6 +241,19 @@ function messagePreview(text: string): string {
     .join("\n")
     .slice(0, THREAD_RELATION_MESSAGE_PREVIEW_MAX_CHARS);
 }
+
+/**
+ * Whether a message's sender is the thread it names. A link's sender lives in the link's
+ * environment, so one claiming a thread here, or to be this machine, is not counted.
+ */
+const sentFrom = (
+  senderEnvironmentId: string,
+  linkedEnvironmentId: string | null,
+  here: EnvironmentId,
+) =>
+  linkedEnvironmentId === null
+    ? senderEnvironmentId === here
+    : linkedEnvironmentId !== here && senderEnvironmentId === linkedEnvironmentId;
 
 const parseDate = (value: string | null): DateTime.Utc | null =>
   value === null ? null : Option.getOrNull(DateTime.make(value));
@@ -416,6 +464,7 @@ const make = Effect.gen(function* () {
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const providers = yield* ProviderRegistry.ProviderRegistry;
   const rebuildDelay = yield* RebuildDelay;
+  const maxNodes = yield* MaxNodes;
   const awaitRebuild = Duration.isZero(rebuildDelay) ? Effect.void : Effect.sleep(rebuildDelay);
   // Instant, unlike the indexes, and the lookups need it to exist.
   yield* ensureWorkflowRunStartersTable(sql).pipe(
@@ -461,10 +510,12 @@ const make = Effect.gen(function* () {
         json_extract(payload_json, '$.creationSource') AS creation_source,
         json_extract(payload_json, '$.workflowRun.runId') AS workflow_run_id,
         json_extract(payload_json, '$.workflowRun.environmentId') AS workflow_environment_id,
+        json_extract(payload_json, '$.lineage.sideChat') AS side_chat,
+        deleted_at IS NOT NULL AS deleted,
         created_at
       FROM orchestration_v2_projection_threads
       WHERE ${sql.literal(column)} IN (SELECT value FROM json_each(${encodeIds(ids)}))
-        AND deleted_at IS NULL AND json_valid(payload_json)
+        AND json_valid(payload_json)
     `.pipe(NodeSqliteClient.readOnly);
   };
 
@@ -521,7 +572,7 @@ const make = Effect.gen(function* () {
         json_extract(payload_json, '$.remoteChild.label') AS remote_label,
         json_extract(payload_json, '$.remoteChild.title') AS remote_title,
         json_extract(payload_json, '$.title') AS title,
-        substr(json_extract(payload_json, '$.prompt'), 1, ${THREAD_RELATION_PROMPT_HEAD_MAX_CHARS * 2}) AS prompt,
+        substr(json_extract(payload_json, '$.prompt'), 1, ${SKILL_SCAN_CHARS}) AS prompt,
         json_extract(payload_json, '$.model') AS model,
         json_extract(payload_json, '$.executedModel') AS executed_model,
         json_type(payload_json, '$.workflow') IS NOT NULL AS is_workflow,
@@ -552,6 +603,7 @@ const make = Effect.gen(function* () {
       SELECT sent.thread_id AS thread_id, ${sql.literal(SENDER_EXPRESSION)} AS sender
       FROM orchestration_v2_projection_messages AS sent
       WHERE sent.role = 'user' AND ${sql.literal(SENDER_EXPRESSION)} IS NOT NULL
+        AND json_extract(sent.payload_json, '$.senderThreadId') IS NOT NULL
         AND ${sql.literal(SENDER_EXPRESSION)} IN (SELECT value FROM json_each(${encodeIds(senders)}))
         AND sent.message_id = (
           SELECT earliest.message_id
@@ -565,9 +617,7 @@ const make = Effect.gen(function* () {
   const selectPromptHeads = (threadIds: ReadonlyArray<string>) =>
     sql<{ readonly thread_id: string; readonly text: string | null }>`
       SELECT wanted.value AS thread_id, (
-        SELECT substr(
-          json_extract(payload_json, '$.text'), 1, ${THREAD_RELATION_PROMPT_HEAD_MAX_CHARS * 2}
-        )
+        SELECT substr(json_extract(payload_json, '$.text'), 1, ${SKILL_SCAN_CHARS})
         FROM orchestration_v2_projection_messages
         WHERE thread_id = wanted.value AND role = 'user'
         ORDER BY created_at ASC, message_id ASC
@@ -580,19 +630,21 @@ const make = Effect.gen(function* () {
     const ids = encodeIds(threadIds);
     return sql<{
       readonly from_thread_id: string;
+      readonly linked_environment_id: string | null;
       readonly to_thread_id: string;
       readonly count: number;
       readonly last_at: string;
     }>`
       SELECT ${sql.literal(SENDER_EXPRESSION)} AS from_thread_id, thread_id AS to_thread_id,
+        ${sql.literal(LINKED_ENVIRONMENT_EXPRESSION)} AS linked_environment_id,
         COUNT(*) AS count, MAX(created_at) AS last_at
       FROM orchestration_v2_projection_messages
       WHERE role = 'user' AND ${sql.literal(SENDER_EXPRESSION)} IS NOT NULL
         AND ${sql.literal(SENDER_EXPRESSION)} IN (SELECT value FROM json_each(${ids}))
         AND thread_id IN (SELECT value FROM json_each(${ids}))
         AND thread_id <> ${sql.literal(SENDER_EXPRESSION)}
-      GROUP BY from_thread_id, to_thread_id
-      ORDER BY from_thread_id, to_thread_id
+      GROUP BY from_thread_id, to_thread_id, linked_environment_id
+      ORDER BY from_thread_id, to_thread_id, linked_environment_id
     `.pipe(NodeSqliteClient.readOnly);
   };
 
@@ -601,7 +653,7 @@ const make = Effect.gen(function* () {
     start: ThreadRow,
     here: EnvironmentId,
   ) {
-    const visited = new Set([start.thread_id]);
+    const visited = [start];
     let current = start;
     while (true) {
       const firstSender = isInferableLaunch(current)
@@ -609,11 +661,16 @@ const make = Effect.gen(function* () {
         : undefined;
       const link = parentLink(current, here, firstSender, yield* runStarterOf(current, here));
       if (link === null || link.where === "elsewhere") return { root: current, above: link };
-      const parent = visited.has(link.threadId) ? undefined : yield* selectThreadRow(link.threadId);
-      if (parent === undefined || (link.inferred === true && !createdNoLater(parent, current))) {
+      const looped = visited.findIndex((row) => row.thread_id === link.threadId);
+      if (looped >= 0) {
+        // Records that name each other: the oldest in the loop is the root, from any start.
+        return { root: visited.slice(looped).toSorted(byCreation)[0]!, above: null };
+      }
+      const parent = yield* selectThreadRow(link.threadId);
+      if (parent === undefined || (link.inferred === true && !precedes(parent, current))) {
         return { root: current, above: null };
       }
-      visited.add(parent.thread_id);
+      visited.push(parent);
       current = parent;
     }
   });
@@ -667,13 +724,7 @@ const make = Effect.gen(function* () {
       }
 
       const sentBy = new Map(firstSent.map((row) => [row.thread_id, row.sender]));
-      // A task delegated over a link back to this environment names its thread here.
-      const linkedHere = taskRows.flatMap((task) =>
-        task.remote_environment_id === here && task.remote_thread_id !== null
-          ? [task.remote_thread_id]
-          : [],
-      );
-      const candidates = [...sentBy.keys(), ...linkedHere].filter((id) => !members.has(id));
+      const candidates = [...sentBy.keys()].filter((id) => !members.has(id));
       if (candidates.length > 0) {
         for (const row of yield* selectThreadRows("ids", candidates)) {
           offer(row, sentBy.get(row.thread_id));
@@ -683,14 +734,12 @@ const make = Effect.gen(function* () {
       const next: Array<ThreadRow> = [];
       for (const parent of frontier) {
         const children = [...(waiting.get(parent.thread_id)?.values() ?? [])].sort(
-          ([left], [right]) =>
-            left.created_at.localeCompare(right.created_at) ||
-            left.thread_id.localeCompare(right.thread_id),
+          ([left], [right]) => byCreation(left, right),
         );
         for (const [row, link] of children) {
           if (members.has(row.thread_id)) continue;
-          if (link.inferred === true && !createdNoLater(parent, row)) continue;
-          if (members.size >= THREAD_RELATION_GRAPH_MAX_NODES) {
+          if (link.inferred === true && !precedes(parent, row)) continue;
+          if (members.size >= maxNodes) {
             truncated = true;
             continue;
           }
@@ -707,12 +756,14 @@ const make = Effect.gen(function* () {
   const read = Effect.fn("ThreadRelationGraph.read")(function* (threadId: ThreadId) {
     const here = yield* environment.getEnvironmentId;
     const start = yield* selectThreadRow(threadId);
-    if (start === undefined) {
+    if (start === undefined || start.deleted === 1) {
       return yield* new ThreadRelationGraphError({ threadId, reason: "not_found" });
     }
     const { root, above } = yield* findRoot(start, here);
     const tree = yield* expand(root, here);
-    const localIds = [...tree.members.keys()];
+    const localIds = [...tree.members.values()].flatMap((row) =>
+      row.deleted === 1 ? [] : [row.thread_id],
+    );
     const snapshot = yield* threads.getShellSnapshot({
       threadIds: localIds.map((id) => ThreadId.make(id)),
     });
@@ -723,17 +774,27 @@ const make = Effect.gen(function* () {
       (yield* providers.getProviders).map((provider) => [provider.instanceId, provider.driver]),
     );
 
+    // A thread without a shell is gone, whether deleted before or between the two reads. It stays
+    // only while threads that are still here hang under it. Members list parents before children.
+    const kept = new Set<string>();
+    for (const id of [...tree.members.keys()].reverse()) {
+      if (!shells.has(id) && !kept.has(id)) continue;
+      kept.add(id);
+      const parent = tree.links.get(id)?.threadId;
+      if (parent !== undefined) kept.add(parent);
+    }
+
     // Later rows are newer, so a thread resumed by a second task reads its latest one.
     const taskByChild = new Map<string, SubagentRow>();
     const remoteTasks = new Map<string, SubagentRow>();
     for (const task of tree.tasks) {
       if (task.child_thread_id !== null) taskByChild.set(task.child_thread_id, task);
-      if (task.remote_thread_id !== null) {
-        if (tree.members.has(task.remote_thread_id)) {
-          taskByChild.set(task.remote_thread_id, task);
-        } else if (task.remote_environment_id !== here) {
-          remoteTasks.set(task.remote_thread_id, task);
-        }
+      if (
+        task.remote_thread_id !== null &&
+        task.remote_environment_id !== here &&
+        kept.has(task.parent_thread_id)
+      ) {
+        remoteTasks.set(task.remote_thread_id, task);
       }
     }
     const promptHeads = new Map(
@@ -745,12 +806,10 @@ const make = Effect.gen(function* () {
     const nodes: Array<ThreadRelationNode> = [];
     const edges: Array<ThreadRelationEdge> = [];
     for (const [id, row] of tree.members) {
+      if (!kept.has(id)) continue;
       const shell = shells.get(id);
-      // Deleted between the two reads.
-      if (shell === undefined) continue;
       const task = taskByChild.get(id);
       const link = tree.links.get(id);
-      const status = threadStatus(shell, task);
       const parentTask = link === undefined ? undefined : taskByChild.get(link.threadId);
       const origin: ThreadRelationNode["origin"] =
         link === undefined
@@ -764,20 +823,37 @@ const make = Effect.gen(function* () {
             : link.kind === "spawn"
               ? "subagent"
               : link.kind === "fork"
-                ? "fork"
+                ? row.side_chat === 1
+                  ? "side-chat"
+                  : "fork"
                 : "launched";
-      nodes.push({
-        threadId: ThreadId.make(id),
-        environmentId: here,
-        title: shell.title,
-        driver: drivers.get(shell.providerInstanceId) ?? null,
-        model: task?.executed_model ?? task?.model ?? shell.modelSelection.model,
-        status,
-        createdAt: shell.createdAt,
-        ...threadTimes(shell, task, status),
-        promptHead: boundPromptHead(task?.prompt || (promptHeads.get(id) ?? null)),
-        origin,
-      });
+      const identity = { threadId: ThreadId.make(id), environmentId: here, origin };
+      if (shell === undefined) {
+        nodes.push({
+          ...identity,
+          title: null,
+          driver: null,
+          model: null,
+          status: "stopped",
+          createdAt: parseDate(row.created_at),
+          startedAt: null,
+          endedAt: null,
+          promptHead: null,
+          deleted: true,
+        });
+      } else {
+        const status = threadStatus(shell, task);
+        nodes.push({
+          ...identity,
+          title: shell.title,
+          driver: drivers.get(shell.providerInstanceId) ?? null,
+          model: task?.executed_model ?? task?.model ?? shell.modelSelection.model,
+          status,
+          createdAt: shell.createdAt,
+          ...threadTimes(shell, task, status),
+          ...promptFields(task?.prompt || (promptHeads.get(id) ?? null)),
+        });
+      }
       if (link !== undefined) {
         edges.push({
           kind: link.kind,
@@ -790,7 +866,7 @@ const make = Effect.gen(function* () {
 
     // Threads in other environments are leaves: their own trees are read over there.
     for (const [remoteId, task] of remoteTasks) {
-      if (task.remote_environment_id === null || nodes.length >= THREAD_RELATION_GRAPH_MAX_NODES) {
+      if (task.remote_environment_id === null || nodes.length >= maxNodes) {
         continue;
       }
       const status = taskStatus(task.status);
@@ -805,7 +881,7 @@ const make = Effect.gen(function* () {
         createdAt: parseDate(task.started_at),
         startedAt: parseDate(task.started_at),
         endedAt: parseDate(task.completed_at),
-        promptHead: boundPromptHead(task.prompt),
+        ...promptFields(task.prompt),
         origin: "remote",
       });
       edges.push({
@@ -835,7 +911,12 @@ const make = Effect.gen(function* () {
       edges.push({ kind: above.kind, from: rootThreadId, to: ThreadId.make(root.thread_id) });
     }
 
-    for (const row of yield* selectMessageEdges(nodes.map((node) => node.threadId))) {
+    const present = new Map<string, EnvironmentId>(
+      nodes.flatMap((node) => (node.deleted ? [] : [[node.threadId, node.environmentId] as const])),
+    );
+    for (const row of yield* selectMessageEdges([...present.keys()])) {
+      const sender = present.get(row.from_thread_id)!;
+      if (!sentFrom(sender, row.linked_environment_id, here)) continue;
       const lastAt = parseDate(row.last_at);
       edges.push({
         kind: "message",
@@ -917,22 +998,44 @@ const make = Effect.gen(function* () {
       THREAD_RELATION_MESSAGES_MAX_LIMIT,
     );
     const ids = encodeIds([input.a, input.b]);
+    const here = yield* environment.getEnvironmentId;
+    const local = new Set(
+      (yield* selectThreadRows("ids", [input.a, input.b]).pipe(
+        Effect.mapError(readFailed(input.a)),
+      )).map((row) => row.thread_id),
+    );
+    // The same rule as `sentFrom`: a link's sender is never a thread here, nor from here.
+    const localPairIds = encodeIds([...local]);
     const rows = yield* sql<{
       readonly message_id: string;
       readonly thread_id: string;
       readonly sender: string;
       readonly created_at: string;
       readonly text: string | null;
+      readonly opening: number;
     }>`
       SELECT message_id, thread_id, ${sql.literal(SENDER_EXPRESSION)} AS sender, created_at,
         substr(
           json_extract(payload_json, '$.text'), 1, ${THREAD_RELATION_MESSAGE_PREVIEW_MAX_CHARS * 4}
-        ) AS text
-      FROM orchestration_v2_projection_messages
+        ) AS text,
+        message_id = (
+          SELECT earliest.message_id
+          FROM orchestration_v2_projection_messages AS earliest
+          WHERE earliest.thread_id = sent.thread_id AND earliest.role = 'user'
+          ORDER BY earliest.created_at ASC, earliest.message_id ASC
+          LIMIT 1
+        ) AS opening
+      FROM orchestration_v2_projection_messages AS sent
       WHERE role = 'user' AND ${sql.literal(SENDER_EXPRESSION)} IS NOT NULL
         AND ${sql.literal(SENDER_EXPRESSION)} IN (SELECT value FROM json_each(${ids}))
         AND thread_id IN (SELECT value FROM json_each(${ids}))
         AND thread_id <> ${sql.literal(SENDER_EXPRESSION)}
+        AND CASE
+          WHEN ${sql.literal(LINKED_ENVIRONMENT_EXPRESSION)} IS NULL
+            THEN ${sql.literal(SENDER_EXPRESSION)} IN (SELECT value FROM json_each(${localPairIds}))
+          ELSE ${sql.literal(LINKED_ENVIRONMENT_EXPRESSION)} <> ${here}
+            AND ${sql.literal(SENDER_EXPRESSION)} NOT IN (SELECT value FROM json_each(${localPairIds}))
+        END
       ORDER BY created_at DESC, message_id DESC
       LIMIT ${limit + 1}
     `.pipe(NodeSqliteClient.readOnly, Effect.mapError(readFailed(input.a)));
@@ -946,6 +1049,7 @@ const make = Effect.gen(function* () {
           senderThreadId: ThreadId.make(row.sender),
           createdAt: DateTime.makeUnsafe(row.created_at),
           preview: messagePreview(row.text ?? ""),
+          ...(row.opening === 1 ? { opening: true } : {}),
         })),
       hasEarlier: rows.length > limit,
     };

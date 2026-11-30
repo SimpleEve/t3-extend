@@ -32,6 +32,12 @@ const KEYWORDS: ReadonlyArray<readonly [ThreadSubRole, RegExp]> = [
   ["fix", /修复|\bfix(?:es|ing)?\b/i],
 ];
 
+/** The first `eo-*` skill `text` names that stands for a job, spelled as the table has it. */
+export function findThreadSkill(text: string): string | null {
+  const skill = SKILL_PATTERN.exec(text)?.[1];
+  return skill === undefined ? null : `eo-${skill.toLowerCase()}`;
+}
+
 /** The role whose keyword comes first, since a title or opening line leads with the job. */
 function keywordRole(text: string): ThreadSubRole | null {
   let best: { readonly role: ThreadSubRole; readonly index: number } | null = null;
@@ -49,9 +55,10 @@ function keywordRole(text: string): ThreadSubRole | null {
 export function inferThreadSubRole(
   title: string | null,
   promptHead: string | null,
+  promptSkill?: string,
 ): ThreadSubRole | null {
-  const skill = SKILL_PATTERN.exec(`${promptHead ?? ""}\n${title ?? ""}`)?.[1];
-  if (skill !== undefined) return SKILL_ROLES[skill.toLowerCase()] ?? null;
+  const skill = promptSkill ?? findThreadSkill(`${promptHead ?? ""}\n${title ?? ""}`);
+  if (skill !== null) return SKILL_ROLES[skill.slice("eo-".length)] ?? null;
   return keywordRole(title ?? "") ?? keywordRole(promptHead?.split("\n", 1)[0] ?? "");
 }
 
@@ -82,7 +89,10 @@ export function inferThreadRoles(
             : kind === "spawn"
               ? "worker"
               : null;
-      const sub = main === "worker" ? inferThreadSubRole(node.title, node.promptHead) : null;
+      const sub =
+        main === "worker"
+          ? inferThreadSubRole(node.title, node.promptHead, node.promptSkill)
+          : null;
       return [node.threadId, { main, sub }];
     }),
   );
