@@ -52,27 +52,19 @@ const ROOT_EXPRESSION =
 const SENDER_EXPRESSION =
   "CASE WHEN json_valid(payload_json) THEN coalesce(json_extract(payload_json, '$.senderThreadId'), json_extract(payload_json, '$.linkedSender.threadId')) END";
 
-const LAUNCHED_BY_INDEX = "fork_thread_relation_launched_by_idx";
-const SENDER_INDEX = "fork_thread_relation_message_sender_idx";
-
 /**
- * Created at startup rather than by a numbered migration: the fork adds none, because a clash with
- * an upstream id breaks the next sync. The `role` test comes first so streaming assistant writes
- * never parse their payload for this index.
+ * Created after startup rather than by a numbered migration: the fork adds none, because a clash
+ * with an upstream id breaks the next sync. The queries never name them, so they work, more slowly,
+ * until the indexes exist. The message index tests `role` first, so streaming assistant writes
+ * never parse their payload for it.
  */
-const ensureIndexes = Effect.fn("ThreadRelationGraph.ensureIndexes")(function* (
-  sql: SqlClient.SqlClient,
-) {
-  yield* sql.unsafe(
-    `CREATE INDEX IF NOT EXISTS ${LAUNCHED_BY_INDEX}
-     ON orchestration_v2_projection_threads(${LAUNCHED_BY_EXPRESSION})`,
-  );
-  yield* sql.unsafe(
-    `CREATE INDEX IF NOT EXISTS ${SENDER_INDEX}
-     ON orchestration_v2_projection_messages(${SENDER_EXPRESSION}, thread_id, created_at)
-     WHERE role = 'user' AND ${SENDER_EXPRESSION} IS NOT NULL`,
-  );
-});
+const INDEXES = [
+  `CREATE INDEX IF NOT EXISTS fork_thread_relation_launched_by_idx
+   ON orchestration_v2_projection_threads(${LAUNCHED_BY_EXPRESSION})`,
+  `CREATE INDEX IF NOT EXISTS fork_thread_relation_message_sender_idx
+   ON orchestration_v2_projection_messages(${SENDER_EXPRESSION}, thread_id, created_at)
+   WHERE role = 'user' AND ${SENDER_EXPRESSION} IS NOT NULL`,
+];
 
 const encodeIds = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 
@@ -383,6 +375,8 @@ export function changesThreadRelationGraph(
 export class ThreadRelationGraph extends Context.Service<
   ThreadRelationGraph,
   {
+    /** Builds the indexes the lookups use. Slow the first time on a large database; never fails. */
+    readonly ensureIndexes: Effect.Effect<void>;
     /** The whole tree `threadId` belongs to, from its topmost launcher down. */
     readonly build: (
       threadId: ThreadId,
@@ -406,7 +400,18 @@ const make = Effect.gen(function* () {
   const providers = yield* ProviderRegistry.ProviderRegistry;
   const rebuildDelay = yield* RebuildDelay;
   const awaitRebuild = Duration.isZero(rebuildDelay) ? Effect.void : Effect.sleep(rebuildDelay);
-  yield* ensureIndexes(sql);
+  const ensureIndexes: ThreadRelationGraph["Service"]["ensureIndexes"] = Effect.forEach(
+    INDEXES,
+    (statement) =>
+      sql
+        .unsafe(statement)
+        .pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Could not build a thread graph index", { cause }),
+          ),
+        ),
+    { discard: true },
+  ).pipe(Effect.withSpan("ThreadRelationGraph.ensureIndexes"));
 
   const selectThreadRows = (
     condition: "ids" | "roots" | "launchers",
@@ -433,7 +438,7 @@ const make = Effect.gen(function* () {
         json_extract(payload_json, '$.creationSource') AS creation_source,
         json_extract(payload_json, '$.workflowRun.runId') AS workflow_run_id,
         created_at
-      FROM orchestration_v2_projection_threads ${sql.literal(condition === "launchers" ? `INDEXED BY ${LAUNCHED_BY_INDEX}` : "")}
+      FROM orchestration_v2_projection_threads
       WHERE ${sql.literal(column)} IN (SELECT value FROM json_each(${encodeIds(ids)}))
         AND deleted_at IS NULL AND json_valid(payload_json)
     `.pipe(NodeSqliteClient.readOnly);
@@ -483,7 +488,7 @@ const make = Effect.gen(function* () {
   const selectFirstSentThreads = (senders: ReadonlyArray<string>) =>
     sql<{ readonly thread_id: string; readonly sender: string }>`
       SELECT sent.thread_id AS thread_id, ${sql.literal(SENDER_EXPRESSION)} AS sender
-      FROM orchestration_v2_projection_messages AS sent INDEXED BY ${sql.literal(SENDER_INDEX)}
+      FROM orchestration_v2_projection_messages AS sent
       WHERE sent.role = 'user' AND ${sql.literal(SENDER_EXPRESSION)} IS NOT NULL
         AND ${sql.literal(SENDER_EXPRESSION)} IN (SELECT value FROM json_each(${encodeIds(senders)}))
         AND sent.message_id = (
@@ -519,7 +524,7 @@ const make = Effect.gen(function* () {
     }>`
       SELECT ${sql.literal(SENDER_EXPRESSION)} AS from_thread_id, thread_id AS to_thread_id,
         COUNT(*) AS count, MAX(created_at) AS last_at
-      FROM orchestration_v2_projection_messages INDEXED BY ${sql.literal(SENDER_INDEX)}
+      FROM orchestration_v2_projection_messages
       WHERE role = 'user' AND ${sql.literal(SENDER_EXPRESSION)} IS NOT NULL
         AND ${sql.literal(SENDER_EXPRESSION)} IN (SELECT value FROM json_each(${ids}))
         AND thread_id IN (SELECT value FROM json_each(${ids}))
@@ -853,7 +858,7 @@ const make = Effect.gen(function* () {
         substr(
           json_extract(payload_json, '$.text'), 1, ${THREAD_RELATION_MESSAGE_PREVIEW_MAX_CHARS * 4}
         ) AS text
-      FROM orchestration_v2_projection_messages INDEXED BY ${sql.literal(SENDER_INDEX)}
+      FROM orchestration_v2_projection_messages
       WHERE role = 'user' AND ${sql.literal(SENDER_EXPRESSION)} IS NOT NULL
         AND ${sql.literal(SENDER_EXPRESSION)} IN (SELECT value FROM json_each(${ids}))
         AND thread_id IN (SELECT value FROM json_each(${ids}))
@@ -876,7 +881,7 @@ const make = Effect.gen(function* () {
     };
   });
 
-  return ThreadRelationGraph.of({ build, subscribe, messages });
+  return ThreadRelationGraph.of({ ensureIndexes, build, subscribe, messages });
 });
 
 const isGraphError = Schema.is(ThreadRelationGraphError);

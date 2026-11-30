@@ -1043,6 +1043,18 @@ const layerMakeServer = Layer.unwrap(
         );
       }),
     );
+    // fork: thread graph. Index builds hold up writes, so they wait until the server takes commands.
+    const layerThreadRelationGraphIndexes = Layer.effectDiscard(
+      Effect.gen(function* () {
+        const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
+        const graph = yield* ThreadRelationGraph.ThreadRelationGraph;
+        yield* startup.awaitCommandReady.pipe(
+          Effect.andThen(graph.ensureIndexes),
+          Effect.ignore,
+          Effect.forkScoped,
+        );
+      }),
+    );
     const layerRuntimeState = Layer.effectDiscard(
       Effect.gen(function* () {
         yield* Deferred.succeed(runtimeStateParked, undefined).pipe(Effect.orDie);
@@ -1449,6 +1461,7 @@ const layerMakeServer = Layer.unwrap(
       layerRoutes,
       layerHttpListening,
       layerDesktopReadySignal,
+      layerThreadRelationGraphIndexes, // fork: thread graph
       layerRuntimeState.pipe(Layer.provide(layerLauncher)),
       layerTailscaleServe,
       layerCloudDesiredLinkReconcile,

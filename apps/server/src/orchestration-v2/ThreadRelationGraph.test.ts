@@ -24,6 +24,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -85,7 +86,7 @@ function makeLayer(name: string) {
     ),
     Layer.provide(layerDatabase),
   );
-  return Layer.mergeAll(layerGraph, layerOrchestrator);
+  return Layer.mergeAll(layerGraph, layerOrchestrator, layerDatabase);
 }
 
 const createThread = (input: {
@@ -556,3 +557,46 @@ it("ignores the events that stream while a turn runs", () => {
   );
   assert.isTrue(changes("run.updated", B, {}));
 });
+
+const graphIndexes = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ readonly name: string }>`
+    SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'fork_thread_relation%'
+    ORDER BY name
+  `;
+  return rows.map((row) => row.name);
+});
+
+it.effect("answers before its indexes exist, and the same once they do", () =>
+  Effect.gen(function* () {
+    yield* seedDemoTree;
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    // Constructing the service builds nothing, so it never holds up the server's start.
+    assert.deepEqual(yield* graphIndexes, []);
+    const before = yield* graphs.build(A);
+    const between = yield* graphs.messages({ a: A, b: C });
+
+    yield* graphs.ensureIndexes;
+    yield* graphs.ensureIndexes;
+    assert.deepEqual(yield* graphIndexes, [
+      "fork_thread_relation_launched_by_idx",
+      "fork_thread_relation_message_sender_idx",
+    ]);
+    const after = yield* graphs.build(A);
+    assert.deepEqual([after.nodes, after.edges], [before.nodes, before.edges]);
+    assert.deepEqual(yield* graphs.messages({ a: A, b: C }), between);
+  }).pipe(Effect.provide(makeLayer("thread-relation-graph-indexes"))),
+);
+
+it.effect("keeps answering when an index cannot be built, and still builds the others", () =>
+  Effect.gen(function* () {
+    yield* seedDemoTree;
+    const sql = yield* SqlClient.SqlClient;
+    // A table holding the name makes CREATE INDEX fail, as a full disk or a busy database would.
+    yield* sql`CREATE TABLE fork_thread_relation_launched_by_idx (taken INTEGER)`;
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    yield* graphs.ensureIndexes;
+    assert.deepEqual(yield* graphIndexes, ["fork_thread_relation_message_sender_idx"]);
+    assert.equal((yield* graphs.build(A)).nodes.length, 6);
+  }).pipe(Effect.provide(makeLayer("thread-relation-graph-index-failure"))),
+);
