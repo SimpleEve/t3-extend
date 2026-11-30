@@ -132,7 +132,10 @@ export const ThreadRelationMessage = Schema.Struct({
   senderThreadId: ThreadId,
   createdAt: Schema.DateTimeUtc,
   preview: Schema.String,
-  /** The first message the receiving thread got, such as the one that launched it. */
+  /**
+   * The message that started the receiving thread's work: the one its launch carried, or, for a
+   * thread with no recorded launch, the first it got.
+   */
   opening: Schema.optional(Schema.Boolean),
 });
 export type ThreadRelationMessage = typeof ThreadRelationMessage.Type;

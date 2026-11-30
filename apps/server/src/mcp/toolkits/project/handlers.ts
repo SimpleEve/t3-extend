@@ -204,17 +204,21 @@ const launchedByFields = (
   callerThreadId: ThreadId | undefined,
   linkedSender: OrchestrationV2LinkedSender | undefined,
   linkOrigin: OrchestrationV2LinkOrigin | undefined,
-) =>
-  callerThreadId !== undefined
-    ? { launchedBy: { threadId: callerThreadId } }
+  messageId: MessageId | undefined,
+) => {
+  const carried = messageId === undefined ? {} : { messageId };
+  return callerThreadId !== undefined
+    ? { launchedBy: { threadId: callerThreadId, ...carried } }
     : linkOrigin !== undefined && linkedSender !== undefined
       ? {
           launchedBy: {
             threadId: linkedSender.threadId,
             environmentId: linkedSender.environmentId,
+            ...carried,
           },
         }
       : {};
+};
 
 /** Settings, not the project record, hold the default model and actions that new threads use. */
 const withSavedProjectSettings = Effect.gen(function* () {
@@ -513,7 +517,13 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           createdBy: "agent",
           creationSource: "mcp",
           ...(linkOrigin === undefined ? {} : { linkOrigin }),
-          ...launchedByFields(caller?.id, scope.client?.senderThread, linkOrigin), // fork: thread graph
+          // fork: thread graph
+          ...launchedByFields(
+            caller?.id,
+            scope.client?.senderThread,
+            linkOrigin,
+            input.message === undefined && attachments.length === 0 ? undefined : messageId,
+          ),
           // Kept only alongside linkOrigin: thread.create drops it otherwise.
           // fork: no link is to this machine, so a claim to come from here is dropped.
           ...(input.delegatedFrom === undefined ||

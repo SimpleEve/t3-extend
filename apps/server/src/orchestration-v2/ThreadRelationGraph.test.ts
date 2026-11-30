@@ -160,7 +160,15 @@ const createThread = (input: {
               step: input.title,
             },
           }),
-      ...(input.launchedBy === undefined ? {} : { launchedBy: input.launchedBy }),
+      // A launch that carries a message names it, as the launch tools do.
+      ...(input.launchedBy === undefined
+        ? {}
+        : {
+            launchedBy:
+              input.message === undefined
+                ? input.launchedBy
+                : { messageId: MessageId.make(`message:${input.id}`), ...input.launchedBy },
+          }),
       ...(input.linkOrigin === undefined ? {} : { linkOrigin: input.linkOrigin }),
       ...(input.message === undefined
         ? {}
@@ -386,7 +394,10 @@ it.effect("draws one tree from every thread in it, with who messaged whom", () =
     // A launch is not lineage: B stays a top-level thread, and its subagents inherit nothing.
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const launched = (yield* orchestrator.getThreadProjection(B)).thread;
-    assert.deepEqual(launched.launchedBy, { threadId: A });
+    assert.deepEqual(launched.launchedBy, {
+      threadId: A,
+      messageId: MessageId.make(`message:${B}`),
+    });
     assert.isNull(launched.lineage.parentThreadId);
     assert.isUndefined(
       (yield* orchestrator.getThreadProjection(review.childThreadId)).thread.launchedBy,
@@ -398,11 +409,12 @@ it.effect("draws one tree from every thread in it, with who messaged whom", () =
         message.senderThreadId,
         message.threadId,
         message.preview,
+        message.opening === true,
       ]),
       [
-        [A, C, "Own batch two"],
-        [C, A, "Batch two is half done\nDetails later"],
-        [C, A, "Batch two is done"],
+        [A, C, "Own batch two", true],
+        [C, A, "Batch two is half done\nDetails later", false],
+        [C, A, "Batch two is done", false],
       ],
     );
     assert.isFalse(between.hasEarlier);
@@ -832,6 +844,25 @@ it.effect("hangs a workflow's step threads under the thread that started the run
       [late],
     );
     yield* Fiber.interrupt(fiber);
+
+    // A step's thread idles once its agent is done, so the step says how it went.
+    const store = yield* WorkflowStore.WorkflowStore;
+    const outcomes = [
+      ["review", "completed", "completed", null],
+      ["test", "failed", "failed", null],
+      ["fix", "failed", "stopped", "cancelled"],
+    ] as const;
+    for (const [name, status, , detail] of outcomes) {
+      const thread = ThreadId.make(`thread:step:${name}`);
+      yield* createThread({ id: thread, title: name, workflowRun: { runId: "run-mine" } });
+      yield* store.stepStarted("run-mine", name, "agent");
+      yield* store.stepThread("run-mine", name, thread, null, `turn:${name}`);
+      yield* store.stepEnded("run-mine", name, status, detail);
+    }
+    const ended = yield* graphs.build(A);
+    for (const [name, , shown] of outcomes) {
+      assert.deepInclude(nodeOf(ended, ThreadId.make(`thread:step:${name}`)), { status: shown });
+    }
   }).pipe(Effect.scoped, Effect.provide(makeLayer("thread-relation-graph-workflow-steps"))),
 );
 
@@ -1013,7 +1044,8 @@ it.effect("takes no link's word that its thread is one of this machine's", () =>
     assert.deepEqual((yield* graphs.messages({ a: A, b: claimed })).messages, []);
     assert.deepEqual(
       (yield* graphs.messages({ a: A, b: child })).messages.map((m) => [m.preview, m.opening]),
-      [["real", true]],
+      // Launched with no message, so its first one only followed the launch.
+      [["real", undefined]],
     );
   }).pipe(Effect.provide(makeLayer("thread-relation-graph-claims"))),
 );
