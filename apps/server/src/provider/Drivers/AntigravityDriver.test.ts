@@ -1440,6 +1440,8 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         const checked = yield* restarted.snapshot.refresh;
         expect(checked).toMatchObject({ status: "warning", auth: { status: "unknown" } });
         expect(checked.models.length).toBeGreaterThan(0);
+        // The sign-in is only unchecked; the models it saved are still valid to show.
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(true);
       }),
   );
 
@@ -1618,7 +1620,96 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       }),
   );
 
-  // fork: removing a saved account takes its quota with it, whichever account was in use.
+  it.effect.skipIf(windowsHost)(
+    "deletes a shared CLI login's saved models in an instance that keeps its own sign-in",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({ account: "signed-in", config: { loginSource: "cli" } });
+        yield* h.refresh();
+        expect((yield* h.instance.snapshot.getSnapshot).models.length).toBeGreaterThan(0);
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(true);
+
+        // The file says it belongs to the CLI login; this instance signs in on its own.
+        const own = yield* h.createInstance({ loginSource: "profile" });
+        expect((yield* own.snapshot.getSnapshot).models).toEqual([]);
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
+
+        // Switching the setting back does not revive the deleted answer.
+        const sharedAgain = yield* h.createInstance();
+        expect((yield* sharedAgain.snapshot.getSnapshot).models).toEqual([]);
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "deletes the saved models with an account it removes, and the next session saves the account in use",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({
+          account: "signed-out",
+          pooledAccounts: ["a@example.com", "b@example.com", "c@example.com"],
+        });
+        yield* h.refresh();
+        const before = yield* h.instance.snapshot.getSnapshot;
+        const idOf = (email: string) =>
+          before.auth.accounts?.find((account) => account.email === email)?.id ?? "";
+        const savedAccount = () =>
+          h.fs
+            .readFileString(catalogPath(h))
+            .pipe(Effect.map((text) => JSON.parse(text).account as unknown));
+        expect(before.models.length).toBeGreaterThan(0);
+        expect(yield* savedAccount()).toBe(idOf("c@example.com"));
+
+        // Removing a saved account that is not in use still takes the file: no session has spoken yet.
+        yield* h.instance.auth!.removeMethod!(idOf("a@example.com"));
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
+        yield* h.refresh();
+        expect(yield* savedAccount()).toBe(idOf("c@example.com"));
+
+        // Removing the account in use: its successor's session saves the file again.
+        yield* h.instance.auth!.removeMethod!(idOf("c@example.com"));
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
+        yield* h.refresh();
+        expect(yield* savedAccount()).toBe(idOf("b@example.com"));
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "deletes the saved models when automatic rotation changes the account",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({
+          account: "signed-out",
+          pooledAccounts: ["a@example.com", "b@example.com"],
+          config: { accountRotation: true },
+        });
+        yield* h.refresh();
+        const before = yield* h.instance.snapshot.getSnapshot;
+        const idOf = (email: string) =>
+          before.auth.accounts?.find((account) => account.email === email)?.id ?? "";
+        expect(before.models.length).toBeGreaterThan(0);
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(true);
+
+        // The account in use runs out; the next agy start swaps the other one in first.
+        const pool = yield* makeAntigravityAccountPool(h.profileDirectory);
+        yield* pool.markExhausted();
+        const broken = yield* h.makeExecutable("runtime broken", {
+          newSessionErrorData: { details: "python-socks is required to use a SOCKS proxy" },
+        });
+        h.controls.selected = broken;
+        yield* h.refresh().pipe(Effect.flip);
+        // The swap deleted the file before agy started, so the failed start cannot leave b's models.
+        expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
+
+        h.controls.selected = h.first;
+        yield* h.refresh();
+        expect((yield* h.instance.snapshot.getSnapshot).models.length).toBeGreaterThan(0);
+        const saved = JSON.parse(yield* h.fs.readFileString(catalogPath(h))) as {
+          readonly account: string | null;
+        };
+        expect(saved.account).toBe(idOf("a@example.com"));
+      }),
+  );
+
   it.effect.skipIf(windowsHost)(
     "removing a saved account leaves nothing of it in the snapshot, and the tier follows each account",
     () =>

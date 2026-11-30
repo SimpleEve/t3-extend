@@ -156,6 +156,10 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     readonly clearUsage?: Effect.Effect<void>;
     // fork: what the last run saved.
     readonly rememberedCatalog?: AntigravityRememberedCatalog;
+    // fork: replaces the save, so a test can hold one in flight.
+    readonly rememberCatalog?: (
+      catalog: AntigravityRememberedCatalog | undefined,
+    ) => Effect.Effect<void>;
   } = {},
 ) {
   const savedCatalog = yield* Ref.make<AntigravityRememberedCatalog | undefined>(undefined); // fork:
@@ -191,7 +195,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
       ...(options.clearUsage ? { clearUsage: options.clearUsage } : {}),
       // fork:
       ...(options.rememberedCatalog ? { rememberedCatalog: options.rememberedCatalog } : {}),
-      rememberCatalog: (catalog) => Ref.set(savedCatalog, catalog),
+      rememberCatalog: options.rememberCatalog ?? ((catalog) => Ref.set(savedCatalog, catalog)),
       rememberRuntimeModes: (modes) => Ref.update(savedRuntimeModes, (saved) => [...saved, modes]),
       probe: Ref.update(probeCalls, (count) => count + 1).pipe(
         Effect.andThen(Ref.get(probe)),
@@ -549,6 +553,53 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       expect((yield* restarted.provider.snapshot.getSnapshot).models).toEqual(probed);
       // The same answer as the saved one, so the file is not rewritten.
       expect(yield* Ref.get(restarted.savedCatalog)).toBeUndefined();
+    }),
+  );
+
+  // fork: a save that was already under way must not put the file back after a sign-out.
+  it.effect("a sign-out overtakes a save that started before it", () =>
+    Effect.gen(function* () {
+      const entered = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const firstSave = yield* Ref.make(true);
+      const saves = yield* Ref.make<ReadonlyArray<AntigravityRememberedCatalog | undefined>>([]);
+      const harness = yield* makeHarness({
+        storedSignIn: Effect.succeed(true),
+        rememberCatalog: (catalog) =>
+          Ref.update(saves, (all) => [...all, catalog]).pipe(
+            Effect.andThen(
+              Ref.getAndSet(firstSave, false).pipe(
+                Effect.flatMap((first) =>
+                  first
+                    ? Deferred.succeed(entered, void 0).pipe(
+                        Effect.andThen(Deferred.await(release)),
+                      )
+                    : Effect.void,
+                ),
+              ),
+            ),
+          ),
+      });
+      yield* harness.initialize;
+
+      const session = yield* harness.provider.onSessionStarted(started).pipe(Effect.forkChild);
+      // The save this session started is now held in flight.
+      yield* Deferred.await(entered);
+      const signOut = yield* harness.provider.onSignedOut.pipe(Effect.forkChild);
+      yield* Deferred.succeed(release, void 0);
+      yield* Fiber.join(session);
+      yield* Fiber.join(signOut);
+
+      const all = yield* Ref.get(saves);
+      expect(all.length).toBe(2);
+      expect(all[0]).toBeDefined();
+      // Whatever the order the saves reached the file, the sign-out is what the file ends on.
+      expect(all.at(-1)).toBeUndefined();
+      expect(yield* harness.provider.snapshot.getSnapshot).toMatchObject({
+        models: [],
+        slashCommands: [],
+        auth: { status: "unauthenticated" },
+      });
     }),
   );
 
