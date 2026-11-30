@@ -9,7 +9,6 @@ import {
   type ServerProviderAccount,
   type ServerProviderModel,
   type ServerProviderSlashCommand,
-  type ServerProviderUsageLimits,
 } from "@t3tools/contracts";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import * as Clock from "effect/Clock";
@@ -412,7 +411,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   // fork: the republish the last finished read started, so a manual read waits for that one
   // instead of publishing a second time.
   const lastRepublish = yield* Ref.make<Fiber.Fiber<void> | undefined>(undefined);
-  const startUsageRead = (probeUsage: Effect.Effect<ServerProviderUsageLimits>) =>
+  const startUsageRead = (probeUsage: Effect.Effect<AntigravityUsageReading>) =>
     FiberHandle.run(
       usageRead,
       probeUsage.pipe(
