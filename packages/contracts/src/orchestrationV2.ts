@@ -190,6 +190,8 @@ export type OrchestrationV2WorkflowOrigin = typeof OrchestrationV2WorkflowOrigin
 export const OrchestrationV2ThreadLaunchedBy = Schema.Struct({
   threadId: ThreadId,
   environmentId: Schema.optional(EnvironmentId),
+  /** The message the launch carried; absent when it carried none. */
+  messageId: Schema.optional(MessageId),
 });
 export type OrchestrationV2ThreadLaunchedBy = typeof OrchestrationV2ThreadLaunchedBy.Type;
 

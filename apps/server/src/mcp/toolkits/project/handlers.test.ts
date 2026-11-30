@@ -692,6 +692,7 @@ it.effect("a launch records the thread that asked for it, here or across a link"
     const launchedBy = Effect.fn("test.launchedBy")(function* (caller: {
       readonly callerScope?: Partial<McpInvocationContext.McpInvocationScope>;
       readonly callerShell?: OrchestrationV2ThreadShell;
+      readonly silent?: boolean;
     }) {
       const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
       const { projectId, dependencies } = clientLaunchHarness({
@@ -707,10 +708,19 @@ it.effect("a launch records the thread that asked for it, here or across a link"
         ),
       );
       yield* toolkit
-        .handle("t3_thread_launch", { title: "Batch", projectId, message: "Do the batch" })
+        .handle("t3_thread_launch", {
+          title: "Batch",
+          projectId,
+          ...(caller.silent === true ? {} : { message: "Do the batch" }),
+        })
         .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
       expect(launched).toHaveLength(1);
-      return launched[0]?.launchedBy;
+      const recorded = launched[0]?.launchedBy;
+      if (recorded === undefined) return undefined;
+      // The message a launch carries is on record, so the graph marks that one and no later one.
+      const { messageId, ...launcher } = recorded;
+      expect(messageId).toBe(launched[0]?.initialMessage?.messageId);
+      return launcher;
     });
     const linked = {
       sessionId: "session-link",
@@ -749,6 +759,12 @@ it.effect("a launch records the thread that asked for it, here or across a link"
     };
     expect(
       yield* launchedBy({ callerScope: { client: { ...linked, senderThread: remote } } }),
+    ).toEqual({ threadId: remote.threadId, environmentId: remote.environmentId });
+    expect(
+      yield* launchedBy({
+        callerScope: { client: { ...linked, senderThread: remote } },
+        silent: true,
+      }),
     ).toEqual({ threadId: remote.threadId, environmentId: remote.environmentId });
     // A link that names no thread records nothing.
     expect(yield* launchedBy({ callerScope: { client: linked } })).toBeUndefined();

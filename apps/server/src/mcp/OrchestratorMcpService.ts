@@ -3430,7 +3430,13 @@ const make = Effect.gen(function* () {
                   ...(parent.thread.linkOrigin === undefined
                     ? {}
                     : { linkOrigin: parent.thread.linkOrigin }),
-                  launchedBy: { threadId: scope.thread.threadId }, // fork: thread graph
+                  // fork: thread graph
+                  launchedBy: {
+                    threadId: scope.thread.threadId,
+                    ...(initialMessage === undefined
+                      ? {}
+                      : { messageId: initialMessage.messageId }),
+                  },
                   ...(initialMessage === undefined ? {} : { initialMessage }),
                 })
                 .pipe(

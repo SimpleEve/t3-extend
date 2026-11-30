@@ -132,6 +132,9 @@ interface SubagentRow {
   readonly updated_at: string;
 }
 
+/** How the work a thread was given went: its subagent task, or its workflow step. */
+type Outcome = Pick<SubagentRow, "status" | "started_at" | "completed_at">;
+
 /** The thread one hop up, as this environment knows it. */
 type ParentLink =
   | {
@@ -279,12 +282,12 @@ function taskStatus(status: string | null): ThreadRelationNodeStatus {
 }
 
 /**
- * The shell says what a thread is doing now. A subagent at rest takes its task's outcome, since
- * a provider-native child has no turns of its own.
+ * The shell says what a thread is doing now. A subagent or workflow step at rest takes its work's
+ * outcome, since a provider-native child has no turns of its own and a step's thread just idles.
  */
 function threadStatus(
   shell: OrchestrationV2ThreadShell,
-  task: SubagentRow | undefined,
+  task: Outcome | undefined,
 ): ThreadRelationNodeStatus {
   if (shell.pendingRuntimeRequest !== null) return "attention";
   const activity = shell.activityRunStatus ?? null;
@@ -304,7 +307,7 @@ function threadStatus(
 
 function threadTimes(
   shell: OrchestrationV2ThreadShell,
-  task: SubagentRow | undefined,
+  task: Outcome | undefined,
   status: ThreadRelationNodeStatus,
 ): Pick<ThreadRelationNode, "startedAt" | "endedAt"> {
   if (status === "running" || status === "attention") {
@@ -588,6 +591,28 @@ const make = Effect.gen(function* () {
       ORDER BY updated_at ASC, subagent_id ASC
     `.pipe(NodeSqliteClient.readOnly);
 
+  /** The latest step each thread ran on this machine, as a task outcome. */
+  const selectStepOutcomes = (rows: ReadonlyArray<ThreadRow>) => {
+    const steps = rows.filter((row) => row.workflow_run_id !== null && row.deleted === 0);
+    if (steps.length === 0) return Effect.succeed(new Map<string, Outcome>());
+    return sql<Outcome & { readonly thread_id: string }>`
+      SELECT thread_id,
+        CASE WHEN status = 'failed' AND detail = 'cancelled' THEN 'cancelled' ELSE status END
+          AS status,
+        started_at, ended_at AS completed_at
+      FROM workflow_steps
+      WHERE run_id IN (SELECT value FROM json_each(${encodeIds(steps.map((row) => row.workflow_run_id!))}))
+        AND thread_id IN (SELECT value FROM json_each(${encodeIds(steps.map((row) => row.thread_id))}))
+        AND environment_id IS NULL
+      ORDER BY started_at ASC
+    `.pipe(
+      NodeSqliteClient.readOnly,
+      Effect.map(
+        (found) => new Map(found.map(({ thread_id, ...outcome }) => [thread_id, outcome])),
+      ),
+    );
+  };
+
   const firstSenderOf = (threadId: string) =>
     sql<{ readonly sender: string | null }>`
       SELECT json_extract(payload_json, '$.senderThreadId') AS sender
@@ -807,6 +832,7 @@ const make = Effect.gen(function* () {
         remoteTasks.set(task.remote_thread_id, task);
       }
     }
+    const stepOutcomes = yield* selectStepOutcomes([...tree.members.values()]);
     const promptHeads = new Map(
       (yield* selectPromptHeads(localIds.filter((id) => !taskByChild.get(id)?.prompt))).map(
         (row) => [row.thread_id, row.text],
@@ -852,7 +878,8 @@ const make = Effect.gen(function* () {
           deleted: true,
         });
       } else {
-        const status = threadStatus(shell, task);
+        const outcome = task ?? stepOutcomes.get(id);
+        const status = threadStatus(shell, outcome);
         nodes.push({
           ...identity,
           title: shell.title,
@@ -860,7 +887,7 @@ const make = Effect.gen(function* () {
           model: task?.executed_model ?? task?.model ?? shell.modelSelection.model,
           status,
           createdAt: shell.createdAt,
-          ...threadTimes(shell, task, status),
+          ...threadTimes(shell, outcome, status),
           ...promptFields(task?.prompt || (promptHeads.get(id) ?? null)),
         });
       }
@@ -1111,13 +1138,20 @@ const make = Effect.gen(function* () {
         substr(
           json_extract(payload_json, '$.text'), 1, ${THREAD_RELATION_MESSAGE_PREVIEW_MAX_CHARS * 4}
         ) AS text,
-        message_id = (
+        coalesce((
+          SELECT CASE
+            WHEN json_extract(receiver.payload_json, '$.launchedBy.threadId') IS NULL THEN NULL
+            ELSE sent.message_id IS json_extract(receiver.payload_json, '$.launchedBy.messageId')
+          END
+          FROM orchestration_v2_projection_threads AS receiver
+          WHERE receiver.thread_id = sent.thread_id
+        ), sent.message_id = (
           SELECT earliest.message_id
           FROM orchestration_v2_projection_messages AS earliest
           WHERE earliest.thread_id = sent.thread_id AND earliest.role = 'user'
           ORDER BY earliest.created_at ASC, earliest.message_id ASC
           LIMIT 1
-        ) AS opening
+        )) AS opening
       FROM orchestration_v2_projection_messages AS sent
       WHERE role = 'user' AND ${sql.literal(SENDER_EXPRESSION)} IS NOT NULL
         AND ${sql.literal(SENDER_EXPRESSION)} IN (SELECT value FROM json_each(${ids}))

@@ -3612,6 +3612,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           const child = first.threads[0]!;
           // fork: thread graph. The thread that asked is on record, outside the new thread's lineage.
           const made = (yield* orchestrator.getThreadProjection(child.threadId)).thread;
+          // It carried no prompt, so no message of its is the one that launched it.
           assert.deepEqual(made.launchedBy, { threadId: parentThreadId });
           assert.isNull(made.lineage.parentThreadId);
           const selection = parentEnabled
