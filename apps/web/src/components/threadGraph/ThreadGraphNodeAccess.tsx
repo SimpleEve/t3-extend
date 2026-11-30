@@ -11,7 +11,12 @@ import type { ReactNode } from "react";
 
 import { messageJumpNavigation } from "../../lib/assistantCitationNavigation";
 import { openLinkedThreadRead, resolveThreadOpenRoute } from "../../lib/sideChatPane";
-import { readThreadShell, useQuietThreadShell } from "../../state/entities";
+import { useRightPanelStore } from "../../rightPanelStore";
+import {
+  readEnvironmentSupportsThreadGraph,
+  readThreadShell,
+  useQuietThreadShell,
+} from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -43,6 +48,22 @@ function messageCitation(node: ThreadRelationNode, message: ThreadRelationMessag
   };
 }
 
+/**
+ * The graph is how the reader moves between threads, so it comes along to the one opened. A side
+ * chat shows in its parent's panel; opening its route afterwards puts its own tab in front.
+ */
+function openGraphBeside(ref: ScopedThreadRef) {
+  if (!readEnvironmentSupportsThreadGraph(ref.environmentId)) return;
+  const lineage = readThreadShell(ref)?.lineage;
+  const parentThreadId = lineage?.sideChat === true ? lineage.parentThreadId : null;
+  useRightPanelStore
+    .getState()
+    .open(
+      parentThreadId === null ? ref : scopeThreadRef(ref.environmentId, parentThreadId),
+      "thread-graph",
+    );
+}
+
 interface AccessProps {
   /** The thread whose panel shows the graph; its environment answered it. */
   readonly panelRef: ScopedThreadRef;
@@ -63,12 +84,23 @@ function LocalNodeAccess({ panelRef, node, children }: AccessProps) {
   const navigate = useNavigate();
   const environment = useEnvironment(panelRef.environmentId);
   const ref = scopeThreadRef(node.environmentId, node.threadId);
+  const machine = environment?.label ?? panelRef.environmentId;
+  if (node.deleted === true) {
+    return children({
+      title: gt("Deleted thread"),
+      machine,
+      unreachable: gt("This thread was deleted."),
+      open: () => {},
+      openMessage: () => {},
+    });
+  }
   return children({
     title: node.title?.trim() || gt("Untitled thread"),
-    machine: environment?.label ?? panelRef.environmentId,
+    machine,
     unreachable: null,
     open: () => {
       if (node.threadId === panelRef.threadId) return;
+      openGraphBeside(ref);
       void navigate({
         to: "/$environmentId/$threadId",
         // A side chat shows as a tab of its parent.
@@ -76,6 +108,7 @@ function LocalNodeAccess({ panelRef, node, children }: AccessProps) {
       });
     },
     openMessage: (message) => {
+      openGraphBeside(ref);
       void navigate(
         messageJumpNavigation(messageCitation(node, message), readThreadShell(ref)?.source ?? null),
       );
@@ -105,7 +138,11 @@ function RemoteNodeAccess({ panelRef, node, children }: AccessProps) {
   const title = shell?.title.trim() || node.title?.trim() || gt("Thread on {label}", { label });
   const open = () => {
     if (connected) {
-      void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
+      openGraphBeside(ref);
+      void navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(resolveThreadOpenRoute(ref, readThreadShell(ref))),
+      });
       return;
     }
     if (!linked) return;
@@ -138,6 +175,7 @@ function RemoteNodeAccess({ panelRef, node, children }: AccessProps) {
         open();
         return;
       }
+      openGraphBeside(ref);
       void navigate(messageJumpNavigation(messageCitation(node, message), shell?.source ?? null));
     },
   });

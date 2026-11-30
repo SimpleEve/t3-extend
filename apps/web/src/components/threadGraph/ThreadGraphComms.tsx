@@ -3,6 +3,7 @@ import type {
   ScopedThreadRef,
   ThreadId,
   ThreadRelationGraph,
+  ThreadRelationMessage,
   ThreadRelationNode,
   TimestampFormat,
 } from "@t3tools/contracts";
@@ -34,6 +35,7 @@ import {
 interface MessageListProps {
   readonly panelRef: ScopedThreadRef;
   readonly pair: ThreadMessagePair;
+  readonly edges: ThreadRelationGraph["edges"];
   readonly ends: ReadonlyMap<ThreadId, ThreadGraphNodeAccess>;
   readonly nowMs: number;
   readonly timestampFormat: TimestampFormat;
@@ -61,6 +63,15 @@ function MessageList(props: MessageListProps) {
   }, [revision, refresh]);
   const first = ends.get(pair.a)!;
   const second = ends.get(pair.b)!;
+  // The first thing a thread received launched it only when its sender is the one that did.
+  const isLaunch = (message: ThreadRelationMessage) =>
+    message.opening === true &&
+    props.edges.some(
+      (edge) =>
+        (edge.kind === "launch" || edge.kind === "spawn") &&
+        edge.from === message.senderThreadId &&
+        edge.to === message.threadId,
+    );
   return (
     <section
       aria-label={gt("Messages between {a} and {b}", { a: first.title, b: second.title })}
@@ -126,6 +137,11 @@ function MessageList(props: MessageListProps) {
                         <span className="min-w-0 truncate">{sender?.title}</span>
                         <ArrowRightIcon aria-label={gt("to")} className="size-3 shrink-0" />
                         <span className="min-w-0 truncate">{recipient?.title}</span>
+                        {isLaunch(message) ? (
+                          <span className="shrink-0 rounded border px-1">
+                            {gt("Launch message")}
+                          </span>
+                        ) : null}
                         <span className="ms-auto shrink-0 ps-1 tabular-nums">
                           {formatDayAwareTimestamp(
                             DateTime.formatIso(message.createdAt),
@@ -340,6 +356,7 @@ export function ThreadGraphComms(props: {
           key={threadPairKey(selected)}
           panelRef={props.panelRef}
           pair={selected}
+          edges={props.graph.edges}
           first={nodes.get(selected.a)!}
           second={nodes.get(selected.b)!}
           nowMs={props.nowMs}

@@ -31,6 +31,8 @@ const state = vi.hoisted(() => ({
   openLinked: vi.fn(),
   environments: new Map<string, unknown>(),
   links: new Map<string, string>(),
+  shells: new Map<string, unknown>(),
+  providers: new Map<string, unknown>(),
 }));
 
 vi.mock("@tanstack/react-router", async (original) => ({
@@ -46,23 +48,32 @@ vi.mock("../../state/threadRelationGraph", () => ({
     },
   },
 }));
-vi.mock("../../state/entities", () => ({
-  readThreadShell: () => null,
-  useQuietThreadShell: () => null,
-}));
+vi.mock("../../state/entities", () => {
+  const shell = (ref: { threadId: string }) => state.shells.get(ref.threadId) ?? null;
+  return {
+    readThreadShell: shell,
+    useQuietThreadShell: shell,
+    readEnvironmentSupportsThreadGraph: (id: string) =>
+      (state.environments.get(id) as ReturnType<typeof environment> | undefined)?.serverConfig
+        .threadRelationGraph === true,
+  };
+});
 vi.mock("../../state/environments", () => ({
   useEnvironment: (id: string) => state.environments.get(id) ?? null,
+  useEnvironmentProviders: () => state.providers,
 }));
 vi.mock("../../state/peerLinks", () => ({ useLinkedEnvironments: () => state.links }));
-vi.mock("../../lib/sideChatPane", () => ({
+vi.mock("../../lib/sideChatPane", async (original) => ({
+  ...(await original<typeof import("../../lib/sideChatPane")>()),
   openLinkedThreadRead: state.openLinked,
-  resolveThreadOpenRoute: (ref: unknown) => ref,
 }));
 vi.mock("../../hooks/useSettings", () => ({
+  getClientSettings: () => DEFAULT_CLIENT_SETTINGS,
   useClientSettings: (select: (settings: typeof DEFAULT_CLIENT_SETTINGS) => unknown) =>
     select(DEFAULT_CLIENT_SETTINGS),
 }));
 
+import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import ThreadGraphPanel from "./ThreadGraphPanel";
 
 const LOCAL = EnvironmentId.make("local-env");
@@ -163,6 +174,9 @@ function mount(current: string, options: MountOptions = {}) {
   state.openLinked.mockReset();
   state.environments.clear();
   state.links.clear();
+  state.shells.clear();
+  state.providers.clear();
+  useRightPanelStore.setState({ byThreadKey: {}, threadPanelVisibilityByThreadKey: {} });
   for (const [id, value] of [
     [LOCAL, environment("This Mac", "connected")] as const,
     ...(options.environments ?? []),
@@ -536,4 +550,180 @@ it("says so when nobody in the tree has sent a message", async () => {
   await using screen = await render(mount("a").ui);
   await screen.getByRole("button", { name: "Messages", exact: true }).click();
   await expect.element(screen.getByText("No messages between these threads yet.")).toBeVisible();
+});
+
+/** The tabs of a thread's right panel, and the one on show. */
+function panelOf(threadId: string, environmentId = LOCAL) {
+  const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, {
+    environmentId,
+    threadId: ThreadId.make(threadId),
+  });
+  return {
+    open: panel.isOpen,
+    tabs: panel.surfaces.map((surface) => surface.id),
+    active: panel.activeSurfaceId,
+  };
+}
+
+const graphTab = { open: true, tabs: ["thread-graph"], active: "thread-graph" };
+
+it("opens the graph beside the thread it jumps to, before going there", async () => {
+  await using screen = await render(mount("a").ui);
+  await expect.element(screen.getByRole("tree")).toBeVisible();
+  let atNavigation: unknown;
+  state.navigate.mockImplementation(() => {
+    atNavigation = panelOf("impl");
+  });
+  await screen.getByText("Build the panel").click();
+  expect(atNavigation).toEqual(graphTab);
+  // Only the thread jumped to is touched.
+  expect(panelOf("b").tabs).toEqual([]);
+});
+
+const sideGraph: ThreadRelationGraph = {
+  rootThreadId: ThreadId.make("a"),
+  generatedAt: ago(0),
+  nodes: [
+    node("a", "Ship the release", "idle"),
+    node("b", "Batch one", "running", { origin: "launched" }),
+    node("aside", "A quick question", "idle", { origin: "side-chat" }),
+  ],
+  edges: [edge("launch", "a", "b"), edge("fork", "b", "aside")],
+};
+
+it("labels a side chat, and opens the graph on the parent that shows it", async () => {
+  const mounted = mount("a", { result: AsyncResult.success(sideGraph) });
+  state.shells.set("aside", {
+    lineage: { sideChat: true, parentThreadId: ThreadId.make("b") },
+  });
+  await using screen = await render(mounted.ui);
+  await expect.element(screen.getByText("A quick question")).toBeVisible();
+  expect(
+    row(screen.container, "aside").querySelector("[data-thread-graph-role]")?.textContent,
+  ).toBe("Side chat");
+  await screen.getByText("A quick question").click();
+  expect(state.navigate).toHaveBeenCalledWith({
+    to: "/$environmentId/$threadId",
+    params: { environmentId: LOCAL, threadId: "b" },
+  });
+  // The side chat is a tab of that panel too, so it is the one left on show.
+  expect(panelOf("b")).toEqual({
+    open: true,
+    tabs: ["thread-graph", "thread:aside"],
+    active: "thread:aside",
+  });
+  expect(panelOf("aside").tabs).toEqual([]);
+});
+
+it.each([
+  { supported: true, expected: graphTab },
+  { supported: false, expected: { open: false, tabs: [], active: null } },
+])(
+  "opens the graph on a connected machine only where it has one ($supported)",
+  async ({ supported, expected }) => {
+    const remote = environment("Studio Mac", "connected");
+    const mounted = mount("a", {
+      result: AsyncResult.success(remoteGraph),
+      environments: [[REMOTE, supported ? remote : { ...remote, serverConfig: {} }]],
+    });
+    await using screen = await render(mounted.ui);
+    await screen.getByText("Far worker").click();
+    expect(state.navigate).toHaveBeenCalled();
+    expect(panelOf("far", REMOTE)).toEqual(expected);
+  },
+);
+
+it("opens the graph beside the thread a message jump lands on", async () => {
+  const mounted = mount("c", { result: AsyncResult.success(talking) });
+  stubMessages(twoMessages);
+  await using screen = await render(mounted.ui);
+  await screen.getByRole("button", { name: "Messages", exact: true }).click();
+  await screen
+    .getByRole("button", { name: "2 messages between Ship the release and Batch two" })
+    .click();
+  await screen.getByRole("button", { name: /Batch two is ready/ }).click();
+  expect(panelOf("a")).toEqual(graphTab);
+});
+
+it("marks the message that launched a thread, and no other opening message", async () => {
+  const mounted = mount("a", { result: AsyncResult.success(talking) });
+  stubMessages({
+    hasEarlier: false,
+    messages: [
+      // A launched B, so what A sent B first is the launch.
+      {
+        ...message("m-launch", "Own batch one."),
+        senderThreadId: ThreadId.make("a"),
+        threadId: ThreadId.make("b"),
+        opening: true,
+      },
+      // C did not launch A, though this may be the first thing A ever received.
+      { ...message("m-first", "A is done."), opening: true },
+      {
+        ...message("m-later", "Keep going."),
+        senderThreadId: ThreadId.make("a"),
+        threadId: ThreadId.make("b"),
+      },
+    ],
+  });
+  await using screen = await render(mounted.ui);
+  await screen.getByRole("button", { name: "Messages", exact: true }).click();
+  await screen
+    .getByRole("button", { name: "8 messages between Ship the release and Batch one" })
+    .click();
+  await expect.element(screen.getByText("Keep going.")).toBeVisible();
+  expect(
+    [...screen.container.querySelectorAll("[data-thread-graph-message]")]
+      .filter((item) => item.textContent?.includes("Launch message"))
+      .map((item) => item.getAttribute("data-thread-graph-message")),
+  ).toEqual(["m-launch"]);
+});
+
+it("shows the provider's name for a model, and the id where it has none", async () => {
+  const mounted = mount("a");
+  state.providers.set(LOCAL, [
+    {
+      instanceId: "codex",
+      driver: ProviderDriverKind.make("codex"),
+      models: [
+        { slug: "model-lead", name: "Lead Model" },
+        { slug: "small-1", name: "Small Model", aliases: ["model-small"] },
+      ],
+    },
+  ]);
+  await using screen = await render(mounted.ui);
+  await screen.getByRole("button", { name: "1 ended" }).click();
+  await expect.element(screen.getByText("3 threads, all on Small Model")).toBeVisible();
+  expect(row(screen.container, "a").textContent).toContain("Lead Model");
+  expect(row(screen.container, "plain").textContent).toContain("model-other");
+  await screen.getByText("Ship the release").hover();
+  await expect.element(page.getByText("Idle · Lead · Lead Model")).toBeVisible();
+});
+
+const deletedGraph: ThreadRelationGraph = {
+  rootThreadId: ThreadId.make("a"),
+  generatedAt: ago(0),
+  nodes: [
+    node("a", "Ship the release", "idle"),
+    node("gone", "", "stopped", { title: null, driver: null, model: null, deleted: true }),
+    node("impl", "Build the panel", "running", { origin: "subagent" }),
+  ],
+  edges: [edge("launch", "a", "gone"), edge("spawn", "gone", "impl")],
+};
+
+it("keeps a deleted thread's place, greyed, uncounted and closed", async () => {
+  await using screen = await render(mount("a", { result: AsyncResult.success(deletedGraph) }).ui);
+  await expect.element(screen.getByText("Build the panel")).toBeVisible();
+  expect(rowIds(screen.container)).toEqual(["a", "gone", "impl"]);
+  await expect.element(screen.getByText("2 threads")).toBeVisible();
+  const gone = row(screen.container, "gone");
+  expect(gone.textContent).toBe("Deleted thread");
+  expect(gone.querySelector("[data-thread-graph-status]")).toBeNull();
+  const button = screen.getByRole("button", { name: "Deleted thread", exact: true });
+  await expect.element(button).toHaveAttribute("aria-disabled", "true");
+  await button.hover();
+  await expect.element(page.getByText("This thread was deleted.")).toBeVisible();
+  await button.click({ force: true });
+  expect(state.navigate).not.toHaveBeenCalled();
+  expect(panelOf("gone").tabs).toEqual([]);
 });

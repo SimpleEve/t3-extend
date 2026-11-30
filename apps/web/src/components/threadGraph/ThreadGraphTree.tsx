@@ -24,6 +24,7 @@ import {
   THREAD_GRAPH_STATUS_LABELS,
   threadGraphRoleLabel,
 } from "./threadGraphLabels";
+import { useThreadGraphModelName } from "./useThreadGraphModelName";
 
 const INDENT_PX = 18;
 const ROW_INSET_PX = 4;
@@ -72,6 +73,8 @@ function ThreadRow(props: {
   row: Extract<ThreadGraphRow, { type: "thread" }>;
   role: ThreadRole | undefined;
   access: ThreadGraphNodeAccess;
+  /** The model's display name. */
+  model: string | null;
   current: boolean;
   nowMs: number;
   timestampFormat: TimestampFormat;
@@ -79,9 +82,11 @@ function ThreadRow(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { row, access, current } = props;
+  const { row, access, current, model } = props;
   const { node, inferred } = row.branch;
-  const roleLabel = threadGraphRoleLabel(props.role, node.origin === "fork", m);
+  // A deleted thread only holds the place of the threads under it.
+  const deleted = node.deleted === true;
+  const roleLabel = deleted ? null : threadGraphRoleLabel(props.role, node.origin, m);
   const elapsedMs = threadGraphElapsedMs(node, props.nowMs);
   const unreachable = access.unreachable !== null;
   return (
@@ -129,9 +134,13 @@ function ThreadRow(props: {
             />
           }
         >
-          <ThreadGraphStatusMark status={node.status} />
+          {deleted ? (
+            <span className="size-3.5 shrink-0" />
+          ) : (
+            <ThreadGraphStatusMark status={node.status} />
+          )}
           <span className="inline-flex size-3.5 shrink-0 items-center justify-center">
-            {node.driver === null ? (
+            {deleted ? null : node.driver === null ? (
               <BotIcon className="size-3.5 text-muted-foreground" />
             ) : (
               <ProviderInstanceIcon
@@ -157,9 +166,9 @@ function ThreadRow(props: {
               {roleLabel}
             </span>
           )}
-          {row.showModel && node.model !== null ? (
+          {row.showModel && model !== null ? (
             <span className="max-w-28 min-w-0 shrink truncate text-2xs text-muted-foreground/70 @max-[22rem]:hidden">
-              {node.model}
+              {model}
             </span>
           ) : null}
           {elapsedMs === null ? null : (
@@ -171,12 +180,14 @@ function ThreadRow(props: {
         <TooltipPopup side="left" align="start" className="max-w-80">
           <div className="flex flex-col gap-1 py-0.5 text-start text-xs">
             <span className="font-medium text-foreground">{access.title}</span>
-            <span className="text-muted-foreground">
-              {[m(THREAD_GRAPH_STATUS_LABELS[node.status]), roleLabel, node.model]
-                .filter((part) => part !== null)
-                .join(" · ")}
-            </span>
-            {node.createdAt === null ? null : (
+            {deleted ? null : (
+              <span className="text-muted-foreground">
+                {[m(THREAD_GRAPH_STATUS_LABELS[node.status]), roleLabel, model]
+                  .filter((part) => part !== null)
+                  .join(" · ")}
+              </span>
+            )}
+            {deleted || node.createdAt === null ? null : (
               <span className="text-muted-foreground">
                 {gt("Started {time}", {
                   time: formatDayAwareTimestamp(
@@ -189,9 +200,11 @@ function ThreadRow(props: {
                 })}
               </span>
             )}
-            <span className="text-muted-foreground">
-              {gt("Runs on {machine}", { machine: access.machine })}
-            </span>
+            {deleted ? null : (
+              <span className="text-muted-foreground">
+                {gt("Runs on {machine}", { machine: access.machine })}
+              </span>
+            )}
             {inferred ? (
               <span className="text-muted-foreground">
                 {gt("Launcher guessed from the first message.")}
@@ -220,6 +233,7 @@ export function ThreadGraphTree(props: {
   timestampFormat: TimestampFormat;
 }) {
   const gt = useGT();
+  const modelName = useThreadGraphModelName();
   const [expandedOverrides, setExpandedOverrides] = useState<ReadonlyMap<ThreadId, boolean>>(
     () => new Map(),
   );
@@ -245,7 +259,10 @@ export function ThreadGraphTree(props: {
             >
               <Guides row={row} />
               <span className="truncate ps-5">
-                {gt("{count} threads, all on {model}", { count: row.count, model: row.model })}
+                {gt("{count} threads, all on {model}", {
+                  count: row.count,
+                  model: modelName(row.node) ?? row.model,
+                })}
               </span>
             </li>
           );
@@ -286,6 +303,7 @@ export function ThreadGraphTree(props: {
                 row={row}
                 role={props.roles.get(id)}
                 access={access}
+                model={modelName(row.branch.node)}
                 current={id === props.panelRef.threadId}
                 nowMs={props.nowMs}
                 timestampFormat={props.timestampFormat}

@@ -107,6 +107,8 @@ type ThreadGraphRowContent =
       readonly parentId: ThreadId;
       readonly count: number;
       readonly model: string;
+      /** One of the group, which says whose model it is. */
+      readonly node: ThreadRelationNode;
     }
   | {
       readonly type: "ended";
@@ -179,6 +181,7 @@ export function threadGraphRows(input: {
         parentId: id,
         count: branch.children.length,
         model,
+        node: branch.children[0]!.node,
       });
     }
     for (const child of branch.children) {

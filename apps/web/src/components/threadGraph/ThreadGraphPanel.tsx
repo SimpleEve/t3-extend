@@ -37,6 +37,8 @@ function ThreadGraphView(props: { graph: ThreadRelationGraph; threadRef: ScopedT
   const [view, setView] = useState<"tree" | "comms">("tree");
   const tree = buildThreadGraphTree(graph);
   const roles = inferThreadRoles(graph);
+  // A deleted thread's place is not a thread.
+  const threadCount = graph.nodes.filter((node) => node.deleted !== true).length;
   const running = graph.nodes.filter((node) => node.status === "running").length;
   const attention = graph.nodes.filter((node) => node.status === "attention").length;
   const hasInferred = view === "tree" && graph.edges.some((edge) => edge.inferred === true);
@@ -67,7 +69,7 @@ function ThreadGraphView(props: { graph: ThreadRelationGraph; threadRef: ScopedT
           {running > 0 ? <span>{gt("{count} running", { count: running })}</span> : null}
           <span className="@max-[22rem]:hidden">
             {gt("{count, plural, one {{count} thread} other {{count} threads}}", {
-              count: graph.nodes.length,
+              count: threadCount,
             })}
           </span>
         </span>
@@ -109,7 +111,7 @@ function ThreadGraphView(props: { graph: ThreadRelationGraph; threadRef: ScopedT
           {graph.truncated === true ? (
             <span>
               {gt("This tree is too large to show in full. Showing {count} threads.", {
-                count: graph.nodes.length,
+                count: threadCount,
               })}
             </span>
           ) : null}

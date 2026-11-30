@@ -1,5 +1,5 @@
 // fork: thread graph
-import type { ThreadRelationNodeStatus } from "@t3tools/contracts";
+import type { ThreadRelationNode, ThreadRelationNodeStatus } from "@t3tools/contracts";
 import type { ThreadMainRole, ThreadRole, ThreadSubRole } from "@t3tools/shared/threadRoles";
 import { msg } from "gt-react";
 
@@ -30,15 +30,22 @@ const SUB_ROLE_LABELS: Record<ThreadSubRole, string> = {
   fix: msg("Fix", { $context: "job in a thread graph" }),
 };
 
-const FORK_LABEL = msg("Fork", { $context: "role in a thread graph" });
+/** What a thread without a role is called, from how it came to be. */
+const BRANCH_LABELS: Partial<Record<NonNullable<ThreadRelationNode["origin"]>, string>> = {
+  fork: msg("Fork", { $context: "role in a thread graph" }),
+  "side-chat": msg("Side chat"),
+};
 
 /** "Worker · Test", or the main role alone when the prompt says nothing; null for no role. */
 export function threadGraphRoleLabel(
   role: ThreadRole | undefined,
-  isFork: boolean,
+  origin: ThreadRelationNode["origin"],
   resolve: MessageResolver,
 ): string | null {
-  if (role?.main == null) return isFork ? resolve(FORK_LABEL) : null;
+  if (role?.main == null) {
+    const label = origin === null ? undefined : BRANCH_LABELS[origin];
+    return label === undefined ? null : resolve(label);
+  }
   const main = resolve(MAIN_ROLE_LABELS[role.main]);
   return role.sub === null ? main : `${main} · ${resolve(SUB_ROLE_LABELS[role.sub])}`;
 }
