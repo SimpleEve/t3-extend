@@ -7,6 +7,7 @@ import {
   WorkflowRunStatus,
   type WorkflowRunSubject,
   WorkflowStep,
+  type ThreadId, // fork: thread graph
 } from "@t3tools/contracts";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import * as Context from "effect/Context";
@@ -20,6 +21,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as MilestoneHub from "../milestones/MilestoneHub.ts";
+import { recordWorkflowRunStarter } from "./forkWorkflowRunStarters.ts"; // fork: thread graph
 
 export { WorkflowRun, WorkflowRunStatus, WorkflowStep };
 
@@ -202,6 +204,8 @@ export class WorkflowStore extends Context.Service<
       readonly idempotencyKey: string;
       readonly input: Schema.Json;
       readonly parent?: RunParent | undefined;
+      /** fork: thread graph. Kept only by the start that creates the run. */
+      readonly startedByThreadId?: ThreadId | undefined;
     }) => Effect.Effect<void>;
     readonly runStatus: (
       runId: string,
@@ -753,6 +757,10 @@ export const make = Effect.gen(function* () {
           RETURNING run_id
         `.pipe(Effect.orDie);
       if (inserted.length === 0) return;
+      // fork: thread graph. Before the run is announced, so its first step already has a parent.
+      if (run.startedByThreadId !== undefined) {
+        yield* recordWorkflowRunStarter(sql, run.runId, run.startedByThreadId);
+      }
       yield* PubSub.publish(changes, run.runId);
       yield* tell(run.runId, run.runId, at, { type: "workflow.run_started" });
     }),

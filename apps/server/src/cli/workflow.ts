@@ -81,8 +81,10 @@ const startCommand = Command.make("start", {
       if (flags.key.trim() === "") {
         return yield* new ThreadUsageError({ detail: "--key cannot be blank." });
       }
+      // fork: thread graph. Set in an agent's terminal: the run's threads hang from that thread.
+      const callingThreadId = (yield* HostProcess.Environment).T3CODE_THREAD_ID?.trim();
       yield* withThreadTools(
-        flags,
+        { ...flags, ...(callingThreadId ? { callingThreadId } : {}) },
         Effect.fn("cli.workflow.start")(function* (tools) {
           const started = yield* tools.call(
             "t3_workflow",

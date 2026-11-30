@@ -36,6 +36,10 @@ import * as Stream from "effect/Stream";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import {
+  ensureWorkflowRunStartersTable,
+  WORKFLOW_RUN_STARTERS_TABLE,
+} from "../workflows/forkWorkflowRunStarters.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
 /** How long a change waits for others before the tree is read again, which bounds the rate. */
@@ -51,6 +55,8 @@ const ROOT_EXPRESSION =
   "CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.lineage.rootThreadId') END";
 const SENDER_EXPRESSION =
   "CASE WHEN json_valid(payload_json) THEN coalesce(json_extract(payload_json, '$.senderThreadId'), json_extract(payload_json, '$.linkedSender.threadId')) END";
+const WORKFLOW_RUN_EXPRESSION =
+  "CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.workflowRun.runId') END";
 
 /**
  * Created after startup rather than by a numbered migration: the fork adds none, because a clash
@@ -64,6 +70,9 @@ const INDEXES = [
   `CREATE INDEX IF NOT EXISTS fork_thread_relation_message_sender_idx
    ON orchestration_v2_projection_messages(${SENDER_EXPRESSION}, thread_id, created_at)
    WHERE role = 'user' AND ${SENDER_EXPRESSION} IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS fork_thread_relation_workflow_run_idx
+   ON orchestration_v2_projection_threads(${WORKFLOW_RUN_EXPRESSION})
+   WHERE ${WORKFLOW_RUN_EXPRESSION} IS NOT NULL`,
 ];
 
 const encodeIds = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
@@ -81,6 +90,7 @@ interface ThreadRow {
   readonly created_by: string | null;
   readonly creation_source: string | null;
   readonly workflow_run_id: string | null;
+  readonly workflow_environment_id: string | null;
   readonly created_at: string;
 }
 
@@ -120,13 +130,14 @@ type ParentLink =
 
 /**
  * One parent per thread, most certain first: its lineage, the environment that delegated it, the
- * recorded launcher, then, for agent launches made before launchers were recorded, the sender of
- * its first message.
+ * recorded launcher, the thread that started the workflow run it is a step of, then, for agent
+ * launches made before launchers were recorded, the sender of its first message.
  */
 function parentLink(
   row: ThreadRow,
   here: EnvironmentId,
   firstSender: string | undefined,
+  runStarter: string | undefined,
 ): ParentLink | null {
   if (row.relationship !== null && row.parent_thread_id !== null) {
     return {
@@ -156,6 +167,9 @@ function parentLink(
           kind: "launch",
           title: null,
         };
+  }
+  if (runStarter !== undefined && runStarter !== row.thread_id) {
+    return { where: "here", threadId: runStarter, kind: "spawn" };
   }
   return isInferableLaunch(row) && firstSender !== undefined && firstSender !== row.thread_id
     ? { where: "here", threadId: firstSender, kind: "launch", inferred: true }
@@ -339,12 +353,15 @@ export function changesThreadRelationGraph(
   const { event } = stored;
   if (event.type === "thread.created") {
     const { lineage, launchedBy, delegatedFrom } = event.payload;
-    const joins = [
-      lineage.parentThreadId,
-      lineage.rootThreadId === event.threadId ? null : lineage.rootThreadId,
-      launchedBy?.threadId,
-      delegatedFrom?.threadId,
-    ].some((id) => id != null && members.has(id));
+    const joins =
+      // Who started its run is a lookup away, so every new workflow step is worth a read.
+      event.payload.workflowRun !== undefined ||
+      [
+        lineage.parentThreadId,
+        lineage.rootThreadId === event.threadId ? null : lineage.rootThreadId,
+        launchedBy?.threadId,
+        delegatedFrom?.threadId,
+      ].some((id) => id != null && members.has(id));
     if (joins) members.add(event.threadId);
     return joins;
   }
@@ -400,6 +417,12 @@ const make = Effect.gen(function* () {
   const providers = yield* ProviderRegistry.ProviderRegistry;
   const rebuildDelay = yield* RebuildDelay;
   const awaitRebuild = Duration.isZero(rebuildDelay) ? Effect.void : Effect.sleep(rebuildDelay);
+  // Instant, unlike the indexes, and the lookups need it to exist.
+  yield* ensureWorkflowRunStartersTable(sql).pipe(
+    Effect.catchCause((cause) =>
+      Effect.logWarning("Could not create the workflow starter table", { cause }),
+    ),
+  );
   const ensureIndexes: ThreadRelationGraph["Service"]["ensureIndexes"] = Effect.forEach(
     INDEXES,
     (statement) =>
@@ -414,15 +437,15 @@ const make = Effect.gen(function* () {
   ).pipe(Effect.withSpan("ThreadRelationGraph.ensureIndexes"));
 
   const selectThreadRows = (
-    condition: "ids" | "roots" | "launchers",
+    condition: "ids" | "roots" | "launchers" | "runs",
     ids: ReadonlyArray<string>,
   ) => {
-    const column =
-      condition === "ids"
-        ? "thread_id"
-        : condition === "roots"
-          ? ROOT_EXPRESSION
-          : LAUNCHED_BY_EXPRESSION;
+    const column = {
+      ids: "thread_id",
+      roots: ROOT_EXPRESSION,
+      launchers: LAUNCHED_BY_EXPRESSION,
+      runs: WORKFLOW_RUN_EXPRESSION,
+    }[condition];
     return sql<ThreadRow>`
       SELECT
         thread_id,
@@ -437,12 +460,51 @@ const make = Effect.gen(function* () {
         json_extract(payload_json, '$.createdBy') AS created_by,
         json_extract(payload_json, '$.creationSource') AS creation_source,
         json_extract(payload_json, '$.workflowRun.runId') AS workflow_run_id,
+        json_extract(payload_json, '$.workflowRun.environmentId') AS workflow_environment_id,
         created_at
       FROM orchestration_v2_projection_threads
       WHERE ${sql.literal(column)} IN (SELECT value FROM json_each(${encodeIds(ids)}))
         AND deleted_at IS NULL AND json_valid(payload_json)
     `.pipe(NodeSqliteClient.readOnly);
   };
+
+  /** The thread that started a run, or the run that invoked it, and so on up. */
+  const selectRunStarter = (runId: string) =>
+    sql<{ readonly thread_id: string }>`
+      WITH RECURSIVE chain(run_id, depth) AS (
+        SELECT ${runId}, 0
+        UNION ALL
+        SELECT run.parent_run_id, chain.depth + 1
+        FROM chain JOIN workflow_runs AS run ON run.run_id = chain.run_id
+        WHERE run.parent_run_id IS NOT NULL AND chain.depth < 32
+      )
+      SELECT starter.thread_id AS thread_id
+      FROM chain JOIN ${sql.literal(WORKFLOW_RUN_STARTERS_TABLE)} AS starter
+        ON starter.run_id = chain.run_id
+      ORDER BY chain.depth
+      LIMIT 1
+    `.pipe(
+      NodeSqliteClient.readOnly,
+      Effect.map((rows) => rows[0]?.thread_id),
+    );
+
+  /** The runs `threadIds` started, and the runs those invoked. */
+  const selectStartedRuns = (threadIds: ReadonlyArray<string>) =>
+    sql<{ readonly run_id: string; readonly starter: string }>`
+      WITH RECURSIVE started(run_id, starter) AS (
+        SELECT run_id, thread_id FROM ${sql.literal(WORKFLOW_RUN_STARTERS_TABLE)}
+        WHERE thread_id IN (SELECT value FROM json_each(${encodeIds(threadIds)}))
+        UNION
+        SELECT run.run_id, started.starter
+        FROM started JOIN workflow_runs AS run ON run.parent_run_id = started.run_id
+      )
+      SELECT run_id, starter FROM started
+    `.pipe(NodeSqliteClient.readOnly);
+
+  const runStarterOf = (row: ThreadRow, here: EnvironmentId) =>
+    row.workflow_run_id !== null && row.workflow_environment_id === here
+      ? selectRunStarter(row.workflow_run_id)
+      : Effect.undefined;
 
   const selectThreadRow = (threadId: string) =>
     selectThreadRows("ids", [threadId]).pipe(Effect.map((rows) => rows[0]));
@@ -545,7 +607,7 @@ const make = Effect.gen(function* () {
       const firstSender = isInferableLaunch(current)
         ? yield* firstSenderOf(current.thread_id)
         : undefined;
-      const link = parentLink(current, here, firstSender);
+      const link = parentLink(current, here, firstSender, yield* runStarterOf(current, here));
       if (link === null || link.where === "elsewhere") return { root: current, above: link };
       const parent = visited.has(link.threadId) ? undefined : yield* selectThreadRow(link.threadId);
       if (parent === undefined || (link.inferred === true && !createdNoLater(parent, current))) {
@@ -571,8 +633,8 @@ const make = Effect.gen(function* () {
     const loadedFamilies = new Set<string>();
     let truncated = false;
 
-    const offer = (row: ThreadRow, firstSender: string | undefined) => {
-      const link = parentLink(row, here, firstSender);
+    const offer = (row: ThreadRow, firstSender: string | undefined, runStarter?: string) => {
+      const link = parentLink(row, here, firstSender, runStarter);
       if (link === null || link.where !== "here") return;
       const siblings = waiting.get(link.threadId) ?? new Map();
       if (!siblings.has(row.thread_id)) siblings.set(row.thread_id, [row, link]);
@@ -586,15 +648,23 @@ const make = Effect.gen(function* () {
         ...new Set(frontier.map((row) => row.root_thread_id ?? row.thread_id)),
       ].filter((family) => !loadedFamilies.has(family));
       for (const family of families) loadedFamilies.add(family);
-      const [familyRows, launchedRows, firstSent, taskRows] = yield* Effect.all([
+      const [familyRows, launchedRows, firstSent, taskRows, startedRuns] = yield* Effect.all([
         families.length === 0 ? Effect.succeed([]) : selectThreadRows("roots", families),
         selectThreadRows("launchers", ids),
         selectFirstSentThreads(ids),
         selectSubagentRows(ids),
+        selectStartedRuns(ids),
       ]);
       tasks.push(...taskRows);
       for (const row of familyRows) offer(row, undefined);
       for (const row of launchedRows) offer(row, undefined);
+      if (startedRuns.length > 0) {
+        const starters = new Map(startedRuns.map((run) => [run.run_id, run.starter]));
+        for (const row of yield* selectThreadRows("runs", [...starters.keys()])) {
+          if (row.workflow_environment_id !== here) continue;
+          offer(row, undefined, starters.get(row.workflow_run_id!));
+        }
+      }
 
       const sentBy = new Map(firstSent.map((row) => [row.thread_id, row.sender]));
       // A task delegated over a link back to this environment names its thread here.

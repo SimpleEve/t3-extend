@@ -7,6 +7,7 @@ import {
   applyWorkflowRunsUpdate,
   type WorkflowRunsSnapshot,
   type WorkflowRunsUpdate,
+  type ThreadId, // fork: thread graph
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
@@ -90,6 +91,8 @@ export class Workflows extends Context.Service<
         readonly version?: number;
         /** What a new run is about. A start that finds its run already there leaves it be. */
         readonly subject?: WorkflowStore.ReferenceInput;
+        /** fork: thread graph. The thread whose agent asked for this run. */
+        readonly startedByThreadId?: ThreadId;
       },
     ) => Effect.Effect<{ readonly runId: string }, WorkflowError>;
     /**

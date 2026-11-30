@@ -62,8 +62,14 @@ export const layer = McpToolAccess.toLayer(WorkflowToolkit, {
         if (input.action === "start") {
           const name = yield* required(input.workflow, "workflow");
           const idempotencyKey = yield* required(input.idempotencyKey, "idempotencyKey");
+          // fork: thread graph. Whose run this is, from the thread that called or ran the CLI.
+          const scope = yield* McpInvocationContext.McpInvocationContext;
+          const startedByThreadId = scope.thread?.threadId ?? scope.client?.callingThreadId;
           const { runId } = yield* workflows
-            .start(name, input.input === undefined ? {} : input.input, { idempotencyKey })
+            .start(name, input.input === undefined ? {} : input.input, {
+              idempotencyKey,
+              ...(startedByThreadId === undefined ? {} : { startedByThreadId }),
+            })
             .pipe(Effect.mapError(refused));
           return yield* workflows.get(runId).pipe(Effect.mapError(refused));
         }

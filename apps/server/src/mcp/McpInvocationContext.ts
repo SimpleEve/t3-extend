@@ -54,6 +54,8 @@ export interface McpClientCaller {
   readonly narrowedTo?: ClientModes | undefined;
   /** A linked environment's thread this request is made for (`T3-Sender-Thread`). */
   readonly senderThread?: OrchestrationV2LinkedSender | undefined;
+  /** fork: thread graph. The thread of this machine whose terminal ran the command line. */
+  readonly callingThreadId?: ThreadId | undefined;
   /** An outside client's thread links go through this hosted app, as Copy thread's do. */
   readonly hostedAppUrl?: string | undefined;
 }
@@ -78,6 +80,12 @@ export const LINK_EXPIRES_AT_HEADER = "t3-link-expires-at";
  * it. Read only from a linked client.
  */
 export const SENDER_THREAD_HEADER = "t3-sender-thread";
+
+/**
+ * fork: thread graph. `T3-Calling-Thread: <threadId>`, URI-encoded: the thread a `t3` command ran
+ * in. Read only from a client that is not a link, and used only to draw the thread graph.
+ */
+export const CALLING_THREAD_HEADER = "t3-calling-thread";
 
 export interface ClientModes {
   readonly runtimeMode: RuntimeMode;

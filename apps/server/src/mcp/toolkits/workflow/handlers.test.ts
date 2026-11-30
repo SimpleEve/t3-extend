@@ -110,6 +110,39 @@ it.effect("signal refuses a run destination mixed with a channel destination", (
   }),
 );
 
+// fork: thread graph
+it.effect("start names the thread that asked, from its own call or the command line's", () =>
+  Effect.gen(function* () {
+    const starters: Array<ThreadId | undefined> = [];
+    for (const scope of [
+      {},
+      { client: { ...fullAccess, callingThreadId: ThreadId.make("thread:cli") } },
+    ]) {
+      yield* Effect.gen(function* () {
+        const toolkit = yield* WorkflowToolkit;
+        yield* toolkit
+          .handle("t3_workflow", { action: "start", workflow: "echo", idempotencyKey: "k" })
+          .pipe(Stream.unwrap, Stream.runCollect);
+      }).pipe(
+        Effect.provide(
+          handlersWith(
+            {
+              start: (_workflow, _input, options) =>
+                Effect.sync(() => {
+                  starters.push(options.startedByThreadId);
+                  return { runId: "run-1" };
+                }),
+              get: () => Effect.succeed({ run: undefined, steps: [], references: [] } as never),
+            },
+            scope,
+          ),
+        ),
+      );
+    }
+    expect(starters).toEqual([undefined, "thread:cli"]);
+  }),
+);
+
 const emptyRun = { run: undefined, steps: [], references: [] } as never;
 const call = (input: Record<string, unknown>) =>
   Effect.gen(function* () {

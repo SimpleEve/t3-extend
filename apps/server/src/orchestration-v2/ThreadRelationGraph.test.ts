@@ -17,6 +17,7 @@ import {
   type ThreadRelationGraph as ThreadRelationGraphResult,
 } from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { makeSubagentChildThread } from "@t3tools/provider-core/server/subagentProjection";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -32,6 +33,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as WorkflowStore from "../workflows/WorkflowStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
@@ -86,7 +88,12 @@ function makeLayer(name: string) {
     ),
     Layer.provide(layerDatabase),
   );
-  return Layer.mergeAll(layerGraph, layerOrchestrator, layerDatabase);
+  return Layer.mergeAll(
+    layerGraph,
+    layerOrchestrator,
+    layerDatabase,
+    WorkflowStore.layer.pipe(Layer.provide(layerDatabase)),
+  );
 }
 
 const createThread = (input: {
@@ -95,6 +102,8 @@ const createThread = (input: {
   readonly by?: "user" | "agent";
   readonly launchedBy?: OrchestrationV2ThreadLaunchedBy;
   readonly linkOrigin?: OrchestrationV2LinkOrigin;
+  /** Set for a T3 Workflows agent step: the run it works for. */
+  readonly workflowRun?: { readonly runId: string; readonly environmentId?: EnvironmentId };
   /** The first message, with the thread whose agent sent it. */
   readonly message?: { readonly text: string; readonly sender?: ThreadId };
 }) =>
@@ -112,8 +121,18 @@ const createThread = (input: {
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      createdBy: agent ? "agent" : "user",
-      creationSource: agent ? "mcp" : "web",
+      createdBy: input.workflowRun !== undefined ? "system" : agent ? "agent" : "user",
+      creationSource: input.workflowRun !== undefined ? "server" : agent ? "mcp" : "web",
+      ...(input.workflowRun === undefined
+        ? {}
+        : {
+            workflowRun: {
+              environmentId: input.workflowRun.environmentId ?? here,
+              runId: input.workflowRun.runId,
+              workflow: "release",
+              step: input.title,
+            },
+          }),
       ...(input.launchedBy === undefined ? {} : { launchedBy: input.launchedBy }),
       ...(input.linkOrigin === undefined ? {} : { linkOrigin: input.linkOrigin }),
       ...(input.message === undefined
@@ -561,7 +580,8 @@ it("ignores the events that stream while a turn runs", () => {
 const graphIndexes = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<{ readonly name: string }>`
-    SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'fork_thread_relation%'
+    SELECT name FROM sqlite_master
+    WHERE type = 'index' AND name LIKE 'fork_thread_relation%' AND tbl_name LIKE 'orchestration%'
     ORDER BY name
   `;
   return rows.map((row) => row.name);
@@ -581,6 +601,7 @@ it.effect("answers before its indexes exist, and the same once they do", () =>
     assert.deepEqual(yield* graphIndexes, [
       "fork_thread_relation_launched_by_idx",
       "fork_thread_relation_message_sender_idx",
+      "fork_thread_relation_workflow_run_idx",
     ]);
     const after = yield* graphs.build(A);
     assert.deepEqual([after.nodes, after.edges], [before.nodes, before.edges]);
@@ -596,7 +617,193 @@ it.effect("keeps answering when an index cannot be built, and still builds the o
     yield* sql`CREATE TABLE fork_thread_relation_launched_by_idx (taken INTEGER)`;
     const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
     yield* graphs.ensureIndexes;
-    assert.deepEqual(yield* graphIndexes, ["fork_thread_relation_message_sender_idx"]);
+    assert.deepEqual(yield* graphIndexes, [
+      "fork_thread_relation_message_sender_idx",
+      "fork_thread_relation_workflow_run_idx",
+    ]);
     assert.equal((yield* graphs.build(A)).nodes.length, 6);
   }).pipe(Effect.provide(makeLayer("thread-relation-graph-index-failure"))),
+);
+
+/**
+ * What the Claude adapter writes for a workflow: a coordinator task on the thread that started it,
+ * whose record names each member's thread, and each member as a subagent of the coordinator.
+ */
+const runClaudeWorkflow = (owner: ThreadId) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const sink = yield* EventSink.EventSinkV2;
+    const coordinator = yield* delegate(owner, "coordinator", "Run the review workflow");
+    const member = ThreadId.make("thread:graph:workflow-member");
+    const parent = (yield* orchestrator.getThreadProjection(coordinator.childThreadId)).thread;
+    const row = (yield* orchestrator.getThreadProjection(owner)).subagents.find(
+      (candidate) => candidate.id === coordinator.taskId,
+    )!;
+    const now = yield* DateTime.now;
+    const memberTask = {
+      ...row,
+      id: `${row.id}:member` as NodeId,
+      threadId: coordinator.childThreadId,
+      runId: null,
+      origin: "provider_native" as const,
+      childThreadId: member,
+      prompt: "Review the first file",
+      title: "review:first",
+      status: "running" as const,
+      startedAt: now,
+      completedAt: null,
+      updatedAt: now,
+    };
+    const base = { driver, providerInstanceId: instanceId, occurredAt: now };
+    yield* sink.write({
+      events: [
+        {
+          ...base,
+          id: EventId.make("event:workflow-member-thread"),
+          type: "thread.created",
+          threadId: member,
+          payload: makeSubagentChildThread({
+            parentThread: parent,
+            childThreadId: member,
+            parentNodeId: memberTask.id,
+            activeProviderThreadId: null,
+            providerInstanceId: instanceId,
+            modelSelection,
+            title: "review:first",
+            now,
+            createdBy: "agent",
+            creationSource: "provider",
+          }),
+        },
+        {
+          ...base,
+          id: EventId.make("event:workflow-member-task"),
+          type: "subagent.updated",
+          threadId: coordinator.childThreadId,
+          nodeId: memberTask.id,
+          payload: memberTask,
+        },
+        {
+          ...base,
+          id: EventId.make("event:workflow-coordinator-task"),
+          type: "subagent.updated",
+          threadId: owner,
+          runId: row.runId!,
+          nodeId: row.id,
+          payload: {
+            ...row,
+            workflow: {
+              phases: [],
+              agents: [
+                { index: 1, label: "review:first", state: "running", childThreadId: member },
+              ],
+            },
+          },
+        },
+      ],
+    });
+    return { coordinator: coordinator.childThreadId, member };
+  });
+
+it.effect("draws a provider workflow's steps from the thread that ran it and from a step", () =>
+  Effect.gen(function* () {
+    yield* createThread({ id: A, title: "Coordinator", message: { text: "Go" } });
+    const workflow = yield* runClaudeWorkflow(A);
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    const graph = yield* graphs.build(A);
+    assert.deepEqual(
+      links(graph),
+      [
+        `spawn ${A} ${workflow.coordinator}`,
+        `spawn ${workflow.coordinator} ${workflow.member}`,
+      ].toSorted(),
+    );
+    assert.deepInclude(nodeOf(graph, workflow.member), { origin: "workflow", status: "running" });
+    const fromStep = yield* graphs.build(workflow.member);
+    assert.deepEqual([fromStep.rootThreadId, fromStep.nodes], [A, graph.nodes]);
+    assert.deepEqual(fromStep.edges, graph.edges);
+  }).pipe(Effect.provide(makeLayer("thread-relation-graph-provider-workflow"))),
+);
+
+const startRun = (input: {
+  readonly runId: string;
+  readonly startedByThreadId?: ThreadId;
+  readonly parentRunId?: string;
+}) =>
+  Effect.gen(function* () {
+    const store = yield* WorkflowStore.WorkflowStore;
+    yield* store.runStarted({
+      runId: input.runId,
+      workflow: "release",
+      version: 1,
+      engineTag: "release@1",
+      idempotencyKey: input.runId,
+      input: {},
+      ...(input.parentRunId === undefined
+        ? {}
+        : { parent: { runId: input.parentRunId, wait: "child" } }),
+      ...(input.startedByThreadId === undefined
+        ? {}
+        : { startedByThreadId: input.startedByThreadId }),
+    });
+  });
+
+const step = (id: string, runId: string, environmentId?: EnvironmentId) =>
+  createThread({
+    id: ThreadId.make(id),
+    title: id,
+    workflowRun: { runId, ...(environmentId === undefined ? {} : { environmentId }) },
+    message: { text: `/eo-test ${id}` },
+  }).pipe(Effect.as(ThreadId.make(id)));
+
+it.effect("hangs a workflow's step threads under the thread that started the run", () =>
+  Effect.gen(function* () {
+    yield* createThread({ id: A, title: "Coordinator", message: { text: "Go" } });
+    yield* startRun({ runId: "run-mine", startedByThreadId: A });
+    // A run that run invoked belongs to the same starter.
+    yield* startRun({ runId: "run-child", parentRunId: "run-mine" });
+    // A trigger started this one. A later start under its key from A changes nothing.
+    yield* startRun({ runId: "run-triggered" });
+    yield* startRun({ runId: "run-triggered", startedByThreadId: A });
+    const own = yield* step("thread:step:own", "run-mine");
+    const nested = yield* step("thread:step:nested", "run-child");
+    const triggered = yield* step("thread:step:triggered", "run-triggered");
+    // Another environment's run with the same id is not this one.
+    const foreign = yield* step("thread:step:foreign", "run-mine", elsewhere);
+
+    const graphs = yield* ThreadRelationGraph.ThreadRelationGraph;
+    const graph = yield* graphs.build(A);
+    assert.deepEqual(links(graph), [`spawn ${A} ${nested}`, `spawn ${A} ${own}`]);
+    assert.deepInclude(nodeOf(graph, own), { origin: "workflow" });
+    for (const from of [own, nested]) {
+      const other = yield* graphs.build(from);
+      assert.deepEqual(
+        [other.rootThreadId, other.nodes, other.edges],
+        [A, graph.nodes, graph.edges],
+      );
+    }
+    for (const alone of [triggered, foreign]) {
+      assert.deepEqual(
+        (yield* graphs.build(alone)).nodes.map((node) => node.threadId),
+        [alone],
+      );
+    }
+
+    // A step that starts while the graph is open appears in it.
+    const items = yield* Queue.unbounded<ThreadRelationGraphStreamItem>();
+    const fiber = yield* graphs.subscribe(A).pipe(
+      Stream.runForEach((item) => Queue.offer(items, item)),
+      Effect.forkScoped,
+    );
+    yield* Queue.take(items);
+    const late = yield* step("thread:step:late", "run-child");
+    const grown = yield* Queue.take(items);
+    assert.equal(grown.kind, "delta");
+    if (grown.kind !== "delta") return;
+    assert.deepEqual(
+      grown.nodes.map((node) => node.threadId),
+      [late],
+    );
+    yield* Fiber.interrupt(fiber);
+  }).pipe(Effect.scoped, Effect.provide(makeLayer("thread-relation-graph-workflow-steps"))),
 );
