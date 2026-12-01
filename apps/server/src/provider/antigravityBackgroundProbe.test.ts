@@ -68,6 +68,7 @@ const account = (
   exhaustedUntil: null,
   usageLimits: null,
   probe: { lastAttemptAt: null, failures: 0, failure: null },
+  plan: null,
   ...overrides,
 });
 

@@ -7,6 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
+import type { ServerProviderAccount } from "@t3tools/contracts";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 
 import { makeAntigravityAccountPool } from "./antigravityAccountPool.ts";
@@ -298,5 +299,37 @@ describe("the accounts a snapshot lists", () => {
         expect(of(current!.id)?.usageLimits?.planCheckedAt).toBeUndefined();
         expect(of(other!.id)?.usageLimits?.windows).toHaveLength(1);
       }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  // fork: a session names the tier now; a quota reading from before that is only a fallback.
+  it.effect("lists the tier a session named, which wins over an older reading and ages out", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse("2026-11-28T12:00:00Z"));
+      const { pool } = yield* fixture(["a@example.com", "b@example.com"]);
+      const [current, other] = yield* pool.list;
+      const windows = [
+        { id: "gemini-5h", kind: "session" as const, label: "Gemini", usedPercent: 40 },
+      ];
+      yield* pool.observeUsage(
+        Effect.succeed({
+          checkedAt: "2026-11-28T10:00:00.000Z",
+          windows,
+          plan: "Pro",
+          planCheckedAt: "2026-11-28T10:00:00.000Z",
+        }),
+      );
+      yield* pool.recordPlan("Ultra");
+      const planOf = (listed: ReadonlyArray<ServerProviderAccount>, id: string) =>
+        listed.find((account) => account.id === id)?.plan;
+      const now = yield* antigravityServerAccounts(pool, { readUsageLimits: true });
+      expect(planOf(now, current!.id)).toBe("Ultra");
+      expect(planOf(now, other!.id)).toBeUndefined();
+      // Quota reading off lists no tier, as before.
+      const off = yield* antigravityServerAccounts(pool, { readUsageLimits: false });
+      expect(planOf(off, current!.id)).toBeUndefined();
+      yield* TestClock.adjust(8 * 24 * 60 * 60_000);
+      const later = yield* antigravityServerAccounts(pool, { readUsageLimits: true });
+      expect(planOf(later, current!.id)).toBeUndefined();
+    }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 });

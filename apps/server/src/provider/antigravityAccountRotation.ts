@@ -45,12 +45,21 @@ export const antigravityServerAccounts = Effect.fn("AntigravityAccount.serverAcc
   const now = yield* Clock.currentTimeMillis;
   return accounts.map((account): ServerProviderAccount => {
     const reading = options.readUsageLimits ? account.usageLimits : null;
-    // The tier is listed on the account alone; a tier nobody has confirmed for days is dropped.
-    const confirmedAt = Date.parse(reading?.planCheckedAt ?? reading?.checkedAt ?? "");
-    const plan =
-      reading?.plan !== undefined && now - confirmedAt <= PLAN_SHOWN_FOR_MS
-        ? reading.plan
+    // The tier is listed on the account alone; a tier nobody has confirmed for days is dropped. A
+    // session is what names it now; a reading from before that still counts if it is newer.
+    const earlier = Date.parse(reading?.planCheckedAt ?? reading?.checkedAt ?? "");
+    const fromReading =
+      reading?.plan !== undefined && Number.isFinite(earlier)
+        ? { plan: reading.plan, checkedAt: earlier }
         : undefined;
+    const seen =
+      options.readUsageLimits &&
+      account.plan !== null &&
+      account.plan.checkedAt >= (fromReading?.checkedAt ?? -Infinity)
+        ? account.plan
+        : fromReading;
+    const plan =
+      seen !== undefined && now - seen.checkedAt <= PLAN_SHOWN_FOR_MS ? seen.plan : undefined;
     return {
       id: account.id,
       ...(account.email === null ? {} : { email: account.email }),

@@ -90,6 +90,7 @@ import {
   AntigravityCliLoginSource,
 } from "../antigravityCliLogin.ts"; // fork:
 import { makeAntigravityUsageProbe } from "../antigravityUsageLimits.ts";
+import { antigravityPlanOfSessionMeta } from "../antigravityPlan.ts"; // fork:
 import { makeAntigravityProxyDispatcher } from "../antigravityNetworkProxy.ts"; // fork:
 import { syncAntigravityGlobalMcp } from "../antigravityGlobalMcp.ts"; // fork:
 import { makeAntigravityCatalogFile } from "../antigravityRememberedCatalog.ts"; // fork:
@@ -477,7 +478,11 @@ export const AntigravityDriver: ProviderDriver<
         if (refused) {
           return yield* new AcpErrors.AcpTransportError({ detail: refused.detail, cause: refused });
         }
-        return yield* runtime.start();
+        const started = yield* runtime.start();
+        // fork: agy names the account's tier when a session opens; a session that names none leaves it be.
+        const plan = antigravityPlanOfSessionMeta(started.sessionSetupResult._meta);
+        if (plan !== undefined && accountPool) yield* accountPool.recordPlan(plan);
+        return started;
       });
       return {
         ...runtime,
@@ -829,7 +834,6 @@ export const AntigravityDriver: ProviderDriver<
           sharedLogin, // fork:
           readCliLogin: cliLoginRead && cliLoginSource.share(cliLoginRead), // fork:
           proxyDispatcher,
-          readPlan: accountPool !== undefined, // fork: only an instance with saved accounts shows it
         }).pipe(
           Effect.provideService(FileSystem.FileSystem, fileSystem),
           Effect.provideService(Path.Path, path),

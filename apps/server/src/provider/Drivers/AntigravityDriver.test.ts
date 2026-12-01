@@ -104,6 +104,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     readonly pooledAccounts?: ReadonlyArray<string>;
     // fork: quota requests are counted at once and answered only when this is done.
     readonly quotaGate?: Deferred.Deferred<void>;
+    // fork: the tier the agent names in its `session/new` answer, as `{ id, name }`.
+    readonly sessionTier?: { readonly id: string; readonly name?: string };
   } = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -168,48 +170,39 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     }
   }
   const quotaRequests = { count: 0 }; // fork:
+  const quotaUrls: Array<string> = []; // fork:
+  const sessionTier = options.sessionTier; // fork:
   const quotaHost = HttpClient.make((request) => {
     quotaRequests.count += 1; // fork:
+    quotaUrls.push(request.url); // fork:
     const answer = Effect.succeed(
       HttpClientResponse.fromWeb(
         request,
         account !== "signed-in" && !options.pooledAccounts
           ? Response.json({}, { status: 500 })
-          : request.url.endsWith(":loadCodeAssist")
-            ? Response.json(
-                options.pooledAccounts
-                  ? {
-                      paidTier: {
-                        id: (request.headers["authorization"] ?? "").includes("c@")
-                          ? "g1-ultra-tier"
-                          : "g1-pro-tier",
-                      },
-                    }
-                  : {},
-              )
-            : request.url.endsWith("/token")
-              ? Response.json({ access_token: "access-token", expires_in: 3600 })
-              : request.url.endsWith("/userinfo")
-                ? Response.json({
-                    id: options.pooledAccounts
-                      ? `google-${request.headers["authorization"] ?? ""}`
-                      : "account-id",
-                  })
-                : Response.json({
-                    groups: [
-                      {
-                        displayName: "Gemini Models",
-                        buckets: [
-                          {
-                            bucketId: "gemini-5h",
-                            window: "5h",
-                            remainingFraction: 0.9,
-                            resetTime: "2026-10-09T16:06:01Z",
-                          },
-                        ],
-                      },
-                    ],
-                  }),
+          : request.url.endsWith("/token")
+            ? Response.json({ access_token: "access-token", expires_in: 3600 })
+            : request.url.endsWith("/userinfo")
+              ? Response.json({
+                  id: options.pooledAccounts
+                    ? `google-${request.headers["authorization"] ?? ""}`
+                    : "account-id",
+                })
+              : Response.json({
+                  groups: [
+                    {
+                      displayName: "Gemini Models",
+                      buckets: [
+                        {
+                          bucketId: "gemini-5h",
+                          window: "5h",
+                          remainingFraction: 0.9,
+                          resetTime: "2026-10-09T16:06:01Z",
+                        },
+                      ],
+                    },
+                  ],
+                }),
       ),
     );
     // fork:
@@ -228,6 +221,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       readonly newSessionErrorData?: unknown;
       readonly initialMode?: string;
       readonly agentVersion?: string;
+      // fork: an agent whose `session/new` answer names no tier.
+      readonly withoutTier?: boolean;
     } = {},
   ) {
     const directory = path.join(root, name);
@@ -251,6 +246,9 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
           ? []
           : [`export T3_ACP_INITIAL_MODE=${shellQuote(options.initialMode)}`]),
         `export T3_ACP_AGENT_VERSION=${shellQuote(options.agentVersion ?? "1.5.12")}`,
+        ...(sessionTier === undefined || options.withoutTier
+          ? []
+          : [`export T3_ACP_ANTIGRAVITY_TIER=${shellQuote(JSON.stringify(sessionTier))}`]), // fork:
         `exec ${shellQuote(nodePath)} ${shellQuote(mockAgentPath)} "$@"`,
         "",
       ].join("\n"),
@@ -303,6 +301,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
 
   const layerInstallation = Layer.mock(AntigravityInstallation.AntigravityInstallation)({
     managedDirectory: root,
+    rememberVersion: () => Effect.void, // fork:
+    externalUpdate: () => Effect.succeed(null), // fork:
     compatibility: (version) =>
       Effect.succeed(
         resolveProviderCompatibility(
@@ -444,6 +444,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   return {
     keychainReads, // fork:
     quotaRequests, // fork:
+    quotaUrls, // fork:
     createInstance, // fork:
     instance,
     refresh,
@@ -2163,6 +2164,32 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       }),
   );
 
+  // fork: a session that names no tier says nothing, so the account keeps the one it was last seen with.
+  it.effect.skipIf(windowsHost)(
+    "keeps the tier of the account in use when a later session names none, and asks Google nothing",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({
+          account: "signed-out",
+          pooledAccounts: ["a@example.com", "b@example.com"],
+          config: { readUsageLimits: true },
+          sessionTier: { id: "g1-pro-tier", name: "Google AI Pro" },
+        });
+        const planOfCurrent = Effect.gen(function* () {
+          yield* h.instance.snapshot.refresh;
+          const snapshot = yield* h.instance.snapshot.getSnapshot;
+          return snapshot.auth.accounts?.find((account) => account.current)?.plan;
+        });
+        expect(yield* planOfCurrent).toBeUndefined();
+        yield* h.refresh();
+        expect(yield* planOfCurrent).toBe("Pro");
+        h.controls.selected = yield* h.makeExecutable("runtime no tier", { withoutTier: true });
+        yield* h.refresh();
+        expect(yield* planOfCurrent).toBe("Pro");
+        expect(h.quotaUrls.some((url) => /loadCodeAssist/i.test(url))).toBe(false);
+      }),
+  );
+
   it.effect.skipIf(windowsHost)(
     "removing a saved account leaves nothing of it in the snapshot, and the tier follows each account",
     () =>
@@ -2171,6 +2198,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           account: "signed-out",
           pooledAccounts: ["a@example.com", "b@example.com", "c@example.com"],
           config: { readUsageLimits: true },
+          sessionTier: { id: "g1-ultra-tier", name: "Google AI Ultra" },
         });
         const liveRead = (otherThan?: string) =>
           Stream.toPull(
@@ -2182,16 +2210,24 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
               ),
             ),
           );
+        // Opening a session is what names the tier.
+        yield* h.refresh();
         const first = yield* liveRead();
         yield* h.instance.snapshot.refresh;
         yield* first;
         const before = yield* h.instance.snapshot.getSnapshot;
         const idOf = (snapshot: ServerProvider, email: string) =>
           snapshot.auth.accounts?.find((account) => account.email === email)?.id ?? "";
-        // The account in use carries the tier of its live reading; the others have none until they are read.
-        // The tier travels once, on the account, not again inside any reading.
+        // The account in use carries the tier its session reported; the others have none until one of them is in use.
+        // The tier travels once, on the account, not again inside any reading, and Google is never asked for it.
         expect(before.usageLimits?.plan).toBeUndefined();
         expect(before.auth.accounts?.find((account) => account.current)?.plan).toBe("Ultra");
+        expect(
+          before.auth.accounts
+            ?.filter((account) => !account.current)
+            .map((account) => account.plan),
+        ).toEqual([undefined, undefined]);
+        expect(h.quotaUrls.some((url) => /loadCodeAssist/i.test(url))).toBe(false);
         expect(
           before.auth.accounts?.every((account) => account.usageLimits?.plan === undefined),
         ).toBe(true);

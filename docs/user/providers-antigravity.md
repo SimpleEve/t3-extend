@@ -90,11 +90,11 @@ a single turn switches at most eight times. With the setting off, nothing change
 With [Read quota from Google](#antigravity-quota-is-not-read-by-default) on, **Usage > Limits**
 shows the account in use live and every other saved account as its last
 reading, with how old it is. Each account also carries a small badge with the subscription plan
-Google reports for it (for example **Free**, **Pro** or **Ultra**), here and in the account list.
-T3 asks Google for it together with a quota read and then no more than once every 12 hours per
-account, background reads included; a plan nobody has confirmed for a week is no longer shown, and
-an account Google names no plan for shows no badge. Instances that share the agy CLI sign-in show no
-badges. Google can reset quota early, and a saved account's sign-in goes stale
+Antigravity reports for it (for example **Free**, **Pro** or **Ultra**), here and in the account list.
+The plan comes from Antigravity itself when a chat session opens as that account, so T3 sends no
+request of its own for it; an account keeps the plan it was last seen with after you switch away, a
+plan not seen for a week is no longer shown, and an account for which Antigravity names no plan shows
+no badge. Instances that share the agy CLI sign-in show no badges. Google can reset quota early, and a saved account's sign-in goes stale
 about an hour after it stops being used, so by default T3 reads one saved account that is not in use
 about every 45 minutes. While its saved sign-in is still good the quota is read with it directly.
 Once it has expired T3 starts agy briefly on a private copy of it to renew it, sends no prompt, so no
