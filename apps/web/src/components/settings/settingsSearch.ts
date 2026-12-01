@@ -204,6 +204,10 @@ const withoutPetPage = (groups: typeof ALL_SETTINGS_NAV_GROUPS) =>
     paths: group.paths.filter((path) => path !== "/settings/pet"),
   }));
 
+// fork: the pet's settings page and the shortcuts of its commands, found only while it is on.
+const isPetSearchItem = (item: SettingsSearchItem) =>
+  item.to === "/settings/pet" || item.id.startsWith("keybinding-pet.");
+
 /** Sidebar groups; Secrets shows only when some environment's server enables secret providers. */
 export function settingsNavGroups(hasSecretProvidersEnvironment: boolean, petOn = false) {
   const groups = hasSecretProvidersEnvironment
@@ -1841,7 +1845,7 @@ export function filterAvailableSettingsSearchItems(
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true) &&
-      (item.to !== "/settings/pet" || availability.petOn === true), // fork: desktop pet
+      (availability.petOn === true || !isPetSearchItem(item)), // fork: desktop pet
   );
 }
 

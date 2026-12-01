@@ -44,6 +44,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 
 import { isElectron } from "../../env";
+import { usePetSettings } from "../../fork/pet/usePetSettings"; // fork: desktop pet
 import { useOpenInPreferredEditor } from "../../editorPreferences";
 import { formatShortcutKeyParts, formatShortcutLabel } from "../../keybindings";
 import { cn } from "../../lib/utils";
@@ -1497,8 +1498,12 @@ function useKeybindingCatalog() {
   const serverKeybindings = useSettingsScope().environment?.serverConfig?.keybindings;
   const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []);
   const m = useMessages();
+  const petOn = usePetSettings().settings?.enabled === true; // fork: desktop pet
   return {
-    commandOptions: buildKeybindingCommandOptions(merged, m),
+    // fork: the pet's commands can be given a shortcut only while it is on.
+    commandOptions: buildKeybindingCommandOptions(merged, m).filter(
+      (command) => petOn || !command.startsWith("pet."),
+    ),
     allRows: buildKeybindingRows(merged, navigator.platform, sendShortcut, m),
   };
 }

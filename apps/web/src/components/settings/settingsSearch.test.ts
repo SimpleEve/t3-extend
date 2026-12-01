@@ -127,6 +127,7 @@ describe("searchSettings", () => {
       expect(navPaths.includes("/settings/pet")).toBe(petOn);
       expect(found.some((item) => item.to === "/settings/pet")).toBe(petOn);
       expect(found.some((item) => item.id === "desktop-pet-beta")).toBe(true);
+      expect(found.some((item) => item.id === "keybinding-pet.toggle")).toBe(petOn);
     }
   });
 
