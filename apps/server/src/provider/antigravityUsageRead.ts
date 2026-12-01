@@ -1,5 +1,6 @@
 import type {
   AntigravitySettings,
+  AntigravityUsageNoticeCode,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts";
@@ -8,28 +9,32 @@ import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import * as Clock from "effect/Clock";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import type * as Scope from "effect/Scope";
+import * as Scope from "effect/Scope";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Semaphore from "effect/Semaphore";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import {
   makeUnavailableUsageLimits,
   makeUsageLimits,
 } from "@t3tools/provider-core/server/usageLimits";
+import type { AntigravityExecutable } from "./AntigravityInstallation.ts";
 import type { AntigravityProbeFailureReason } from "./antigravityAccountPool.ts";
+import { prepareAntigravityProfile, type AntigravityAuthConfig } from "./antigravityAuthSupport.ts";
 import {
-  buildAntigravityPrintSpawnInput,
-  prepareAntigravityProfile,
-  type AntigravityAuthConfig,
-} from "./antigravityAuthSupport.ts";
+  ANTIGRAVITY_USAGE_ARGS,
+  buildAntigravityIsolatedSpawnInput,
+} from "./antigravityIsolatedEnvironment.ts";
 
 // fork: Antigravity's limits come from the agy CLI itself. T3 runs `agy --output-format json -p /usage`
 // on a private copy of one account's sign-in and reads what agy prints. It sends no request to Google
@@ -38,10 +43,13 @@ import {
 /** Older agy builds take `/usage` for a prompt and bill it. */
 export const ANTIGRAVITY_USAGE_MIN_VERSION = "1.1.11";
 const READ_TIMEOUT = Duration.seconds(30);
-/** One account is not read twice inside this, whoever asks; only the account in use can be forced. */
+/**
+ * One account is not read twice inside this, whether the read worked or not; only a refresh the user
+ * asked for reads the account in use again sooner.
+ */
 export const ANTIGRAVITY_USAGE_REUSE_MS = 10 * 60_000;
-/** A read that went wrong after agy started is not repeated by an automatic one this soon. */
-const FAILED_READ_REUSE_MS = 5 * 60_000;
+/** More than agy prints for `/usage` many times over; anything past it is not read. */
+const MAX_OUTPUT_CHARS = 1024 * 1024;
 
 const SIGN_IN_FILE = "antigravity-oauth-token";
 const WINDOW_MINS = new Map([
@@ -49,13 +57,33 @@ const WINDOW_MINS = new Map([
   ["weekly", 7 * 24 * 60],
 ]);
 
-const COULD_NOT_READ = "Could not read Antigravity limits. Refresh provider status to retry.";
-const NO_QUOTA = "Antigravity did not return usable quota information.";
-const NEEDS_NEWER_AGY = `Reading limits needs agy ${ANTIGRAVITY_USAGE_MIN_VERSION} or newer.`;
-const VERSION_UNKNOWN = `Reading limits needs agy ${ANTIGRAVITY_USAGE_MIN_VERSION} or newer, and this agy has not reported its version yet. Start an Antigravity session, then refresh.`;
-const CLI_UNREADABLE =
-  "Limits are not available while Antigravity uses your agy CLI sign-in on this system. Set Login source to Separate sign-in to see them.";
-const SIGNED_OUT = "Sign in with Google to see Antigravity limits.";
+/** Why there is no reading. Clients translate the code; the English is for those that cannot. */
+const NOTICES = {
+  antigravityReadFailed: "Could not read Antigravity limits. Refresh to try again.",
+  antigravityNoQuota: "Antigravity did not return usable quota information.",
+  antigravityNeedsNewerAgy: `Reading limits needs agy ${ANTIGRAVITY_USAGE_MIN_VERSION} or newer.`,
+  antigravityVersionUnknown: `Could not confirm which version this agy is, and reading limits needs agy ${ANTIGRAVITY_USAGE_MIN_VERSION} or newer. Refresh to try again.`,
+  antigravityCliLoginUnreadable:
+    "Limits are not available while Antigravity uses your agy CLI sign-in on this system. Set Login source to Separate sign-in to see them.",
+  antigravitySignedOut: "Sign in with Google to see Antigravity limits.",
+  antigravitySignInRequired:
+    "This Antigravity sign-in no longer works. Sign in to the account again.",
+} as const satisfies Record<AntigravityUsageNoticeCode, string>;
+
+// What agy 1.5.21 prints in print mode when its stored sign-in cannot be used: it asks to sign in
+// again and waits 60 seconds, so T3 stops it as soon as it says so. Read from the binary's own
+// messages; a revoked sign-in has not been reproduced with a real account.
+const SIGN_IN_PROMPT =
+  /Authentication required\. Please visit|Waiting for authentication \(|You are not logged into Antigravity|Please sign in to view available models|__T3_ANTIGRAVITY_AUTH_URL__/;
+// Google's answer to a revoked or expired refresh token: nothing but a new sign-in helps.
+const REVOKED_SIGN_IN = /\binvalid_grant\b/;
+// A network that is down also leaves agy unable to sign in, which says nothing about the account.
+const NETWORK_TROUBLE =
+  /dial tcp|no such host|connection refused|connection reset|network is unreachable|i\/o timeout|TLS handshake|proxyconnect|context deadline exceeded/i;
+
+/** Whether what agy printed means this sign-in needs to be made again. */
+export const antigravityOutputNeedsSignIn = (output: string): boolean =>
+  REVOKED_SIGN_IN.test(output) || (SIGN_IN_PROMPT.test(output) && !NETWORK_TROUBLE.test(output));
 
 /** A reading with what only the server needs; the provider strips it before publishing. */
 export type AntigravityUsageReading = ServerProviderUsageLimits & {
@@ -64,6 +92,8 @@ export type AntigravityUsageReading = ServerProviderUsageLimits & {
    * The health check then neither signs the account in nor out on the strength of it.
    */
   readonly readInconclusive?: true;
+  /** agy said this sign-in no longer works. */
+  readonly signInRequired?: true;
 };
 export const isAntigravityInconclusiveReading = (reading: AntigravityUsageReading): boolean =>
   reading.readInconclusive === true;
@@ -80,13 +110,19 @@ export type AntigravityUsageRun =
       readonly _tag: "Renewed";
       readonly token: string;
       readonly reason: AntigravityProbeFailureReason;
-      readonly message?: string;
+      readonly notice?: AntigravityUsageNoticeCode;
     }
   | {
       readonly _tag: "Failed";
       readonly reason: AntigravityProbeFailureReason;
-      readonly message?: string;
+      readonly notice?: AntigravityUsageNoticeCode;
     };
+
+export type AntigravityUsageRunner = (
+  token: string,
+  /** `retryVersion` asks an agy that would not say its version again, as a manual refresh does. */
+  options?: { readonly retryVersion?: boolean },
+) => Effect.Effect<AntigravityUsageRun>;
 
 // agy 1.1.11 and later print one JSON object; only `command.data.groups[].buckets[]` is read. The
 // `response` text beside it is the same numbers rounded to whole percents.
@@ -242,21 +278,24 @@ type RunnerServices =
 /**
  * Runs `agy --output-format json -p /usage` for one sign-in. The sign-in is copied into a private
  * HOME that is deleted however the run ends (answer, failure, timeout, interruption); agy runs there
- * with the environment T3 gives every agy, so it can neither see the profile nor change it.
+ * with an allow-listed environment (see antigravityIsolatedEnvironment.ts), so it can neither see
+ * the user's files nor change them.
  */
 export const makeAntigravityUsageRunner = Effect.fn("makeAntigravityUsageRunner")(
   function* (input: {
     /** The executable, held (leased) until the read's scope closes. */
     readonly acquireExecutable: Effect.Effect<
-      { readonly executablePath: string; readonly version?: string | null },
+      AntigravityExecutable,
       { readonly detail: string },
       Scope.Scope
     >;
-    /** The version the instance learned from a session, for an agy that does not say its own. */
-    readonly knownVersion?: Effect.Effect<string | null | undefined>;
+    /** What this executable says its version is, starting it once to ask when nobody has. */
+    readonly versionOf: (
+      executable: AntigravityExecutable,
+      options: { readonly launch: boolean; readonly retry?: boolean },
+    ) => Effect.Effect<string | null>;
     readonly baseEnv: NodeJS.ProcessEnv;
     readonly auth: AntigravityAuthConfig;
-    readonly userHome: string;
     /** Where the private homes go; the driver clears it at start, so a crash leaves nothing. */
     readonly tempRoot: string;
     /** How long agy may run. Preparing the private home is not counted. */
@@ -268,16 +307,24 @@ export const makeAntigravityUsageRunner = Effect.fn("makeAntigravityUsageRunner"
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const digest = yield* Digest.Digest;
+    const platform = yield* HostProcess.Platform;
 
-    const removeQuietly = (directory: string) =>
-      fs.remove(directory, { recursive: true, force: true }).pipe(Effect.ignore);
+    // Windows briefly keeps handles on files of a process that was just stopped.
+    const removeQuietly = (target: string) =>
+      fs.remove(target, { recursive: true, force: true }).pipe(
+        Effect.retry({
+          times: platform === "win32" ? 40 : 0,
+          schedule: Schedule.spaced("250 millis"),
+        }),
+        Effect.ignore,
+      );
     const failed = (
       reason: AntigravityProbeFailureReason,
-      message?: string,
+      notice?: AntigravityUsageNoticeCode,
     ): Extract<AntigravityUsageRun, { _tag: "Failed" }> => ({
       _tag: "Failed",
       reason,
-      ...(message === undefined ? {} : { message }),
+      ...(notice === undefined ? {} : { notice }),
     });
 
     const fingerprintOf = (token: string) => {
@@ -294,17 +341,25 @@ export const makeAntigravityUsageRunner = Effect.fn("makeAntigravityUsageRunner"
             );
     };
 
-    const run = Effect.fn("AntigravityUsageRunner.run")(function* (token: string) {
+    const run = Effect.fn("AntigravityUsageRunner.run")(function* (
+      token: string,
+      retryVersion: boolean,
+    ) {
       const executable = yield* input.acquireExecutable.pipe(
         Effect.map((value) => ({ ok: true as const, value })),
         Effect.orElseSucceed(() => ({ ok: false as const })),
       );
       if (!executable.ok) return failed("unavailable");
       // Checked before the token is copied anywhere: an agy that would bill `/usage` never sees it.
-      const version =
-        executable.value.version ?? (yield* input.knownVersion ?? Effect.succeed(null));
+      const version = yield* input.versionOf(executable.value, {
+        launch: true,
+        retry: retryVersion,
+      });
       if (!antigravityUsageVersionSupported(version)) {
-        return failed("unavailable", version ? NEEDS_NEWER_AGY : VERSION_UNKNOWN);
+        return failed(
+          "unavailable",
+          version ? "antigravityNeedsNewerAgy" : "antigravityVersionUnknown",
+        );
       }
       const attempt = Effect.gen(function* () {
         yield* fs.makeDirectory(input.tempRoot, { recursive: true, mode: 0o700 });
@@ -315,20 +370,24 @@ export const makeAntigravityUsageRunner = Effect.fn("makeAntigravityUsageRunner"
         const geminiHome = path.join(home, ".gemini");
         const signInPath = path.join(geminiHome, "antigravity-cli", SIGN_IN_FILE);
         yield* fs.makeDirectory(path.dirname(signInPath), { recursive: true, mode: 0o700 });
+        // Removed on its own, before the directory: a file agy still holds open elsewhere in the
+        // home must not keep the sign-in on disk.
+        yield* Effect.addFinalizer(() => removeQuietly(signInPath));
         yield* fs.writeFileString(signInPath, token, { mode: 0o600 });
         yield* fs.chmod(signInPath, 0o600).pipe(Effect.ignore);
         const profile = yield* prepareAntigravityProfile({
           profileDirectory: geminiHome,
           baseEnv: input.baseEnv,
           auth: input.auth,
-          userHome: input.userHome,
+          // Nothing of the user's own `~/.gemini` is linked in.
+          userHome: home,
           tempDirectory: path.join(home, "tmp"),
         }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
         const runtimeTemp = yield* fs.makeTempDirectory({
           directory: profile.tempDirectory,
           prefix: "run-",
         });
-        const spawn = buildAntigravityPrintSpawnInput({
+        const spawn = buildAntigravityIsolatedSpawnInput({
           executablePath: executable.value.executablePath,
           home,
           profile,
@@ -337,62 +396,95 @@ export const makeAntigravityUsageRunner = Effect.fn("makeAntigravityUsageRunner"
           runtimeTempDirectory: runtimeTemp,
         });
         const requestedAt = yield* Clock.currentTimeMillis;
+        // What agy printed, kept in memory only and never logged: it can name the account.
+        const printed = { stdout: "", stderr: "" };
         // Leaving this scope stops agy, whether it answered or the read was cut short.
         const output = yield* Effect.gen(function* () {
+          const scope = yield* Effect.scope;
           const child = yield* spawner.spawn(
-            ChildProcess.make(spawn.command, [...spawn.args], {
+            ChildProcess.make(spawn.command, [...ANTIGRAVITY_USAGE_ARGS], {
               cwd: spawn.cwd,
               env: spawn.env,
               extendEnv: false,
               stdin: "ignore",
-              stderr: "ignore",
               killSignal: "SIGKILL",
             }),
           );
-          const stdout = yield* child.stdout.pipe(
-            Stream.decodeText(),
-            Stream.take(512),
-            Stream.mkString,
+          // Stop the whole tree while the launcher still names it; Windows cannot find the
+          // language server agy started once the launcher has exited.
+          if (platform === "win32") {
+            yield* Scope.addFinalizer(
+              scope,
+              child.kill({ forceKillAfter: "1 second" }).pipe(Effect.ignore),
+            );
+          }
+          const asked = yield* Deferred.make<void>();
+          const collect = (stream: typeof child.stdout, kind: keyof typeof printed) =>
+            stream.pipe(
+              Stream.decodeText(),
+              Stream.runForEach((chunk) => {
+                if (printed[kind].length < MAX_OUTPUT_CHARS) {
+                  printed[kind] = (printed[kind] + chunk).slice(0, MAX_OUTPUT_CHARS);
+                }
+                return SIGN_IN_PROMPT.test(printed[kind]) &&
+                  antigravityOutputNeedsSignIn(printed[kind])
+                  ? Deferred.succeed(asked, undefined)
+                  : Effect.void;
+              }),
+            );
+          const finished = Effect.all(
+            [collect(child.stdout, "stdout"), collect(child.stderr, "stderr")],
+            { concurrency: 2, discard: true },
+          ).pipe(Effect.andThen(child.exitCode));
+          // A prompt to sign in ends the read at once instead of after agy's own minute of waiting.
+          return yield* Effect.raceFirst(
+            finished.pipe(Effect.map((exitCode) => Option.some(Number(exitCode)))),
+            Deferred.await(asked).pipe(Effect.as(Option.none<number>())),
           );
-          return { stdout, exitCode: yield* child.exitCode };
         }).pipe(Effect.scoped, Effect.timeoutOption(readTimeout));
-        if (Option.isNone(output)) return failed("timeout", COULD_NOT_READ);
+        const exitCode = Option.flatten(output);
         const renewed = yield* fs
           .readFileString(signInPath)
           .pipe(Effect.orElseSucceed(() => token));
         const windows =
-          output.value.exitCode === 0
-            ? parseAntigravityUsage(output.value.stdout, requestedAt)
+          Option.getOrUndefined(exitCode) === 0
+            ? parseAntigravityUsage(printed.stdout, requestedAt)
             : undefined;
-        if (windows === undefined || windows.length === 0) {
-          const message = windows === undefined ? COULD_NOT_READ : NO_QUOTA;
-          return renewed === token
-            ? failed("failed", message)
-            : ({ _tag: "Renewed", token: renewed, reason: "failed", message } as const);
+        if (windows !== undefined && windows.length > 0) {
+          const credentialFingerprint = yield* fingerprintOf(renewed);
+          const checkedAt = DateTime.formatIso(yield* DateTime.now);
+          return {
+            _tag: "Read",
+            token: renewed,
+            limits: {
+              ...makeUsageLimits({ checkedAt, windows }),
+              ...(credentialFingerprint ? { credentialFingerprint } : {}),
+            },
+          } as const;
         }
-        const credentialFingerprint = yield* fingerprintOf(renewed);
-        const checkedAt = DateTime.formatIso(yield* DateTime.now);
-        return {
-          _tag: "Read",
-          token: renewed,
-          limits: {
-            ...makeUsageLimits({ checkedAt, windows }),
-            ...(credentialFingerprint ? { credentialFingerprint } : {}),
-          },
-        } as const;
+        if (antigravityOutputNeedsSignIn(`${printed.stdout}\n${printed.stderr}`)) {
+          return failed("expired", "antigravitySignInRequired");
+        }
+        if (Option.isNone(output)) return failed("timeout", "antigravityReadFailed");
+        const notice =
+          windows === undefined ? "antigravityReadFailed" : ("antigravityNoQuota" as const);
+        return renewed === token
+          ? failed("failed", notice)
+          : ({ _tag: "Renewed", token: renewed, reason: "failed", notice } as const);
       }).pipe(Effect.scoped);
       return yield* attempt;
     });
 
-    return (token: string): Effect.Effect<AntigravityUsageRun> =>
-      run(token).pipe(
+    const runner: AntigravityUsageRunner = (token, options) =>
+      run(token, options?.retryVersion === true).pipe(
         Effect.scoped,
-        Effect.orElseSucceed((): AntigravityUsageRun => failed("failed", COULD_NOT_READ)),
+        Effect.orElseSucceed((): AntigravityUsageRun => failed("failed", "antigravityReadFailed")),
         Effect.catchDefect((): Effect.Effect<AntigravityUsageRun> =>
-          Effect.succeed(failed("failed", COULD_NOT_READ)),
+          Effect.succeed(failed("failed", "antigravityReadFailed")),
         ),
         Effect.provide(context),
       );
+    return runner;
   },
 );
 
@@ -404,8 +496,8 @@ export interface AntigravityCurrentUsage {
 }
 
 /**
- * Reads the account in use: the sign-in file agy itself runs on. A good reading is reused for ten
- * minutes, a failed one for five, so health checks and session starts do not each start agy.
+ * Reads the account in use: the sign-in file agy itself runs on. Only the Usage page and a manual
+ * refresh ask. A reading is reused for ten minutes, one that failed too; a refresh reads again.
  */
 export const makeAntigravityCurrentUsage = Effect.fn("makeAntigravityCurrentUsage")(
   function* (input: {
@@ -413,13 +505,16 @@ export const makeAntigravityCurrentUsage = Effect.fn("makeAntigravityCurrentUsag
     readonly authMethod: AntigravitySettings["authMethod"];
     /** The sign-in is the agy CLI's own, in a keyring T3 does not open. */
     readonly sharedLogin: boolean;
-    readonly run: (token: string) => Effect.Effect<AntigravityUsageRun>;
+    readonly run: AntigravityUsageRunner;
+    /** Holds every read behind any other agy that is reading limits. */
+    readonly oneAtATime?: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
   }) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const signInPath = path.join(input.profileDirectory, "antigravity-acp", SIGN_IN_FILE);
     const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
     const writeLock = yield* Semaphore.make(1);
+    const oneAtATime = input.oneAtATime ?? (<A, E, R>(effect: Effect.Effect<A, E, R>) => effect);
     let remembered:
       | { readonly account: string; readonly at: number; readonly reading: AntigravityUsageReading }
       | undefined;
@@ -428,70 +523,86 @@ export const makeAntigravityCurrentUsage = Effect.fn("makeAntigravityCurrentUsag
     const unavailable = (
       checkedAt: string,
       reason: "unsupported" | "probeFailed",
-      message?: string,
-      inconclusive = false,
+      code?: AntigravityUsageNoticeCode,
     ): AntigravityUsageReading => ({
-      ...makeUnavailableUsageLimits({
-        checkedAt,
-        reason,
-        ...(message === undefined ? {} : { message }),
-      }),
-      ...(inconclusive ? { readInconclusive: true as const } : {}),
+      ...makeUnavailableUsageLimits({ checkedAt, reason }),
+      unavailable: code === undefined ? { reason } : { reason, message: NOTICES[code], code },
     });
 
-    const read = Effect.fn("AntigravityCurrentUsage.read")(function* (force: boolean) {
-      const startedGeneration = generation;
-      const now = yield* Clock.currentTimeMillis;
+    /** What the cache has for this sign-in, still young enough to answer with. */
+    const reusable = (account: string | undefined, now: number) =>
+      remembered !== undefined &&
+      remembered.account === account &&
+      now >= remembered.at &&
+      now - remembered.at < ANTIGRAVITY_USAGE_REUSE_MS
+        ? remembered.reading
+        : undefined;
+
+    /** Either an answer that needs no agy, or the sign-in to read with one. */
+    const prepare = Effect.fnUntraced(function* (force: boolean) {
       const checkedAt = DateTime.formatIso(yield* DateTime.now);
       if (input.authMethod !== "oauth-personal" && input.authMethod !== "oauth-business") {
-        return unavailable(checkedAt, "unsupported");
+        return { answer: unavailable(checkedAt, "unsupported") };
       }
       if (input.sharedLogin) {
         remembered = undefined;
-        return unavailable(checkedAt, "unsupported", CLI_UNREADABLE);
+        return {
+          answer: unavailable(checkedAt, "unsupported", "antigravityCliLoginUnreadable"),
+        };
       }
       const token = yield* fs.readFileString(signInPath).pipe(Effect.option);
       if (Option.isNone(token)) {
         remembered = undefined;
-        return unavailable(checkedAt, "unsupported", SIGNED_OUT);
+        return { answer: unavailable(checkedAt, "unsupported", "antigravitySignedOut") };
       }
       const account = antigravityTokenAccount(token.value);
-      if (
-        !force &&
-        remembered !== undefined &&
-        remembered.account === account &&
-        now >= remembered.at &&
-        now - remembered.at <
-          (remembered.reading.unavailable === undefined
-            ? ANTIGRAVITY_USAGE_REUSE_MS
-            : FAILED_READ_REUSE_MS)
-      ) {
-        return remembered.reading;
-      }
-      const result = yield* input.run(token.value);
+      const cached = force ? undefined : reusable(account, yield* Clock.currentTimeMillis);
+      return cached === undefined ? { token: token.value, account } : { answer: cached };
+    });
+
+    const readLive = Effect.fn("AntigravityCurrentUsage.read")(function* (force: boolean) {
+      // Judged again once it is this read's turn: whoever was ahead may have read this account.
+      const prepared = yield* prepare(force);
+      if (prepared.answer !== undefined) return prepared.answer;
+      const { token, account } = prepared;
+      const startedGeneration = generation;
+      const checkedAt = DateTime.formatIso(yield* DateTime.now);
+      const result = yield* input.run(token, { retryVersion: force });
       const reading: AntigravityUsageReading =
         result._tag === "Read"
           ? result.limits
-          : unavailable(checkedAt, "probeFailed", result.message ?? COULD_NOT_READ, true);
+          : result.reason === "expired"
+            ? {
+                // "unsupported" clears the bars: numbers from before would hide that it is dead.
+                ...unavailable(checkedAt, "unsupported", "antigravitySignInRequired"),
+                signInRequired: true,
+              }
+            : {
+                ...unavailable(checkedAt, "probeFailed", result.notice ?? "antigravityReadFailed"),
+                readInconclusive: true,
+              };
       // agy may have renewed the sign-in on its copy. It is kept only while the file still holds
-      // what was copied: a running agy that renewed it meanwhile has the newer one.
-      if (result._tag !== "Failed" && result.token !== token.value) {
+      // what was copied (a running agy that renewed it meanwhile has the newer one), and only when
+      // it is still this account's, so nothing else can ever replace the sign-in agy runs on.
+      if (
+        result._tag !== "Failed" &&
+        result.token !== token &&
+        account !== undefined &&
+        antigravityTokenAccount(result.token) === account
+      ) {
         yield* writeLock
           .withPermits(1)(
             Effect.gen(function* () {
               const current = yield* fs.readFileString(signInPath).pipe(Effect.option);
-              if (Option.isSome(current) && current.value === token.value) {
+              if (Option.isSome(current) && current.value === token) {
                 yield* writeFileStringAtomically({ filePath: signInPath, contents: result.token });
               }
             }),
           )
           .pipe(Effect.provide(context), Effect.ignore);
       }
-      // A read that failed before agy ran says nothing worth keeping.
-      const cacheable =
-        reading.unavailable === undefined ||
-        result._tag !== "Failed" ||
-        result.reason !== "unavailable";
+      // A read that never started agy says nothing worth keeping.
+      const cacheable = result._tag !== "Failed" || result.reason !== "unavailable";
       if (generation === startedGeneration) {
         remembered =
           account !== undefined && cacheable
@@ -502,7 +613,14 @@ export const makeAntigravityCurrentUsage = Effect.fn("makeAntigravityCurrentUsag
     });
 
     return {
-      probe: ({ force }) => read(force),
+      probe: ({ force }) =>
+        prepare(force).pipe(
+          Effect.flatMap((prepared) =>
+            prepared.answer !== undefined
+              ? Effect.succeed(prepared.answer)
+              : oneAtATime(readLive(force)),
+          ),
+        ),
       clear: Effect.sync(() => {
         remembered = undefined;
         generation++;

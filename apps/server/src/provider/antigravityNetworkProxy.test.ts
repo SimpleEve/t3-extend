@@ -3,8 +3,8 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   antigravityAuthConfigIssue,
   buildAntigravityAcpSpawnInput,
-  buildAntigravityPrintSpawnInput,
 } from "./antigravityAuthSupport.ts";
+import { buildAntigravityIsolatedSpawnInput } from "./antigravityIsolatedEnvironment.ts";
 import {
   antigravityNetworkProxyIssue,
   parseAntigravityNetworkProxy,
@@ -130,9 +130,9 @@ describe("Antigravity proxy environment", () => {
     expect(Object.keys(direct).filter((key) => /proxy/i.test(key))).toEqual([]);
   });
 
-  it("puts the proxy in the environment of the `/usage` read too", () => {
-    const printEnv = (networkProxy: string | undefined) =>
-      buildAntigravityPrintSpawnInput({
+  it("puts the proxy in the environment of the `/usage` read and its version check too", () => {
+    const printEnv = (networkProxy: string | undefined, machine: NodeJS.ProcessEnv = {}) =>
+      buildAntigravityIsolatedSpawnInput({
         executablePath: "/usr/bin/agy",
         home: "/private/home",
         profile: {
@@ -143,7 +143,7 @@ describe("Antigravity proxy environment", () => {
           tempDirectory: "/private/home/tmp",
           browserCommand: "helper",
         },
-        baseEnv: { PATH: "/usr/bin" },
+        baseEnv: { PATH: "/usr/bin", ...machine },
         auth: {
           authMethod: "oauth-personal",
           apiKey: "",
@@ -156,6 +156,10 @@ describe("Antigravity proxy environment", () => {
       HTTPS_PROXY: "http://127.0.0.1:7890/",
       HOME: "/private/home",
     });
+    // The machine's own proxy stays when the instance has none.
+    expect(printEnv(undefined, { HTTPS_PROXY: "http://machine:1" }).HTTPS_PROXY).toBe(
+      "http://machine:1",
+    );
     expect(Object.keys(printEnv(undefined)).filter((key) => /proxy/i.test(key))).toEqual([]);
   });
 });

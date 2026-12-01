@@ -11,6 +11,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as TestClock from "effect/testing/TestClock";
 
 import {
@@ -160,29 +161,39 @@ describe("manual refresh", () => {
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
-  it.effect("reads the accounts of a sweep one at a time", () =>
+  it.effect("never runs two reads at once, the account in use among them", () =>
     Effect.gen(function* () {
       const base = yield* harness();
+      const turn = yield* Semaphore.make(1);
       let active = 0;
       let overlapped = 0;
+      const order: Array<string> = [];
+      const tracked = <A>(name: string, result: A) =>
+        Effect.gen(function* () {
+          active++;
+          overlapped = Math.max(overlapped, active);
+          order.push(name);
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          active--;
+          return result;
+        });
       const prober = yield* makeAntigravityAccountProber({
         instanceId,
         pool: base.pool,
         read: (text) =>
-          Effect.gen(function* () {
-            active++;
-            overlapped = Math.max(overlapped, active);
-            yield* Effect.yieldNow;
-            yield* Effect.yieldNow;
-            active--;
-            return { _tag: "Read", token: text, limits: reading(5) } as const;
-          }),
+          tracked(emailOf(text), { _tag: "Read", token: text, limits: reading(5) } as const),
+        oneAtATime: (effect) => turn.withPermits(1)(effect),
         onProbed: Effect.void,
-        readCurrent: Effect.void,
+        // The live read takes the same turn as every other, as the driver wires it.
+        readCurrent: turn.withPermits(1)(tracked("current", undefined)),
         lifetime: yield* Effect.scope,
       });
+      yield* prober.refresh();
+      expect(order).toEqual(["current", "a@example.com", "c@example.com"]);
       // Two requests at once still take turns.
-      yield* Effect.all([prober.refresh(), prober.refresh(base.a.id), prober.probe(base.c.id)], {
+      yield* TestClock.adjust(10 * MINUTE);
+      yield* Effect.all([prober.refresh(), prober.refresh(base.a.id), prober.refresh(base.c.id)], {
         concurrency: "unbounded",
       });
       expect(overlapped).toBe(1);
@@ -254,84 +265,86 @@ describe("manual refresh", () => {
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
-  it.effect("passes a failed sweep out after the live read of the account in use finishes", () =>
+  it.effect("passes a failed sweep out, after the account in use has been read", () =>
     Effect.gen(function* () {
       const base = yield* harness();
-      const currentStarted = yield* Deferred.make<void>();
-      const release = yield* Deferred.make<void>();
-      const sweepFailed = yield* Deferred.make<void>();
-      const currentReads: Array<"started" | "finished"> = [];
+      const currentReads: Array<"finished"> = [];
       const prober = yield* makeAntigravityAccountProber({
         instanceId,
-        pool: {
-          ...base.pool,
-          finishProbe: () =>
-            Deferred.succeed(sweepFailed, undefined).pipe(
-              Effect.andThen(Effect.die("the pool broke")),
-            ),
-        },
+        pool: { ...base.pool, finishProbe: () => Effect.die("the pool broke") },
         read: (text) => Effect.succeed({ _tag: "Read", token: text, limits: reading(5) } as const),
         onProbed: Effect.void,
         readCurrent: Effect.sync(() => {
-          currentReads.push("started");
-        }).pipe(
-          Effect.andThen(Deferred.succeed(currentStarted, undefined)),
-          Effect.andThen(Deferred.await(release)),
-          Effect.andThen(
-            Effect.sync(() => {
-              currentReads.push("finished");
-            }),
-          ),
-        ),
+          currentReads.push("finished");
+        }),
         lifetime: yield* Effect.scope,
       });
-      const request = yield* Effect.forkChild(prober.refresh().pipe(Effect.exit));
-      yield* Deferred.await(currentStarted);
-      yield* Deferred.await(sweepFailed);
-      yield* Effect.yieldNow;
-      // The sweep's failure is held until the live read has finished, so its numbers still land.
-      expect(request.pollUnsafe()).toBeUndefined();
-      yield* Deferred.succeed(release, undefined);
-      const exit = yield* Fiber.join(request);
+      const exit = yield* prober.refresh().pipe(Effect.exit);
       expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
-      expect(currentReads).toEqual(["started", "finished"]);
+      expect(currentReads).toEqual(["finished"]);
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
-  it.effect("stops the live read and the sweep when the request goes away", () =>
+  it.effect("reads no other account until the one in use has answered", () =>
     Effect.gen(function* () {
-      const base = yield* harness();
-      const swept = yield* Deferred.make<void>();
-      const current = yield* Deferred.make<void>();
-      const reads: Array<string> = [];
-      const currentReads: Array<"started" | "interrupted"> = [];
-      const prober = yield* makeAntigravityAccountProber({
-        instanceId,
-        pool: base.pool,
-        read: (text) => {
-          reads.push(emailOf(text));
-          return Deferred.succeed(swept, undefined).pipe(Effect.andThen(Effect.never));
-        },
-        onProbed: Effect.void,
-        readCurrent: Deferred.succeed(current, undefined).pipe(
-          Effect.andThen(Effect.never),
-          Effect.onInterrupt(() =>
-            Effect.sync(() => {
-              currentReads.push("interrupted");
-            }),
-          ),
+      const gate = yield* Deferred.make<void>();
+      const started = yield* Deferred.make<void>();
+      const { prober, reads, currentReads } = yield* harness({
+        currentRead: Deferred.succeed(started, undefined).pipe(
+          Effect.andThen(Deferred.await(gate)),
         ),
-        lifetime: yield* Effect.scope,
       });
       const request = yield* Effect.forkChild(prober.refresh());
-      yield* Deferred.await(swept);
-      yield* Deferred.await(current);
-      yield* Fiber.interrupt(request);
-      expect(currentReads).toEqual(["interrupted"]);
-      // The sweep stopped after its first account, and that account's token came back.
-      expect(reads).toEqual(["a@example.com"]);
-      expect(yield* base.pool.beginProbe(base.a.id)).toBeDefined();
+      yield* Deferred.await(started);
+      expect(reads).toEqual([]);
+      expect(request.pollUnsafe()).toBeUndefined();
+      yield* Deferred.succeed(gate, undefined);
+      yield* Fiber.join(request);
+      expect(currentReads).toEqual(["started", "finished"]);
+      expect(reads).toEqual(["a@example.com", "c@example.com"]);
     }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect.each(["the account in use", "another account"] as const)(
+    "stops where it is when the request goes away while %s is read",
+    (during) =>
+      Effect.gen(function* () {
+        const base = yield* harness();
+        const reached = yield* Deferred.make<void>();
+        const reads: Array<string> = [];
+        const currentReads: Array<"interrupted" | "finished"> = [];
+        const stuck = Deferred.succeed(reached, undefined).pipe(Effect.andThen(Effect.never));
+        const prober = yield* makeAntigravityAccountProber({
+          instanceId,
+          pool: base.pool,
+          read: (text) => {
+            reads.push(emailOf(text));
+            return stuck;
+          },
+          onProbed: Effect.void,
+          readCurrent:
+            during === "the account in use"
+              ? stuck.pipe(
+                  Effect.onInterrupt(() =>
+                    Effect.sync(() => {
+                      currentReads.push("interrupted");
+                    }),
+                  ),
+                )
+              : Effect.sync(() => {
+                  currentReads.push("finished");
+                }),
+          lifetime: yield* Effect.scope,
+        });
+        const request = yield* Effect.forkChild(prober.refresh());
+        yield* Deferred.await(reached);
+        yield* Fiber.interrupt(request);
+        expect(currentReads).toEqual([
+          during === "the account in use" ? "interrupted" : "finished",
+        ]);
+        expect(reads).toEqual(during === "the account in use" ? [] : ["a@example.com"]);
+        expect(yield* base.pool.beginProbe(base.a.id)).toBeDefined();
+      }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
   it.effect("rejects an account it does not know, without reading any", () =>
@@ -341,42 +354,6 @@ describe("manual refresh", () => {
       expect(error._tag).toBe("ProviderSetupError");
       expect(reads).toEqual([]);
       expect(currentReads).toEqual([]);
-    }).pipe(Effect.scoped, Effect.provide(layer)),
-  );
-
-  it.effect("answers only after the live read of the account in use has finished", () =>
-    Effect.gen(function* () {
-      const gate = yield* Deferred.make<void>();
-      const reading = yield* Deferred.make<void>();
-      const { prober, currentReads } = yield* harness({
-        currentRead: Deferred.succeed(reading, undefined).pipe(
-          Effect.andThen(Deferred.await(gate)),
-        ),
-      });
-      const request = yield* Effect.forkChild(prober.refresh());
-      yield* Deferred.await(reading);
-      // The live read is under way, so the request cannot have answered.
-      expect(currentReads).toEqual(["started"]);
-      expect(request.pollUnsafe()).toBeUndefined();
-      yield* Deferred.succeed(gate, undefined);
-      yield* Fiber.join(request);
-      expect(currentReads).toEqual(["started", "finished"]);
-    }).pipe(Effect.scoped, Effect.provide(layer)),
-  );
-
-  it.effect("starts the live read beside the sweep rather than after it", () =>
-    Effect.gen(function* () {
-      const swept = yield* Deferred.make<void>();
-      const { prober, currentReads } = yield* harness({
-        outcome: () => "hang",
-        currentRead: Deferred.succeed(swept, undefined).pipe(Effect.asVoid),
-      });
-      const request = yield* Effect.forkChild(prober.refresh());
-      // Every other account hangs, yet the account in use is read and finishes.
-      yield* Deferred.await(swept);
-      yield* Effect.yieldNow;
-      expect(currentReads).toEqual(["started", "finished"]);
-      yield* Fiber.interrupt(request);
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
@@ -400,11 +377,11 @@ describe("manual refresh", () => {
         readCurrent: Effect.void,
         lifetime: yield* Effect.scope,
       });
-      const fiber = yield* Effect.forkChild(watched.probe(a.id));
+      const fiber = yield* Effect.forkChild(watched.refresh(a.id));
       yield* Deferred.await(started);
       yield* pool.select(a.id);
       yield* Deferred.succeed(gate, undefined);
-      expect(yield* Fiber.join(fiber)).toBe("discarded");
+      yield* Fiber.join(fiber);
       expect(published).toBe(0);
       expect((yield* pool.list).find((entry) => entry.id === a.id)?.usageLimits).toBeNull();
     }).pipe(Effect.scoped, Effect.provide(layer)),
@@ -443,7 +420,7 @@ describe("an interrupted read", () => {
   it.effect("is not a failure: the token comes back and the schedule stays as it was", () =>
     Effect.gen(function* () {
       const { pool, prober, started, a, untouched } = yield* stuck(yield* Effect.scope);
-      const fiber = yield* Effect.forkChild(prober.probe(a.id));
+      const fiber = yield* Effect.forkChild(prober.refresh(a.id));
       yield* Deferred.await(started);
       yield* Fiber.interrupt(fiber);
       expect(yield* untouched(a.id)).toEqual({ probe: NEVER, usageLimits: null });
@@ -471,7 +448,7 @@ describe("an interrupted read", () => {
         readCurrent: Effect.void,
         lifetime: yield* Effect.scope,
       });
-      const fiber = yield* Effect.forkChild(prober.probe(a.id));
+      const fiber = yield* Effect.forkChild(prober.refresh(a.id));
       yield* Deferred.await(finishing);
       yield* Fiber.interrupt(fiber);
       const listed = (yield* pool.list).find((account) => account.id === a.id)!;

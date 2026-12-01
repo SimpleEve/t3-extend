@@ -1031,13 +1031,13 @@ describe("Antigravity account pool usage snapshots", () => {
         const { pool, a, b, acp, path } = yield* twoAccounts();
         yield* TestClock.adjust(5 * 60_000);
         const lease = (yield* pool.beginProbe(a.id))!;
-        yield* pool.finishProbe(lease, { _tag: "Failed", reason: "expired" });
+        yield* pool.finishProbe(lease, { _tag: "Failed", reason: "timeout" });
         const probeOf = (list: ReadonlyArray<AntigravityAccount>) =>
           list.find((account) => account.id === a.id)?.probe;
         const expected = {
           lastAttemptAt: 5 * 60_000,
           failures: 1,
-          failure: { at: 5 * 60_000, reason: "expired" },
+          failure: { at: 5 * 60_000, reason: "timeout" },
         };
         expect(probeOf(yield* pool.list)).toEqual(expected);
         const restarted = yield* makeAntigravityAccountPool(path.dirname(acp));
@@ -1067,7 +1067,7 @@ describe("Antigravity account pool usage snapshots", () => {
 
         // The account added last is the one in use.
         yield* TestClock.setTime(Date.parse("2026-01-01T00:00:00.000Z"));
-        yield* pool.recordPlan("Pro");
+        yield* pool.recordSession(b!.id, "Pro");
         const afterFirst = yield* pool.list;
         expect(afterFirst.find((account) => account.id === b!.id)?.plan).toEqual({
           plan: "Pro",
@@ -1078,7 +1078,7 @@ describe("Antigravity account pool usage snapshots", () => {
         // Switching to the other account: the first keeps its last tier and time.
         yield* pool.select(a!.id);
         yield* TestClock.setTime(Date.parse("2026-01-02T00:00:00.000Z"));
-        yield* pool.recordPlan("Ultra");
+        yield* pool.recordSession(a!.id, "Ultra");
         const afterSwitch = yield* pool.list;
         expect(afterSwitch.find((account) => account.id === b!.id)?.plan).toEqual({
           plan: "Pro",
@@ -1088,6 +1088,62 @@ describe("Antigravity account pool usage snapshots", () => {
           plan: "Ultra",
           checkedAt: Date.parse("2026-01-02T00:00:00.000Z"),
         });
+
+        // A session that started as one account reports after the pool moved on: it stays with the
+        // account it started as, and one that is gone gets nothing.
+        yield* pool.recordSession(b!.id, "Free");
+        expect((yield* pool.list).map((account) => [account.id, account.plan?.plan])).toEqual([
+          [a!.id, "Ultra"],
+          [b!.id, "Free"],
+        ]);
+        yield* pool.remove(b!.id);
+        yield* pool.recordSession(b!.id, "Pro");
+        yield* addAccount("b@example.com");
+        expect((yield* pool.list).find((account) => account.id === b!.id)?.plan).toBeNull();
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  // fork: a read of the account in use that finds its sign-in dead says so on its row.
+  it.effect(
+    "marks the account in use as needing to sign in again, until something shows it works",
+    () =>
+      Effect.gen(function* () {
+        const { pool, agyWrites, addAccount } = yield* fixture();
+        yield* agyWrites(token("a@example.com"));
+        yield* addAccount("b@example.com");
+        const [a, b] = yield* pool.list;
+        yield* pool.select(a!.id);
+        const failureOf = (id: string) =>
+          pool.list.pipe(
+            Effect.map((accounts) => accounts.find((account) => account.id === id)?.probe.failure),
+          );
+        const dead = {
+          checkedAt: "2026-01-01T00:00:00.000Z",
+          windows: [],
+          unavailable: { reason: "unsupported" as const },
+          signInRequired: true as const,
+        };
+        const expired = { at: Date.parse(dead.checkedAt), reason: "expired" };
+        yield* pool.observeUsage(Effect.succeed(dead));
+        expect(yield* failureOf(a!.id)).toEqual(expired);
+
+        // Switching away keeps the mark while agy never renewed the sign-in.
+        yield* pool.select(b!.id);
+        expect(yield* failureOf(a!.id)).toEqual(expired);
+        expect(yield* failureOf(b!.id)).toBeNull();
+        // It can be chosen again, and still says so.
+        yield* pool.select(a!.id);
+        expect(yield* failureOf(a!.id)).toEqual(expired);
+
+        // A session that opened as it, a reading that worked, or a new sign-in each clear it.
+        yield* pool.recordSession(a!.id, undefined);
+        expect(yield* failureOf(a!.id)).toBeNull();
+        yield* pool.observeUsage(Effect.succeed(dead));
+        yield* pool.observeUsage(Effect.succeed(reading(10)));
+        expect(yield* failureOf(a!.id)).toBeNull();
+        yield* pool.observeUsage(Effect.succeed(dead));
+        yield* addAccount("a@example.com");
+        expect(yield* failureOf(a!.id)).toBeNull();
       }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
@@ -1100,7 +1156,7 @@ describe("Antigravity account pool usage snapshots", () => {
         yield* addAccount("b@example.com");
         const [a, b] = yield* pool.list;
         yield* pool.select(b!.id);
-        yield* pool.recordPlan("Pro");
+        yield* pool.recordSession(b!.id, "Pro");
         // A quota reading of the account that is not in use does not touch its tier.
         yield* pool.select(a!.id);
         const lease = (yield* pool.beginProbe(b!.id))!;

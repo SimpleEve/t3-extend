@@ -12,7 +12,6 @@ import type {
   AntigravityAccountPool,
   AntigravityProbeLease,
   AntigravityProbeOutcome,
-  AntigravityProbeResult,
 } from "./antigravityAccountPool.ts";
 import { ANTIGRAVITY_USAGE_REUSE_MS } from "./antigravityUsageRead.ts";
 
@@ -36,12 +35,10 @@ export function lastAntigravityReadAt(account: AntigravityAccount): number | nul
 }
 
 export interface AntigravityAccountProber {
-  /** Reads one saved account that is not in use. Resolves to what became of the read. */
-  readonly probe: (id: string) => Effect.Effect<AntigravityProbeResult | "skipped">;
   /**
-   * The manual refresh: one account when named, else every account. Those not in use are read one
-   * by one with a lent token, unless read or tried within the last ten minutes; the one in use is
-   * read live, beside them, and waited for.
+   * The manual refresh: one account when named, else every account. The one in use is read live,
+   * first and waited for; then those not in use are read one by one with a lent token, unless read
+   * or tried within the last ten minutes. Never two agy at once.
    */
   readonly refresh: (id?: string) => Effect.Effect<void, ProviderSetupError>;
 }
@@ -59,9 +56,12 @@ export const makeAntigravityAccountProber = Effect.fn("makeAntigravityAccountPro
     readonly onProbed: Effect.Effect<void>;
     /**
      * Reads the account in use, skipping the reuse window, publishes it, and returns when that has
-     * happened. A read already under way is waited for. Never fails.
+     * happened. A read already under way is waited for. Never fails. It takes its own turn in
+     * `oneAtATime`, so it is not called from inside one.
      */
     readonly readCurrent: Effect.Effect<void>;
+    /** Holds a read behind any other agy that is reading limits; one at a time by default. */
+    readonly oneAtATime?: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
     /** The instance's lifetime: leaving it stops a manual refresh that is still running. */
     readonly lifetime: Scope.Scope;
     readonly timeout?: Duration.Duration;
@@ -70,6 +70,9 @@ export const makeAntigravityAccountProber = Effect.fn("makeAntigravityAccountPro
   }) {
     // One agy at a time, however the read was asked for.
     const turn = yield* Semaphore.make(1);
+    const oneAtATime =
+      input.oneAtATime ??
+      (<A, E, R>(effect: Effect.Effect<A, E, R>) => turn.withPermits(1)(effect));
     const timeout = input.timeout ?? ANTIGRAVITY_ACCOUNT_READ_TIMEOUT;
     const reuseMs = input.reuseMs ?? ANTIGRAVITY_USAGE_REUSE_MS;
 
@@ -95,13 +98,9 @@ export const makeAntigravityAccountProber = Effect.fn("makeAntigravityAccountPro
         (lease) => (lease === undefined ? Effect.void : input.pool.cancelProbe(lease)),
       );
 
-    const probe = Effect.fn("AntigravityAccountProber.probe")(function* (id: string) {
-      return yield* turn.withPermits(1)(leasedRead(id));
-    });
-
     // Judged when the account's turn comes, so two requests at once do not both read it.
     const probeIfStale = Effect.fnUntraced(function* (id: string) {
-      return yield* turn.withPermits(1)(
+      return yield* oneAtATime(
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
           const account = (yield* input.pool.list).find((candidate) => candidate.id === id);
@@ -135,17 +134,15 @@ export const makeAntigravityAccountProber = Effect.fn("makeAntigravityAccountPro
       const readsCurrent = accounts.some(
         (account) => account.current && (id === undefined || account.id === id),
       );
+      if (readsCurrent) yield* input.readCurrent;
       // The sweep belongs to the instance, not to the request: a request that goes away stops it, and
       // so does an instance that is disabled or rebuilt, so it never runs on an old proxy or pool.
       const fiber = yield* Effect.forkIn(sweep, input.lifetime);
-      const [exit] = yield* Effect.all(
-        [Fiber.await(fiber), readsCurrent ? input.readCurrent : Effect.void],
-        { concurrency: "unbounded" },
-      ).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber)));
+      const exit = yield* Fiber.await(fiber).pipe(Effect.onInterrupt(() => Fiber.interrupt(fiber)));
       if (exit._tag === "Failure" && Cause.hasInterruptsOnly(exit.cause)) return;
       yield* exit;
     });
 
-    return { probe, refresh } satisfies AntigravityAccountProber;
+    return { refresh } satisfies AntigravityAccountProber;
   },
 );

@@ -194,6 +194,7 @@ import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
 import { userFacingDispatchErrorMessage } from "./orchestration-v2/UserFacingErrors.ts";
 import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
+import { readOnDemandUsageLimits } from "./provider/readOnDemandUsageLimits.ts"; // fork:
 import * as SecretCheck from "./secrets/SecretCheck.ts";
 import * as AcpRegistrySessions from "./provider/AcpRegistrySessions.ts";
 import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.ts";
@@ -2640,6 +2641,16 @@ export const layerWsRpc = (
             if (input.reloadSecrets === true && input.instanceId === undefined) {
               yield* invalidateSettingsSecrets(secretResolver, serverSettings.getSettings);
             }
+            // fork: limits read only on demand start here, beside the other refreshes, so a read
+            // that takes seconds does not hold up the rest.
+            const onDemandLimits =
+              input.limitsRead === undefined
+                ? undefined
+                : yield* readOnDemandUsageLimits(
+                    yield* providerInstances.listInstances,
+                    input.limitsRead,
+                    input.instanceId,
+                  ).pipe(Effect.forkChild({ startImmediately: true }));
             // Await refresh; RPC scope closure would interrupt a fork before the hub answered.
             if (input.instanceId === undefined) {
               yield* usageLimitSources.refresh;
@@ -2682,6 +2693,11 @@ export const layerWsRpc = (
                 );
                 providers = yield* providerRegistry.refreshInstance(instance.instanceId);
               }
+            }
+            // fork: the reply carries what the on-demand reads published.
+            if (onDemandLimits !== undefined) {
+              yield* Fiber.join(onDemandLimits);
+              providers = yield* providerRegistry.getProviders;
             }
             const { instanceId, cwd } = input;
             if (input.omitProviders === true && (instanceId === undefined || cwd === undefined)) {

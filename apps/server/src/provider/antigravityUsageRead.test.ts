@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
 import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
@@ -18,6 +19,7 @@ import {
   ANTIGRAVITY_USAGE_REUSE_MS,
   antigravityTokenAccount,
   antigravityUsageVersionSupported,
+  antigravityOutputNeedsSignIn,
   isAntigravityInconclusiveReading,
   makeAntigravityCurrentUsage,
   makeAntigravityUsageRunner,
@@ -297,11 +299,25 @@ log({
   autoUpdate: process.env.AGY_CLI_DISABLE_AUTO_UPDATE,
   proxy: process.env.HTTPS_PROXY,
   noProxy: process.env.NO_PROXY,
+  environmentKeys: Object.keys(process.env),
   token: fs.readFileSync(tokenFile, "utf8"),
   tokenMode: (fs.statSync(tokenFile).mode & 0o777).toString(8),
 });
 const mode = process.env.FAKE_AGY_MODE;
-if (mode === "hang") {
+// What agy prints in print mode when it cannot use the stored sign-in, then waits.
+const SIGN_IN_PROMPT =
+  "Authentication required. Please visit the URL to log in:\\n  https://accounts.google.com/o/oauth2/auth\\nWaiting for authentication (timeout 60s)...\\n";
+if (mode === "sign-in" || mode === "sign-in-stderr") {
+  (mode === "sign-in" ? process.stdout : process.stderr).write(SIGN_IN_PROMPT);
+  setInterval(() => {}, 1000);
+} else if (mode === "revoked") {
+  process.stderr.write('oauth2: "invalid_grant" "Token has been expired or revoked."\\n');
+  process.exit(1);
+} else if (mode === "offline") {
+  process.stderr.write("Post https://example.invalid/token: dial tcp: lookup example.invalid: no such host\\n");
+  process.stdout.write(SIGN_IN_PROMPT);
+  process.exit(1);
+} else if (mode === "hang") {
   setInterval(() => {}, 1000);
 } else if (mode === "fail") {
   process.exit(1);
@@ -337,17 +353,31 @@ interface AgyLogEntry {
   readonly autoUpdate?: string;
   readonly proxy?: string;
   readonly noProxy?: string;
+  readonly environmentKeys: ReadonlyArray<string>;
   readonly token: string;
   readonly tokenMode: string;
 }
 
 const runnerHarness = Effect.fn("AntigravityUsageReadTest.runnerHarness")(function* (
   options: {
-    readonly mode?: "hang" | "fail" | "garbage" | "renew" | "renew-then-garbage";
+    readonly mode?:
+      | "hang"
+      | "fail"
+      | "garbage"
+      | "renew"
+      | "renew-then-garbage"
+      | "sign-in"
+      | "sign-in-stderr"
+      | "revoked"
+      | "offline";
+    /** The version the installation knows for the executable, as it does for a managed one. */
     readonly version?: string | null;
-    readonly knownVersion?: string | null;
+    /** What an executable that has no version of its own says when it is asked. */
+    readonly asked?: string | null;
     readonly networkProxy?: string;
     readonly timeout?: Duration.Duration;
+    readonly environment?: NodeJS.ProcessEnv;
+    readonly fileSystem?: (fs: FileSystem.FileSystem) => FileSystem.FileSystem;
   } = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -358,6 +388,13 @@ const runnerHarness = Effect.fn("AntigravityUsageReadTest.runnerHarness")(functi
   const tempRoot = path.join(root, "tmp");
   yield* fs.writeFileString(agy, FAKE_AGY, { mode: 0o755 });
   yield* fs.chmod(agy, 0o755);
+  // The runner's environment is an allow list, so the fake learns its log and mode another way.
+  yield* fs.writeFileString(
+    agy,
+    FAKE_AGY.replaceAll("process.env.FAKE_AGY_LOG", JSON.stringify(log))
+      .replaceAll("process.env.FAKE_AGY_OUTPUT", JSON.stringify(REAL_JSON))
+      .replaceAll("process.env.FAKE_AGY_MODE", JSON.stringify(options.mode ?? "answer")),
+  );
   // Hands the test agy's own process (not the browser helper) as soon as it has been started.
   const base = yield* ChildProcessSpawner.ChildProcessSpawner;
   const agyStarted = yield* Deferred.make<ChildProcessSpawner.ChildProcessHandle>();
@@ -373,18 +410,20 @@ const runnerHarness = Effect.fn("AntigravityUsageReadTest.runnerHarness")(functi
       ),
   );
   const realHome = (yield* HostProcess.Environment).HOME;
+  const versionQuestions: Array<{ readonly launch: boolean; readonly retry?: boolean }> = [];
   const run = yield* makeAntigravityUsageRunner({
     acquireExecutable: Effect.succeed({
       executablePath: agy,
+      source: "override",
+      managedVersionDirectory: null,
       version: options.version === undefined ? "1.5.21" : options.version,
     }),
-    knownVersion: Effect.succeed(options.knownVersion ?? null),
-    baseEnv: {
-      ...(yield* HostProcess.Environment),
-      FAKE_AGY_LOG: log,
-      FAKE_AGY_OUTPUT: REAL_JSON,
-      ...(options.mode === undefined ? {} : { FAKE_AGY_MODE: options.mode }),
-    },
+    versionOf: (executable, question) =>
+      Effect.sync(() => {
+        versionQuestions.push(question);
+        return executable.version ?? options.asked ?? null;
+      }),
+    baseEnv: { ...(yield* HostProcess.Environment), ...options.environment },
     auth: {
       authMethod: "oauth-personal",
       apiKey: "",
@@ -392,10 +431,12 @@ const runnerHarness = Effect.fn("AntigravityUsageReadTest.runnerHarness")(functi
       gcpLocation: "",
       ...(options.networkProxy === undefined ? {} : { networkProxy: options.networkProxy }),
     },
-    userHome: path.join(root, "user-home"),
     tempRoot,
     ...(options.timeout === undefined ? {} : { timeout: options.timeout }),
-  }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+  }).pipe(
+    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    Effect.provideService(FileSystem.FileSystem, options.fileSystem?.(fs) ?? fs),
+  );
   const runs = Effect.gen(function* () {
     if (!(yield* fs.exists(log))) return [] as ReadonlyArray<AgyLogEntry>;
     return (yield* fs.readFileString(log))
@@ -406,7 +447,7 @@ const runnerHarness = Effect.fn("AntigravityUsageReadTest.runnerHarness")(functi
   const leftovers = fs
     .readDirectory(tempRoot)
     .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
-  return { run, runs, leftovers, agyStarted, realHome, tempRoot, root };
+  return { run, runs, leftovers, agyStarted, realHome, tempRoot, root, versionQuestions };
 });
 
 describe("running agy for /usage", () => {
@@ -427,7 +468,7 @@ describe("running agy for /usage", () => {
         expect(entry!.home).not.toBe(realHome);
         expect(entry!.cwd.endsWith(entry!.home.split("/").pop()!)).toBe(true);
         expect(entry!.geminiHome).toBe(`${entry!.home}/.gemini`);
-        // The same environment as any agy T3 starts.
+        // The environment every agy gets, on top of the allow list.
         expect(entry!.fileStorage).toBe("1");
         expect(entry!.autoUpdate).toBe("true");
         expect(entry!.proxy).toBeUndefined();
@@ -466,6 +507,36 @@ describe("running agy for /usage", () => {
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
+  it.live("hands agy only an allow list of the server's variables, never the XDG directories", () =>
+    Effect.gen(function* () {
+      const { run, runs } = yield* runnerHarness({
+        environment: {
+          XDG_CONFIG_HOME: "/somewhere/real",
+          XDG_DATA_HOME: "/somewhere/real",
+          XDG_CACHE_HOME: "/somewhere/real",
+          XDG_STATE_HOME: "/somewhere/real",
+          SERVER_SECRET: "not for agy",
+          LANG: "zh_CN.UTF-8",
+          SSL_CERT_FILE: "/etc/ssl/own.pem",
+          https_proxy: "http://machine-proxy:3128",
+        },
+      });
+      expect((yield* run(tokenOf("a@example.com")))._tag).toBe("Read");
+      const keys = (yield* runs)[0]!.environmentKeys.filter(
+        (key) => key !== "__CF_USER_TEXT_ENCODING",
+      );
+      expect(keys.filter((key) => key.startsWith("XDG_"))).toEqual([]);
+      expect(keys).not.toContain("SERVER_SECRET");
+      expect(keys).not.toContain("USER");
+      const allowed =
+        /^(PATH|LANG|LANGUAGE|LC_\w+|TZ|SSL_CERT_FILE|SSL_CERT_DIR|NIX_SSL_CERT_FILE|(HTTPS?|ALL|NO)_PROXY|(https?|all|no)_proxy|HOME|USERPROFILE|GEMINI_HOME|AGY_ACP_FORCE_FILE_STORAGE|AGY_CLI_FORCE_FILE_TOKEN_STORAGE|AGY_CLI_DISABLE_AUTO_UPDATE|SSH_CONNECTION|BROWSER|PYTHONUNBUFFERED|ELECTRON_RUN_AS_NODE|TMPDIR)$/;
+      expect(keys.filter((key) => !allowed.test(key))).toEqual([]);
+      expect(keys).toEqual(
+        expect.arrayContaining(["PATH", "LANG", "SSL_CERT_FILE", "https_proxy"]),
+      );
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
   it.live("returns the sign-in as agy left it, so a renewal is not lost", () =>
     Effect.gen(function* () {
       const renewing = yield* runnerHarness({ mode: "renew" });
@@ -499,6 +570,34 @@ describe("running agy for /usage", () => {
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );
 
+    it.live("even when the directory will not go: the sign-in is removed on its own", () =>
+      Effect.gen(function* () {
+        const { run, leftovers, tempRoot } = yield* runnerHarness({
+          fileSystem: (fs) =>
+            FileSystem.FileSystem.of({
+              ...fs,
+              // As Windows refuses while a process still holds a file in the home.
+              remove: (target, options) =>
+                /[\\/]usage-[^\\/]*$/.test(target)
+                  ? Effect.fail(
+                      PlatformError.systemError({
+                        _tag: "PermissionDenied",
+                        module: "FileSystem",
+                        method: "remove",
+                      }),
+                    )
+                  : fs.remove(target, options),
+            }),
+        });
+        expect((yield* run(tokenOf("a@example.com")))._tag).toBe("Read");
+        const fs = yield* FileSystem.FileSystem;
+        const [home] = yield* leftovers;
+        expect(
+          yield* fs.exists(`${tempRoot}/${home}/.gemini/antigravity-cli/antigravity-oauth-token`),
+        ).toBe(false);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
     it.live("after a timeout, which also stops agy", () =>
       Effect.gen(function* () {
         const { run, leftovers, agyStarted } = yield* runnerHarness({
@@ -526,28 +625,37 @@ describe("running agy for /usage", () => {
   });
 
   describe("an agy that would bill /usage as a prompt never sees a sign-in", () => {
-    it.live("when it says it is older than 1.1.11", () =>
+    it.live("when it is older than 1.1.11", () =>
       Effect.gen(function* () {
         const { run, runs, leftovers } = yield* runnerHarness({ version: "1.1.10" });
-        const result = yield* run(tokenOf("a@example.com"));
-        expect(result).toMatchObject({ _tag: "Failed", reason: "unavailable" });
-        expect(result._tag === "Failed" && result.message).toContain("1.1.11");
+        expect(yield* run(tokenOf("a@example.com"))).toEqual({
+          _tag: "Failed",
+          reason: "unavailable",
+          notice: "antigravityNeedsNewerAgy",
+        });
         expect(yield* runs).toEqual([]);
         expect(yield* leftovers).toEqual([]);
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );
 
-    it.live("when it has not said what it is, unless the instance learned it from a session", () =>
+    it.live("unless an agy without a version of its own says a new enough one when asked", () =>
       Effect.gen(function* () {
         const unknown = yield* runnerHarness({ version: null });
-        const refused = yield* unknown.run(tokenOf("a@example.com"));
-        expect(refused).toMatchObject({ _tag: "Failed", reason: "unavailable" });
+        expect(yield* unknown.run(tokenOf("a@example.com"))).toEqual({
+          _tag: "Failed",
+          reason: "unavailable",
+          notice: "antigravityVersionUnknown",
+        });
         expect(yield* unknown.runs).toEqual([]);
         expect(yield* unknown.leftovers).toEqual([]);
 
-        const learned = yield* runnerHarness({ version: null, knownVersion: "1.5.21" });
+        const learned = yield* runnerHarness({ version: null, asked: "1.5.21" });
         expect((yield* learned.run(tokenOf("a@example.com")))._tag).toBe("Read");
-        const old = yield* runnerHarness({ version: null, knownVersion: "1.1.0" });
+        // The read may start agy to ask; only a refresh asks again one that would not answer.
+        expect(learned.versionQuestions).toEqual([{ launch: true, retry: false }]);
+        yield* learned.run(tokenOf("a@example.com"), { retryVersion: true });
+        expect(learned.versionQuestions[1]).toEqual({ launch: true, retry: true });
+        const old = yield* runnerHarness({ version: null, asked: "1.1.0" });
         expect((yield* old.run(tokenOf("a@example.com")))._tag).toBe("Failed");
         expect(yield* old.runs).toEqual([]);
       }).pipe(Effect.scoped, Effect.provide(layer)),
@@ -559,9 +667,9 @@ describe("running agy for /usage", () => {
         const root = yield* fs.makeTempDirectoryScoped();
         const run = yield* makeAntigravityUsageRunner({
           acquireExecutable: Effect.fail({ detail: "no agy" }),
+          versionOf: () => Effect.succeed("1.5.21"),
           baseEnv: {},
           auth: { authMethod: "oauth-personal", apiKey: "", gcpProject: "", gcpLocation: "" },
-          userHome: root,
           tempRoot: `${root}/tmp`,
         });
         expect(yield* run(tokenOf("a@example.com"))).toEqual({
@@ -571,6 +679,47 @@ describe("running agy for /usage", () => {
         expect(yield* fs.exists(`${root}/tmp`)).toBe(false);
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );
+  });
+
+  describe("a sign-in that no longer works", () => {
+    it.live.each([
+      { mode: "sign-in", ending: "asks to sign in and waits, on stdout" },
+      { mode: "sign-in-stderr", ending: "asks to sign in and waits, on stderr" },
+      { mode: "revoked", ending: "reports Google's invalid_grant" },
+    ] as const)("is told apart when agy $ending", ({ mode }) =>
+      Effect.gen(function* () {
+        // Far longer than the test may take: the prompt itself ends the read.
+        const { run, leftovers, agyStarted } = yield* runnerHarness({
+          mode,
+          timeout: Duration.minutes(5),
+        });
+        expect(yield* run(tokenOf("a@example.com"))).toEqual({
+          _tag: "Failed",
+          reason: "expired",
+          notice: "antigravitySignInRequired",
+        });
+        expect(yield* (yield* Deferred.await(agyStarted)).isRunning).toBe(false);
+        expect(yield* leftovers).toEqual([]);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.live("is not claimed when the network is what kept agy from signing in", () =>
+      Effect.gen(function* () {
+        const { run } = yield* runnerHarness({ mode: "offline" });
+        expect(yield* run(tokenOf("a@example.com"))).toMatchObject({
+          _tag: "Failed",
+          reason: "failed",
+        });
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it("reads Google's refusal as a dead sign-in even beside network noise", () => {
+      expect(antigravityOutputNeedsSignIn('dial tcp: refused\noauth2: "invalid_grant"')).toBe(true);
+      expect(antigravityOutputNeedsSignIn("authentication failed: context deadline exceeded")).toBe(
+        false,
+      );
+      expect(antigravityOutputNeedsSignIn(REAL_JSON)).toBe(false);
+    });
   });
 });
 
@@ -663,47 +812,66 @@ describe("reading the account in use", () => {
   );
 
   it.effect(
-    "keeps a failed reading for five minutes only, and one that never reached agy not at all",
+    "reuses a failed reading as long as a good one, and one that never reached agy not at all",
     () =>
       Effect.gen(function* () {
         const { usage, runs } = yield* harness({
           outcome: (count) =>
             count === 1
-              ? { _tag: "Failed", reason: "failed", message: "Could not read Antigravity limits." }
+              ? { _tag: "Failed", reason: "failed", notice: "antigravityReadFailed" }
               : count === 2
-                ? { _tag: "Failed", reason: "unavailable", message: "needs a newer agy" }
+                ? { _tag: "Failed", reason: "unavailable", notice: "antigravityNeedsNewerAgy" }
                 : { _tag: "Failed", reason: "failed" },
         });
         const failed = yield* usage.probe({ force: false });
         expect(failed.unavailable).toEqual({
           reason: "probeFailed",
-          message: "Could not read Antigravity limits.",
+          code: "antigravityReadFailed",
+          message: "Could not read Antigravity limits. Refresh to try again.",
         });
         // Nothing was asked of the account: the health check neither signs it in nor out.
         expect(isAntigravityInconclusiveReading(failed)).toBe(true);
-        expect(yield* usage.probe({ force: false })).toBe(failed);
-        yield* TestClock.adjust(5 * MINUTE - 1);
+        yield* TestClock.adjust(ANTIGRAVITY_USAGE_REUSE_MS - 1);
         expect(yield* usage.probe({ force: false })).toBe(failed);
         expect(runs).toHaveLength(1);
         yield* TestClock.adjust(1);
         const never = yield* usage.probe({ force: false });
-        expect(never.unavailable?.message).toBe("needs a newer agy");
+        expect(never.unavailable?.code).toBe("antigravityNeedsNewerAgy");
         yield* usage.probe({ force: false });
         expect(runs).toHaveLength(3);
       }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("clears the numbers of a sign-in agy says is dead, and says to sign in again", () =>
+    Effect.gen(function* () {
+      const { usage } = yield* harness({
+        outcome: () => ({ _tag: "Failed", reason: "expired", notice: "antigravitySignInRequired" }),
+      });
+      const reading = yield* usage.probe({ force: false });
+      expect(reading).toMatchObject({
+        windows: [],
+        signInRequired: true,
+        unavailable: { reason: "unsupported", code: "antigravitySignInRequired" },
+      });
+      expect(isAntigravityInconclusiveReading(reading)).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
   it.effect("says why there is nothing to read, without starting agy", () =>
     Effect.gen(function* () {
       const shared = yield* harness({ sharedLogin: true });
       const sharedReading = yield* shared.usage.probe({ force: true });
-      expect(sharedReading.unavailable).toMatchObject({ reason: "unsupported" });
+      expect(sharedReading.unavailable).toMatchObject({
+        reason: "unsupported",
+        code: "antigravityCliLoginUnreadable",
+      });
       expect(sharedReading.unavailable?.message).toContain("agy CLI");
 
       const signedOut = yield* harness({ signedIn: null });
       const signedOutReading = yield* signedOut.usage.probe({ force: true });
       expect(signedOutReading.unavailable).toMatchObject({
         reason: "unsupported",
+        code: "antigravitySignedOut",
         message: "Sign in with Google to see Antigravity limits.",
       });
       expect(shared.runs).toEqual([]);
@@ -741,6 +909,16 @@ describe("reading the account in use", () => {
       });
       yield* failed.usage.probe({ force: false });
       expect(yield* failed.read).toBe(sign);
+
+      // Whatever else agy left in its copy never replaces the sign-in in use.
+      for (const token of [tokenOf("b@example.com", "renewed-by-agy"), "{}", "half a file"]) {
+        const other = yield* harness({
+          signedIn: sign,
+          outcome: () => ({ _tag: "Read", token, limits: reading(5) }),
+        });
+        yield* other.usage.probe({ force: false });
+        expect(yield* other.read).toBe(sign);
+      }
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 });

@@ -675,32 +675,6 @@ export function buildAntigravityAcpSpawnInput(input: {
   };
 }
 
-// fork: a one-shot `agy -p` in a private home. Print mode ignores `--gemini-dir` and `GEMINI_HOME`
-// and reads `<HOME>/.gemini`, so HOME is what isolates it; the rest is the environment of any agy.
-export function buildAntigravityPrintSpawnInput(input: {
-  readonly executablePath: string;
-  readonly home: string;
-  readonly profile: AntigravityProfile;
-  readonly baseEnv?: NodeJS.ProcessEnv;
-  readonly auth?: AntigravityAuthConfig;
-  readonly runtimeTempDirectory?: string;
-}): AcpSessionRuntime.AcpSpawnInput {
-  const environment = antigravityEnvironment(
-    input.profile,
-    input.baseEnv ?? process.env,
-    input.auth ?? ANTIGRAVITY_PERSONAL_AUTH,
-    input.runtimeTempDirectory,
-  );
-  return {
-    command: input.executablePath,
-    // `-p` takes the prompt that follows it, so it goes last.
-    args: ["--output-format", "json", "-p", "/usage"],
-    cwd: input.home,
-    env: { ...environment, HOME: input.home, USERPROFILE: input.home },
-    extendEnv: false,
-  };
-}
-
 /** Where `agy acp --login` sends Google; the page shows a code the user pastes back. */
 const ANTIGRAVITY_CODE_REDIRECT_URI = "https://antigravity.google/oauth-callback";
 

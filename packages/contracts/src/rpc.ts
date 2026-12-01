@@ -817,6 +817,11 @@ export const WsServerRefreshProvidersRpc = Rpc.make(WS_METHODS.serverRefreshProv
      * refresh, at most one TTL later.
      */
     workspaceSnapshotsOnDemand: Schema.optional(Schema.Boolean),
+    /**
+     * fork: the Usage page was opened (`view`) or its refresh pressed (`refresh`). Providers that
+     * read limits only on demand read them then, and never on any other refresh.
+     */
+    limitsRead: Schema.optional(Schema.Literals(["view", "refresh"])),
     /** As on `subscribeServerConfig`: add /usage-limits to the replied snapshot. */
     usageLimitsCommand: Schema.optional(Schema.Boolean),
     /** As on `subscribeServerConfig`: a failed cwd scan replies with the machine catalog as a pending snapshot. */

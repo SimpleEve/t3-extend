@@ -35,7 +35,8 @@ function resetLabel(epochMillis: number): string {
 /**
  * The accounts as a provider snapshot lists them; an instance with none lists nothing. Without
  * `readUsageLimits` no reading, refresh or read failure is listed, even from an earlier time the
- * setting was on: the instance then shows no quota, as one that cannot read it does.
+ * setting was on: the instance then shows no quota, as one that cannot read it does. The tier stays:
+ * a session names it, so listing it asks nothing of anyone.
  */
 export const antigravityServerAccounts = Effect.fn("AntigravityAccount.serverAccounts")(function* (
   pool: Pick<AntigravityAccountPool, "list">,
@@ -47,15 +48,14 @@ export const antigravityServerAccounts = Effect.fn("AntigravityAccount.serverAcc
     const reading = options.readUsageLimits ? account.usageLimits : null;
     // The tier is listed on the account alone; a tier nobody has confirmed for days is dropped. A
     // session is what names it now; a reading from before that still counts if it is newer.
-    const earlier = Date.parse(reading?.planCheckedAt ?? reading?.checkedAt ?? "");
+    const saved = account.usageLimits;
+    const earlier = Date.parse(saved?.planCheckedAt ?? saved?.checkedAt ?? "");
     const fromReading =
-      reading?.plan !== undefined && Number.isFinite(earlier)
-        ? { plan: reading.plan, checkedAt: earlier }
+      saved?.plan !== undefined && Number.isFinite(earlier)
+        ? { plan: saved.plan, checkedAt: earlier }
         : undefined;
     const seen =
-      options.readUsageLimits &&
-      account.plan !== null &&
-      account.plan.checkedAt >= (fromReading?.checkedAt ?? -Infinity)
+      account.plan !== null && account.plan.checkedAt >= (fromReading?.checkedAt ?? -Infinity)
         ? account.plan
         : fromReading;
     const plan =
