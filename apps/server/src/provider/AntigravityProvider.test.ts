@@ -171,6 +171,8 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
   const savedRuntimeModes = yield* Ref.make<ReadonlyArray<ReadonlyArray<RuntimeMode>>>([]);
   const initialProbe = yield* Deferred.make<EffectAcpSchema.InitializeResponse, ProbeError>();
   const probeCalls = yield* Ref.make(0);
+  // fork: whether each quota read reused the last reading or forced a new one.
+  const usageForces = yield* Ref.make<ReadonlyArray<boolean>>([]);
   const safetyCalls = yield* Ref.make(0);
   const probe = yield* Ref.make<Effect.Effect<EffectAcpSchema.InitializeResponse, ProbeError>>(
     Deferred.await(initialProbe),
@@ -181,7 +183,14 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     {
       stampIdentity: (snapshot) => Effect.succeed({ ...snapshot, instanceId, driver }),
       ...(options.auth ? { auth: options.auth } : {}),
-      ...(options.probeUsage ? { probeUsage: () => options.probeUsage! } : {}),
+      ...(options.probeUsage
+        ? {
+            probeUsage: (input: { readonly force: boolean }) =>
+              Ref.update(usageForces, (all) => [...all, input.force]).pipe(
+                Effect.andThen(options.probeUsage!),
+              ),
+          }
+        : {}),
       ...(options.storedSignIn ? { storedSignIn: options.storedSignIn } : {}),
       ...(options.accounts ? { accounts: options.accounts } : {}),
       ...(options.externalUpdate ? { externalUpdate: options.externalUpdate } : {}),
@@ -239,6 +248,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     silentBehavior,
     savedRuntimeModes,
     savedCatalog, // fork:
+    usageForces, // fork:
   };
 });
 
@@ -1036,6 +1046,23 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         // One manual read publishes once: the read's own republish is the one the request waited for.
         yield* settle;
         expect((yield* Ref.get(harness.probeCalls)) - checksBefore).toBe(1);
+      }),
+    );
+
+    it.effect("reuses a reading for a check and forces a new one when the user refreshes", () =>
+      Effect.gen(function* () {
+        const harness = yield* makeHarness({
+          storedSignIn: Effect.succeed(true),
+          probeUsage: Effect.succeed(limits(10)),
+        });
+        yield* harness.initialize;
+        yield* settle;
+        // A health check may reuse the reading it already has.
+        expect(yield* Ref.get(harness.usageForces)).not.toContain(true);
+        yield* harness.provider.readUsageNow;
+        yield* settle;
+        // The manual refresh forced exactly one read, whatever checks ran around it.
+        expect((yield* Ref.get(harness.usageForces)).filter((force) => force)).toHaveLength(1);
       }),
     );
 
