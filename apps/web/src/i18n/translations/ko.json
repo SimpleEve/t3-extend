@@ -11763,6 +11763,8 @@
   "16f8325dfb93675c": "알려진 문제가 있는 버전",
   "ea5db93543acf7f9": "완전히 지원받으려면 {version}을(를) 사용하세요.",
   "d8a4f75ddaafd9ab": "완전히 지원받으려면 업데이트하세요.",
+  "8dcaa5e0b4c82440": "{version} is out. This provider runs the custom executable {path}, and T3 Extend does not update it. Update that executable yourself, or clear the binary path and install the managed runtime.",
+  "da9cf6d490f8acde": "{version} is out. This provider runs the agy found on your PATH ({path}), and T3 Extend does not update it. Update it yourself, or install the managed runtime in the setup section.",
   "9cf582ce3f4bf90e": "업데이트 가능: {version}을(를) 설치하세요.",
   "3c953869704d16b0": "업데이트 가능: 최신 제공자 버전을 설치하세요.",
   "d1800696738e0855": "웹후크 수신 시",

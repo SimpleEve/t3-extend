@@ -3461,6 +3461,7 @@
   "a639775fc8ef993d": "Uppdatering körs",
   "ba210d5161bffe73": "Uppdateringen lyckades",
   "fd9f65b64402a21b": "Uppdateringen ändrade inget",
+  "4fec83477b70e02e": "This provider runs an executable you supplied ({path}), so T3 Extend does not update it. Update it yourself, or install the managed runtime from Settings on the environment's machine.",
   "8a30994baa079bb1": "Uppdatera {provider}",
   "765b349b61bb515d": "Miljön är inte längre sparad på den här enheten.",
   "7489306a36fff015": "Anslut miljön för att hantera den.",

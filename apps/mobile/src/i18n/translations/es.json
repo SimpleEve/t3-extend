@@ -3455,6 +3455,7 @@
   "a639775fc8ef993d": "Actualización en curso",
   "ba210d5161bffe73": "Actualización completada",
   "fd9f65b64402a21b": "Actualización sin cambios",
+  "4fec83477b70e02e": "This provider runs an executable you supplied ({path}), so T3 Extend does not update it. Update it yourself, or install the managed runtime from Settings on the environment's machine.",
   "8a30994baa079bb1": "Actualizar {provider}",
   "765b349b61bb515d": "Este entorno ya no está guardado en este dispositivo.",
   "7489306a36fff015": "Conecta este entorno para gestionarlo.",

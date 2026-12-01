@@ -11823,6 +11823,8 @@
   "16f8325dfb93675c": "Känd trasig version",
   "ea5db93543acf7f9": "Använd {version} för fullt stöd.",
   "d8a4f75ddaafd9ab": "Uppdatera för fullt stöd.",
+  "8dcaa5e0b4c82440": "{version} is out. This provider runs the custom executable {path}, and T3 Extend does not update it. Update that executable yourself, or clear the binary path and install the managed runtime.",
+  "da9cf6d490f8acde": "{version} is out. This provider runs the agy found on your PATH ({path}), and T3 Extend does not update it. Update it yourself, or install the managed runtime in the setup section.",
   "9cf582ce3f4bf90e": "Uppdatering tillgänglig: installera {version}.",
   "3c953869704d16b0": "Uppdatering tillgänglig: installera den senaste leverantörsversionen.",
   "d1800696738e0855": "Vid webhook",

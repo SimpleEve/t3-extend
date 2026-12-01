@@ -11810,6 +11810,8 @@
   "16f8325dfb93675c": "Versión con errores conocidos",
   "ea5db93543acf7f9": "Usa {version} para tener compatibilidad completa.",
   "d8a4f75ddaafd9ab": "Actualiza para tener compatibilidad completa.",
+  "8dcaa5e0b4c82440": "{version} is out. This provider runs the custom executable {path}, and T3 Extend does not update it. Update that executable yourself, or clear the binary path and install the managed runtime.",
+  "da9cf6d490f8acde": "{version} is out. This provider runs the agy found on your PATH ({path}), and T3 Extend does not update it. Update it yourself, or install the managed runtime in the setup section.",
   "9cf582ce3f4bf90e": "Actualización disponible: instala {version}.",
   "3c953869704d16b0": "Actualización disponible: instala la última versión del proveedor.",
   "d1800696738e0855": "Al recibir un webhook",

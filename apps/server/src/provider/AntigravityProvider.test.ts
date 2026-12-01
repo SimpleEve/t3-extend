@@ -37,6 +37,7 @@ import {
   makeAntigravityProvider,
   SHARED_SIGN_IN_TTL_MS,
 } from "./AntigravityProvider.ts";
+import type { AntigravityExternalUpdate } from "./AntigravityInstallation.ts"; // fork:
 import type { AntigravityRememberedCatalog } from "./antigravityRememberedCatalog.ts"; // fork:
 import { mergeProviderSnapshot } from "./ProviderRegistry.ts";
 
@@ -156,6 +157,8 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     readonly clearUsage?: Effect.Effect<void>;
     // fork: what the last run saved.
     readonly rememberedCatalog?: AntigravityRememberedCatalog;
+    // fork: what an agy T3 did not install reports, for the update notice.
+    readonly externalUpdate?: Effect.Effect<AntigravityExternalUpdate | null>;
     // fork: replaces the save, so a test can hold one in flight.
     readonly rememberCatalog?: (
       catalog: AntigravityRememberedCatalog | undefined,
@@ -181,6 +184,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
       ...(options.probeUsage ? { probeUsage: options.probeUsage } : {}),
       ...(options.storedSignIn ? { storedSignIn: options.storedSignIn } : {}),
       ...(options.accounts ? { accounts: options.accounts } : {}),
+      ...(options.externalUpdate ? { externalUpdate: options.externalUpdate } : {}),
       ...(options.silentSignIn
         ? {
             silentSignIn: Ref.update(silentCalls, (count) => count + 1).pipe(
@@ -476,6 +480,66 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       expect(yield* Ref.get(harness.probeCalls)).toBe(0);
       expect(yield* Ref.get(harness.safetyCalls)).toBe(0);
     }),
+  );
+
+  // fork: an agy the user installed is never updated by T3, so a newer release is only announced.
+  it.effect.each([
+    {
+      name: "a custom path behind the latest release",
+      update: { source: "override", version: "1.5.16", latestVersion: "1.5.21" },
+      expected: { status: "behind_latest", message: /custom executable/ },
+    },
+    {
+      name: "the PATH agy behind the latest release",
+      update: { source: "path", version: "1.5.16", latestVersion: "1.5.21" },
+      expected: { status: "behind_latest", message: /found on your PATH/ },
+    },
+    {
+      name: "an agy on the latest release",
+      update: { source: "path", version: "1.5.21", latestVersion: "1.5.21" },
+      expected: { status: "current", message: null },
+    },
+    {
+      name: "an agy newer than the manifest",
+      update: { source: "override", version: "1.5.30", latestVersion: "1.5.21" },
+      expected: { status: "current", message: null },
+    },
+    {
+      name: "an agy that would not give its version",
+      update: { source: "override", version: null, latestVersion: "1.5.21" },
+      expected: { status: "unknown", message: null },
+    },
+  ] as const)(
+    "announces updates for $name without offering to apply them",
+    ({ update, expected }) =>
+      Effect.gen(function* () {
+        const harness = yield* makeHarness({
+          externalUpdate: Effect.succeed({
+            ...update,
+            executablePath: "/opt/agy/bin/agy",
+          }),
+        });
+        const published = yield* harness.nextPublish(
+          (snapshot) => snapshot.versionAdvisory?.latestVersion === "1.5.21",
+        );
+        yield* harness.initialize;
+        const snapshot = yield* published;
+        expect(snapshot?.versionAdvisory).toMatchObject({
+          status: expected.status,
+          currentVersion: update.version,
+          latestVersion: "1.5.21",
+          canUpdate: false,
+          updateCommand: null,
+          unmanagedExecutable: { source: update.source, path: "/opt/agy/bin/agy" },
+        });
+        if (expected.message === null) {
+          expect(snapshot?.versionAdvisory?.message).toBeNull();
+        } else {
+          expect(snapshot?.versionAdvisory?.message).toMatch(expected.message);
+        }
+        expect(snapshot).toMatchObject({ installed: true, status: "warning" });
+        expect(snapshot?.version).toBe(update.version ?? "1.5.12");
+      }),
   );
 
   it.effect("treats initialize as installation proof, not account or model discovery", () =>

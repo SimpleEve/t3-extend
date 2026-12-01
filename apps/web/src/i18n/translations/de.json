@@ -11817,6 +11817,8 @@
   "16f8325dfb93675c": "Bekanntermaßen fehlerhafte Version",
   "ea5db93543acf7f9": "Verwende {version} für volle Unterstützung.",
   "d8a4f75ddaafd9ab": "Aktualisiere für volle Unterstützung.",
+  "8dcaa5e0b4c82440": "{version} is out. This provider runs the custom executable {path}, and T3 Extend does not update it. Update that executable yourself, or clear the binary path and install the managed runtime.",
+  "da9cf6d490f8acde": "{version} is out. This provider runs the agy found on your PATH ({path}), and T3 Extend does not update it. Update it yourself, or install the managed runtime in the setup section.",
   "9cf582ce3f4bf90e": "Update verfügbar: installiere {version}.",
   "3c953869704d16b0": "Update verfügbar: installiere die neueste Anbieterversion.",
   "d1800696738e0855": "Per Webhook",

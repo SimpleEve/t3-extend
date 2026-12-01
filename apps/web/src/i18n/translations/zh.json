@@ -11839,6 +11839,8 @@
   "16f8325dfb93675c": "已知有问题的版本",
   "ea5db93543acf7f9": "使用 {version} 以获得完整支持。",
   "d8a4f75ddaafd9ab": "请更新以获得完整支持。",
+  "8dcaa5e0b4c82440": "{version} 已发布。这个 provider 运行的是自定义可执行文件 {path}，T3 Extend 不会替它升级。请自行更新该文件，或清空二进制路径后安装托管运行环境。",
+  "da9cf6d490f8acde": "{version} 已发布。这个 provider 运行的是 PATH 里的 agy（{path}），T3 Extend 不会替它升级。请自行更新，或在设置区安装托管运行环境。",
   "9cf582ce3f4bf90e": "有可用更新：安装 {version}。",
   "3c953869704d16b0": "有可用更新：安装最新的 provider 版本。",
   "d1800696738e0855": "收到 webhook 时",

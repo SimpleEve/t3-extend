@@ -3455,6 +3455,7 @@
   "a639775fc8ef993d": "업데이트 실행 중",
   "ba210d5161bffe73": "업데이트 성공",
   "fd9f65b64402a21b": "업데이트 변경 없음",
+  "4fec83477b70e02e": "This provider runs an executable you supplied ({path}), so T3 Extend does not update it. Update it yourself, or install the managed runtime from Settings on the environment's machine.",
   "8a30994baa079bb1": "{provider} 업데이트",
   "765b349b61bb515d": "이 환경은 더 이상 이 기기에 저장되어 있지 않습니다.",
   "7489306a36fff015": "관리하려면 이 환경을 연결하세요.",

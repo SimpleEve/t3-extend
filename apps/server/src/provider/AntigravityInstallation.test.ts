@@ -109,6 +109,7 @@ interface HarnessOptions {
   readonly nativeManifest?: (manifest: { version: string; url: string; sha512: string }) => unknown;
   readonly beforeManifest?: Effect.Effect<void>;
   readonly updateChecksEnabled?: Effect.Effect<boolean>;
+  readonly readVersion?: AntigravityInstallation.AntigravityInstallationOptions["readVersion"];
 }
 
 const makeHarness = Effect.fn("test.makeAntigravityInstallation")(function* (
@@ -169,6 +170,7 @@ const makeHarness = Effect.fn("test.makeAntigravityInstallation")(function* (
     ...(options.updateChecksEnabled === undefined
       ? {}
       : { updateChecksEnabled: options.updateChecksEnabled }),
+    ...(options.readVersion === undefined ? {} : { readVersion: options.readVersion }),
     ...(options.useDefaultValidation
       ? {}
       : {
@@ -1665,6 +1667,161 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
             ),
           ).toBe(false);
         }
+      }),
+  );
+  // The fake CLIs are POSIX scripts, and the mocked PATH walk needs POSIX paths.
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "reports a newer release for an agy T3 did not install, and never for T3's own runtime",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const baseDir = yield* fs
+          .makeTempDirectoryScoped({ prefix: "t3-agy-external-test-" })
+          .pipe(Effect.flatMap((directory) => fs.realPath(directory)));
+        const externalDirectory = path.join(baseDir, "external");
+        const externalExecutable = path.join(externalDirectory, "agy");
+        yield* fs.makeDirectory(externalDirectory);
+        yield* fs.writeFileString(externalExecutable, "external cli", { mode: 0o755 });
+        const reads: Array<string> = [];
+        let reported: string | null = "1.5.16";
+        const external = yield* makeHarness({
+          baseDir,
+          native: true,
+          nativeVersion: "1.5.21",
+          path: externalDirectory,
+          readVersion: (executable) =>
+            Effect.sync(() => {
+              reads.push(executable.source);
+              return reported;
+            }),
+        });
+
+        // A PATH agy and a custom path to the same file share one read.
+        expect(
+          yield* external.installation.externalUpdate(undefined, { PATH: externalDirectory }),
+        ).toEqual({
+          executablePath: externalExecutable,
+          source: "path",
+          version: "1.5.16",
+          latestVersion: "1.5.21",
+        });
+        expect(yield* external.installation.externalUpdate(externalExecutable)).toMatchObject({
+          source: "override",
+          version: "1.5.16",
+          latestVersion: "1.5.21",
+        });
+        expect(reads).toEqual(["path"]);
+
+        // A session's handshake replaces what was read, with no launch of its own.
+        const executable = yield* external.installation.resolve(externalExecutable);
+        yield* external.installation.rememberVersion(executable, "1.5.21");
+        expect(yield* external.installation.externalUpdate(externalExecutable)).toMatchObject({
+          version: "1.5.21",
+        });
+        expect(reads).toHaveLength(1);
+
+        // An upgrade in place changes the file, so the next check asks again.
+        yield* fs.writeFileString(externalExecutable, "external cli, newer build", {
+          mode: 0o755,
+        });
+        reported = "1.5.18";
+        expect(yield* external.installation.externalUpdate(externalExecutable)).toMatchObject({
+          version: "1.5.18",
+        });
+        expect(reads).toHaveLength(2);
+
+        // A version it will not give is not guessed, and the failed read is retried only after an hour.
+        yield* fs.writeFileString(
+          externalExecutable,
+          "external cli, a third and much longer build",
+          {
+            mode: 0o755,
+          },
+        );
+        reported = null;
+        expect(yield* external.installation.externalUpdate(externalExecutable)).toMatchObject({
+          version: null,
+          latestVersion: "1.5.21",
+        });
+        yield* external.installation.externalUpdate(externalExecutable);
+        expect(reads).toHaveLength(3);
+        yield* TestClock.adjust("61 minutes");
+        reported = "1.5.19";
+        expect(yield* external.installation.externalUpdate(externalExecutable)).toMatchObject({
+          version: "1.5.19",
+        });
+        expect(reads).toHaveLength(4);
+
+        // Nothing is read or fetched while update checks are off.
+        const off = yield* makeHarness({
+          baseDir,
+          native: true,
+          path: externalDirectory,
+          updateChecksEnabled: Effect.succeed(false),
+          readVersion: () =>
+            Effect.sync(() => {
+              reads.push("off");
+              return "1.5.0";
+            }),
+        });
+        expect(yield* off.installation.externalUpdate(externalExecutable)).toBeNull();
+        expect(off.requests).toEqual([]);
+        expect(reads).toHaveLength(4);
+
+        // T3's own runtime is updated by T3, so it has no external update.
+        const managed = yield* makeHarness({
+          native: true,
+          previous: true,
+          path: externalDirectory,
+        });
+        expect(
+          yield* managed.installation.externalUpdate(undefined, { PATH: externalDirectory }),
+        ).toBeNull();
+        expect(
+          yield* managed.installation.externalUpdate(path.join(baseDir, "missing")),
+        ).toBeNull();
+      }),
+  );
+
+  // A script stands in for agy: it answers initialize and records the environment it was started with.
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "reads an external agy's version from its initialize handshake without letting it update itself",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const baseDir = yield* fs
+          .makeTempDirectoryScoped({ prefix: "t3-agy-handshake-test-" })
+          .pipe(Effect.flatMap((directory) => fs.realPath(directory)));
+        const executable = path.join(baseDir, "agy");
+        yield* fs.writeFileString(
+          executable,
+          [
+            "#!/bin/sh",
+            'env > "$0.env"',
+            "IFS= read -r line",
+            `id=$(printf '%s' "$line" | sed -nE 's/.*"id":("[^"]*"|[0-9]+).*/\\1/p')`,
+            `printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"agentInfo":{"name":"Antigravity ACP Server","version":"1.5.16"},"agentCapabilities":{"loadSession":true},"authMethods":[]}}\\n' "$id"`,
+            "while IFS= read -r _; do :; done",
+            "",
+          ].join("\n"),
+          { mode: 0o755 },
+        );
+        const { installation } = yield* makeHarness({
+          baseDir,
+          native: true,
+          nativeVersion: "1.5.21",
+          path: "/usr/bin:/bin",
+        });
+        expect(yield* installation.externalUpdate(executable)).toMatchObject({
+          source: "override",
+          version: "1.5.16",
+          latestVersion: "1.5.21",
+        });
+        expect(yield* fs.readFileString(`${executable}.env`)).toContain(
+          "AGY_CLI_DISABLE_AUTO_UPDATE=true",
+        );
       }),
   );
 });

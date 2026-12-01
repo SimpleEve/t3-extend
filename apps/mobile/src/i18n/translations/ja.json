@@ -3451,6 +3451,7 @@
   "a639775fc8ef993d": "更新を実行中",
   "ba210d5161bffe73": "更新に成功しました",
   "fd9f65b64402a21b": "更新による変更なし",
+  "4fec83477b70e02e": "This provider runs an executable you supplied ({path}), so T3 Extend does not update it. Update it yourself, or install the managed runtime from Settings on the environment's machine.",
   "8a30994baa079bb1": "{provider} を更新",
   "765b349b61bb515d": "この環境はこのデバイスに保存されていません。",
   "7489306a36fff015": "管理するにはこの環境に接続してください。",

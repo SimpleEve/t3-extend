@@ -458,6 +458,7 @@ export const AntigravityDriver: ProviderDriver<
       // A custom or PATH executable has no version until it answers initialize.
       const startCompatible = Effect.fn("AntigravityDriver.startCompatible")(function* () {
         const version = (yield* runtime.initialize()).agentInfo?.version;
+        if (version) yield* installation.rememberVersion(executable, version); // fork:
         const advisory = version ? yield* installation.compatibility(version) : undefined;
         const action =
           executable.source === "managed"
@@ -870,6 +871,7 @@ export const AntigravityDriver: ProviderDriver<
       environment: processEnvironment,
       stampIdentity: classifyModels,
       probe,
+      externalUpdate: installation.externalUpdate(settings.binaryPath, processEnvironment), // fork:
       ...(usage
         ? {
             probeUsage: accountPool ? accountPool.observeUsage(usage.probe) : usage.probe, // fork:
