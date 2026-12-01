@@ -62,7 +62,7 @@ fork 的设计细节、身份表和合并规则都在 [FORK.md](../../FORK.md)�
 - **omp provider。** omp（oh-my-pi，Pi 的分支）作为原生 provider，和上游的 Pi 并存。见 [omp provider](../../FORK.md#omp-provider)，用户说明在 [providers-omp.md](../user/providers-omp.md)。
 - **Codex 自定义端点下读订阅额度。** Codex 配了自定义 `openai_base_url` 时，上游会把额度显示成不支持；fork 加了一个可选开关，允许在这种配置下仍然读 ChatGPT 订阅额度。见 [Codex 自定义端点下读订阅额度](../../FORK.md#codex-自定义端点下读订阅额度)，用户说明在 [providers-codex.md](../user/providers-codex.md#read-limits-through-a-custom-endpoint)。
 - **Antigravity 沿用 agy CLI 的登录。** 默认实例直接用终端里 `agy` 的登录，不用在 T3 里再登录一次；需要多账号时可以改回独立登录。见 [Antigravity 沿用本机 agy CLI 的登录](../../FORK.md#antigravity-沿用本机-agy-cli-的登录)，用户说明在 [providers-antigravity.md](../user/providers-antigravity.md#use-your-agy-cli-sign-in)。
-- **Antigravity 读取额度是每个实例自己的开关，默认关闭。** 上游因为 Google 说调用它的内部接口 cloudcode-pa 可能让账号被标记，已经不再读取 Antigravity 的额度。T3 Extend 保留了这个读取，但实例要在设置里自己打开“读取 Google 额度”才会读，风险自负；账号切换不依赖它。见 [Antigravity 默认不读额度](../user/providers-antigravity.md#antigravity-quota-is-not-read-by-default) 和 FORK.md 的 [Antigravity 账号池、自动切换和网络代理](../../FORK.md#antigravity-账号池自动切换和网络代理)。
+- **Antigravity 读取额度是每个实例自己的开关，默认关闭。** 上游因为 Google 说调用它的内部接口 cloudcode-pa 可能让账号被标记，已经不再读取 Antigravity 的额度。T3 Extend 也不再调那个接口：实例要在设置里自己打开“读取 Google 额度”才会读，打开后运行官方 `agy` 自带的 `/usage` 命令并显示它的输出；其他已保存账号只在你点“刷新”时才读。账号切换不依赖它。见 [Antigravity 默认不读额度](../user/providers-antigravity.md#antigravity-quota-is-not-read-by-default) 和 FORK.md 的 [Antigravity 账号池、自动切换和网络代理](../../FORK.md#antigravity-账号池自动切换和网络代理)。
 
 ### 和官方 T3 Code 的关系
 

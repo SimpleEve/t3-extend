@@ -181,7 +181,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     {
       stampIdentity: (snapshot) => Effect.succeed({ ...snapshot, instanceId, driver }),
       ...(options.auth ? { auth: options.auth } : {}),
-      ...(options.probeUsage ? { probeUsage: options.probeUsage } : {}),
+      ...(options.probeUsage ? { probeUsage: () => options.probeUsage! } : {}),
       ...(options.storedSignIn ? { storedSignIn: options.storedSignIn } : {}),
       ...(options.accounts ? { accounts: options.accounts } : {}),
       ...(options.externalUpdate ? { externalUpdate: options.externalUpdate } : {}),

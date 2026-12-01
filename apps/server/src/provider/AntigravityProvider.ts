@@ -55,8 +55,8 @@ import { withoutLiveReadingCopy } from "./antigravityAccountRotation.ts"; // for
 import type { AntigravityRememberedCatalog } from "./antigravityRememberedCatalog.ts"; // fork:
 import {
   type AntigravityUsageReading,
-  isAntigravityExpiredSignInReading,
-} from "./antigravityUsageLimits.ts"; // fork:
+  isAntigravityInconclusiveReading,
+} from "./antigravityUsageRead.ts"; // fork:
 
 const EMPTY_MODEL_CAPABILITIES = createModelCapabilities({ optionDescriptors: [] });
 const MAX_WORKSPACE_SNAPSHOTS = 32;
@@ -233,7 +233,10 @@ interface AntigravityProviderOptions {
     EffectAcpErrors.AcpError | ProviderSetupError
   >;
   readonly supportsTextGeneration: Effect.Effect<boolean>;
-  readonly probeUsage?: Effect.Effect<AntigravityUsageReading>; // fork:
+  // fork: `force` skips the reuse window, as a manual refresh does.
+  readonly probeUsage?: (input: {
+    readonly force: boolean;
+  }) => Effect.Effect<AntigravityUsageReading>;
   readonly clearUsage?: Effect.Effect<void>;
   // fork: whether the profile holds a sign-in token. Absent for sign-in methods without one.
   readonly storedSignIn?: Effect.Effect<boolean>;
@@ -421,13 +424,13 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       usageRead,
       probeUsage.pipe(
         Effect.flatMap((reading) => {
-          const { signInExpired: _serverOnly, ...probed } = reading; // fork:
+          const { readInconclusive: _serverOnly, ...probed } = reading; // fork:
           return SubscriptionRef.update(metadata, (state) => ({
             ...state,
             quotaRead:
               probed.unavailable === undefined
                 ? ("accepted" as const)
-                : isAntigravityExpiredSignInReading(reading)
+                : isAntigravityInconclusiveReading(reading)
                   ? ("expired" as const) // fork:
                   : ("failed" as const),
             landedRead: Symbol(), // fork:
@@ -456,7 +459,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     );
   const refreshUsage = Effect.fn("AntigravityProvider.refreshUsage")(function* () {
     if (!options.probeUsage || (yield* PublishingUsage)) return;
-    yield* startUsageRead(options.probeUsage);
+    yield* startUsageRead(options.probeUsage({ force: false }));
   });
   // fork: a reading that landed while a check or session start ran is as new as the one it would ask
   // for. Without this, any extra step in between decides whether the two share one read or send two.
@@ -475,7 +478,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     if (!options.probeUsage) return;
     yield* Ref.set(lastRepublish, undefined);
     // A handle whose scope has closed interrupts the caller; for a refresh that is nothing to do.
-    const started = yield* startUsageRead(options.probeUsage).pipe(
+    const started = yield* startUsageRead(options.probeUsage({ force: true })).pipe(
       Effect.as(true),
       Effect.catchCause(() => Effect.succeed(false)),
     );
@@ -688,6 +691,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       packageName: null,
     });
   const managed = yield* makeManagedServerProvider({
+    // fork: a turn that ended on a usage limit makes the last reading stale, so the next read is not reused.
+    ...(options.clearUsage ? { invalidateUsageCache: options.clearUsage } : {}),
     resolveMaintenance: () => Effect.succeed(maintenanceCapabilities),
     getSettings: Effect.succeed(settings),
     streamSettings: Stream.empty,

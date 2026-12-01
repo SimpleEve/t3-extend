@@ -1070,7 +1070,7 @@ export const AntigravitySettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Read quota from Google",
         description:
-          "Shows this instance's quota, and other saved accounts' quota, in Usage. Reading it calls Google's internal cloudcode-pa API, which Google says can get an account flagged. Use at your own risk. When off, T3 sends no quota requests; switching accounts still works from the errors a turn reports.",
+          "Shows this instance's quota, and other saved accounts' quota, in Usage. T3 runs the agy CLI's own /usage command on a private copy of the account's sign-in and reads what it prints; it sends no request to Google itself. Needs agy 1.1.11 or newer. Other saved accounts are read only when you press Refresh. When off, T3 does not run it; switching accounts still works from the errors a turn reports.",
         providerSettingsForm: { control: "switch", clearWhenEmpty: "omit" },
       }),
     ),
@@ -1081,16 +1081,6 @@ export const AntigravitySettings = makeProviderSettingsSchema(
         title: "Switch accounts when quota runs out",
         description:
           "For separate Google account sign-ins with more than one saved account. When a turn hits its usage limit, the next saved account takes over and the turn continues. Rotating accounts may breach Google's terms; you are responsible for that.",
-        providerSettingsForm: { control: "switch", clearWhenEmpty: "omit" },
-      }),
-    ),
-    // fork:
-    backgroundAccountCheck: Schema.Boolean.pipe(
-      Schema.withDecodingDefault(Effect.succeed(true)),
-      Schema.annotateKey({
-        title: "Update other accounts' quota automatically",
-        description:
-          "For separate Google account sign-ins with more than one saved account, when Read quota from Google is on. About every 45 minutes T3 renews a saved account that is not in use and reads its quota, so its remembered reading stays current. This starts agy briefly but uses no quota. When off, only Refresh in Usage reads other accounts.",
         providerSettingsForm: { control: "switch", clearWhenEmpty: "omit" },
       }),
     ),
@@ -1136,7 +1126,6 @@ export const AntigravitySettings = makeProviderSettingsSchema(
       "gcpLocation",
       "readUsageLimits", // fork:
       "accountRotation", // fork:
-      "backgroundAccountCheck", // fork:
       "networkProxy", // fork:
       "useGlobalMcp", // fork:
       "binaryPath",

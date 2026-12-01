@@ -94,18 +94,21 @@ Antigravity reports for it (for example **Free**, **Pro** or **Ultra**), here an
 The plan comes from Antigravity itself when a chat session opens as that account, so T3 sends no
 request of its own for it; an account keeps the plan it was last seen with after you switch away, a
 plan not seen for a week is no longer shown, and an account for which Antigravity names no plan shows
-no badge. Instances that share the agy CLI sign-in show no badges. Google can reset quota early, and a saved account's sign-in goes stale
-about an hour after it stops being used, so by default T3 reads one saved account that is not in use
-about every 45 minutes. While its saved sign-in is still good the quota is read with it directly.
-Once it has expired T3 starts agy briefly on a private copy of it to renew it, sends no prompt, so no
-quota is used, and never touches the account in use. Turn off **Update other accounts' quota
-automatically** to stop this. The refresh button next to an account, or next to **All accounts**, reads
-on demand whatever that setting says. **All accounts** reads the account in use as well, the way T3
-reads it anyway, without starting agy. Leaving the page while it runs stops the reads of the other
-accounts without counting as a failure. If a read fails the old reading stays, and the row says why;
-a sign-in Google no longer accepts needs the account to sign in again, and is not tried again for
-hours. T3 lifts an out-of-quota mark early only when a new reading shows every window the account
-had, all with quota.
+no badge. Instances that share the agy CLI sign-in show no badges.
+
+A reading is whatever `agy` itself prints for its own `/usage` command: T3 starts `agy` on a private
+copy of the account's sign-in, asks it for `/usage`, and deletes the copy afterwards. It sends no
+request to Google of its own, starts no chat turn, and uses no quota. Each read takes `agy` about ten
+seconds and needs agy 1.1.11 or newer; an older one is not asked, because it would treat `/usage` as
+a prompt. The account in use is read when Usage is opened, and a reading is reused for ten minutes
+(five after a failed one). The refresh button next to it, or **All accounts**, reads again at once.
+The other saved accounts are read **only** when you press the refresh button next to one of them, or
+next to **All accounts**: one after another, and an account that was read or tried in the last ten
+minutes is left alone. Nothing reads them on a timer, so an account you have not refreshed shows its
+last reading with how old it is. Leaving the page while it runs stops the reads of the other
+accounts without counting as a failure. If a read fails the old reading stays and the row says why.
+Google can reset quota early. T3 lifts an out-of-quota mark early only when a new reading shows every
+window the account had, all with quota.
 
 Rotating between accounts to get more quota may break Google's terms. That is your decision and
 your risk. Accounts on one machine still share its network address; see
@@ -145,7 +148,7 @@ Limits of sharing the CLI sign-in:
   here would also sign out `agy` in your terminal. Sign out with `agy`, or switch **Login source**
   to **Separate sign-in**.
 - **Usage > Limits** is empty for this instance. The sign-in sits in the system keyring, which T3
-  does not read. Choose **Separate sign-in** and turn on
+  does not read or copy. Choose **Separate sign-in** and turn on
   [Read quota from Google](#antigravity-quota-is-not-read-by-default) to see Antigravity limits.
 - Signing in from T3 while the CLI is signed out can also sign the CLI in, because both use one sign-in.
 
@@ -154,12 +157,11 @@ Limits of sharing the CLI sign-in:
 Set **Network proxy** in the instance's settings to `http://`, `https://`, `socks5://`, or
 `socks5h://` followed by a host and port, such as `http://127.0.0.1:7890`. Credentials can go in
 the URL, and are saved as plain settings. The one proxy covers everything the instance sends to
-Google: the agent, and the quota requests behind **Usage > Limits** when
-[Read quota from Google](#antigravity-quota-is-not-read-by-default) is on. Loopback addresses are never
-proxied. Leave it empty to use the machine's own network, including any proxy variables it already
-has. A proxy that does not parse is reported as a configuration problem, and if the server cannot
-use the proxy the limits show as unavailable instead of going out directly. SOCKS5 support for the
-limit requests is Node's experimental one. The proxy is per instance, not per account.
+Google: every `agy` T3 starts, including the one that reads **Usage > Limits** when
+[Read quota from Google](#antigravity-quota-is-not-read-by-default) is on. T3 itself sends no request
+to Google. Loopback addresses are never proxied. Leave it empty to use the machine's own network, including any proxy variables it already
+has. A proxy that does not parse is reported as a configuration problem. The proxy is per
+instance, not per account.
 
 ## Use your own MCP servers
 
@@ -190,21 +192,24 @@ titles or commit messages for that instance. Choose another model for them.
 
 ## Antigravity quota is not read by default
 
-T3 Extend does not read your Google account's Antigravity allowances unless you ask it to. Reading
-them calls Google's internal `cloudcode-pa` API, and Google says that can get an account flagged.
-Upstream T3 Code stopped doing it for that reason. In T3 Extend it is a per-instance switch that is
-off by default: turn on **Read quota from Google** in the Antigravity instance's settings, at your
-own risk.
+T3 Extend does not read your Google account's Antigravity allowances unless you ask it to. Upstream
+T3 Code stopped reading them because Google says calling its internal API with your sign-in can get an
+account flagged, and Google's terms do not allow using your sign-in outside the official runtime.
+T3 Extend no longer does that either. When you turn on **Read quota from Google** in the Antigravity
+instance's settings, T3 runs the official `agy` command's own `/usage` and shows what it prints; the
+request to Google is made by `agy` itself. It is still a switch that is off by default, because it
+starts `agy` and puts a copy of an account's sign-in in a private folder for a few seconds.
 
-- **Off (default).** T3 sends no quota request for the instance: it does not read the account in use,
-  it does not renew and read the other saved accounts in the background, and the **Refresh** buttons
-  for accounts are gone. **Usage > Limits** shows no Antigravity allowances and no per-account rows,
-  the same as upstream T3 Code. **Usage** still shows tokens and cost from Antigravity's local
-  history. Switching accounts when a turn runs out of quota still works.
+- **Off (default).** T3 does not run `/usage` for the instance: it does not read the account in use or
+  the other saved accounts, and the **Refresh** buttons for accounts are gone. **Usage > Limits**
+  shows no Antigravity allowances and no per-account rows, the same as upstream T3 Code. **Usage**
+  still shows tokens and cost from Antigravity's local history. Switching accounts when a turn runs
+  out of quota still works.
 - **On.** The instance shows the Gemini and shared Claude/GPT allowances, with separate five-hour and
   weekly limits and their reset times, in **Usage > Limits**, as described under
   [Keep several Google accounts in one instance](#keep-several-google-accounts-in-one-instance).
-  The setting **Update other accounts' quota automatically** only applies while this is on.
+  It needs agy 1.1.11 or newer. The setting that once updated other accounts automatically is gone:
+  other accounts are read only when you press Refresh. A value saved for it is ignored.
 
 A CLIProxyAPI hub does not read Antigravity accounts' quota, whatever this setting says.
 

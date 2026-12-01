@@ -113,9 +113,9 @@ const ANTIGRAVITY_FORK_FIELD_TEXT: ReadonlyArray<readonly [string, string]> = [
   ["Separate sign-in", msg("Separate sign-in")],
   ["Read quota from Google", msg("Read quota from Google")],
   [
-    "Shows this instance's quota, and other saved accounts' quota, in Usage. Reading it calls Google's internal cloudcode-pa API, which Google says can get an account flagged. Use at your own risk. When off, T3 sends no quota requests; switching accounts still works from the errors a turn reports.",
+    "Shows this instance's quota, and other saved accounts' quota, in Usage. T3 runs the agy CLI's own /usage command on a private copy of the account's sign-in and reads what it prints; it sends no request to Google itself. Needs agy 1.1.11 or newer. Other saved accounts are read only when you press Refresh. When off, T3 does not run it; switching accounts still works from the errors a turn reports.",
     msg(
-      "Shows this instance's quota, and other saved accounts' quota, in Usage. Reading it calls Google's internal cloudcode-pa API, which Google says can get an account flagged. Use at your own risk. When off, T3 sends no quota requests; switching accounts still works from the errors a turn reports.",
+      "Shows this instance's quota, and other saved accounts' quota, in Usage. T3 runs the agy CLI's own /usage command on a private copy of the account's sign-in and reads what it prints; it sends no request to Google itself. Needs agy 1.1.11 or newer. Other saved accounts are read only when you press Refresh. When off, T3 does not run it; switching accounts still works from the errors a turn reports.",
     ),
   ],
   ["Switch accounts when quota runs out", msg("Switch accounts when quota runs out")],
@@ -123,13 +123,6 @@ const ANTIGRAVITY_FORK_FIELD_TEXT: ReadonlyArray<readonly [string, string]> = [
     "For separate Google account sign-ins with more than one saved account. When a turn hits its usage limit, the next saved account takes over and the turn continues. Rotating accounts may breach Google's terms; you are responsible for that.",
     msg(
       "For separate Google account sign-ins with more than one saved account. When a turn hits its usage limit, the next saved account takes over and the turn continues. Rotating accounts may breach Google's terms; you are responsible for that.",
-    ),
-  ],
-  ["Update other accounts' quota automatically", msg("Update other accounts' quota automatically")],
-  [
-    "For separate Google account sign-ins with more than one saved account, when Read quota from Google is on. About every 45 minutes T3 renews a saved account that is not in use and reads its quota, so its remembered reading stays current. This starts agy briefly but uses no quota. When off, only Refresh in Usage reads other accounts.",
-    msg(
-      "For separate Google account sign-ins with more than one saved account, when Read quota from Google is on. About every 45 minutes T3 renews a saved account that is not in use and reads its quota, so its remembered reading stays current. This starts agy briefly but uses no quota. When off, only Refresh in Usage reads other accounts.",
     ),
   ],
   ["Network proxy", msg("Network proxy")],
