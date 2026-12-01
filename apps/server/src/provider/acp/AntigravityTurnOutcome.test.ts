@@ -25,7 +25,7 @@ const errorPayload = (error: string) =>
   ]);
 // An unparsable reset timestamp must not hide the reset delay, nor a retry delay outrank it.
 const QUOTA_ERROR = errorPayload(
-  "Error 429, Message: Quota exhausted for test model., Status: RESOURCE_EXHAUSTED, Details: [map[@type:type.googleapis.com/google.rpc.RetryInfo retryDelay:42s] map[@type:type.googleapis.com/google.rpc.ErrorInfo domain:googleapis.com metadata:map[quotaResetDelay:3600s quotaResetTimeStamp:soon] reason:QUOTA_EXHAUSTED]]",
+  "Error 429, Message: Quota exhausted for test model., Status: RESOURCE_EXHAUSTED, Details: [map[@type:type.googleapis.com/google.rpc.RetryInfo retryDelay:42s] map[@type:type.googleapis.com/google.rpc.ErrorInfo domain:googleapis.com metadata:map[model:gemini-4-neon-high quotaResetDelay:3600s quotaResetTimeStamp:soon] reason:QUOTA_EXHAUSTED]]",
 );
 const RATE_LIMIT_ERROR = errorPayload(
   "Error 429, Message: Resource has been exhausted (e.g. check quota)., Status: RESOURCE_EXHAUSTED, Details: [map[@type:type.googleapis.com/google.rpc.ErrorInfo domain:cloudcode-pa.googleapis.com reason:RATE_LIMIT_EXCEEDED] map[@type:type.googleapis.com/google.rpc.RetryInfo retryDelay:42s]]",
@@ -162,13 +162,16 @@ describe("watchAntigravityPromptOutcome", () => {
           [USER_INPUT, input],
           [ERROR_MESSAGE, QUOTA_ERROR],
         ]),
-        reusable({
-          class: "usage_limit",
-          message: "You have reached your Antigravity quota for this period.",
-          code: "RESOURCE_EXHAUSTED",
-          retryable: true,
-          resetAt: "1970-01-01T01:00:00.000Z",
-        }),
+        {
+          ...reusable({
+            class: "usage_limit",
+            message: "You have reached your Antigravity quota for this period.",
+            code: "RESOURCE_EXHAUSTED",
+            retryable: true,
+            resetAt: "1970-01-01T01:00:00.000Z",
+          }),
+          quotaModelId: "gemini-4-neon-high",
+        },
       );
       assert.deepInclude(
         (yield* turn([
@@ -208,13 +211,16 @@ describe("watchAntigravityPromptOutcome", () => {
           [USER_INPUT, input],
           [ERROR_MESSAGE, JSON_QUOTA_ERROR],
         ]),
-        reusable({
-          class: "usage_limit",
-          message: "You have reached your Antigravity quota for this period.",
-          code: "RESOURCE_EXHAUSTED",
-          retryable: true,
-          resetAt: "2026-11-24T14:29:01.000Z",
-        }),
+        {
+          ...reusable({
+            class: "usage_limit",
+            message: "You have reached your Antigravity quota for this period.",
+            code: "RESOURCE_EXHAUSTED",
+            retryable: true,
+            resetAt: "2026-11-24T14:29:01.000Z",
+          }),
+          quotaModelId: "gemini-test",
+        },
       );
       assert.deepEqual(
         yield* turn([

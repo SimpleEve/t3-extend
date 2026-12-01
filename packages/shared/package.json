@@ -307,6 +307,10 @@
       "types": "./src/cliArgs.ts",
       "import": "./src/cliArgs.ts"
     },
+    "./fork/antigravityQuotaGroups": {
+      "types": "./src/fork/antigravityQuotaGroups.ts",
+      "import": "./src/fork/antigravityQuotaGroups.ts"
+    },
     "./forkNotices": {
       "types": "./src/forkNotices.ts",
       "import": "./src/forkNotices.ts"

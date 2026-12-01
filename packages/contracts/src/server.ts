@@ -61,13 +61,24 @@ export const ServerProviderAuthStatus = Schema.Literals([
 ]);
 export type ServerProviderAuthStatus = typeof ServerProviderAuthStatus.Type;
 
+/** fork: the models Antigravity meters apart, named after the bucket ids of agy's `/usage`. */
+export const AntigravityQuotaGroup = Schema.Literals(["gemini", "3p"]);
+export type AntigravityQuotaGroup = typeof AntigravityQuotaGroup.Type;
+
 /** fork: one of the Google accounts an Antigravity instance keeps. */
 export const ServerProviderAccount = Schema.Struct({
   id: TrimmedNonEmptyString,
   email: Schema.optional(TrimmedNonEmptyString),
   current: Schema.Boolean,
-  /** When its quota is back; absent while it has quota. */
+  /**
+   * Set only while every quota group is spent, to when the first one is back. A client that knows
+   * no groups reads it as the whole account, which it then is.
+   */
   exhaustedUntil: Schema.optional(IsoDateTime),
+  /** The quota groups that are spent, and when each is back; absent while all have quota. */
+  exhaustedGroups: Schema.optional(
+    ForwardCompatibleArray(Schema.Struct({ group: AntigravityQuotaGroup, until: IsoDateTime })),
+  ),
   /** The last quota reading taken while this account was in use; `checkedAt` says how old it is. */
   usageLimits: Schema.optional(ServerProviderUsageLimits),
   /** The subscription tier Google reports for this account, such as "Pro"; absent until it has been read. */

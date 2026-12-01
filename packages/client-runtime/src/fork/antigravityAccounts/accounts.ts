@@ -1,15 +1,38 @@
-import type { ServerProvider, ServerProviderUsageLimits } from "@t3tools/contracts";
+import type {
+  AntigravityQuotaGroup,
+  ServerProvider,
+  ServerProviderAccount,
+  ServerProviderUsageLimits,
+} from "@t3tools/contracts";
+import {
+  ANTIGRAVITY_QUOTA_GROUPS,
+  antigravityWindowQuotaGroup,
+} from "@t3tools/shared/fork/antigravityQuotaGroups";
 import { remainingPercent } from "@t3tools/shared/usageLimits";
 
 // fork: the saved Google accounts of a separate Antigravity sign-in, as web and mobile list them.
+
+/** Quota of a saved account that is spent, and when it is back, as an ISO time. */
+export interface AntigravityExhaustion {
+  /** Null for the account as a whole, from a server that does not tell quota groups apart. */
+  readonly group: AntigravityQuotaGroup | null;
+  readonly until: string;
+}
+
+const exhaustionOf = (account: ServerProviderAccount): ReadonlyArray<AntigravityExhaustion> => {
+  if (account.exhaustedGroups?.length) return account.exhaustedGroups;
+  return account.exhaustedUntil === undefined
+    ? []
+    : [{ group: null, until: account.exhaustedUntil }];
+};
 
 export interface AntigravityAccountRow {
   readonly id: string;
   /** Absent when the saved sign-in carries no email; the caller labels it by position. */
   readonly email: string | null;
   readonly current: boolean;
-  /** When the account's quota is back, as an ISO time; null while it has quota. */
-  readonly exhaustedUntil: string | null;
+  /** What of the account's quota is spent; empty while it has all of it. */
+  readonly exhausted: ReadonlyArray<AntigravityExhaustion>;
   /** The last quota reading taken while the account was in use. */
   readonly usageLimits: ServerProviderUsageLimits | null;
   /** The subscription tier Google reports for the account; null until it has been read. */
@@ -30,7 +53,7 @@ export function antigravityAccountRows(
     id: account.id,
     email: account.email ?? null,
     current: account.current,
-    exhaustedUntil: account.exhaustedUntil ?? null,
+    exhausted: exhaustionOf(account),
     usageLimits: account.usageLimits ?? null,
     plan: account.plan ?? null,
     position: index + 1,
@@ -81,26 +104,47 @@ export function antigravityRowsInOrder<Row extends { readonly id: string }>(
 
 /**
  * The least left in any window of a remembered reading, and how old the reading is. A window whose
- * reset has passed counts as full again; an account never read has nothing to say.
+ * reset has passed counts as full again; an account never read has nothing to say. With some quota
+ * spent only the groups still free are looked at, and `group` names the one the figure is about.
  */
 export function antigravityAccountLowest(
   limits: ServerProviderUsageLimits | null,
   now: number,
-): { readonly remaining: number; readonly readAgoMs: number } | null {
-  if (limits === null || limits.windows.length === 0) return null;
+  exhausted: ReadonlyArray<AntigravityExhaustion> = [],
+): {
+  readonly remaining: number;
+  readonly readAgoMs: number;
+  readonly group?: AntigravityQuotaGroup;
+} | null {
+  if (limits === null || exhausted.some((entry) => entry.group === null)) return null;
+  const free = ANTIGRAVITY_QUOTA_GROUPS.filter(
+    (group) => !exhausted.some((entry) => entry.group === group),
+  );
+  const partly = exhausted.length > 0;
+  const windows = partly
+    ? limits.windows.filter((window) => {
+        const group = antigravityWindowQuotaGroup(window.id);
+        return group !== undefined && free.includes(group);
+      })
+    : limits.windows;
+  if (windows.length === 0) return null;
   const remaining = Math.min(
-    ...limits.windows.map((window) => {
+    ...windows.map((window) => {
       const resetsAt = window.resetsAt === undefined ? Number.NaN : Date.parse(window.resetsAt);
       return resetsAt <= now ? 100 : remainingPercent(window);
     }),
   );
-  return { remaining, readAgoMs: Math.max(0, now - Date.parse(limits.checkedAt)) };
+  return {
+    remaining,
+    readAgoMs: Math.max(0, now - Date.parse(limits.checkedAt)),
+    ...(partly && free.length === 1 ? { group: free[0]! } : {}),
+  };
 }
 
 /** A short local date and time for when quota returns, in the language the caller names. */
-export function formatAntigravityReset(iso: string, locale: string | undefined): string {
-  const time = Date.parse(iso);
-  if (!Number.isFinite(time)) return iso;
+export function formatAntigravityReset(at: string | number, locale: string | undefined): string {
+  const time = typeof at === "number" ? at : Date.parse(at);
+  if (!Number.isFinite(time)) return String(at);
   return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",

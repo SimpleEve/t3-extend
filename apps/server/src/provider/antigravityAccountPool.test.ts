@@ -931,10 +931,13 @@ describe("Antigravity account pool usage snapshots", () => {
       if (during !== undefined) yield* base.pool.observeUsage(Effect.succeed(during));
       yield* base.pool.markExhausted(10 * HOUR);
       yield* base.pool.select(base.b.id);
+      // The failure named no group, so both start out spent.
       const spent = () =>
         base.pool.list.pipe(
-          Effect.map(
-            (accounts) => accounts.find((account) => account.id === base.a.id)?.exhaustedUntil,
+          Effect.map((accounts) =>
+            accounts
+              .find((account) => account.id === base.a.id)
+              ?.exhaustedGroups.map((mark) => mark.group),
           ),
         );
       const read = Effect.fn("AntigravityAccountPoolTest.read")(function* (
@@ -963,26 +966,27 @@ describe("Antigravity account pool usage snapshots", () => {
     it.effect("clears a spent mark when the new reading shows quota back, and only then", () =>
       Effect.gen(function* () {
         const { spent, read } = yield* spentAccount(reading(30));
-        expect(yield* spent()).toBe(10 * HOUR);
+        expect(yield* spent()).toEqual(["gemini", "3p"]);
         yield* read(reading(100));
-        expect(yield* spent()).toBe(10 * HOUR);
+        expect(yield* spent()).toEqual(["gemini", "3p"]);
+        // The reading has only Gemini windows, so it speaks for Gemini alone.
         yield* read(reading(20));
-        expect(yield* spent()).toBeNull();
+        expect(yield* spent()).toEqual(["3p"]);
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );
 
-    // fork: a reading that lacks a window says nothing about it, so it cannot bring the account back.
+    // fork: a reading that lacks a window says nothing about it, so it cannot bring its group back.
     it.effect("keeps a spent mark when the new reading is missing a window the old one had", () =>
       Effect.gen(function* () {
         const { spent, read } = yield* spentAccount(bothGroups(40, 100));
         // Only Gemini comes back, at 10%: the Claude & GPT window that ran out is not in it.
         yield* read(reading(10));
-        expect(yield* spent()).toBe(10 * HOUR);
+        expect(yield* spent()).toEqual(["3p"]);
         // A window that is still spent keeps it, and one that is complete and under 100% clears it.
         yield* read(bothGroups(10, 100));
-        expect(yield* spent()).toBe(10 * HOUR);
+        expect(yield* spent()).toEqual(["3p"]);
         yield* read(bothGroups(10, 60));
-        expect(yield* spent()).toBeNull();
+        expect(yield* spent()).toEqual([]);
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );
 
@@ -994,7 +998,7 @@ describe("Antigravity account pool usage snapshots", () => {
           ...other,
           windows: [other.windows[0]!, { ...other.windows[1]!, kind: "weekly" }],
         });
-        expect(yield* spent()).toBe(10 * HOUR);
+        expect(yield* spent()).toEqual(["3p"]);
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );
 
@@ -1002,7 +1006,7 @@ describe("Antigravity account pool usage snapshots", () => {
       Effect.gen(function* () {
         const { spent, read } = yield* spentAccount();
         yield* read(reading(5));
-        expect(yield* spent()).toBe(10 * HOUR);
+        expect(yield* spent()).toEqual(["gemini", "3p"]);
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );
 
@@ -1133,4 +1137,198 @@ describe("Antigravity account pool usage snapshots", () => {
       expect(kept).toMatchObject({ plan: "Pro", planCheckedAt: "2026-01-01T01:00:00.000Z" });
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
+
+  // fork: Gemini and Claude & GPT are metered apart, so one can be spent while the other works.
+  describe("quota groups", () => {
+    /** Saved accounts in this order, the first one in use, at TestClock 1_000_000. */
+    const accountsInUseFirst = Effect.fn("AntigravityAccountPoolTest.accountsInUseFirst")(
+      function* (...names: ReadonlyArray<string>) {
+        yield* TestClock.setTime(1_000_000);
+        const base = yield* fixture();
+        for (const name of names) yield* base.addAccount(`${name}@example.com`);
+        const ids = (yield* base.pool.list).map((account) => account.id);
+        yield* base.pool.select(ids[0]!);
+        const inUse = base.pool.list.pipe(
+          Effect.map(
+            (accounts) => accounts.find((account) => account.current)?.email?.split("@")[0],
+          ),
+        );
+        const spentGroups = base.pool.list.pipe(
+          Effect.map((accounts) =>
+            accounts.map((account) => account.exhaustedGroups.map((mark) => mark.group)),
+          ),
+        );
+        return { ...base, ids, inUse, spentGroups };
+      },
+    );
+
+    it.effect("stays on an account whose Claude & GPT quota is spent for a Gemini turn", () =>
+      Effect.gen(function* () {
+        const { pool, ids, inUse } = yield* accountsInUseFirst("a", "b");
+        yield* pool.markExhausted(1_000_000 + 100 * HOUR, undefined, "3p");
+        yield* pool.select(ids[0]!);
+        expect(yield* pool.ensureAvailable({ rotate: true, group: "gemini" })).toEqual({
+          swapped: false,
+        });
+        expect(yield* inUse).toBe("a");
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.effect("moves an account only for the group the next turn uses", () =>
+      Effect.gen(function* () {
+        const { pool, ids, inUse } = yield* accountsInUseFirst("a", "b");
+        yield* pool.markExhausted(1_000_000 + 100 * HOUR, undefined, "3p");
+        // A later spawn, long after the failed turn: only the model decides.
+        yield* pool.select(ids[0]!);
+        // A turn whose model is not known only leaves an account with nothing left.
+        expect((yield* pool.ensureAvailable({ rotate: true })).swapped).toBe(false);
+        expect((yield* pool.ensureAvailable({ rotate: true, group: "3p" })).swapped).toBe(true);
+        expect(yield* inUse).toBe("b");
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.effect(
+      "hands a spent Gemini quota to the next account even when the others spent Claude & GPT",
+      () =>
+        Effect.gen(function* () {
+          const { pool, ids, inUse } = yield* accountsInUseFirst("a", "b", "c");
+          // a and c ran out of Claude & GPT for a week.
+          for (const id of [ids[0]!, ids[2]!]) {
+            yield* pool.select(id);
+            yield* pool.markExhausted(1_000_000 + 100 * HOUR, undefined, "3p");
+          }
+          yield* pool.select(ids[1]!);
+          const plan = yield* pool.markExhausted(1_000_000 + HOUR, undefined, "gemini");
+          expect(plan).toMatchObject({ _tag: "Rotate", to: { email: "c@example.com" } });
+          yield* pool.ensureAvailable({ rotate: true, group: "gemini" });
+          expect(yield* inUse).toBe("c");
+        }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.effect("makes the promised switch when the spent group is not the turn model's", () =>
+      Effect.gen(function* () {
+        const { pool, inUse } = yield* accountsInUseFirst("a", "b");
+        // A Claude turn whose Gemini helper ran out.
+        yield* pool.markExhausted(1_000_000 + HOUR, undefined, "gemini");
+        expect((yield* pool.ensureAvailable({ rotate: true, group: "3p" })).swapped).toBe(true);
+        expect(yield* inUse).toBe("b");
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.effect("names the group and its earliest reset once every account has spent it", () =>
+      Effect.gen(function* () {
+        const { pool, spentGroups } = yield* accountsInUseFirst("a", "b");
+        yield* pool.markExhausted(1_000_000 + 5 * HOUR, undefined, "3p");
+        yield* pool.ensureAvailable({ rotate: true, group: "3p" });
+        expect(yield* pool.markExhausted(1_000_000 + 7 * HOUR, undefined, "3p")).toEqual({
+          _tag: "AllExhausted",
+          group: "3p",
+          earliestResetAt: 1_000_000 + 5 * HOUR,
+        });
+        expect(yield* spentGroups).toEqual([["3p"], ["3p"]]);
+        // Gemini is untouched, so no account counts as spent as a whole.
+        expect((yield* pool.list).map((account) => account.exhaustedUntil)).toEqual([null, null]);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.effect("marks the whole account when the group cannot be told", () =>
+      Effect.gen(function* () {
+        const { pool, spentGroups } = yield* accountsInUseFirst("a", "b");
+        yield* pool.markExhausted(1_000_000 + HOUR);
+        expect(yield* spentGroups).toEqual([["gemini", "3p"], []]);
+        expect((yield* pool.list)[0]?.exhaustedUntil).toBe(1_000_000 + HOUR);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.effect("reads the older per-account marks as both groups spent", () =>
+      Effect.gen(function* () {
+        const { pool, ids, fs, path, acp, spentGroups } = yield* accountsInUseFirst("a", "b");
+        const file = path.join(acp, "accounts", "state.json");
+        yield* fs.writeFileString(
+          file,
+          JSON.stringify({
+            version: 1,
+            order: ids,
+            currentId: ids[0],
+            exhaustedUntil: { [ids[1]!]: 1_000_000 + HOUR },
+          }),
+        );
+        expect(yield* spentGroups).toEqual([[], ["gemini", "3p"]]);
+        expect((yield* pool.list)[1]?.exhaustedUntil).toBe(1_000_000 + HOUR);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.effect("writes marks by group, and only wholly spent accounts for older builds", () =>
+      Effect.gen(function* () {
+        const { pool, ids, fs, path, acp } = yield* accountsInUseFirst("a", "b");
+        yield* pool.markExhausted(1_000_000 + 5 * HOUR, undefined, "3p");
+        yield* pool.select(ids[1]!);
+        yield* pool.markExhausted(1_000_000 + HOUR);
+        const saved = JSON.parse(
+          yield* fs.readFileString(path.join(acp, "accounts", "state.json")),
+        );
+        // An older build reads `version` 1 and `exhaustedUntil`, and ignores the rest.
+        expect(saved).toMatchObject({ version: 1, order: ids });
+        expect(saved.exhaustedUntil).toEqual({ [ids[1]!]: 1_000_000 + HOUR });
+        expect(saved.quotaExhaustedUntil).toEqual({
+          [ids[0]!]: { "3p": 1_000_000 + 5 * HOUR },
+          [ids[1]!]: { gemini: 1_000_000 + HOUR, "3p": 1_000_000 + HOUR },
+        });
+        const reopened = yield* makeAntigravityAccountPool(path.dirname(acp));
+        expect(
+          (yield* reopened.list).map((account) => account.exhaustedGroups.map((m) => m.group)),
+        ).toEqual([["3p"], ["gemini", "3p"]]);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    const window = (id: string, used: number): ServerProviderUsageLimits["windows"][number] => ({
+      id,
+      label: id,
+      kind: id.endsWith("weekly") ? "weekly" : "session",
+      usedPercent: used,
+    });
+    /** What `/usage` reports: both windows of both groups. */
+    const usage = (gemini: number, thirdParty: number, checkedAt = "2026-01-01T00:00:00.000Z") => ({
+      checkedAt,
+      windows: [
+        window("gemini-5h", gemini),
+        window("gemini-weekly", gemini),
+        window("3p-5h", thirdParty),
+        window("3p-weekly", thirdParty),
+      ],
+    });
+
+    it.effect("clears only the group a saved account's new reading shows to be back", () =>
+      Effect.gen(function* () {
+        const { pool, ids, spentGroups } = yield* accountsInUseFirst("a", "b");
+        yield* pool.markExhausted(1_000_000 + HOUR);
+        yield* pool.select(ids[1]!);
+        // No earlier reading: a complete one of a group is enough to speak for that group.
+        const lease = (yield* pool.beginProbe(ids[0]!))!;
+        yield* pool.finishProbe(lease, {
+          _tag: "Read",
+          token: lease.token,
+          limits: usage(20, 100),
+        });
+        expect(yield* spentGroups).toEqual([["3p"], []]);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.effect("clears a group of the account in use only on a reading taken after the mark", () =>
+      Effect.gen(function* () {
+        const { pool, spentGroups } = yield* accountsInUseFirst("a");
+        const before = usage(20, 100, "1970-01-01T00:10:00.000Z");
+        yield* TestClock.setTime(600_000);
+        yield* pool.observeUsage(Effect.succeed(before));
+        yield* TestClock.setTime(1_000_000);
+        yield* pool.markExhausted(1_000_000 + HOUR, undefined, "gemini");
+        // The reuse window hands the earlier reading back: it says nothing about the failure.
+        yield* pool.observeUsage(Effect.succeed(before));
+        expect(yield* spentGroups).toEqual([["gemini"]]);
+        yield* TestClock.setTime(2_000_000);
+        yield* pool.observeUsage(Effect.succeed(usage(20, 100, "1970-01-01T00:33:20.000Z")));
+        expect(yield* spentGroups).toEqual([[]]);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+  });
 });

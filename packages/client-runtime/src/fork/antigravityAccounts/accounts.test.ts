@@ -104,7 +104,7 @@ describe("Antigravity account rows", () => {
         id: "a",
         email: "a@example.com",
         current: true,
-        exhaustedUntil: null,
+        exhausted: [],
         usageLimits: null,
         plan: null,
         position: 1,
@@ -113,7 +113,8 @@ describe("Antigravity account rows", () => {
         id: "b",
         email: null,
         current: false,
-        exhaustedUntil: "2026-11-21T20:00:00.000Z",
+        // A server that tells no groups apart marks the account as a whole.
+        exhausted: [{ group: null, until: "2026-11-21T20:00:00.000Z" }],
         usageLimits: null,
         plan: null,
         position: 2,
@@ -169,4 +170,38 @@ describe("Antigravity account rows", () => {
     expect(antigravityAccountLowest(limits([]), now)).toBeNull();
     expect(antigravityAccountLowest(null, now)).toBeNull();
   });
+});
+
+it("lists an account's spent groups, and looks for what is left only in the others", () => {
+  const exhausted = [{ group: "3p" as const, until: "2026-12-08T00:00:00.000Z" }];
+  const [row] = antigravityAccountRows({
+    driver: antigravity,
+    auth: {
+      status: "authenticated",
+      accounts: [{ id: "a", current: true, exhaustedGroups: exhausted, exhaustedUntil: undefined }],
+    },
+  });
+  expect(row?.exhausted).toEqual(exhausted);
+  const limits = {
+    checkedAt: "2026-12-02T00:00:00.000Z",
+    windows: [
+      { id: "gemini-5h", label: "Gemini · 5-hour", kind: "session" as const, usedPercent: 20 },
+      {
+        id: "3p-weekly",
+        label: "Claude & GPT · Weekly",
+        kind: "weekly" as const,
+        usedPercent: 100,
+      },
+    ],
+  };
+  const now = Date.parse("2026-12-02T00:00:00.000Z");
+  expect(antigravityAccountLowest(limits, now)?.remaining).toBe(0);
+  expect(antigravityAccountLowest(limits, now, row?.exhausted)).toEqual({
+    remaining: 80,
+    readAgoMs: 0,
+    group: "gemini",
+  });
+  expect(
+    antigravityAccountLowest(limits, now, [{ group: null, until: exhausted[0]!.until }]),
+  ).toBeNull();
 });

@@ -2131,6 +2131,42 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       }),
   );
 
+  // fork: the account is chosen by the quota the session's model draws on.
+  it.effect.skipIf(windowsHost)(
+    "changes account for a new session only when the quota of its model is spent",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({
+          account: "signed-out",
+          pooledAccounts: ["a@example.com", "b@example.com"],
+          config: { accountRotation: true },
+        });
+        yield* h.refresh();
+        const pool = yield* makeAntigravityAccountPool(h.profileDirectory);
+        const [a, b] = yield* pool.list;
+        yield* pool.markExhausted(undefined, undefined, "3p");
+        const startFor = Effect.fn("AntigravityDriverTest.startFor")(function* (model: string) {
+          const workspace = yield* h.fs.makeTempDirectoryScoped({ prefix: "t3-ag-chat-" });
+          // agy is started before the model is set, so a model the fixture lacks still gets that far.
+          yield* h.instance.orchestrationAdapter
+            .openSession({
+              threadId: ThreadId.make(`thread-antigravity-quota-${model}`),
+              providerSessionId: ProviderSessionId.make(`provider-session-quota-${model}`),
+              modelSelection: { instanceId: h.instance.instanceId, model },
+              runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+                runtimeMode: "approval-required",
+                interactionMode: "default",
+                cwd: workspace,
+              }),
+            })
+            .pipe(Effect.scoped, Effect.ignore);
+          return yield* pool.currentId;
+        });
+        expect(yield* startFor("gemini-test-low")).toBe(b!.id);
+        expect(yield* startFor("claude-opus-test")).toBe(a!.id);
+      }),
+  );
+
   // fork: a session that names no tier says nothing, so the account keeps the one it was last seen with.
   it.effect.skipIf(windowsHost)(
     "keeps the tier of the account in use when a later session names none, and sends no request of its own",

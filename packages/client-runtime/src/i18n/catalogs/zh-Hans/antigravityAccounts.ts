@@ -1,13 +1,15 @@
 // fork: Settings → Antigravity → saved Google accounts, on web and mobile.
 export default {
   "Saved accounts": "已保存的账号",
-  "Add account saves another Google account without switching to it, and the account in use runs new turns. When its quota runs out, the next account in this list takes over; drag to change the order.":
-    "添加账号会再保存一个 Google 账号，但不会切换过去，新的回合仍使用正在使用的账号。它的额度用完时，按列表顺序换到下一个账号；拖动可以调整顺序。",
+  "Add account saves another Google account without switching to it, and the account in use runs new turns. Gemini and Claude & GPT have separate quotas: when one runs out, the next account in this list that still has it takes over. Drag to change the order.":
+    "添加账号会再保存一个 Google 账号，但不会切换过去，新的回合仍使用正在使用的账号。Gemini 与 Claude & GPT 的额度分开计算：其中一组用完时，按列表顺序换到下一个这一组还有额度的账号。拖动可以调整顺序。",
   "Add account": "添加账号",
   "Saved accounts, in the order they take over": "已保存的账号，按接替顺序排列",
   "Move {name} up": "上移 {name}",
   "Move {name} down": "下移 {name}",
   "Out of quota until {time}": "额度已用完，{time} 恢复",
+  "{group} out of quota until {time}": "{group} 额度已用完，{time} 恢复",
+  "{group} {remaining}% left": "{group} 剩余 {remaining}%",
   "Account {number}": "账号 {number}",
   "On {count} machines": "在 {count} 台机器上",
   "Use {account}? Running threads on this instance stop, and new turns use this account.":

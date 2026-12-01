@@ -1,3 +1,5 @@
+import type { AntigravityQuotaGroup } from "@t3tools/contracts";
+import { antigravityWindowQuotaGroup } from "@t3tools/shared/fork/antigravityQuotaGroups";
 import {
   displayLimitWindows,
   type LimitAccount,
@@ -23,8 +25,13 @@ export interface AccountUsageRow {
   readonly readAgoMs: number | null;
   /** The account has not been in use since it was saved, so there is nothing to show. */
   readonly unread: boolean;
-  /** Epoch milliseconds until which the account's quota is spent; null while it has quota. */
+  /** Epoch milliseconds until which the account as a whole is spent; null while any of it works. */
   readonly exhaustedUntil: number | null;
+  /** What is spent now, by quota group; one entry with no group where the server tells none apart. */
+  readonly exhausted: ReadonlyArray<{
+    readonly group: AntigravityQuotaGroup | null;
+    readonly until: number;
+  }>;
   /** Whether pace marks may be drawn for this row; false for an old remembered reading. */
   readonly paceMeaningful: boolean;
   /** One per column, in column order; null where the account reports no such window. */
@@ -48,6 +55,13 @@ export function paceIsMeaningful(account: LimitAccount, now: number): boolean {
 export function listsAccountUsage(pool: LimitPool): boolean {
   return pool.driver === "antigravity" && pool.accounts.length > 1;
 }
+
+const spentOf = (account: LimitAccount): AccountUsageRow["exhausted"] => {
+  if (account.exhaustedGroups !== undefined) return account.exhaustedGroups;
+  return account.exhaustedUntil === undefined
+    ? []
+    : [{ group: null, until: account.exhaustedUntil }];
+};
 
 /** The account in use first, then the rest by whose quota comes back soonest. */
 export function accountUsageRows(
@@ -78,6 +92,7 @@ export function accountUsageRows(
         account.exhaustedUntil !== undefined && account.exhaustedUntil > now
           ? account.exhaustedUntil
           : null,
+      exhausted: spentOf(account).filter((mark) => mark.until > now),
       paceMeaningful: paceIsMeaningful(account, now),
       cells: windows.map(
         (window) => window.members.find((member) => member.account.key === account.key) ?? null,
@@ -177,4 +192,16 @@ export function accountUsageGroups(
     groups.set(family, [...(groups.get(family) ?? []), { index, name }]);
   });
   return [...groups].map(([family, windows]) => ({ family, windows }));
+}
+
+/** Whether a family of a row's columns draws on a quota group the account has spent. */
+export function accountUsageFamilySpent(
+  row: Pick<AccountUsageRow, "exhausted">,
+  columns: ReadonlyArray<AccountUsageColumn>,
+  family: AccountUsageGroup,
+): boolean {
+  return family.windows.some(({ index }) => {
+    const group = antigravityWindowQuotaGroup(columns[index]?.id ?? "");
+    return row.exhausted.some((entry) => entry.group === group);
+  });
 }

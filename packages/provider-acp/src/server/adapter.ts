@@ -269,6 +269,8 @@ export interface AcpAdapterV2RuntimeInput {
   readonly httpMcpServers?: ReadonlyArray<EffectAcpSchema.McpServer>;
   readonly processEnvironment?: NodeJS.ProcessEnv;
   readonly resumeSessionId?: string;
+  /** fork: the model of the turn the agent is being started for, as the turn selected it. */
+  readonly modelId?: string;
   readonly interruptPromptOnCancel?: boolean;
   readonly sessionMeta?: NonNullable<AcpSessionRuntime.AcpSessionRuntimeOptions["sessionMeta"]>;
   readonly clientCapabilities: EffectAcpSchema.InitializeRequest["clientCapabilities"];
@@ -438,6 +440,8 @@ interface AcpPromptOutcomeFailure {
   readonly threadDisposition: "reusable" | "broken";
   /** The native session can carry on: the turn resends this prompt once before failing. */
   readonly resumeWith?: string;
+  /** fork: the model a usage limit names as spent, which need not be the one the turn selected. */
+  readonly quotaModelId?: string;
 }
 
 export interface AcpAdapterV2Flavor {
@@ -783,7 +787,12 @@ export interface AcpAdapterV2Flavor {
    */
   readonly recoverFromUsageLimit?: (
     failure: OrchestrationV2ProviderFailure,
-    turn: { readonly promptSentAt: number | null },
+    turn: {
+      readonly promptSentAt: number | null;
+      /** The model the turn selected, and the one the error names as spent, if it names one. */
+      readonly modelId: string;
+      readonly quotaModelId: string | undefined;
+    },
   ) => Effect.Effect<
     { readonly notice: string } | { readonly failure: OrchestrationV2ProviderFailure } | undefined
   >;
@@ -3383,6 +3392,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               ? {}
               : { processEnvironment: mcpContext.processEnvironment }),
             ...(resumeSessionId === undefined ? {} : { resumeSessionId }),
+            modelId: spawnModelId, // fork:
             interruptPromptOnCancel: flavor.interruptPromptOnCancel ?? false,
             clientCapabilities: {
               fs: {
@@ -3475,6 +3485,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         };
         let runtimeScope: Scope.Closeable | undefined;
         let runtime!: AcpSessionRuntime.AcpSessionRuntime["Service"];
+        let spawnModelId = input.modelSelection.model; // fork: the model the next agent start is for
         let runtimeMcpBridge: AcpMcpOverAcpBridge | undefined;
         yield* Effect.addFinalizer(() =>
           runtimeScope === undefined
@@ -10266,6 +10277,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   ) {
                     const recovery = yield* flavor.recoverFromUsageLimit(hiddenFailure.failure, {
                       promptSentAt: context.promptSentAt,
+                      modelId: context.input.modelSelection.model,
+                      quotaModelId: hiddenFailure.quotaModelId,
                     });
                     if (recovery !== undefined && "notice" in recovery) {
                       context.accountRetries += 1;
@@ -10591,6 +10604,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             useProviderThreadIdentity(turnInput.providerThread);
             // load/resume can invoke client methods; install the incoming policy before activation.
             latestRuntimePolicy = turnInput.runtimePolicy;
+            spawnModelId = turnInput.modelSelection.model; // fork:
             const requestedSessionId = yield* nativeThreadId(driver, turnInput.providerThread);
             const restartAfterInterrupt = yield* restartRuntimeAfterTeardownIfRequired(
               turnInput.threadId,
@@ -11297,6 +11311,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     const previousItemIdentityVersion = itemIdentityVersion;
                     itemIdentityVersion = 2;
                     prepareTerminalEnvironment(yield* readMcpContext(threadInput.threadId));
+                    spawnModelId = threadInput.modelSelection.model; // fork:
                     yield* startReplacementAcpRuntime(threadInput.threadId, (candidate) =>
                       commitReplacementSession(threadInput.threadId, candidate),
                     ).pipe(
@@ -11377,6 +11392,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   const sessionId = yield* nativeThreadId(driver, threadInput.providerThread);
                   const previousItemIdentityVersion = itemIdentityVersion;
                   useProviderThreadIdentity(threadInput.providerThread);
+                  spawnModelId = threadInput.modelSelection?.model ?? spawnModelId; // fork:
                   const restorePreviousItemIdentity = Effect.sync(() => {
                     itemIdentityVersion = previousItemIdentityVersion;
                   });

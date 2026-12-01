@@ -51,6 +51,7 @@ const account = (
   email: `${id}@example.com`,
   current: false,
   exhaustedUntil: null,
+  exhaustedGroups: [],
   usageLimits: null,
   probe: { lastAttemptAt: null, failures: 0, failure: null },
   plan: null,

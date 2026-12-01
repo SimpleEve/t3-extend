@@ -98,7 +98,9 @@ import {
 } from "../antigravityAccountPool.ts"; // fork:
 import { makeAntigravityAccountProber } from "../antigravityAccountRefresh.ts"; // fork:
 import { antigravityServerAccounts } from "../antigravityAccountRotation.ts"; // fork:
+import { antigravityModelQuotaGroup } from "@t3tools/shared/fork/antigravityQuotaGroups"; // fork:
 import { makeAntigravityUsageLimitRecovery } from "../antigravityAccountRotation.ts"; // fork:
+import { antigravitySelectedModel } from "../antigravityAccountRotation.ts"; // fork:
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import {
@@ -309,11 +311,14 @@ export const AntigravityDriver: ProviderDriver<
         Effect.map((catalog) => stampIdentity(ModelCatalog.applyModelCatalog(draft, catalog))),
       );
 
+    const defaultModel = currentCatalog.pipe(Effect.map((catalog) => catalog?.defaultChatModel));
     const prepareSpawn = Effect.fn("AntigravityDriver.prepareSpawn")(function* (
       cwd: string,
       baseEnv: NodeJS.ProcessEnv,
       // fork: a private home for an agy that must not touch the profile's own sign-in.
       privateHome?: string,
+      // fork: the model of the turn agy is started for; its quota decides whether to change account.
+      modelId?: string,
     ): Effect.fn.Return<
       {
         readonly executable: AntigravityInstallation.AntigravityExecutable;
@@ -342,8 +347,11 @@ export const AntigravityDriver: ProviderDriver<
       );
       // fork: with the old agy gone, the account that takes over is put in place before the new one starts.
       if (accountPool && privateHome === undefined) {
+        const group = antigravityModelQuotaGroup(
+          yield* antigravitySelectedModel(modelId, defaultModel),
+        );
         const { swapped } = yield* accountPool
-          .ensureAvailable({ rotate: settings.accountRotation })
+          .ensureAvailable({ rotate: settings.accountRotation, group })
           .pipe(
             Effect.catch((cause) =>
               Effect.logWarning("Could not prepare the Antigravity account.", { cause }).pipe(
@@ -428,12 +436,14 @@ export const AntigravityDriver: ProviderDriver<
     > {
       // `buildAntigravityAcpSpawnInput` sets `extendEnv: false`, so thread variables only reach the
       // agent's shell through `baseEnv`.
-      const { processEnvironment: threadEnvironment, ...runtimeInput } = input;
+      const { processEnvironment: threadEnvironment, modelId, ...runtimeInput } = input; // fork:
       const { executable, spawn } = yield* prepareSpawn(
         runtimeInput.cwd,
         threadEnvironment === undefined
           ? processEnvironment
           : { ...processEnvironment, ...threadEnvironment },
+        undefined, // fork:
+        modelId, // fork:
       );
       const runtime = yield* makeAntigravityAcpRuntime({
         ...runtimeInput,
@@ -929,7 +939,6 @@ export const AntigravityDriver: ProviderDriver<
           }),
       ),
     );
-    const defaultModel = currentCatalog.pipe(Effect.map((catalog) => catalog?.defaultChatModel));
     const orchestrationAdapter = yield* makeAntigravityAdapterV2({
       instanceId,
       selfInvocation,
@@ -944,7 +953,9 @@ export const AntigravityDriver: ProviderDriver<
       profileDirectory,
       // fork: only with the setting on, and only for an instance that has several accounts to use.
       ...(accountPool && settings.accountRotation
-        ? { recoverFromUsageLimit: makeAntigravityUsageLimitRecovery(accountPool) }
+        ? {
+            recoverFromUsageLimit: makeAntigravityUsageLimitRecovery(accountPool, { defaultModel }),
+          }
         : {}),
       onSessionStarted: (started, cwd, session) =>
         provider
@@ -970,10 +981,11 @@ export const AntigravityDriver: ProviderDriver<
       profileDirectory,
       defaultModel,
       withProcess: authFlow.withProcess,
-      makeRuntime: (cwd) =>
+      makeRuntime: (cwd, modelId) =>
         makeRuntime({
           cwd,
           mcpServers: [],
+          modelId, // fork:
         }),
     });
 

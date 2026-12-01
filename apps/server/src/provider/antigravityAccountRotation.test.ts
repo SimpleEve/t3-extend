@@ -7,7 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
-import type { ServerProviderAccount } from "@t3tools/contracts";
+import { ANTIGRAVITY_DEFAULT_MODEL, type ServerProviderAccount } from "@t3tools/contracts";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 
 import { makeAntigravityAccountPool } from "./antigravityAccountPool.ts";
@@ -119,6 +119,77 @@ describe("Antigravity usage-limit recovery", () => {
           null,
         ]);
       }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  const turn = (modelId: string, quotaModelId?: string) => ({
+    promptSentAt: null,
+    modelId,
+    ...(quotaModelId === undefined ? {} : { quotaModelId }),
+  });
+  const groupsOf = (pool: Parameters<typeof antigravityServerAccounts>[0]) =>
+    pool.list.pipe(
+      Effect.map((accounts) =>
+        accounts.map((account) => account.exhaustedGroups.map((mark) => mark.group)),
+      ),
+    );
+
+  it.effect.each([
+    // The model Google's error names decides, whatever the turn asked for.
+    { turnModel: "claude-opus-5-5", errorModel: "gemini-4-neon-high", spent: ["gemini"] },
+    // No model in the error, or one that names no family: the turn's model.
+    { turnModel: "claude-opus-5-5", errorModel: undefined, spent: ["3p"] },
+    { turnModel: "gpt-oss-120b-medium", errorModel: "chat_20706", spent: ["3p"] },
+    { turnModel: "gemini-4-carbon", errorModel: undefined, spent: ["gemini"] },
+    // The default selection is the instance's default model.
+    { turnModel: ANTIGRAVITY_DEFAULT_MODEL, errorModel: undefined, spent: ["gemini"] },
+    // Neither says: the whole account, as before.
+    { turnModel: "mystery-model", errorModel: undefined, spent: ["gemini", "3p"] },
+  ])(
+    "marks $spent spent for a $turnModel turn whose error names $errorModel",
+    ({ turnModel, errorModel, spent }) =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(1_000_000);
+        const { pool } = yield* fixture(["alice@example.com", "bob@example.com"]);
+        const recover = makeAntigravityUsageLimitRecovery(pool, {
+          defaultModel: Effect.succeed("gemini-3.8-flash"),
+        });
+        yield* recover(quota(1_000_000 + HOUR), turn(turnModel, errorModel));
+        expect(yield* groupsOf(pool)).toEqual([spent, []]);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("says which quota every saved account has used up", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(1_000_000);
+      const { pool, recover } = yield* fixture(["alice@example.com", "bob@example.com"]);
+      const first = yield* recover(quota(1_000_000 + 3 * HOUR), turn("claude-opus-5-5"));
+      expect(first && "notice" in first ? first.notice : "").toContain(
+        "a•••@example.com used its Antigravity Claude & GPT quota",
+      );
+      yield* pool.ensureAvailable({ rotate: true, group: "3p" });
+      const second = yield* recover(quota(1_000_000 + HOUR), turn("claude-opus-5-5"));
+      const failure = second && "failure" in second ? second.failure : undefined;
+      expect(failure?.message).toContain(
+        "Every saved Antigravity account has used its Claude & GPT quota.",
+      );
+      expect(failure?.resetAt).toBe(DateTime.formatIso(DateTime.makeUnsafe(1_000_000 + HOUR)));
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("lists a group's mark on its own, and the account as spent only when both are", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(1_000_000);
+      const { pool } = yield* fixture(["alice@example.com", "bob@example.com"]);
+      yield* pool.markExhausted(1_000_000 + 2 * HOUR, undefined, "3p");
+      const iso = (at: number) => DateTime.formatIso(DateTime.makeUnsafe(at));
+      const listed = () => antigravityServerAccounts(pool, { readUsageLimits: false });
+      const partial = (yield* listed())[0]!;
+      expect(partial.exhaustedGroups).toEqual([{ group: "3p", until: iso(1_000_000 + 2 * HOUR) }]);
+      // An older client reads this alone and takes it to mean the whole account.
+      expect(partial.exhaustedUntil).toBeUndefined();
+      yield* pool.markExhausted(1_000_000 + HOUR, undefined, "gemini");
+      expect((yield* listed())[0]?.exhaustedUntil).toBe(iso(1_000_000 + HOUR));
+    }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
   it.effect("leaves the plain failure alone when there is only one account", () =>

@@ -7,7 +7,8 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
-import type { LimitAccount, LimitPresentations } from "../usageLimits.ts";
+import type { LimitAccount, LimitAccountGroupMark, LimitPresentations } from "../usageLimits.ts";
+import { ANTIGRAVITY_QUOTA_GROUPS, antigravityWindowQuotaGroup } from "./antigravityQuotaGroups.ts";
 
 // fork: an Antigravity instance can keep several Google accounts. Only the one in use is read live;
 // the rest carry the last reading taken while they were in use. Everything that turns that into
@@ -28,6 +29,17 @@ const sameCredential = (left: Reading | undefined, right: Reading | undefined) =
   left?.credentialFingerprint === undefined ||
   right?.credentialFingerprint === undefined ||
   left.credentialFingerprint === right.credentialFingerprint;
+
+/** The spent groups a server lists for an account; undefined when it lists none. */
+const groupMarks = (
+  account: NonNullable<ServerProvider["auth"]["accounts"]>[number],
+): ReadonlyArray<LimitAccountGroupMark> | undefined => {
+  const marks = (account.exhaustedGroups ?? []).flatMap(({ group, until }) => {
+    const at = Date.parse(until);
+    return Number.isFinite(at) ? [{ group, until: at }] : [];
+  });
+  return marks.length > 0 ? marks : undefined;
+};
 
 const savedAccounts = (provider: ServerProvider) =>
   provider.driver === "antigravity" ? (provider.auth.accounts ?? []) : [];
@@ -156,6 +168,7 @@ export function mergeAntigravityAccounts(input: {
       snapshot: liveReading === undefined ? true : undefined,
       current: account.current,
       exhaustedUntil: Number.isFinite(exhaustedUntil) ? exhaustedUntil : undefined,
+      exhaustedGroups: groupMarks(account),
       refresh: account.refreshable
         ? { environmentId, instanceId: provider.instanceId, accountId: account.id }
         : undefined,
@@ -169,7 +182,40 @@ export function mergeAntigravityAccounts(input: {
 }
 
 /**
- * What `merge` keeps of an account seen twice: the later exhaustion mark, so another environment's
+ * The exhaustion of an account seen twice: the later mark of each group. A server that tells no
+ * groups apart marks the whole account, which stays so unless the other side names groups.
+ */
+function mergedMarks(
+  previous: LimitAccount,
+  next: LimitAccount,
+): Pick<LimitAccount, "exhaustedUntil" | "exhaustedGroups"> {
+  const sides = [previous, next];
+  if (sides.every((side) => side.exhaustedGroups === undefined)) {
+    const marks = sides.flatMap((side) => side.exhaustedUntil ?? []);
+    return {
+      exhaustedUntil: marks.length > 0 ? Math.max(...marks) : undefined,
+      exhaustedGroups: undefined,
+    };
+  }
+  const groups = ANTIGRAVITY_QUOTA_GROUPS.flatMap((group) => {
+    const marks = sides.flatMap((side) =>
+      side.exhaustedGroups === undefined
+        ? (side.exhaustedUntil ?? [])
+        : side.exhaustedGroups.filter((mark) => mark.group === group).map((mark) => mark.until),
+    );
+    return marks.length > 0 ? [{ group, until: Math.max(...marks) }] : [];
+  });
+  return {
+    exhaustedUntil:
+      groups.length === ANTIGRAVITY_QUOTA_GROUPS.length
+        ? Math.min(...groups.map((mark) => mark.until))
+        : undefined,
+    exhaustedGroups: groups,
+  };
+}
+
+/**
+ * What `merge` keeps of an account seen twice: the later exhaustion marks, so another environment's
  * fresher reading does not hide that the account is spent, and the current flag if either side has it.
  */
 export function mergedAntigravityFields(
@@ -178,15 +224,18 @@ export function mergedAntigravityFields(
   winner: LimitAccount,
 ): Pick<
   LimitAccount,
-  "snapshot" | "current" | "exhaustedUntil" | "refresh" | "probeFailure" | "tier"
+  | "snapshot"
+  | "current"
+  | "exhaustedUntil"
+  | "exhaustedGroups"
+  | "refresh"
+  | "probeFailure"
+  | "tier"
 > {
-  const marks = [previous.exhaustedUntil, next.exhaustedUntil].filter(
-    (mark): mark is number => mark !== undefined,
-  );
   return {
     snapshot: winner.snapshot,
     current: previous.current === true || next.current === true ? true : winner.current,
-    exhaustedUntil: marks.length > 0 ? Math.max(...marks) : undefined,
+    ...mergedMarks(previous, next),
     refresh: winner.refresh ?? previous.refresh ?? next.refresh,
     probeFailure: winner.probeFailure,
     tier: winner.tier ?? previous.tier ?? next.tier,
@@ -198,16 +247,30 @@ const resetMillis = (window: ServerProviderUsageWindow): number | null => {
   return Number.isFinite(at) ? at : null;
 };
 
-/** A spent window that lasts at least until the exhaustion mark accounts for that mark. */
-const explainsMark = (account: LimitAccount, exhaustedUntil: number) =>
-  account.limits.windows.some((window) => {
+/** A spent window that lasts at least until an exhaustion mark accounts for that mark. */
+const explainsMark = (windows: ReadonlyArray<ServerProviderUsageWindow>, until: number) =>
+  windows.some((window) => {
     const reset = resetMillis(window);
-    return window.usedPercent >= 100 && reset !== null && reset >= exhaustedUntil - 60_000;
+    return window.usedPercent >= 100 && reset !== null && reset >= until - 60_000;
   });
 
 /**
+ * The mark that covers a window and the windows that could account for it: those of its own quota
+ * group, or all of them where the server marks only the account as a whole.
+ */
+function markCovering(account: LimitAccount, window: ServerProviderUsageWindow) {
+  const { windows } = account.limits;
+  if (account.exhaustedGroups === undefined) return { until: account.exhaustedUntil, windows };
+  const group = antigravityWindowQuotaGroup(window.id);
+  return {
+    until: account.exhaustedGroups.find((mark) => mark.group === group)?.until,
+    windows: windows.filter((other) => antigravityWindowQuotaGroup(other.id) === group),
+  };
+}
+
+/**
  * What a window of an account stands for at `now`. Only a remembered reading is reinterpreted: a
- * spent account is empty until it is back, and a window whose reset has passed has refilled, with
+ * spent quota group is empty until it is back, and a window whose reset has passed has refilled, with
  * its next reset unknown until the account is used again. A live reading is the truth as it is.
  */
 export function antigravityWindowAt(
@@ -217,18 +280,14 @@ export function antigravityWindowAt(
 ): ServerProviderUsageWindow {
   if (!account.snapshot) return window;
   const reset = resetMillis(window);
-  const exhaustedUntil = account.exhaustedUntil;
-  // The mark does not say which quota ran out. A reading that shows it keeps its other windows;
-  // only one taken before the account ran out is read as spent across the board.
-  if (
-    exhaustedUntil !== undefined &&
-    exhaustedUntil > now &&
-    !explainsMark(account, exhaustedUntil)
-  ) {
+  const mark = markCovering(account, window);
+  // The mark does not say which window ran out. A reading that shows it keeps its other windows;
+  // only one taken before the quota ran out is read as spent across the board.
+  if (mark.until !== undefined && mark.until > now && !explainsMark(mark.windows, mark.until)) {
     return {
       ...window,
       usedPercent: 100,
-      resetsAt: DateTime.formatIso(DateTime.makeUnsafe(exhaustedUntil)),
+      resetsAt: DateTime.formatIso(DateTime.makeUnsafe(mark.until)),
       windowDurationMins: undefined,
     };
   }

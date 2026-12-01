@@ -18,6 +18,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
+import { antigravityQuotaGroupName } from "@t3tools/shared/fork/antigravityQuotaGroups";
 import { formatReadAgo } from "@t3tools/shared/usageLimitsCopy";
 import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
@@ -157,7 +158,7 @@ export function AntigravityAccounts({
       <View className="px-4 pb-1">
         <Text textRole="footnote" className="text-foreground-muted">
           {t(
-            "Add account saves another Google account without switching to it, and the account in use runs new turns. When its quota runs out, the next account in this list takes over; drag to change the order.",
+            "Add account saves another Google account without switching to it, and the account in use runs new turns. Gemini and Claude & GPT have separate quotas: when one runs out, the next account in this list that still has it takes over. Drag to change the order.",
           )}
         </Text>
       </View>
@@ -174,24 +175,38 @@ export function AntigravityAccounts({
           ...(row.current ? [] : [{ id: "use", title: t("Use") }]),
           { id: "remove", title: t("Remove"), attributes: { destructive: true } },
         ];
-        const found =
-          row.exhaustedUntil === null ? antigravityAccountLowest(row.usageLimits, now) : null;
-        // The account in use is read live; only a reading that has stopped refreshing is dated.
-        const left =
+        const found = antigravityAccountLowest(row.usageLimits, now, row.exhausted);
+        const remaining =
           found === null
             ? null
-            : row.current && found.readAgoMs < STALE_LIVE_READING_MS
+            : found.group === undefined
               ? t("{remaining}% left", { remaining: found.remaining })
-              : `${t("{remaining}% left", { remaining: found.remaining })} · ${formatReadAgo(found.readAgoMs, m)}`;
+              : t("{group} {remaining}% left", {
+                  group: antigravityQuotaGroupName(found.group),
+                  remaining: found.remaining,
+                });
+        // The account in use is read live; only a reading that has stopped refreshing is dated.
+        const left =
+          found === null || (row.current && found.readAgoMs < STALE_LIVE_READING_MS)
+            ? remaining
+            : `${remaining} · ${formatReadAgo(found.readAgoMs, m)}`;
         // The badge already says which account is in use, so its line carries only quota.
         const state =
-          row.exhaustedUntil !== null
-            ? t("Out of quota until {time}", {
-                time: formatAntigravityReset(row.exhaustedUntil, locale),
-              })
-            : row.current
+          row.exhausted.length === 0
+            ? row.current
               ? null
-              : t("Saved");
+              : t("Saved")
+            : row.exhausted
+                .map(({ group, until }) => {
+                  const time = formatAntigravityReset(until, locale);
+                  return group === null
+                    ? t("Out of quota until {time}", { time })
+                    : t("{group} out of quota until {time}", {
+                        group: antigravityQuotaGroupName(group),
+                        time,
+                      });
+                })
+                .join(" · ");
         const status = [state, left].filter(Boolean).join(" · ");
         return (
           <AccountRowFrame

@@ -1,4 +1,5 @@
 import {
+  type AntigravityQuotaGroup, // fork:
   type EnvironmentId,
   type ModelSelection,
   type ServerSettings,
@@ -309,6 +310,12 @@ function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnaps
   return endpoint && !local ? endpoint : `${environmentId}:${source.id}`;
 }
 
+/** fork: a spent quota group of an Antigravity account, and when it is back in epoch milliseconds. */
+export interface LimitAccountGroupMark {
+  readonly group: AntigravityQuotaGroup;
+  readonly until: number;
+}
+
 export interface LimitAccount {
   readonly key: string;
   readonly driver: ServerProvider["driver"];
@@ -328,8 +335,13 @@ export interface LimitAccount {
   readonly limits: ServerProviderUsageLimits;
   /** fork: a remembered reading of an account that is not in use now; `limits.checkedAt` is its age. */
   readonly snapshot?: boolean | undefined;
-  /** fork: epoch milliseconds until which the account's quota is spent. */
+  /**
+   * fork: epoch milliseconds until which the account's quota is spent, as a whole. From a server that
+   * knows quota groups, only while every group is.
+   */
   readonly exhaustedUntil?: number | undefined;
+  /** fork: the spent quota groups; absent when there is none or the server does not tell them apart. */
+  readonly exhaustedGroups?: ReadonlyArray<LimitAccountGroupMark> | undefined;
   /** fork: the account an Antigravity instance runs on now. */
   readonly current?: boolean | undefined;
   /** fork: the subscription tier Google reports for an Antigravity account, such as "Pro". */

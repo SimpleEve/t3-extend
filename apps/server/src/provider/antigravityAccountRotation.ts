@@ -3,7 +3,12 @@ import type {
   ServerProviderAccount,
   ServerProviderUsageLimits,
 } from "@t3tools/contracts";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
+import {
+  antigravityModelQuotaGroup,
+  antigravityQuotaGroupName,
+} from "@t3tools/shared/fork/antigravityQuotaGroups";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -31,6 +36,8 @@ function resetLabel(epochMillis: number): string {
     timeZoneName: "short",
   }).format(epochMillis);
 }
+
+const isoOf = (epochMillis: number) => DateTime.formatIso(DateTime.makeUnsafe(epochMillis));
 
 /**
  * The accounts as a provider snapshot lists them; an instance with none lists nothing. Without
@@ -64,9 +71,15 @@ export const antigravityServerAccounts = Effect.fn("AntigravityAccount.serverAcc
       id: account.id,
       ...(account.email === null ? {} : { email: account.email }),
       current: account.current,
-      ...(account.exhaustedUntil === null
+      ...(account.exhaustedUntil === null ? {} : { exhaustedUntil: isoOf(account.exhaustedUntil) }),
+      ...(account.exhaustedGroups.length === 0
         ? {}
-        : { exhaustedUntil: DateTime.formatIso(DateTime.makeUnsafe(account.exhaustedUntil)) }),
+        : {
+            exhaustedGroups: account.exhaustedGroups.map(({ group, until }) => ({
+              group,
+              until: isoOf(until),
+            })),
+          }),
       ...(plan === undefined ? {} : { plan }),
       // Every account can be read on request: the others with a lent token, the one in use live.
       ...(options.readUsageLimits ? { refreshable: true } : {}),
@@ -107,19 +120,44 @@ export const withoutLiveReadingCopy = (
   });
 };
 
+/** The model a turn asked for; the default selection stands for the instance's default model. */
+export const antigravitySelectedModel = (
+  modelId: string | undefined,
+  defaultModel: Effect.Effect<string | undefined>,
+) => (modelId === ANTIGRAVITY_DEFAULT_MODEL ? defaultModel : Effect.succeed(modelId));
+
 /**
- * Called when a turn ends on a usage limit. Records the spent account, then either names the account
- * that takes over (the agent restarts on it and the turn goes on), or says every account is spent.
+ * Called when a turn ends on a usage limit. Records the quota the account has spent, then either
+ * names the account that takes over (the agent restarts on it and the turn goes on), or says every
+ * account has spent it. Which quota: that of the model Google's error names, else of the model the
+ * turn asked for; when neither says, the whole account counts as spent.
  */
 export const makeAntigravityUsageLimitRecovery =
-  (pool: Pick<AntigravityAccountPool, "markExhausted" | "list">) =>
-  (failure: OrchestrationV2ProviderFailure, turn?: { readonly promptSentAt: number | null }) =>
+  (
+    pool: Pick<AntigravityAccountPool, "markExhausted" | "list">,
+    options?: { readonly defaultModel?: Effect.Effect<string | undefined> },
+  ) =>
+  (
+    failure: OrchestrationV2ProviderFailure,
+    turn?: {
+      readonly promptSentAt: number | null;
+      readonly modelId?: string | undefined;
+      readonly quotaModelId?: string | undefined;
+    },
+  ) =>
     Effect.gen(function* () {
       const parsed = failure.resetAt ? Date.parse(failure.resetAt) : Number.NaN;
+      const group =
+        antigravityModelQuotaGroup(turn?.quotaModelId) ??
+        antigravityModelQuotaGroup(
+          yield* antigravitySelectedModel(turn?.modelId, options?.defaultModel ?? Effect.undefined),
+        );
       const plan = yield* pool.markExhausted(
         Number.isFinite(parsed) ? parsed : undefined,
         turn?.promptSentAt ?? undefined,
+        group,
       );
+      const quota = group === undefined ? "" : `${antigravityQuotaGroupName(group)} `;
       if (plan._tag === "Moved") {
         return {
           notice: `This Antigravity instance had already switched to ${maskAntigravityEmail(plan.to.email)} after a usage limit. Continued this turn on it.`,
@@ -127,7 +165,7 @@ export const makeAntigravityUsageLimitRecovery =
       }
       if (plan._tag === "Rotate") {
         return {
-          notice: `${maskAntigravityEmail(plan.from.email)} used its Antigravity quota (resets ${resetLabel(plan.from.resetAt)}). Switched to ${maskAntigravityEmail(plan.to.email)} and continued this turn.`,
+          notice: `${maskAntigravityEmail(plan.from.email)} used its Antigravity ${quota}quota (resets ${resetLabel(plan.from.resetAt)}). Switched to ${maskAntigravityEmail(plan.to.email)} and continued this turn.`,
         };
       }
       // With one account there is nobody to switch to, so the plain usage-limit failure stands.
@@ -135,10 +173,10 @@ export const makeAntigravityUsageLimitRecovery =
         return {
           failure: makeProviderFailure({
             class: "usage_limit",
-            message: `Every saved Antigravity account has used its quota. The first one resets ${resetLabel(plan.earliestResetAt)}.`,
+            message: `Every saved Antigravity account has used its ${quota}quota. The first one resets ${resetLabel(plan.earliestResetAt)}.`,
             code: failure.code,
             retryable: true,
-            resetAt: DateTime.formatIso(DateTime.makeUnsafe(plan.earliestResetAt)),
+            resetAt: isoOf(plan.earliestResetAt),
           }),
         };
       }

@@ -80,12 +80,19 @@ included, so it no longer shows up in Usage or in this list. **Sign out** remove
 account. Accounts only join through Google's own sign-in; T3 does not
 import them from anywhere else. The tokens stay in the instance's profile.
 
+Antigravity counts two quotas separately on every account, each with its own 5-hour and weekly
+limit: **Gemini** models, and **Claude & GPT** models. An account that has used up one of them
+still works for the other.
+
 Turn on **Switch accounts when quota runs out** to let T3 move on by itself. When a turn hits its
-usage limit, T3 marks that account as out of quota until its reset time, starts the agent on the
-next saved account that still has quota, and sends the same message again in the same thread. The
+usage limit, T3 marks that quota of the account as used up until its reset time, starts the agent on
+the next saved account that still has it, and sends the same message again in the same thread. The
 thread shows a "Provider recovered" notice naming both accounts, with part of each email hidden.
-If every saved account is out of quota the turn fails once and says when the first one resets, and
-a single turn switches at most eight times. With the setting off, nothing changes. Switching works from the error the turn reports, not from a quota reading, so it needs no quota reading and works with **Read quota from Google** off too, taking the saved accounts in the order they are listed. Drag an account by its handle, or use the up and down buttons, to change that order; the account after the one in use takes over first, and the last one hands over to the first. Changing the order does not stop anything.
+Before an agent starts, T3 also moves off an account only if the quota of the model you chose is
+used up there. If every saved account has used that quota the turn fails once, says which quota it
+is and when the first account gets it back, and a single turn switches at most eight times. When
+neither the error nor the model says which quota ran out, T3 treats both as used up. The account
+list and **Usage > Limits** show each used-up quota with the time it returns. With the setting off, nothing changes. Switching works from the error the turn reports, not from a quota reading, so it needs no quota reading and works with **Read quota from Google** off too, taking the saved accounts in the order they are listed. Drag an account by its handle, or use the up and down buttons, to change that order; the account after the one in use takes over first, and the last one hands over to the first. Changing the order does not stop anything.
 
 With [Read quota from Google](#antigravity-quota-is-not-read-by-default) on, **Usage > Limits**
 shows the account in use live and every other saved account as its last
@@ -107,8 +114,11 @@ next to **All accounts**: one after another, and an account that was read or tri
 minutes is left alone. Nothing reads them on a timer, so an account you have not refreshed shows its
 last reading with how old it is. Leaving the page while it runs stops the reads of the other
 accounts without counting as a failure. If a read fails the old reading stays and the row says why.
-Google can reset quota early. T3 lifts an out-of-quota mark early only when a new reading shows every
-window the account had, all with quota.
+Google can reset quota early. T3 lifts an out-of-quota mark early only when a new reading shows
+every window of that quota the account had, all with something left; it then lifts the mark of that
+quota alone. After an update from a version that did not tell the two quotas apart, an account that
+was already marked counts as out of both until the time passes or such a reading, for example after
+you press the refresh button next to **All accounts**.
 
 Rotating between accounts to get more quota may break Google's terms. That is your decision and
 your risk. Accounts on one machine still share its network address; see
