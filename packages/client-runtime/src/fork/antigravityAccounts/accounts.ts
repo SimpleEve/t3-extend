@@ -17,12 +17,16 @@ export interface AntigravityAccountRow {
   readonly position: number;
 }
 
-/** The account in use first. Nothing for other providers, nor before an instance has a saved account. */
+/**
+ * The saved accounts in the order they take over in, which the account list shows and lets the user
+ * change. The account in use is marked, not moved. Nothing for other providers, nor before an
+ * instance has a saved account.
+ */
 export function antigravityAccountRows(
   provider: Pick<ServerProvider, "driver" | "auth">,
 ): ReadonlyArray<AntigravityAccountRow> {
   if (provider.driver !== "antigravity") return [];
-  const rows = (provider.auth.accounts ?? []).map((account, index) => ({
+  return (provider.auth.accounts ?? []).map((account, index) => ({
     id: account.id,
     email: account.email ?? null,
     current: account.current,
@@ -31,8 +35,48 @@ export function antigravityAccountRows(
     plan: account.plan ?? null,
     position: index + 1,
   }));
-  // The account in use comes first; `position` keeps the order the accounts take over in.
-  return [...rows.filter((row) => row.current), ...rows.filter((row) => !row.current)];
+}
+
+/** The ids with `id` moved `steps` places, held inside the list; the same array when nothing moves. */
+export function moveAntigravityAccount(
+  ids: ReadonlyArray<string>,
+  id: string,
+  steps: number,
+): ReadonlyArray<string> {
+  const from = ids.indexOf(id);
+  const to = Math.max(0, Math.min(ids.length - 1, from + steps));
+  if (from === -1 || from === to) return ids;
+  const next = [...ids];
+  next.splice(from, 1);
+  next.splice(to, 0, id);
+  return next;
+}
+
+/** An order the user just arranged, and the published order it was made from. */
+export interface AntigravityArrangement {
+  readonly from: ReadonlyArray<string>;
+  readonly ids: ReadonlyArray<string>;
+}
+
+/**
+ * `arranged` while the server still publishes the order it was made from, else null. The caller
+ * must keep the null: an arrangement held on to would come back when that order did.
+ */
+export function pendingAntigravityArrangement(
+  rows: ReadonlyArray<{ readonly id: string }>,
+  arranged: AntigravityArrangement | null,
+): AntigravityArrangement | null {
+  return arranged?.from.join() === rows.map((row) => row.id).join() ? arranged : null;
+}
+
+/** `rows` shown as the user just arranged them, until the server publishes a different order. */
+export function antigravityRowsInOrder<Row extends { readonly id: string }>(
+  rows: ReadonlyArray<Row>,
+  arranged: AntigravityArrangement | null,
+): ReadonlyArray<Row> {
+  if (arranged === null || pendingAntigravityArrangement(rows, arranged) === null) return rows;
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return arranged.ids.flatMap((id) => byId.get(id) ?? []);
 }
 
 /**

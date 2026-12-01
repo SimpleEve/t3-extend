@@ -4,8 +4,11 @@ import { ProviderDriverKind } from "@t3tools/contracts";
 import {
   antigravityAccountLowest,
   antigravityAccountRows,
+  antigravityRowsInOrder,
   formatAntigravityReset,
   maskAntigravityAccountEmail,
+  moveAntigravityAccount,
+  pendingAntigravityArrangement,
 } from "./accounts.ts";
 
 const antigravity = ProviderDriverKind.make("antigravity");
@@ -14,7 +17,7 @@ const accounts = [
   { id: "b", current: false, exhaustedUntil: "2026-11-21T20:00:00.000Z" },
 ];
 
-it("lists the account in use first and keeps each one's takeover position", () => {
+it("lists the accounts in the order they take over in, the one in use marked where it is", () => {
   const rows = antigravityAccountRows({
     driver: antigravity,
     auth: {
@@ -26,11 +29,49 @@ it("lists the account in use first and keeps each one's takeover position", () =
       ],
     },
   });
-  expect(rows.map((row) => [row.id, row.position])).toEqual([
-    ["b", 2],
-    ["a", 1],
-    ["c", 3],
+  expect(rows.map((row) => [row.id, row.position, row.current])).toEqual([
+    ["a", 1, false],
+    ["b", 2, true],
+    ["c", 3, false],
   ]);
+});
+
+it("moves an account within the list and nowhere past its ends", () => {
+  expect(moveAntigravityAccount(["a", "b", "c"], "a", 2)).toEqual(["b", "c", "a"]);
+  expect(moveAntigravityAccount(["a", "b", "c"], "c", -1)).toEqual(["a", "c", "b"]);
+  const ids = ["a", "b", "c"];
+  expect(moveAntigravityAccount(ids, "a", -1)).toBe(ids);
+  expect(moveAntigravityAccount(ids, "c", 5)).toBe(ids);
+  expect(moveAntigravityAccount(ids, "x", 1)).toBe(ids);
+});
+
+it("shows the arrangement only while the published order is the one it was made from", () => {
+  const rows = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  const arranged = { from: ["a", "b", "c"], ids: ["c", "a", "b"] };
+  expect(antigravityRowsInOrder(rows, arranged).map((row) => row.id)).toEqual(["c", "a", "b"]);
+  expect(antigravityRowsInOrder(rows, null)).toBe(rows);
+  // The server published another order: its answer wins.
+  const published = [{ id: "c" }, { id: "a" }, { id: "b" }];
+  expect(antigravityRowsInOrder(published, arranged)).toBe(published);
+});
+
+it("drops the arrangement once the server moves on, so the old order shows when it returns", () => {
+  const order = (...ids: string[]) => ids.map((id) => ({ id }));
+  let arranged: Parameters<typeof pendingAntigravityArrangement>[1] = {
+    from: ["a", "b", "c"],
+    ids: ["b", "a", "c"],
+  };
+  // What a screen does with each published order: keep what is still waiting, then show it.
+  const publish = (...ids: string[]) => {
+    const rows = order(...ids);
+    arranged = pendingAntigravityArrangement(rows, arranged);
+    return antigravityRowsInOrder(rows, arranged).map((row) => row.id);
+  };
+  // Not answered yet, then answered, then put back by another device.
+  expect(publish("a", "b", "c")).toEqual(["b", "a", "c"]);
+  expect(publish("b", "a", "c")).toEqual(["b", "a", "c"]);
+  expect(arranged).toBeNull();
+  expect(publish("a", "b", "c")).toEqual(["a", "b", "c"]);
 });
 
 describe("Antigravity account rows", () => {

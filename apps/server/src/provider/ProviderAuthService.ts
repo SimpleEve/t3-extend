@@ -59,6 +59,10 @@ export class ProviderAuthService extends Context.Service<
       input: ProviderAuthTarget & { readonly methodId: string },
     ) => Effect.Effect<ProviderAuthState, ProviderSetupError>;
     // fork:
+    readonly reorderMethods: (
+      input: ProviderAuthTarget & { readonly methodIds: ReadonlyArray<string> },
+    ) => Effect.Effect<void, ProviderSetupError>;
+    // fork:
     readonly refreshAccounts: (
       input: ProviderAuthTarget & { readonly methodId?: string },
     ) => Effect.Effect<void, ProviderSetupError>;
@@ -309,6 +313,17 @@ export const makeProviderAuthService = Effect.gen(function* () {
           );
         }),
       );
+    }),
+    // fork: the order changes no credential either; it only decides which saved account is next.
+    reorderMethods: Effect.fn("ProviderAuthService.reorderMethods")(function* (input) {
+      const auth = yield* getController(input.instanceId, "reorderMethods");
+      if (!auth.reorderMethods)
+        return yield* new ProviderSetupError({
+          instanceId: input.instanceId,
+          operation: "reorderMethods",
+          detail: "This provider does not keep several saved sign-ins.",
+        });
+      return yield* auth.reorderMethods(input.methodIds);
     }),
     // fork: reading another account changes no credential of the one in use, so it does not wait for
     // sign-ins and does not stop sessions.

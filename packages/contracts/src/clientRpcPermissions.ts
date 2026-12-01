@@ -24,6 +24,7 @@ import { WS_METHODS } from "./rpc.ts";
 export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
   [WS_METHODS.providerAuthSelectMethod]: AuthProvidersManageScope, // fork:
+  [WS_METHODS.providerAuthReorderMethods]: AuthProvidersManageScope, // fork:
   [WS_METHODS.providerAuthRefreshAccounts]: AuthProvidersManageScope, // fork:
   // An MCP sign-in stores a credential for the agent, as an account sign-in does.
   [WS_METHODS.providerMcpSignInStart]: AuthProvidersManageScope,

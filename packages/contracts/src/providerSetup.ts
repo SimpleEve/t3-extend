@@ -110,6 +110,13 @@ export const ProviderAuthSelectMethodInput = Schema.Struct({
   methodId: SetupOperationId,
 });
 
+// fork: the saved accounts of an instance in the order they hand over to each other; every account once.
+export const ProviderAuthReorderMethodsInput = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  methodIds: Schema.Array(SetupOperationId).check(Schema.isMaxLength(32)),
+});
+export type ProviderAuthReorderMethodsInput = typeof ProviderAuthReorderMethodsInput.Type;
+
 // fork: reads the quota of one saved account, or of every account that is not in use when none is named.
 export const ProviderAuthRefreshAccountsInput = Schema.Struct({
   instanceId: ProviderInstanceId,

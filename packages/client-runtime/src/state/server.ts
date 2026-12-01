@@ -1633,6 +1633,11 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:provider:auth-select-method",
       tag: WS_METHODS.providerAuthSelectMethod,
     }),
+    // fork: the order saved Antigravity accounts hand over to each other in.
+    reorderProviderAuthMethods: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:provider:auth-reorder-methods",
+      tag: WS_METHODS.providerAuthReorderMethods,
+    }),
     // fork: reads the quota of Antigravity accounts that are not in use.
     refreshProviderAuthAccounts,
     permittedRefreshEnvironmentsAtom: permittedRefreshEnvironments,
