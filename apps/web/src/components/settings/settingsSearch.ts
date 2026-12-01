@@ -101,6 +101,8 @@ export interface SettingsSearchAvailability {
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
   readonly hasSecretProvidersEnvironment?: boolean;
+  /** The desktop pet is on, which brings its settings page. */
+  readonly petOn?: boolean; // fork: desktop pet
 }
 
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
@@ -195,24 +197,23 @@ const SETTINGS_NAV_GROUPS_WITHOUT_SECRETS = ALL_SETTINGS_NAV_GROUPS.map((group) 
   paths: group.paths.filter((path) => path !== "/settings/secrets"),
 }));
 
-// fork: the desktop pet page is only in the desktop app's sidebar.
+// fork: the desktop pet page is in the sidebar only while the pet is on, so only in the desktop app.
 const withoutPetPage = (groups: typeof ALL_SETTINGS_NAV_GROUPS) =>
   groups.map((group) => ({
     ...group,
     paths: group.paths.filter((path) => path !== "/settings/pet"),
   }));
-const ALL_GROUPS_FOR_THIS_CLIENT = isElectron
-  ? ALL_SETTINGS_NAV_GROUPS
-  : withoutPetPage(ALL_SETTINGS_NAV_GROUPS); // fork:
-const WITHOUT_SECRETS_FOR_THIS_CLIENT = isElectron // fork:
-  ? SETTINGS_NAV_GROUPS_WITHOUT_SECRETS // fork:
-  : withoutPetPage(SETTINGS_NAV_GROUPS_WITHOUT_SECRETS); // fork:
+
+// fork: the pet's settings page and the shortcuts of its commands, found only while it is on.
+const isPetSearchItem = (item: SettingsSearchItem) =>
+  item.to === "/settings/pet" || item.id.startsWith("keybinding-pet.");
 
 /** Sidebar groups; Secrets shows only when some environment's server enables secret providers. */
-export function settingsNavGroups(hasSecretProvidersEnvironment: boolean) {
-  return hasSecretProvidersEnvironment
-    ? ALL_GROUPS_FOR_THIS_CLIENT // fork: desktop pet
-    : WITHOUT_SECRETS_FOR_THIS_CLIENT; // fork: desktop pet
+export function settingsNavGroups(hasSecretProvidersEnvironment: boolean, petOn = false) {
+  const groups = hasSecretProvidersEnvironment
+    ? ALL_SETTINGS_NAV_GROUPS
+    : SETTINGS_NAV_GROUPS_WITHOUT_SECRETS;
+  return petOn ? groups : withoutPetPage(groups); // fork: desktop pet
 }
 
 export function keybindingSearchAnchorId<Command extends KeybindingCommand>(command: Command) {
@@ -278,7 +279,7 @@ const SOURCE_CONTROL_HOST_TERMS = sourceControlClients.definitions
   .flatMap((definition) => [definition.label, ...(definition.searchKeywords ?? [])])
   .join(" ");
 
-// fork: desktop pet. One entry per setting on the Desktop pet page; the page is desktop only.
+// fork: desktop pet. One entry per setting on the Desktop pet page, found only while the pet is on.
 const PET_SEARCH_ITEMS = [
   {
     id: "desktop-pet",
@@ -703,6 +704,17 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/labs",
     scope: "environment",
     searchTerms: [msg("beta tab autocomplete predict next message claude codex ghost text")],
+  },
+  {
+    // fork: desktop pet
+    id: "desktop-pet-beta",
+    title: msg("Desktop pet"),
+    to: "/settings/labs",
+    desktopOnly: true,
+    searchTerms: [
+      "beta desktop pet companion mascot lion asou orb mini status tray",
+      "桌宠 宠物 吉祥物 阿守 狮子 迷你 托盘 开关",
+    ],
   },
   {
     id: "simlock-hosts",
@@ -1832,7 +1844,8 @@ export function filterAvailableSettingsSearchItems(
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
-      (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true),
+      (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true) &&
+      (availability.petOn === true || !isPetSearchItem(item)), // fork: desktop pet
   );
 }
 

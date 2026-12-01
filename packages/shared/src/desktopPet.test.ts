@@ -20,7 +20,6 @@ describe("normalizePetSettings", () => {
       sound: false,
       hideOnFullscreen: true,
       openAppOnClick: true,
-      introDismissed: false,
       projectFilter: [],
     });
   });
@@ -40,7 +39,6 @@ describe("normalizePetSettings", () => {
         wander: true,
         hideOnFullscreen: false,
         sound: true,
-        introDismissed: true,
         projectFilter: ["a:b", "a:b", "c:d"],
       }),
     ).toEqual({
@@ -52,7 +50,6 @@ describe("normalizePetSettings", () => {
       hideOnFullscreen: false,
       openAppOnClick: true,
       sound: true,
-      introDismissed: true,
       projectFilter: ["a:b", "c:d"],
     });
     expect(

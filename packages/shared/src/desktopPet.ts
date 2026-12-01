@@ -22,7 +22,7 @@ export function clampPetScale(value: number): number {
 export const BUILTIN_PET_ID = "asou";
 
 export interface PetSettings {
-  /** Off until the user turns it on. */
+  /** A beta: off until the user turns it on in Settings → Labs. */
   readonly enabled: boolean;
   readonly petId: string;
   /** The form last shown, so the pet comes back the way it left. */
@@ -36,8 +36,6 @@ export interface PetSettings {
   readonly sound: boolean;
   /** `${environmentId}:${projectId}` keys the pet watches; empty means every project. */
   readonly projectFilter: readonly string[];
-  /** The one-time intro card has been dismissed. */
-  readonly introDismissed: boolean;
 }
 
 export const DEFAULT_PET_SETTINGS: PetSettings = {
@@ -50,7 +48,6 @@ export const DEFAULT_PET_SETTINGS: PetSettings = {
   openAppOnClick: true,
   sound: false,
   projectFilter: [],
-  introDismissed: false,
 };
 
 const MAX_PROJECT_FILTER = 500;
@@ -92,7 +89,6 @@ export function normalizePetSettings(raw: unknown): PetSettings {
     openAppOnClick: bool("openAppOnClick", DEFAULT_PET_SETTINGS.openAppOnClick),
     sound: bool("sound", DEFAULT_PET_SETTINGS.sound),
     projectFilter,
-    introDismissed: bool("introDismissed", DEFAULT_PET_SETTINGS.introDismissed),
   };
 }
 

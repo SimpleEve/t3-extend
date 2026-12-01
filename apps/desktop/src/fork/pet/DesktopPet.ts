@@ -68,8 +68,10 @@ export class DesktopPet extends Context.Service<
     readonly start: Effect.Effect<void, never, Scope.Scope>;
     readonly getSettings: Effect.Effect<PetSettings>;
     readonly updateSettings: (patch: Partial<PetSettings>) => Effect.Effect<PetSettings>;
-    /** A form change from a menu, tray or command; the pet turns on first if it was off. */
+    /** A form change from a menu, tray or command; ignored while the pet is off. */
     readonly dispatch: (event: PetModeEvent) => Effect.Effect<void>;
+    /** Calls `listener` whenever the pet is turned on or off, including when saved settings load. */
+    readonly onEnabledChange: (listener: () => void) => void;
   }
 >()("@t3tools/desktop/fork/pet/DesktopPet") {}
 
@@ -159,6 +161,10 @@ export const make = Effect.gen(function* () {
   const store = new PetPackStore(builtinRoot, petsRoot);
 
   let settings: PetSettings = DEFAULT_PET_SETTINGS;
+  const enabledListeners = new Set<() => void>();
+  const notifyEnabled = () => {
+    for (const listener of enabledListeners) listener();
+  };
   let placements: PetPlacements = EMPTY_PET_PLACEMENTS;
   let currentPack: PetPackPayload | null = null;
   let packList: readonly PetPackInfo[] = [];
@@ -208,6 +214,7 @@ export const make = Effect.gen(function* () {
     const parsed = parseSavedState(raw);
     settings = normalizePetSettings(parsed.settings);
     placements = normalizePetPlacements(parsed.placements);
+    if (settings.enabled) notifyEnabled();
   });
 
   const loadPack = async (petId: string): Promise<PetPackPayload | null> =>
@@ -319,6 +326,7 @@ export const make = Effect.gen(function* () {
     controller?.broadcast({ type: "env", env: currentEnv() });
     notifyMain(Channels.PET_SETTINGS_CHANGED_CHANNEL, settings);
     syncTray();
+    if (previous.enabled !== settings.enabled) notifyEnabled();
     return settings;
   };
 
@@ -326,10 +334,8 @@ export const make = Effect.gen(function* () {
     applySettings(normalizePetSettings({ ...settings, ...patch }));
 
   const dispatch = async (event: PetModeEvent) => {
-    // Showing the pet from a menu or tray while it is off means turning it on.
-    if (!settings.enabled && event.type !== "hide" && event.type !== "suppress") {
-      await applySettings(normalizePetSettings({ ...settings, enabled: true }));
-    }
+    // A beta: only its switch in Settings → Labs turns it on, never a menu or shortcut.
+    if (!settings.enabled) return;
     controller?.dispatch(event);
   };
 
@@ -800,6 +806,9 @@ export const make = Effect.gen(function* () {
     dispatch: Effect.fn("desktop.pet.dispatch")(function* (event) {
       yield* Effect.promise(() => dispatch(event));
     }),
+    onEnabledChange: (listener) => {
+      enabledListeners.add(listener);
+    },
   });
 });
 

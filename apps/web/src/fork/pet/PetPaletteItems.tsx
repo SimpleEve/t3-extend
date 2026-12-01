@@ -1,14 +1,17 @@
-// fork: command palette entries for the desktop pet. They are listed only in the desktop app.
+// fork: command palette entries for the desktop pet: only in the desktop app, and only while the
+// pet is on (a beta turned on in Settings → Labs).
 import { PawPrintIcon } from "lucide-react";
 
 import { ITEM_ICON_CLASS, type CommandPaletteActionItem } from "~/components/CommandPalette.logic";
 import { useT } from "~/hooks/useT";
 import { getPetBridge } from "./petBridge";
+import { usePetSettings } from "./usePetSettings";
 
 export function useCommandPalettePetItems(): CommandPaletteActionItem[] {
   const t = useT();
   const bridge = getPetBridge();
-  if (bridge === undefined) return [];
+  const { settings } = usePetSettings();
+  if (bridge === undefined || settings?.enabled !== true) return [];
   return [
     {
       kind: "action",

@@ -3,9 +3,7 @@ export default {
   "Desktop pet": "桌宠",
   "Pet: Show or hide the desktop pet": "桌宠：显示或隐藏",
   "Pet: Shrink to mini or expand": "桌宠：缩成迷你或展开",
-  "Meet your desktop pet": "认识一下你的桌宠",
-  "A small companion that shows when a thread needs you, failed, or finished. Click it to open the app, at the thread that needs you. You can change this later in Settings → Desktop pet.":
-    "一个小伙伴，有线程等你、出错或做完时会提醒你。点它会打开应用，并跳到需要你的线程。之后可以在 设置 → 桌宠 里修改。",
+  "Pet settings": "桌宠设置",
   "The folder has no pet.json.": "文件夹里没有 pet.json。",
   "pet.json is not valid{where}.": "pet.json 不合规{where}。",
   "The id must be lowercase letters, digits and dashes, 2 to 64 characters{where}.":

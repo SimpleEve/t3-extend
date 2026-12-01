@@ -31,6 +31,7 @@ import {
 } from "./useScopedSettings";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { firstManagedDenial, usePrimaryManagedPolicy } from "~/state/managedPolicy";
+import { PetBetaRow } from "~/fork/pet/PetBetaRow"; // fork: desktop pet
 
 /** Features still settling in. */
 export function LabsSettingsPanel() {
@@ -48,6 +49,7 @@ export function LabsSettingsPanel() {
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
         <AgentFeedbackRow />
+        <PetBetaRow /> {/* fork: desktop pet */}
       </SettingsSection>
     </SettingsPageContainer>
   );
