@@ -45,13 +45,11 @@ const fixture = Effect.fn("AntigravityAccountPoolTest.fixture")(function* () {
     currentExists: () => fs.exists(currentPath),
     slotText: (id: string) =>
       fs.readFileString(path.join(acp, "accounts", id, "antigravity-oauth-token")),
-    /** The `--login` run of the real flow: stash the current account, sign in as `email`. */
+    /** The `--login` run of the real flow: it signs in as `email` in a private home, and the pool takes it in. */
+    signIn: (email: string, accessToken?: string) => pool.add(token(email, accessToken)),
+    /** A sign-in that is then switched to, for tests that need the newest account in use. */
     addAccount: (email: string, accessToken?: string) =>
-      Effect.gen(function* () {
-        yield* pool.beginAdd;
-        yield* fs.writeFileString(currentPath, token(email, accessToken));
-        yield* pool.settleAdd;
-      }),
+      pool.add(token(email, accessToken)).pipe(Effect.flatMap((added) => pool.select(added.id))),
   };
 });
 
@@ -109,17 +107,140 @@ describe("Antigravity account pool", () => {
       }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
-  it.effect("puts the previous account back when a login does not finish", () =>
+  it.effect("adds an account beside the one in use without switching to it", () =>
     Effect.gen(function* () {
-      const { pool, agyWrites, readCurrent } = yield* fixture();
+      const { pool, agyWrites, signIn, readCurrent, slotText } = yield* fixture();
       yield* agyWrites(token("a@example.com"));
-      yield* pool.beginAdd;
-      // Cancelled or failed: agy wrote nothing.
-      yield* pool.settleAdd;
+      const added = yield* signIn("b@example.com");
+      expect(added).toMatchObject({ email: "b@example.com", switched: false });
+      const accounts = yield* pool.list;
+      expect(emails(accounts)).toEqual(["a@example.com", "b@example.com"]);
+      expect(accounts.map((account) => account.current)).toEqual([true, false]);
+      // The file agy reads is untouched; the new account only has its slot.
       expect(yield* readCurrent()).toBe(token("a@example.com"));
-      expect(emails(yield* pool.list)).toEqual(["a@example.com"]);
+      expect(yield* slotText(added.id)).toBe(token("b@example.com"));
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
+
+  it.effect("makes the first account the one in use when nothing is signed in", () =>
+    Effect.gen(function* () {
+      const { pool, signIn, readCurrent } = yield* fixture();
+      const first = yield* signIn("a@example.com");
+      expect(first).toMatchObject({ email: "a@example.com", switched: true });
+      expect(yield* readCurrent()).toBe(token("a@example.com"));
+      // The next one is only saved.
+      expect(yield* signIn("b@example.com")).toMatchObject({ switched: false });
+      expect(yield* readCurrent()).toBe(token("a@example.com"));
+      expect((yield* pool.list).map((account) => account.current)).toEqual([true, false]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect(
+    "signing in again as a saved account refreshes its slot and moves nothing, current or not",
+    () =>
+      Effect.gen(function* () {
+        const { pool, agyWrites, signIn, readCurrent, slotText } = yield* fixture();
+        yield* agyWrites(token("a@example.com", "old-a"));
+        const b = yield* signIn("b@example.com", "old-b");
+        yield* signIn("c@example.com");
+        const before = (yield* pool.list).map((account) => account.id);
+
+        // A saved account that is not in use: only its slot changes, and its place stays.
+        expect(yield* signIn("B@Example.com", "new-b")).toMatchObject({
+          id: b.id,
+          switched: false,
+        });
+        expect(yield* slotText(b.id)).toContain("new-b");
+        expect((yield* pool.list).map((account) => account.id)).toEqual(before);
+        expect(yield* readCurrent()).toBe(token("a@example.com", "old-a"));
+
+        // The account in use gets the fresh token in the file agy reads.
+        expect(yield* signIn("a@example.com", "new-a")).toMatchObject({ switched: false });
+        expect(yield* readCurrent()).toBe(token("a@example.com", "new-a"));
+        expect((yield* pool.list).find((account) => account.current)?.email).toBe("a@example.com");
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("refuses a sign-in that names no account", () =>
+    Effect.gen(function* () {
+      const { pool, currentExists } = yield* fixture();
+      expect((yield* pool.add("{}").pipe(Effect.flip)).detail).toContain("usable sign-in");
+      expect(yield* currentExists()).toBe(false);
+      expect(yield* pool.list).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  describe("reorder", () => {
+    it.effect("puts the accounts in the new order and keeps the account in use", () =>
+      Effect.gen(function* () {
+        const { pool, agyWrites, signIn, readCurrent } = yield* fixture();
+        yield* agyWrites(token("a@example.com"));
+        yield* signIn("b@example.com");
+        yield* signIn("c@example.com");
+        const [a, b, c] = yield* pool.list;
+        yield* pool.reorder([c!.id, a!.id, b!.id]);
+        const accounts = yield* pool.list;
+        expect(emails(accounts)).toEqual(["c@example.com", "a@example.com", "b@example.com"]);
+        expect(accounts.map((account) => account.current)).toEqual([false, true, false]);
+        expect(yield* readCurrent()).toBe(token("a@example.com"));
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.effect("only accepts every saved account exactly once", () =>
+      Effect.gen(function* () {
+        const { pool, agyWrites, signIn } = yield* fixture();
+        yield* agyWrites(token("a@example.com"));
+        yield* signIn("b@example.com");
+        const [a, b] = yield* pool.list;
+        for (const ids of [
+          [],
+          [a!.id],
+          [a!.id, a!.id],
+          [a!.id, b!.id, a!.id],
+          [a!.id, "0123456789abcdef"],
+          [b!.id, "../escape"],
+        ]) {
+          expect((yield* pool.reorder(ids).pipe(Effect.flip)).detail).toContain("changed");
+        }
+        expect(emails(yield* pool.list)).toEqual(["a@example.com", "b@example.com"]);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.effect("makes a spent account hand over to the next one in the new order", () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(1_000_000);
+        const { pool, agyWrites, signIn } = yield* fixture();
+        yield* agyWrites(token("a@example.com"));
+        yield* signIn("b@example.com");
+        yield* signIn("c@example.com");
+        const [a, b, c] = yield* pool.list;
+        yield* pool.reorder([a!.id, c!.id, b!.id]);
+        const plan = yield* pool.markExhausted(1_000_000 + HOUR);
+        expect(plan).toMatchObject({ _tag: "Rotate", to: { email: "c@example.com" } });
+        // Still the same wrap-around search: from c on, the next usable is b, then back past a.
+        yield* pool.ensureAvailable({ rotate: true });
+        expect((yield* pool.list).find((account) => account.current)?.email).toBe("c@example.com");
+        expect(yield* pool.markExhausted(1_000_000 + HOUR)).toMatchObject({
+          _tag: "Rotate",
+          to: { email: "b@example.com" },
+        });
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.effect("hands the removed account's place to the next one in the new order", () =>
+      Effect.gen(function* () {
+        const { pool, agyWrites, signIn, readCurrent } = yield* fixture();
+        yield* agyWrites(token("a@example.com"));
+        yield* signIn("b@example.com");
+        yield* signIn("c@example.com");
+        const [a, b, c] = yield* pool.list;
+        yield* pool.reorder([a!.id, c!.id, b!.id]);
+        yield* pool.remove(a!.id);
+        expect(yield* readCurrent()).toBe(token("c@example.com"));
+        expect(emails(yield* pool.list)).toEqual(["c@example.com", "b@example.com"]);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+  });
 
   it.effect("saves the token agy refreshed back into its slot before switching away", () =>
     Effect.gen(function* () {
@@ -222,9 +343,7 @@ describe("Antigravity account pool", () => {
         const source = path.join(acp, "source-token");
         yield* fs.writeFileString(source, token("a@example.com"));
         yield* fs.symlink(source, currentPath);
-        yield* pool.beginAdd;
-        yield* fs.writeFileString(currentPath, token("b@example.com"));
-        yield* pool.settleAdd;
+        yield* pool.select((yield* pool.add(token("b@example.com"))).id);
         expect((yield* fs.readLink(currentPath).pipe(Effect.option))._tag).toBe("None");
         expect(yield* readCurrent()).toBe(token("b@example.com"));
         // The file the link pointed at is not edited.
@@ -339,14 +458,15 @@ describe("Antigravity account pool rotation", () => {
 
   it.effect("only restores the current account when rotation is off", () =>
     Effect.gen(function* () {
-      const { pool, agyWrites, addAccount, readCurrent, currentExists } = yield* fixture();
+      const { pool, agyWrites, addAccount, readCurrent, currentExists, fs, currentPath } =
+        yield* fixture();
       yield* agyWrites(token("a@example.com"));
       yield* addAccount("b@example.com");
       yield* pool.markExhausted();
       expect(yield* pool.ensureAvailable({ rotate: false })).toEqual({ swapped: false });
       expect(yield* readCurrent()).toBe(token("b@example.com"));
-      // A sign-in cut short by a crash left no current file; the last account comes back.
-      yield* pool.beginAdd;
+      // A current file that went missing, as after a crash, comes back from the pool.
+      yield* fs.remove(currentPath);
       expect(yield* currentExists()).toBe(false);
       yield* pool.ensureAvailable({ rotate: false });
       expect(yield* readCurrent()).toBe(token("b@example.com"));
@@ -564,17 +684,12 @@ describe("Antigravity account pool usage snapshots", () => {
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );
 
-    it.effect("lends nothing while a sign-in is being added or nothing is in use", () =>
+    it.effect("lends nothing while nothing is in use", () =>
       Effect.gen(function* () {
-        const { pool, a, b, agyWrites } = yield* twoAccounts();
-        yield* pool.beginAdd;
+        const { pool, a, b, currentPath, fs } = yield* twoAccounts();
+        yield* fs.remove(currentPath);
         expect(yield* pool.beginProbe(a.id)).toBeUndefined();
         expect(yield* pool.beginProbe(b.id)).toBeUndefined();
-        // `agy --login` has written the new account, but the pool has not taken it in yet.
-        yield* agyWrites(token("c@example.com"));
-        expect(yield* pool.beginProbe(a.id)).toBeUndefined();
-        yield* pool.settleAdd;
-        expect(yield* pool.beginProbe(a.id)).toBeDefined();
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );
 

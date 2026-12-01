@@ -4,8 +4,10 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   antigravityAccountLowest,
   antigravityAccountRows,
+  antigravityRowsInOrder,
   formatAntigravityReset,
   maskAntigravityAccountEmail,
+  moveAntigravityAccount,
   type AntigravityAccountRow,
 } from "@t3tools/client-runtime/fork/antigravityAccounts/accounts";
 import {
@@ -17,8 +19,9 @@ import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
 import { formatReadAgo } from "@t3tools/shared/usageLimitsCopy";
 import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
+import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
 
 import * as Dialog from "../components/ui/Dialog";
 import { AppActivityIndicator } from "../components/ui/AppActivityIndicator";
@@ -29,6 +32,7 @@ import { useT, useUiLocale } from "../hooks/useT";
 import { m } from "../i18n/messages";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
+import { SettingsDragHandle } from "../features/settings/components/SettingsDragHandle";
 import { PlanBadge } from "./PlanBadge";
 
 const STALE_LIVE_READING_MS = 15 * 60_000;
@@ -45,10 +49,23 @@ export function AntigravityAccounts({
   const now = Date.parse(
     `${useSyncExternalStore(minuteTick.subscribe, minuteTick.getSnapshot, minuteTick.getSnapshot)}Z`,
   );
-  const rows = antigravityAccountRows(provider);
+  const saved = antigravityAccountRows(provider);
+  // The order the user just arranged, shown until the server publishes its own.
+  const [arranged, setArranged] = useState<{
+    readonly from: ReadonlyArray<string>;
+    readonly ids: ReadonlyArray<string>;
+  } | null>(null);
+  const [drag, setDrag] = useState<{ readonly id: string; readonly translation: number } | null>(
+    null,
+  );
+  const [rowHeight, setRowHeight] = useState(0);
+  // Each drop remounts the rows so the new order and the cleared offsets land in one frame.
+  const [drops, setDrops] = useState(0);
+  const rows = antigravityRowsInOrder(saved, arranged);
   const options = { reportFailure: false, reportDefect: false };
   const select = useAtomCommand(serverEnvironment.selectProviderAuthMethod, options);
   const remove = useAtomCommand(serverEnvironment.removeProviderAuthMethod, options);
+  const reorder = useAtomCommand(serverEnvironment.reorderProviderAuthMethods, options);
   const canManage = useAtomValue(
     serverEnvironment.selectProviderAuthMethod.permissionAtom(environmentId),
   );
@@ -58,7 +75,10 @@ export function AntigravityAccounts({
   const [revealed, setRevealed] = useState<string | null>(null);
   if (rows.length === 0) return null;
 
-  async function run(command: () => Promise<AtomCommandResult<unknown, unknown>>) {
+  async function run(
+    command: () => Promise<AtomCommandResult<unknown, unknown>>,
+    onFailure?: () => void,
+  ) {
     if (pendingRef.current) return;
     pendingRef.current = true;
     setPending(true);
@@ -67,6 +87,7 @@ export function AntigravityAccounts({
     pendingRef.current = false;
     setPending(false);
     if (result._tag !== "Success" && !isAtomCommandInterrupted(result)) {
+      onFailure?.();
       const failure = squashAtomCommandFailure(result);
       setError(
         failure instanceof Error
@@ -75,6 +96,24 @@ export function AntigravityAccounts({
       );
     }
   }
+
+  const ids = rows.map((row) => row.id);
+  const move = (id: string, steps: number) => {
+    const next = moveAntigravityAccount(ids, id, steps);
+    if (next === ids) return;
+    setArranged({ from: saved.map((row) => row.id), ids: next });
+    void run(
+      () => reorder({ environmentId, input: { instanceId: provider.instanceId, methodIds: next } }),
+      // A refused order puts the published one back.
+      () => setArranged(null),
+    );
+  };
+  const dropSteps = (from: number, translation: number) =>
+    rowHeight === 0
+      ? 0
+      : Math.min(rows.length - 1, Math.max(0, from + Math.round(translation / rowHeight))) - from;
+  const dragFrom = drag === null ? -1 : ids.indexOf(drag.id);
+  const dragTo = drag === null ? -1 : dragFrom + dropSteps(dragFrom, drag.translation);
 
   const label = (row: AntigravityAccountRow) =>
     row.email === null ? t("Account {number}", { number: row.position }) : row.email;
@@ -113,7 +152,22 @@ export function AntigravityAccounts({
           {t("Saved accounts")}
         </Text>
       </View>
-      {rows.map((row) => {
+      <View className="px-4 pb-1">
+        <Text textRole="footnote" className="text-foreground-muted">
+          {t(
+            "Add account saves another Google account without switching to it, and the account in use runs new turns. When its quota runs out, the next account in this list takes over; drag to change the order.",
+          )}
+        </Text>
+      </View>
+      {rows.map((row, index) => {
+        const shift =
+          dragFrom === -1 || index === dragFrom
+            ? 0
+            : dragFrom < dragTo && index > dragFrom && index <= dragTo
+              ? -rowHeight
+              : dragFrom > dragTo && index < dragFrom && index >= dragTo
+                ? rowHeight
+                : 0;
         const actions: MenuAction[] = [
           ...(row.current ? [] : [{ id: "use", title: t("Use") }]),
           { id: "remove", title: t("Remove"), attributes: { destructive: true } },
@@ -136,70 +190,96 @@ export function AntigravityAccounts({
             : t("Saved");
         const status = left === null ? base : `${base} · ${left}`;
         return (
-          <View key={row.id} className="min-h-14 flex-row items-center gap-3 px-4 py-2">
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setRevealed((current) => (current === row.id ? null : row.id))}
-              className="min-w-0 shrink grow gap-0.5"
-            >
-              <View className="flex-row items-center gap-1.5">
-                <Text textRole="body" className="min-w-0 shrink text-foreground" numberOfLines={1}>
-                  {shown(row)}
-                </Text>
-                {row.current ? (
-                  <View className="rounded bg-subtle-strong px-1.5 py-0.5">
-                    <Text textRole="footnote" className="text-foreground">
-                      {t("In use")}
-                    </Text>
-                  </View>
-                ) : null}
-                <PlanBadge plan={row.plan} textRole="footnote" />
-              </View>
-              <Text textRole="footnote" className="text-foreground-muted">
-                {status}
-              </Text>
-            </Pressable>
-            {pending ? (
-              <View className="h-11 w-11 items-center justify-center">
-                <AppActivityIndicator colorClassName="accent-icon" />
-              </View>
-            ) : canManage ? (
-              <Menu
-                accessible
+          <AccountRowFrame
+            key={`${row.id}:${drops}`}
+            offset={index === dragFrom ? (drag?.translation ?? 0) : shift}
+            lifted={index === dragFrom}
+            onHeight={setRowHeight}
+          >
+            <View className="min-h-14 flex-row items-center gap-3 pl-4 pr-1 py-2">
+              <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={label(row)}
-                title={label(row)}
-                actions={actions}
-                onPressAction={({ nativeEvent }) => {
-                  if (nativeEvent.event === "use") {
-                    confirm(
-                      row,
-                      select,
-                      t(
-                        "Use {account}? Running threads on this instance stop, and new turns use this account.",
-                        { account: label(row) },
-                      ),
-                      t("Use"),
-                      false,
-                    );
-                  } else if (nativeEvent.event === "remove") {
-                    confirm(
-                      row,
-                      remove,
-                      t(
-                        "Remove {account}? Running threads on this instance stop. Sign in again to add it back.",
-                        { account: label(row) },
-                      ),
-                      t("Remove"),
-                      true,
-                    );
-                  }
-                }}
+                onPress={() => setRevealed((current) => (current === row.id ? null : row.id))}
+                className="min-w-0 shrink grow gap-0.5"
               >
-                <ControlPill icon="ellipsis" accessibilityLabel={label(row)} />
-              </Menu>
-            ) : null}
-          </View>
+                <View className="flex-row items-center gap-1.5">
+                  <Text
+                    textRole="body"
+                    className="min-w-0 shrink text-foreground"
+                    numberOfLines={1}
+                  >
+                    {shown(row)}
+                  </Text>
+                  {row.current ? (
+                    <View className="rounded bg-subtle-strong px-1.5 py-0.5">
+                      <Text textRole="footnote" className="text-foreground">
+                        {t("In use")}
+                      </Text>
+                    </View>
+                  ) : null}
+                  <PlanBadge plan={row.plan} textRole="footnote" />
+                </View>
+                <Text textRole="footnote" className="text-foreground-muted">
+                  {status}
+                </Text>
+              </Pressable>
+              {pending ? (
+                <View className="h-11 w-11 items-center justify-center">
+                  <AppActivityIndicator colorClassName="accent-icon" />
+                </View>
+              ) : canManage ? (
+                <Menu
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityLabel={label(row)}
+                  title={label(row)}
+                  actions={actions}
+                  onPressAction={({ nativeEvent }) => {
+                    if (nativeEvent.event === "use") {
+                      confirm(
+                        row,
+                        select,
+                        t(
+                          "Use {account}? Running threads on this instance stop, and new turns use this account.",
+                          { account: label(row) },
+                        ),
+                        t("Use"),
+                        false,
+                      );
+                    } else if (nativeEvent.event === "remove") {
+                      confirm(
+                        row,
+                        remove,
+                        t(
+                          "Remove {account}? Running threads on this instance stop. Sign in again to add it back.",
+                          { account: label(row) },
+                        ),
+                        t("Remove"),
+                        true,
+                      );
+                    }
+                  }}
+                >
+                  <ControlPill icon="ellipsis" accessibilityLabel={label(row)} />
+                </Menu>
+              ) : null}
+              {canManage && !pending ? (
+                <SettingsDragHandle
+                  title={label(row)}
+                  canMoveUp={index > 0}
+                  canMoveDown={index < rows.length - 1}
+                  onStart={() => setDrag({ id: row.id, translation: 0 })}
+                  onMove={(translation) => setDrag({ id: row.id, translation })}
+                  onEnd={(translation, cancelled) => {
+                    setDrag(null);
+                    setDrops((count) => count + 1);
+                    if (!cancelled) move(row.id, dropSteps(index, translation));
+                  }}
+                  onStep={(direction) => move(row.id, direction === "up" ? -1 : 1)}
+                />
+              ) : null}
+            </View>
+          </AccountRowFrame>
         );
       })}
       {error ? (
@@ -208,5 +288,34 @@ export function AntigravityAccounts({
         </Text>
       ) : null}
     </View>
+  );
+}
+
+/** Slides a row while it is dragged or while another row is dragged past it. */
+function AccountRowFrame(props: {
+  readonly offset: number;
+  readonly lifted: boolean;
+  readonly onHeight: (height: number) => void;
+  readonly children: ReactNode;
+}) {
+  const { lifted, offset } = props;
+  const style = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateY: lifted
+          ? offset
+          : withTiming(offset, { duration: 160, reduceMotion: ReduceMotion.System }),
+      },
+    ],
+    zIndex: lifted ? 1 : 0,
+  }));
+  return (
+    <Reanimated.View
+      style={style}
+      onLayout={(event) => props.onHeight(event.nativeEvent.layout.height)}
+      className={lifted ? "bg-grouped-card shadow-md" : undefined}
+    >
+      {props.children}
+    </Reanimated.View>
   );
 }

@@ -64,6 +64,8 @@ const makeHarness = Effect.fn("makeAuthTestHarness")(function* (
     readonly beforeInitialize?: Effect.Effect<void>;
     readonly forwardCallback?: Effect.Effect<void, ProviderSetupError>;
     readonly codeLogin?: boolean;
+    // fork: the sign-in is saved as another account while the one in use stays as it is.
+    readonly addsBesideCurrent?: boolean;
     // fork: an instance with several saved accounts.
     readonly accounts?: {
       readonly selectMethod: (id: string) => Effect.Effect<void, ProviderSetupError>;
@@ -89,6 +91,12 @@ const makeHarness = Effect.fn("makeAuthTestHarness")(function* (
       ? {}
       : { logoutBlockedMessage: options.logoutBlockedMessage }),
     ...options.accounts, // fork:
+    ...(options.addsBesideCurrent
+      ? {
+          signInKeepsSessions: Effect.succeed(true),
+          onAccountAdded: Effect.sync(() => events.push("accounts-changed")),
+        }
+      : {}),
     makeRuntime: (input) =>
       Effect.gen(function* () {
         receiveAuthorizationUrl = input.onAuthorizationUrl;
@@ -159,7 +167,9 @@ const makeHarness = Effect.fn("makeAuthTestHarness")(function* (
               Effect.andThen(Deferred.succeed(loginCode, undefined)),
               Effect.asVoid,
             ),
-          completed: Deferred.await(loginCode),
+          completed: Deferred.await(loginCode).pipe(
+            Effect.as(options.addsBesideCurrent ? { switched: false } : undefined),
+          ),
         };
       }),
   });
@@ -234,6 +244,62 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
         "catalog-published",
         "process-close",
       ]);
+    }),
+  );
+
+  // fork: adding an account beside the one in use must not stop its sessions or start a check.
+  it.effect("adds an account beside the one in use without stopping sessions", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ codeLogin: true, addsBesideCurrent: true });
+      const stopped: string[] = [];
+      const state = yield* harness.auth.controller.start(
+        owner,
+        Effect.sync(() => stopped.push("sessions")).pipe(Effect.asVoid),
+      );
+      yield* phase(harness.auth, "waiting");
+      // agy may still start for a thread while the account is being added.
+      let started = false;
+      yield* harness.auth.withProcess(
+        Effect.void,
+        Effect.sync(() => {
+          started = true;
+        }),
+      );
+      assert.isTrue(started);
+      yield* harness.auth.controller.respond!(owner, {
+        instanceId,
+        flowId: state.flowId!,
+        interactionId: state.flowId!,
+        response: { type: "credentials", values: { code: "4/0Ab-code" } },
+      });
+      yield* phase(harness.auth, "succeeded");
+      assert.deepEqual(stopped, []);
+      assert.deepEqual(harness.events, ["login-open", "login-close", "accounts-changed"]);
+      assert.deepEqual(harness.catalog(), ["previous-account-model"]);
+    }),
+  );
+
+  it.effect("still stops sessions for a sign-in that changes the account in use", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ codeLogin: true });
+      const stopped: string[] = [];
+      const state = yield* harness.auth.controller.start(
+        owner,
+        Effect.sync(() => stopped.push("sessions")).pipe(Effect.asVoid),
+      );
+      yield* phase(harness.auth, "waiting");
+      const refused = yield* harness.auth.withProcess(Effect.void, Effect.void).pipe(Effect.exit);
+      assert.isTrue(Exit.isFailure(refused));
+      yield* harness.auth.controller.respond!(owner, {
+        instanceId,
+        flowId: state.flowId!,
+        interactionId: state.flowId!,
+        response: { type: "credentials", values: { code: "4/0Ab-code" } },
+      });
+      yield* Deferred.succeed(harness.authenticated, undefined);
+      yield* Deferred.succeed(harness.discovered, undefined);
+      yield* phase(harness.auth, "succeeded");
+      assert.deepEqual(stopped, ["sessions"]);
     }),
   );
 

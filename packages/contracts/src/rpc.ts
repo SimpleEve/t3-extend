@@ -59,6 +59,7 @@ import {
   ProviderAuthStartInput,
   ProviderAuthRemoveMethodInput,
   ProviderAuthSelectMethodInput, // fork:
+  ProviderAuthReorderMethodsInput, // fork:
   ProviderAuthRefreshAccountsInput, // fork:
   ProviderAuthRespondInput,
   ProviderInstallCancelInput,
@@ -550,6 +551,7 @@ export const WS_METHODS = {
   providerAuthCancel: "provider.auth.cancel",
   providerAuthRemoveMethod: "provider.auth.removeMethod",
   providerAuthSelectMethod: "provider.auth.selectMethod", // fork:
+  providerAuthReorderMethods: "provider.auth.reorderMethods", // fork:
   providerAuthRefreshAccounts: "provider.auth.refreshAccounts", // fork:
   providerAuthLogout: "provider.auth.logout",
   providerAuthSubscribe: "provider.auth.subscribe",
@@ -908,6 +910,13 @@ const WsProviderAuthRemoveMethodRpc = Rpc.make(WS_METHODS.providerAuthRemoveMeth
 const WsProviderAuthSelectMethodRpc = Rpc.make(WS_METHODS.providerAuthSelectMethod, {
   payload: ProviderAuthSelectMethodInput,
   success: ProviderAuthState,
+  error: ProviderSetupRpcError,
+});
+
+// fork:
+const WsProviderAuthReorderMethodsRpc = Rpc.make(WS_METHODS.providerAuthReorderMethods, {
+  payload: ProviderAuthReorderMethodsInput,
+  success: Schema.Void,
   error: ProviderSetupRpcError,
 });
 
@@ -2590,6 +2599,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProviderAuthCancelRpc,
   WsProviderAuthRemoveMethodRpc,
   WsProviderAuthSelectMethodRpc, // fork:
+  WsProviderAuthReorderMethodsRpc, // fork:
   WsProviderAuthRefreshAccountsRpc, // fork:
   WsProviderAuthLogoutRpc,
   WsProviderAuthSubscribeRpc,

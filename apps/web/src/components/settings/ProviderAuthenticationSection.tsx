@@ -1,4 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { antigravityAccountRows } from "@t3tools/client-runtime/fork/antigravityAccounts/accounts"; // fork:
 import { m } from "~/i18n/messages";
 import {
   isAtomCommandInterrupted,
@@ -110,6 +111,8 @@ export function ProviderAuthenticationSection({
     interaction?.type === "browser" || interaction?.type === "deviceCode"
       ? interaction.url
       : auth?.authorizationUrl;
+  // fork: an Antigravity instance that keeps several accounts adds one beside the account in use.
+  const savesAccounts = signedIn && antigravityAccountRows(provider).length > 0;
 
   async function run(command: () => Promise<AtomCommandResult<unknown, unknown>>) {
     if (pendingRef.current) return false;
@@ -321,7 +324,9 @@ export function ProviderAuthenticationSection({
                 }
               >
                 {signedIn
-                  ? gt("Change account")
+                  ? savesAccounts
+                    ? gt("Add account") // fork:
+                    : gt("Change account")
                   : auth?.phase === "failed" || auth?.phase === "cancelled"
                     ? usesCredentials
                       ? gt("Retry connection")

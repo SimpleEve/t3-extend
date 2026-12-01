@@ -13,6 +13,8 @@ import * as Semaphore from "effect/Semaphore";
 // copy in. Accounts join only through agy's own `--login`, nothing is imported from elsewhere.
 
 const TOKEN_FILE = "antigravity-oauth-token";
+/** The file agy reads and writes its sign-in in, under `<profile>/antigravity-acp/`. */
+export const ANTIGRAVITY_TOKEN_FILE = TOKEN_FILE;
 const STATE_FILE = "state.json";
 // The last quota reading taken while the account was in use, beside its token in the slot.
 const USAGE_FILE = "usage.json";
@@ -201,10 +203,24 @@ export interface AntigravityAccountPool {
    * no account at all, this fails when the file is there and cannot be read or understood.
    */
   readonly currentId: Effect.Effect<string | null, AntigravityAccountPoolError>;
-  /** Moves the current sign-in into the pool and clears the way for `agy --login`. */
-  readonly beginAdd: Effect.Effect<void, AntigravityAccountPoolError>;
-  /** Registers whatever `--login` left as the current account, or restores the previous one. */
-  readonly settleAdd: Effect.Effect<void, AntigravityAccountPoolError>;
+  /**
+   * Saves a sign-in that `agy --login` made in a private home, leaving the account in use alone. The
+   * first account, or the one added while nothing is signed in, becomes the one in use; signing in
+   * again as a saved account only refreshes its token. `switched` says the account in use changed.
+   */
+  readonly add: (
+    token: string,
+  ) => Effect.Effect<
+    { readonly id: string; readonly email: string | null; readonly switched: boolean },
+    AntigravityAccountPoolError
+  >;
+  /**
+   * Puts the saved accounts in this order, which is the order a spent account hands over in. `ids`
+   * must be every saved account once. Never changes the account in use.
+   */
+  readonly reorder: (
+    ids: ReadonlyArray<string>,
+  ) => Effect.Effect<void, AntigravityAccountPoolError>;
   readonly select: (id: string) => Effect.Effect<void, AntigravityAccountPoolError>;
   readonly remove: (id: string) => Effect.Effect<void, AntigravityAccountPoolError>;
   /** Records the current account's spent quota and names the account that takes over. */
@@ -223,8 +239,8 @@ export interface AntigravityAccountPool {
   ) => Effect.Effect<ServerProviderUsageLimits, E, R>;
   /**
    * Lends the saved token of an account that is not in use, for a background read of its quota.
-   * Undefined when it may not be read now: it is the current account, nothing is current, a sign-in
-   * is being added, it is unknown, or it is already lent.
+   * Undefined when it may not be read now: it is the current account, nothing is current, it is
+   * unknown, or it is already lent.
    */
   readonly beginProbe: (id: string) => Effect.Effect<AntigravityProbeLease | undefined>;
   /**
@@ -244,7 +260,7 @@ export interface AntigravityAccountPool {
   /** Signing out leaves no saved account behind. */
   readonly clear: Effect.Effect<void, AntigravityAccountPoolError>;
   /**
-   * Run before agy starts. Always restores the current account if a sign-in was cut short; with
+   * Run before agy starts. Always restores the current account if its file is gone; with
    * `rotate`, also moves to the first usable account when the current one is spent. `swapped` when
    * the file agy reads now holds a different account than before; `spent` names the one rotated away from.
    */
@@ -284,7 +300,6 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
   // changed under the lock and forgotten when the account goes.
   const lent = new Map<string, AntigravityProbeLease>();
   const probeStatus = new Map<string, AntigravityProbeStatus>();
-  let adding = false;
 
   const poolError = (detail: string, cause?: unknown) =>
     new AntigravityAccountPoolError({ detail, ...(cause === undefined ? {} : { cause }) });
@@ -486,38 +501,51 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     ),
   );
 
-  const beginAdd: AntigravityAccountPool["beginAdd"] = synchronized(
-    Effect.gen(function* () {
-      adding = true;
-      const captured = yield* captureCurrent(yield* readState);
-      if (captured.current === undefined) return;
-      yield* writeState(captured.state);
-      // agy would otherwise see a valid sign-in and skip the browser.
-      yield* fs
-        .remove(currentPath, { force: true })
-        .pipe(
-          Effect.mapError((cause) => poolError("Could not prepare Antigravity sign-in.", cause)),
-        );
-    }),
-  );
+  const add: AntigravityAccountPool["add"] = (token) =>
+    synchronized(
+      Effect.gen(function* () {
+        const added = yield* identify(token);
+        if (added === undefined) {
+          return yield* poolError(
+            "Antigravity did not leave a usable sign-in. Start sign-in again.",
+          );
+        }
+        const captured = yield* captureCurrent(yield* readState);
+        const order = captured.state.order.includes(added.id)
+          ? captured.state.order
+          : [...captured.state.order, added.id];
+        yield* writeAtomic(slotPath(added.id), token);
+        // The account signed in again, so whatever failed reading it before is moot.
+        yield* forgetProbe(added.id);
+        if (captured.current === undefined) {
+          yield* install(added.id);
+          yield* writeState(yield* withCurrent({ ...captured.state, order }, added.id));
+          return { id: added.id, email: added.email, switched: true };
+        }
+        // The account in use signing in again gets the fresh token under agy; the file is the same account.
+        if (captured.current.id === added.id) yield* writeAtomic(currentPath, token);
+        yield* writeState({ ...captured.state, order });
+        return { id: added.id, email: added.email, switched: false };
+      }),
+    );
 
-  const settleAdd: AntigravityAccountPool["settleAdd"] = synchronized(
-    Effect.gen(function* () {
-      adding = false;
-      const state = yield* readState;
-      const current = yield* currentIdentity;
-      if (current !== undefined) {
-        // The same account signing in again refreshes its slot instead of adding another.
-        const captured = yield* captureCurrent(state);
-        yield* writeState(captured.state);
-        return;
-      }
-      // The sign-in did not finish: put the account that was current back.
-      if (state.currentId !== null && state.order.includes(state.currentId)) {
-        yield* install(state.currentId).pipe(Effect.ignore);
-      }
-    }),
-  );
+  const reorder: AntigravityAccountPool["reorder"] = (ids) =>
+    synchronized(
+      Effect.gen(function* () {
+        const captured = yield* captureCurrent(yield* readState);
+        const saved = captured.state.order;
+        if (
+          ids.length !== saved.length ||
+          new Set(ids).size !== ids.length ||
+          !ids.every((id) => saved.includes(id))
+        ) {
+          return yield* poolError(
+            "The saved Antigravity accounts changed. Reload the list and try again.",
+          );
+        }
+        yield* writeState({ ...captured.state, order: [...ids] });
+      }),
+    );
 
   const select: AntigravityAccountPool["select"] = (id) =>
     synchronized(
@@ -634,7 +662,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
 
   /** Whether `id` may be read in the background right now. Call under the lock. */
   const probeEligible = Effect.fnUntraced(function* (id: string) {
-    if (adding || !ACCOUNT_ID.test(id)) return false;
+    if (!ACCOUNT_ID.test(id)) return false;
     const state = yield* readState;
     const current = yield* currentIdentity;
     return current !== undefined && current.id !== id && state.order.includes(id);
@@ -758,8 +786,8 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
   return {
     list,
     currentId,
-    beginAdd,
-    settleAdd,
+    add,
+    reorder,
     select,
     remove,
     markExhausted,

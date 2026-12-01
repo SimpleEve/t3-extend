@@ -70,6 +70,8 @@ interface AuthFlow {
   submitCode: ((response: string) => Effect.Effect<void>) | undefined;
   fiber: Fiber.Fiber<void> | undefined;
   forwarding: Fiber.Fiber<void, ProviderSetupError> | undefined;
+  // fork: an account added beside the one in use; agy keeps running and may start meanwhile.
+  keepsSessions: boolean;
 }
 
 interface OwnedProcess {
@@ -90,8 +92,11 @@ export interface AntigravityAuth {
 /** `agy acp --login`: it prints a Google link and reads the code the Antigravity page shows. */
 export interface AntigravityCodeLogin {
   readonly submit: (response: string) => Effect.Effect<void>;
-  /** Succeeds once the runtime has stored the sign-in. */
-  readonly completed: Effect.Effect<void, ProviderSetupError>;
+  /**
+   * Succeeds once the runtime has stored the sign-in. fork: `switched: false` says the account in
+   * use did not change, so nothing needs starting to check it.
+   */
+  readonly completed: Effect.Effect<{ readonly switched: boolean } | void, ProviderSetupError>;
 }
 
 export type AntigravityAuthRuntime = Pick<
@@ -118,6 +123,14 @@ export interface AntigravityAuthOptions<
   // fork: an instance that keeps several saved accounts. Each runs with agy stopped.
   readonly selectMethod?: (methodId: string) => Effect.Effect<void, ProviderSetupError>;
   readonly removeMethod?: (methodId: string) => Effect.Effect<void, ProviderSetupError>;
+  // fork: puts the saved accounts in this order. Agy keeps running; only the rotation order changes.
+  readonly reorderMethods?: (
+    methodIds: ReadonlyArray<string>,
+  ) => Effect.Effect<void, ProviderSetupError>;
+  // fork: true when a sign-in is made beside the account in use, so running sessions need not stop.
+  readonly signInKeepsSessions?: Effect.Effect<boolean>;
+  // fork: a sign-in saved an account without changing the one in use; the account list is stale.
+  readonly onAccountAdded?: Effect.Effect<void>;
   // fork: reads the quota of accounts that are not in use. Agy keeps running; it never reads their slots.
   readonly refreshAccounts?: (methodId?: string) => Effect.Effect<void, ProviderSetupError>;
   /** Undefined when the runtime signs in through ACP `authenticate` and T3's browser helper. */
@@ -246,7 +259,7 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
         const owned: OwnedProcess = { stop, startup: undefined };
         const fiber = yield* lock.withPermits(1)(
           Effect.gen(function* () {
-            if (operation !== "idle") {
+            if (operation !== "idle" && !(operation === "auth" && activeFlow?.keepsSessions)) {
               return yield* setupError(
                 "startProcess",
                 "Antigravity sign-in or sign-out is in progress. Try again after it finishes.",
@@ -342,20 +355,28 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
 
   const runSignIn = Effect.fn("AntigravityAuth.runSignIn")(
     function* (flow: AuthFlow, stopSessions: Effect.Effect<void, ProviderSetupError>) {
-      yield* stopSessions.pipe(Effect.ensuring(stopOwnedProcesses));
-      const signedIn = yield* Effect.scoped(
+      // fork: an account added beside the one in use leaves agy running; nothing it reads changes.
+      flow.keepsSessions = (yield* options.signInKeepsSessions ?? Effect.succeed(false)) === true;
+      if (!flow.keepsSessions) yield* stopSessions.pipe(Effect.ensuring(stopOwnedProcesses));
+      const login = yield* Effect.scoped(
         Effect.gen(function* () {
-          const login = yield* (
+          const codeLogin = yield* (
             options.codeLogin?.({
               onAuthorizationUrl: (url) => receiveAuthorizationUrl(flow, url, "code"),
             }) ?? Effect.undefined
           );
-          if (login === undefined) return false;
-          flow.submitCode = login.submit;
-          yield* login.completed;
-          return true;
+          if (codeLogin === undefined) return { signedIn: false, switched: true };
+          flow.submitCode = codeLogin.submit;
+          const result = yield* codeLogin.completed;
+          return { signedIn: true, switched: result?.switched !== false };
         }),
       );
+      const signedIn = login.signedIn;
+      if (!login.switched) {
+        // fork: the saved accounts changed, the one in use did not, so there is nothing to start or check.
+        yield* options.onAccountAdded ?? Effect.void;
+        return;
+      }
       const runtime = yield* options.makeRuntime(
         signedIn
           ? {}
@@ -525,6 +546,7 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
               submitCode: undefined,
               fiber: undefined,
               forwarding: undefined,
+              keepsSessions: false,
             };
             activeFlow = flow;
             operation = "auth";
@@ -643,6 +665,8 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
           ) => changeAccounts("removeMethod", stopSessions, options.removeMethod!(methodId)),
         }),
     ...(options.refreshAccounts === undefined ? {} : { refreshAccounts: options.refreshAccounts }),
+    // fork: the order only changes which account a spent one hands over to, so sessions keep running.
+    ...(options.reorderMethods === undefined ? {} : { reorderMethods: options.reorderMethods }),
     logout: Effect.fn("AntigravityAuth.logout")(function* (stopSessions) {
       if (options.logoutBlockedMessage !== undefined) {
         return yield* setupError("logout", options.logoutBlockedMessage); // fork:

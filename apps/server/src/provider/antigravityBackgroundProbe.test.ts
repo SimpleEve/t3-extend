@@ -232,12 +232,10 @@ const harness = Effect.fn("AntigravityBackgroundProbeTest.harness")(function* (
   const fs = yield* FileSystem.FileSystem;
   const profile = yield* fs.makeTempDirectoryScoped();
   const pool = yield* makeAntigravityAccountPool(profile);
-  const currentPath = `${profile}/antigravity-acp/antigravity-oauth-token`;
   yield* fs.makeDirectory(`${profile}/antigravity-acp`, { recursive: true });
   for (const email of ["a@example.com", "b@example.com", "c@example.com"]) {
-    yield* pool.beginAdd;
-    yield* fs.writeFileString(currentPath, token(email));
-    yield* pool.settleAdd;
+    // The newest sign-in is the one in use, as it was before an added account stopped switching.
+    yield* pool.select((yield* pool.add(token(email))).id);
   }
   const [a, b, c] = yield* pool.list;
   yield* pool.select(b!.id);
@@ -1028,12 +1026,7 @@ describe("reading a saved account with agy", () => {
       yield* fs.makeDirectory(`${profile}/antigravity-acp`, { recursive: true });
       const pool = yield* makeAntigravityAccountPool(profile);
       for (const email of ["a@example.com", "b@example.com"]) {
-        yield* pool.beginAdd;
-        yield* fs.writeFileString(
-          `${profile}/antigravity-acp/antigravity-oauth-token`,
-          secretToken.replace("a@example.com", email),
-        );
-        yield* pool.settleAdd;
+        yield* pool.select((yield* pool.add(secretToken.replace("a@example.com", email))).id);
       }
       const [first] = yield* pool.list;
       const prober = yield* makeAntigravityAccountProber({

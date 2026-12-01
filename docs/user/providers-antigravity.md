@@ -61,9 +61,11 @@ Add a separate Antigravity instance in **Settings → Providers** for each Googl
 ### Keep several Google accounts in one instance
 
 An instance that signs in on its own (**Login source** set to **Separate sign-in**, Google account
-method) can keep more than one Google account. Choose **Change account** and finish the Google
-sign-in: the account that was in use stays saved, and the new one becomes the one in use.
-Signing in again with an email you already saved refreshes that account instead of adding a copy.
+method) can keep more than one Google account. Choose **Add account** and finish the Google
+sign-in: the new account is only saved, and the account in use stays the one new turns run on.
+Running threads are not stopped. The first account you sign in with is the account in use. Signing
+in again with an email you already saved refreshes that account instead of adding a copy, which is
+how you renew an account whose sign-in expired.
 
 Saved accounts are listed under **Account** in the instance's settings on web, desktop, and mobile.
 **Use** makes one the account new turns run on, and **Remove** deletes it. Both stop the instance's
@@ -78,7 +80,7 @@ usage limit, T3 marks that account as out of quota until its reset time, starts 
 next saved account that still has quota, and sends the same message again in the same thread. The
 thread shows a "Provider recovered" notice naming both accounts, with part of each email hidden.
 If every saved account is out of quota the turn fails once and says when the first one resets, and
-a single turn switches at most eight times. With the setting off, nothing changes. Switching works from the error the turn reports, not from a quota reading, so it needs no quota reading and works with **Read quota from Google** off too, taking the saved accounts in the order they are listed.
+a single turn switches at most eight times. With the setting off, nothing changes. Switching works from the error the turn reports, not from a quota reading, so it needs no quota reading and works with **Read quota from Google** off too, taking the saved accounts in the order they are listed. Drag an account by its handle, or use the up and down buttons, to change that order; the account after the one in use takes over first, and the last one hands over to the first. Changing the order does not stop anything.
 
 With [Read quota from Google](#antigravity-quota-is-not-read-by-default) on, **Usage > Limits**
 shows the account in use live and every other saved account as its last

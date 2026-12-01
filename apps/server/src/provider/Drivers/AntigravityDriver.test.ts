@@ -154,9 +154,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     const currentFile = path.join(profileDirectory, "antigravity-acp", "antigravity-oauth-token");
     yield* fs.makeDirectory(path.dirname(currentFile), { recursive: true });
     for (const email of options.pooledAccounts) {
-      yield* pool.beginAdd;
-      yield* fs.writeFileString(
-        currentFile,
+      const added = yield* pool.add(
         JSON.stringify({
           token: {
             access_token: `access-${email}`,
@@ -166,7 +164,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
           id_token_email: email,
         }),
       );
-      yield* pool.settleAdd;
+      yield* pool.select(added.id);
     }
   }
   const quotaRequests = { count: 0 }; // fork:
@@ -1524,9 +1522,9 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       }),
   );
 
-  // fork: adding an account moves the token aside, and cancelling puts it back.
+  // fork: a token that is missing for a while is put back from the pool.
   it.effect.skipIf(windowsHost)(
-    "keeps the saved models while an unfinished account sign-in has the token moved aside",
+    "keeps the saved models while a saved account's token is missing and the pool puts it back",
     () =>
       Effect.gen(function* () {
         const h = yield* makeHarness({ account: "signed-out", pooledAccounts: ["a@example.com"] });
@@ -1534,13 +1532,12 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         const before = yield* h.instance.snapshot.getSnapshot;
         const pool = yield* makeAntigravityAccountPool(h.profileDirectory);
 
-        yield* pool.beginAdd;
+        yield* h.fs.remove(currentTokenPath(h));
         const gone = yield* h.instance.snapshot.refresh;
         expect(gone).toMatchObject({ status: "warning", auth: { status: "unauthenticated" } });
         expect(yield* h.fs.exists(catalogPath(h))).toBe(true);
 
-        // The sign-in is cancelled.
-        yield* pool.settleAdd;
+        yield* pool.ensureAvailable({ rotate: false });
         const back = yield* h.instance.snapshot.refresh;
         expect(back).toMatchObject({ status: "ready", auth: { status: "authenticated" } });
         expect(back.models).toEqual(before.models);
@@ -1554,6 +1551,78 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           models: before.models,
           auth: { status: "authenticated" },
         });
+      }),
+  );
+
+  // fork: the sign-in of a new account runs in a private home, beside the one in use.
+  it.effect.skipIf(windowsHost)(
+    "adds an account through `agy --login` in a private home without touching the one in use",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({ account: "signed-out", pooledAccounts: ["a@example.com"] });
+        yield* h.refresh();
+        const auth = h.instance.auth!;
+        const directory = h.path.join(h.profileDirectory, "..", "fake-login-agy");
+        yield* h.fs.makeDirectory(directory, { recursive: true });
+        const executablePath = h.path.join(directory, "agy");
+        const loginHome = h.path.join(directory, "login-home.txt");
+        const newToken = pooledToken("b@example.com", "2099-01-01T00:00:00Z");
+        // What `agy acp --gemini-dir <home> --login` does: print the link, read the code, store the sign-in.
+        yield* h.fs.writeFileString(
+          executablePath,
+          [
+            "#!/bin/sh",
+            'dir=""; prev=""',
+            'for a in "$@"; do [ "$prev" = "--gemini-dir" ] && dir="$a"; prev="$a"; done',
+            `printf '%s' "$dir" > ${shellQuote(loginHome)}`,
+            "echo 'https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=login-state'",
+            "read code",
+            'mkdir -p "$dir/antigravity-acp"',
+            `printf '%s' ${shellQuote(newToken)} > "$dir/antigravity-acp/antigravity-oauth-token"`,
+            "",
+          ].join("\n"),
+        );
+        yield* h.fs.chmod(executablePath, 0o755);
+        h.controls.selected = {
+          executablePath,
+          source: "managed",
+          version: "fake-login",
+          managedVersionDirectory: directory,
+        };
+        const before = yield* h.fs.readFileString(currentTokenPath(h));
+        const stopped: Array<string> = [];
+
+        const started = yield* auth.start(
+          "owner",
+          Effect.sync(() => stopped.push("sessions")).pipe(Effect.asVoid),
+        );
+        yield* auth.subscribe("owner").pipe(
+          Stream.filter((state) => state.phase === "waiting"),
+          Stream.runHead,
+        );
+        yield* auth.respond!("owner", {
+          instanceId: h.instance.instanceId,
+          flowId: started.flowId!,
+          interactionId: started.flowId!,
+          response: { type: "credentials", values: { code: "4/0Ab-code" } },
+        });
+        yield* auth.subscribe("owner").pipe(
+          Stream.filter((state) => state.phase === "succeeded"),
+          Stream.runHead,
+        );
+
+        // Running sessions were left alone and the file agy reads still holds the account in use.
+        expect(stopped).toEqual([]);
+        expect(yield* h.fs.readFileString(currentTokenPath(h))).toBe(before);
+        const accounts = (yield* h.instance.snapshot.getSnapshot).auth.accounts ?? [];
+        expect(accounts.map((account) => [account.email, account.current])).toEqual([
+          ["a@example.com", true],
+          ["b@example.com", false],
+        ]);
+        // The sign-in happened in a home of its own, which is gone again.
+        const home = yield* h.fs.readFileString(loginHome);
+        expect(home).not.toBe(h.profileDirectory);
+        expect(yield* h.fs.exists(home)).toBe(false);
       }),
   );
 

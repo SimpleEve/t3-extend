@@ -94,6 +94,7 @@ import { makeAntigravityProxyDispatcher } from "../antigravityNetworkProxy.ts"; 
 import { syncAntigravityGlobalMcp } from "../antigravityGlobalMcp.ts"; // fork:
 import { makeAntigravityCatalogFile } from "../antigravityRememberedCatalog.ts"; // fork:
 import {
+  ANTIGRAVITY_TOKEN_FILE,
   makeAntigravityAccountPool,
   type AntigravityAccountPoolError,
 } from "../antigravityAccountPool.ts"; // fork:
@@ -321,6 +322,8 @@ export const AntigravityDriver: ProviderDriver<
     const prepareSpawn = Effect.fn("AntigravityDriver.prepareSpawn")(function* (
       cwd: string,
       baseEnv: NodeJS.ProcessEnv,
+      // fork: a private home for an agy that must not touch the profile's own sign-in.
+      privateHome?: string,
     ): Effect.fn.Return<
       {
         readonly executable: AntigravityInstallation.AntigravityExecutable;
@@ -348,7 +351,7 @@ export const AntigravityDriver: ProviderDriver<
         ),
       );
       // fork: with the old agy gone, the account that takes over is put in place before the new one starts.
-      if (accountPool) {
+      if (accountPool && privateHome === undefined) {
         const { swapped, spent } = yield* accountPool
           .ensureAvailable({ rotate: settings.accountRotation })
           .pipe(
@@ -366,13 +369,17 @@ export const AntigravityDriver: ProviderDriver<
         }
       }
       const profile = yield* prepareAntigravityProfile({
-        profileDirectory,
+        profileDirectory: privateHome ?? profileDirectory,
         baseEnv: processEnvironment,
         auth,
         userHome,
-        tempDirectory: directories.runtimeTemp,
-        sharedLogin, // fork:
-        globalMcp: settings.useGlobalMcp, // fork:
+        ...(privateHome === undefined
+          ? {
+              tempDirectory: directories.runtimeTemp,
+              sharedLogin, // fork:
+              globalMcp: settings.useGlobalMcp, // fork:
+            }
+          : {}),
       }).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
@@ -552,21 +559,29 @@ export const AntigravityDriver: ProviderDriver<
               }),
           ),
         );
-      const { spawn } = yield* prepareSpawn(cwd, processEnvironment);
+      // fork: with saved accounts, `--login` runs in a private home. Its sign-in lands there, so the
+      // account in use and the agy sessions reading it are never touched; the result is saved as an
+      // account afterwards. The home goes with the scope, whether the sign-in finished or not.
       const failed = (detail: string, cause?: unknown) =>
         new ProviderSetupError({ instanceId, operation: "start", detail, cause });
-      // fork: a sign-in adds an account. The current one is saved first so agy asks for Google again,
-      // and whatever `--login` left, or the saved account if it left nothing, is registered at the end.
-      if (accountPool) {
-        yield* accountPool.beginAdd.pipe(Effect.mapError((cause) => failed(cause.detail, cause)));
-        yield* Effect.addFinalizer(() =>
-          accountPool.settleAdd.pipe(
-            Effect.catch((cause) =>
-              Effect.logWarning("Could not save the Antigravity account.", { cause }),
-            ),
-          ),
-        );
-      }
+      const privateHome = accountPool
+        ? yield* Effect.acquireRelease(
+            fileSystem
+              .makeDirectory(directories.runtimeTemp, { recursive: true, mode: 0o700 })
+              .pipe(
+                Effect.andThen(
+                  fileSystem.makeTempDirectory({
+                    directory: directories.runtimeTemp,
+                    prefix: "login-",
+                  }),
+                ),
+                Effect.mapError((cause) => failed("Could not prepare Antigravity sign-in.", cause)),
+              ),
+            (directory) =>
+              fileSystem.remove(directory, { recursive: true, force: true }).pipe(Effect.ignore),
+          )
+        : undefined;
+      const { spawn } = yield* prepareSpawn(cwd, processEnvironment, privateHome);
       // Without a display it prints the link only, instead of opening a browser on this machine.
       const { DISPLAY: _display, WAYLAND_DISPLAY: _wayland, ...env } = spawn.env ?? {};
       const child = yield* spawner
@@ -616,6 +631,18 @@ export const AntigravityDriver: ProviderDriver<
               "Antigravity could not finish Google sign-in. Start sign-in again.",
             );
           }
+          if (!accountPool || privateHome === undefined) return;
+          const token = yield* fileSystem
+            .readFileString(path.join(privateHome, "antigravity-acp", ANTIGRAVITY_TOKEN_FILE))
+            .pipe(
+              Effect.mapError((cause) =>
+                failed("Antigravity did not leave a sign-in. Start sign-in again.", cause),
+              ),
+            );
+          const added = yield* accountPool
+            .add(token)
+            .pipe(Effect.mapError((cause) => failed(cause.detail, cause)));
+          return { switched: added.switched };
         }),
       };
     });
@@ -687,6 +714,26 @@ export const AntigravityDriver: ProviderDriver<
               accountChange("selectMethod", accountPool.select(methodId)),
             removeMethod: (methodId: string) =>
               accountChange("removeMethod", accountPool.remove(methodId)),
+            // The order moves nothing agy reads, so only the list on screen changes.
+            reorderMethods: (methodIds: ReadonlyArray<string>) =>
+              accountPool.reorder(methodIds).pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new ProviderSetupError({
+                      instanceId,
+                      operation: "reorderMethods",
+                      detail: cause.detail,
+                      cause,
+                    }),
+                ),
+                Effect.andThen(Effect.suspend(() => provider.onAccountsChanged)),
+              ),
+            // Adding an account beside the one in use leaves running sessions alone.
+            signInKeepsSessions: accountPool.currentId.pipe(
+              Effect.map((id) => id !== null),
+              Effect.orElseSucceed(() => false),
+            ),
+            onAccountAdded: Effect.suspend(() => provider.onAccountsChanged),
           }
         : {}),
       // fork: reading another account never touches the one agy runs on, so nothing stops; the one

@@ -32,12 +32,9 @@ const fixture = Effect.fn("AntigravityAccountRotationTest.fixture")(function* (
   const path = yield* Path.Path;
   const profile = yield* fs.makeTempDirectoryScoped();
   yield* fs.makeDirectory(path.join(profile, "antigravity-acp"), { recursive: true });
-  const current = path.join(profile, "antigravity-acp", "antigravity-oauth-token");
   const pool = yield* makeAntigravityAccountPool(profile);
   for (const email of emails) {
-    yield* pool.beginAdd;
-    yield* fs.writeFileString(current, token(email));
-    yield* pool.settleAdd;
+    yield* pool.select((yield* pool.add(token(email))).id);
   }
   // The first account is the one in use.
   yield* pool.select((yield* pool.list)[0]!.id);

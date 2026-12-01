@@ -36,6 +36,7 @@ import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilt
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { AntigravityAccounts } from "../../fork/AntigravityAccounts"; // fork:
+import { antigravityAccountRows } from "@t3tools/client-runtime/fork/antigravityAccounts/accounts"; // fork:
 import { AddClaudeAccount, ClaudeAccount } from "./ClaudeAccounts";
 import { CLAUDE_DRIVER } from "./claude-accounts";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
@@ -337,7 +338,11 @@ function ProviderAccount({
       ? [
           {
             id: "change",
-            title: gt("Change account"),
+            // fork: an Antigravity instance that keeps several accounts adds one beside the one in use.
+            title:
+              antigravityAccountRows(provider).length > 0
+                ? gt("Add account")
+                : gt("Change account"),
             image: "person.crop.circle",
             attributes: { disabled: signInDisabled },
             ...(methodActions.length > 1
