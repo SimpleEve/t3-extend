@@ -204,16 +204,20 @@ export interface AntigravityAccountPool {
    */
   readonly currentId: Effect.Effect<string | null, AntigravityAccountPoolError>;
   /**
-   * Saves a sign-in that `agy --login` made in a private home, leaving the account in use alone. The
-   * first account, or the one added while nothing is signed in, becomes the one in use; signing in
-   * again as a saved account only refreshes its token. `switched` says the account in use changed.
+   * Saves a sign-in that `agy --login` made in a private home, leaving the account in use alone;
+   * signing in again as another saved account only refreshes its token. The file agy reads is
+   * replaced when the sign-in is for the account in use, when nothing is signed in, or with
+   * `makeCurrent`. `switched` says it was, so agy must be stopped first and the sign-in checked.
    */
   readonly add: (
     token: string,
+    options?: { readonly makeCurrent?: boolean },
   ) => Effect.Effect<
     { readonly id: string; readonly email: string | null; readonly switched: boolean },
     AntigravityAccountPoolError
   >;
+  /** Whether `add` of this sign-in would replace the file agy reads without `makeCurrent`. */
+  readonly replacesCurrent: (token: string) => Effect.Effect<boolean>;
   /**
    * Puts the saved accounts in this order, which is the order a spent account hands over in. `ids`
    * must be every saved account once. Never changes the account in use.
@@ -501,7 +505,17 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     ),
   );
 
-  const add: AntigravityAccountPool["add"] = (token) =>
+  const replacesCurrent: AntigravityAccountPool["replacesCurrent"] = (token) =>
+    synchronized(
+      Effect.gen(function* () {
+        const added = yield* identify(token);
+        if (added === undefined) return false;
+        const current = yield* currentIdentity;
+        return current === undefined || current.id === added.id;
+      }).pipe(Effect.orElseSucceed(() => true)),
+    );
+
+  const add: AntigravityAccountPool["add"] = (token, options) =>
     synchronized(
       Effect.gen(function* () {
         const added = yield* identify(token);
@@ -517,13 +531,15 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
         yield* writeAtomic(slotPath(added.id), token);
         // The account signed in again, so whatever failed reading it before is moot.
         yield* forgetProbe(added.id);
-        if (captured.current === undefined) {
+        if (
+          options?.makeCurrent === true ||
+          captured.current === undefined ||
+          captured.current.id === added.id
+        ) {
           yield* install(added.id);
           yield* writeState(yield* withCurrent({ ...captured.state, order }, added.id));
           return { id: added.id, email: added.email, switched: true };
         }
-        // The account in use signing in again gets the fresh token under agy; the file is the same account.
-        if (captured.current.id === added.id) yield* writeAtomic(currentPath, token);
         yield* writeState({ ...captured.state, order });
         return { id: added.id, email: added.email, switched: false };
       }),
@@ -787,6 +803,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     list,
     currentId,
     add,
+    replacesCurrent,
     reorder,
     select,
     remove,

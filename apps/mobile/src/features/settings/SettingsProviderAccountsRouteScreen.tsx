@@ -339,7 +339,9 @@ function ProviderAccount({
           {
             id: "change",
             // fork: an Antigravity instance that keeps several accounts adds one beside the one in use.
+            // Only while that one works: otherwise the server signs in and switches to the new one.
             title:
+              provider.auth.status === "authenticated" &&
               antigravityAccountRows(provider).length > 0
                 ? gt("Add account")
                 : gt("Change account"),

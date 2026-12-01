@@ -6,6 +6,8 @@ import {
   antigravityRowsInOrder,
   formatAntigravityReset,
   moveAntigravityAccount,
+  pendingAntigravityArrangement,
+  type AntigravityArrangement,
   type AntigravityAccountRow,
 } from "@t3tools/client-runtime/fork/antigravityAccounts/accounts";
 import {
@@ -59,11 +61,11 @@ export function AntigravityAccounts({
   const now = Date.parse(`${useNowMinute()}Z`);
   const saved = antigravityAccountRows(provider);
   // The order the user just arranged, shown until the server publishes its own.
-  const [arranged, setArranged] = useState<{
-    readonly from: ReadonlyArray<string>;
-    readonly ids: ReadonlyArray<string>;
-  } | null>(null);
-  const rows = antigravityRowsInOrder(saved, arranged);
+  const [arranged, setArranged] = useState<AntigravityArrangement | null>(null);
+  // Dropped the moment the server publishes another order, so it cannot return with the old one.
+  const waiting = pendingAntigravityArrangement(saved, arranged);
+  if (waiting !== arranged) setArranged(waiting);
+  const rows = antigravityRowsInOrder(saved, waiting);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   const commands = { reportFailure: false, reportDefect: false };
   const select = useAtomCommand(serverEnvironment.selectProviderAuthMethod, commands);
@@ -79,6 +81,15 @@ export function AntigravityAccounts({
 
   const label = (row: AntigravityAccountRow) =>
     row.email === null ? t("Account {number}", { number: row.position }) : row.email;
+  // The badge already says which account is in use, so its line carries only quota.
+  const state = (row: AntigravityAccountRow) =>
+    row.exhaustedUntil !== null
+      ? t("Out of quota until {time}", {
+          time: formatAntigravityReset(row.exhaustedUntil, locale),
+        })
+      : row.current
+        ? null
+        : t("Saved");
   // What is left of the account's quota; a reading of an account not in use says how old it is.
   const lowest = (row: AntigravityAccountRow) => {
     const found =
@@ -181,7 +192,7 @@ export function AntigravityAccounts({
             className="divide-y divide-border/60"
           >
             {rows.map((row, index) => {
-              const left = lowest(row);
+              const status = [state(row), lowest(row)].filter(Boolean).join(" · ");
               return (
                 <AccountRow
                   key={row.id}
@@ -241,21 +252,7 @@ export function AntigravityAccounts({
                     ) : null}
                     <PlanBadge plan={row.plan} />
                   </div>
-                  <div className="text-xs text-muted-foreground">
-                    {row.current
-                      ? t("In use")
-                      : row.exhaustedUntil !== null
-                        ? t("Out of quota until {time}", {
-                            time: formatAntigravityReset(row.exhaustedUntil, locale),
-                          })
-                        : t("Saved")}
-                    {row.current && row.exhaustedUntil !== null
-                      ? ` · ${t("Out of quota until {time}", {
-                          time: formatAntigravityReset(row.exhaustedUntil, locale),
-                        })}`
-                      : null}
-                    {left ? ` · ${left}` : null}
-                  </div>
+                  {status ? <div className="text-xs text-muted-foreground">{status}</div> : null}
                 </AccountRow>
               );
             })}

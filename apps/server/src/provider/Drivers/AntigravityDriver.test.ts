@@ -1554,76 +1554,269 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       }),
   );
 
+  type Harness = Effect.Success<ReturnType<typeof makeHarness>>;
+
+  /**
+   * An agy whose `--login` does what `agy acp --gemini-dir <home> --login` does: print the link,
+   * read the code, store the sign-in. Any other launch is the mock agent, which checks it.
+   */
+  const useLoginAgy = Effect.fn("useLoginAgy")(function* (
+    h: Harness,
+    outcome: { readonly token: string } | "fails" | "leaves-nothing",
+  ) {
+    const directory = h.path.join(h.profileDirectory, "..", "fake-login-agy");
+    yield* h.fs.makeDirectory(directory, { recursive: true });
+    const executablePath = h.path.join(directory, "agy");
+    const homeFile = h.path.join(directory, "login-home.txt");
+    yield* h.fs.writeFileString(
+      executablePath,
+      [
+        "#!/bin/sh",
+        `case " $* " in *" --login "*) ;; *) exec ${shellQuote(h.first.executablePath)} "$@" ;; esac`,
+        'dir=""; prev=""',
+        'for a in "$@"; do [ "$prev" = "--gemini-dir" ] && dir="$a"; prev="$a"; done',
+        `printf '%s' "$dir" > ${shellQuote(homeFile)}`,
+        "echo 'https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=login-state'",
+        "read code",
+        ...(outcome === "fails" ? ["exit 1"] : []),
+        ...(typeof outcome === "string"
+          ? []
+          : [
+              'mkdir -p "$dir/antigravity-acp"',
+              `printf '%s' ${shellQuote(outcome.token)} > "$dir/antigravity-acp/antigravity-oauth-token"`,
+            ]),
+        "",
+      ].join("\n"),
+    );
+    yield* h.fs.chmod(executablePath, 0o755);
+    h.controls.selected = {
+      executablePath,
+      source: "managed",
+      version: "fake-login",
+      managedVersionDirectory: directory,
+    };
+    return { home: h.fs.readFileString(homeFile) };
+  });
+
+  const authPhase = (h: Harness, phase: "waiting" | "succeeded" | "failed") =>
+    h.instance.auth!.subscribe("owner").pipe(
+      Stream.filter((state) => state.phase === phase),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+    );
+
+  /** Starts a sign-in and waits for its link. `atStop` has what agy's file held when sessions stopped. */
+  const startLogin = Effect.fn("startLogin")(function* (h: Harness) {
+    const atStop: Array<string> = [];
+    const started = yield* h.instance.auth!.start(
+      "owner",
+      h.fs.readFileString(currentTokenPath(h)).pipe(
+        Effect.orElseSucceed(() => "missing"),
+        Effect.map((text) => {
+          atStop.push(text);
+        }),
+      ),
+    );
+    yield* authPhase(h, "waiting");
+    return { flowId: started.flowId!, atStop };
+  });
+
+  const sendCode = (h: Harness, flowId: string) =>
+    h.instance.auth!.respond!("owner", {
+      instanceId: h.instance.instanceId,
+      flowId,
+      interactionId: flowId,
+      response: { type: "credentials", values: { code: "4/0Ab-code" } },
+    });
+
+  const savedAccounts = (h: Harness) =>
+    h.instance.snapshot.getSnapshot.pipe(
+      Effect.map((snapshot) =>
+        (snapshot.auth.accounts ?? []).map((account) => [account.email, account.current]),
+      ),
+    );
+
+  const signedInAs = (email: string) =>
+    makeHarness({ account: "signed-out", pooledAccounts: [email] }).pipe(
+      Effect.tap((h) => h.refresh()),
+    );
+
   // fork: the sign-in of a new account runs in a private home, beside the one in use.
   it.effect.skipIf(windowsHost)(
     "adds an account through `agy --login` in a private home without touching the one in use",
     () =>
       Effect.gen(function* () {
-        const h = yield* makeHarness({ account: "signed-out", pooledAccounts: ["a@example.com"] });
-        yield* h.refresh();
-        const auth = h.instance.auth!;
-        const directory = h.path.join(h.profileDirectory, "..", "fake-login-agy");
-        yield* h.fs.makeDirectory(directory, { recursive: true });
-        const executablePath = h.path.join(directory, "agy");
-        const loginHome = h.path.join(directory, "login-home.txt");
+        const h = yield* signedInAs("a@example.com");
         const newToken = pooledToken("b@example.com", "2099-01-01T00:00:00Z");
-        // What `agy acp --gemini-dir <home> --login` does: print the link, read the code, store the sign-in.
-        yield* h.fs.writeFileString(
-          executablePath,
-          [
-            "#!/bin/sh",
-            'dir=""; prev=""',
-            'for a in "$@"; do [ "$prev" = "--gemini-dir" ] && dir="$a"; prev="$a"; done',
-            `printf '%s' "$dir" > ${shellQuote(loginHome)}`,
-            "echo 'https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=login-state'",
-            "read code",
-            'mkdir -p "$dir/antigravity-acp"',
-            `printf '%s' ${shellQuote(newToken)} > "$dir/antigravity-acp/antigravity-oauth-token"`,
-            "",
-          ].join("\n"),
-        );
-        yield* h.fs.chmod(executablePath, 0o755);
-        h.controls.selected = {
-          executablePath,
-          source: "managed",
-          version: "fake-login",
-          managedVersionDirectory: directory,
-        };
+        const agy = yield* useLoginAgy(h, { token: newToken });
         const before = yield* h.fs.readFileString(currentTokenPath(h));
-        const stopped: Array<string> = [];
 
-        const started = yield* auth.start(
-          "owner",
-          Effect.sync(() => stopped.push("sessions")).pipe(Effect.asVoid),
-        );
-        yield* auth.subscribe("owner").pipe(
-          Stream.filter((state) => state.phase === "waiting"),
-          Stream.runHead,
-        );
-        yield* auth.respond!("owner", {
-          instanceId: h.instance.instanceId,
-          flowId: started.flowId!,
-          interactionId: started.flowId!,
-          response: { type: "credentials", values: { code: "4/0Ab-code" } },
-        });
-        yield* auth.subscribe("owner").pipe(
-          Stream.filter((state) => state.phase === "succeeded"),
-          Stream.runHead,
-        );
+        const login = yield* startLogin(h);
+        yield* sendCode(h, login.flowId);
+        expect((yield* authPhase(h, "succeeded")).message).toBe("Account added.");
 
         // Running sessions were left alone and the file agy reads still holds the account in use.
-        expect(stopped).toEqual([]);
+        expect(login.atStop).toEqual([]);
         expect(yield* h.fs.readFileString(currentTokenPath(h))).toBe(before);
-        const accounts = (yield* h.instance.snapshot.getSnapshot).auth.accounts ?? [];
-        expect(accounts.map((account) => [account.email, account.current])).toEqual([
+        expect(yield* savedAccounts(h)).toEqual([
           ["a@example.com", true],
           ["b@example.com", false],
         ]);
         // The sign-in happened in a home of its own, which is gone again.
-        const home = yield* h.fs.readFileString(loginHome);
+        const home = yield* agy.home;
         expect(home).not.toBe(h.profileDirectory);
         expect(yield* h.fs.exists(home)).toBe(false);
       }),
+  );
+
+  // fork: whether a sign-in is added or takes over depends on whether the account in use works.
+  for (const { name, revoked, email, accounts } of [
+    {
+      name: "signs the account in use in again after agy refused it",
+      revoked: true,
+      email: "a@example.com",
+      accounts: [["a@example.com", true]],
+    },
+    {
+      name: "switches to another account signed in after agy refused the one in use",
+      revoked: true,
+      email: "b@example.com",
+      accounts: [
+        ["a@example.com", false],
+        ["b@example.com", true],
+      ],
+    },
+    {
+      name: "stops sessions to check a working account in use that signs in again",
+      revoked: false,
+      email: "a@example.com",
+      accounts: [["a@example.com", true]],
+    },
+  ]) {
+    it.effect.skipIf(windowsHost)(name, () =>
+      Effect.gen(function* () {
+        const h = yield* signedInAs("a@example.com");
+        const before = yield* h.fs.readFileString(currentTokenPath(h));
+        if (revoked) {
+          h.controls.selected = h.signedOut;
+          yield* h.instance.refreshModels!().pipe(Effect.flip);
+          // The next health check only knows the sign-in is unchecked; the token is still there.
+          expect((yield* h.instance.snapshot.refresh).auth.status).not.toBe("authenticated");
+          expect((yield* h.instance.snapshot.getSnapshot).models).toEqual([]);
+        }
+        const newToken = pooledToken(email, "2099-06-01T00:00:00Z");
+        yield* useLoginAgy(h, { token: newToken });
+
+        const login = yield* startLogin(h);
+        yield* sendCode(h, login.flowId);
+        expect((yield* authPhase(h, "succeeded")).message).toBe("Signed in with Google.");
+
+        // Sessions stopped while agy's file still held the old sign-in, so none could write over the new one.
+        expect(login.atStop).toEqual([before]);
+        expect(yield* h.fs.readFileString(currentTokenPath(h))).toBe(newToken);
+        const snapshot = yield* h.instance.snapshot.getSnapshot;
+        expect(snapshot.auth.status).toBe("authenticated");
+        expect(snapshot.models.length).toBeGreaterThan(0);
+        expect(yield* savedAccounts(h)).toEqual(accounts);
+      }),
+    );
+  }
+
+  // fork: an older sign-in flow moved the token aside, and could be cut short before putting it back.
+  it.effect.skipIf(windowsHost)(
+    "puts back the account an interrupted sign-in left missing before adding beside it",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* signedInAs("a@example.com");
+        const before = yield* h.fs.readFileString(currentTokenPath(h));
+        yield* h.fs.remove(currentTokenPath(h));
+        expect((yield* h.instance.snapshot.refresh).auth.status).toBe("unauthenticated");
+        yield* useLoginAgy(h, { token: pooledToken("b@example.com", "2099-01-01T00:00:00Z") });
+
+        const login = yield* startLogin(h);
+        expect(yield* h.fs.readFileString(currentTokenPath(h))).toBe(before);
+        yield* sendCode(h, login.flowId);
+        yield* authPhase(h, "succeeded");
+
+        expect(login.atStop).toEqual([]);
+        expect(yield* h.fs.readFileString(currentTokenPath(h))).toBe(before);
+        expect(yield* savedAccounts(h)).toEqual([
+          ["a@example.com", true],
+          ["b@example.com", false],
+        ]);
+      }),
+  );
+
+  // fork: however a sign-in ends, its private home and whatever agy left in it go.
+  for (const ending of ["fails", "leaves-nothing", "cancel", "timeout"] as const) {
+    it.effect.skipIf(windowsHost)(
+      `removes the private sign-in home and saves nothing when sign-in ends in "${ending}"`,
+      () =>
+        Effect.gen(function* () {
+          const h = yield* signedInAs("a@example.com");
+          const agy = yield* useLoginAgy(
+            h,
+            ending === "fails" || ending === "leaves-nothing"
+              ? ending
+              : { token: pooledToken("b@example.com", "2099-01-01T00:00:00Z") },
+          );
+          const before = yield* h.fs.readFileString(currentTokenPath(h));
+          const login = yield* startLogin(h);
+          const home = yield* agy.home;
+          expect(yield* h.fs.exists(home)).toBe(true);
+
+          if (ending === "cancel") {
+            yield* h.instance.auth!.cancel("owner", login.flowId);
+          } else if (ending === "timeout") {
+            yield* TestClock.adjust("5 minutes");
+            expect((yield* authPhase(h, "failed")).message).toContain("expired");
+          } else {
+            yield* sendCode(h, login.flowId);
+            expect((yield* authPhase(h, "failed")).message).toContain(
+              ending === "fails" ? "could not finish" : "did not leave a sign-in",
+            );
+          }
+
+          expect(yield* h.fs.exists(home)).toBe(false);
+          expect(
+            (yield* h.fs.readDirectory(h.directories.runtimeTemp)).filter((entry) =>
+              entry.startsWith("login-"),
+            ),
+          ).toEqual([]);
+          expect(login.atStop).toEqual([]);
+          expect(yield* h.fs.readFileString(currentTokenPath(h))).toBe(before);
+          expect(yield* savedAccounts(h)).toEqual([["a@example.com", true]]);
+        }),
+    );
+  }
+
+  // fork: the order may change while an account is being added; the new one still joins at the end.
+  it.effect.skipIf(windowsHost)("adds at the end of an order changed during the sign-in", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness({
+        account: "signed-out",
+        pooledAccounts: ["a@example.com", "b@example.com"],
+      });
+      yield* h.refresh();
+      yield* useLoginAgy(h, { token: pooledToken("c@example.com", "2099-01-01T00:00:00Z") });
+      const login = yield* startLogin(h);
+      const ids = (yield* h.instance.snapshot.getSnapshot).auth.accounts!.map(
+        (account) => account.id,
+      );
+
+      yield* h.instance.auth!.reorderMethods!(ids.toReversed());
+      yield* sendCode(h, login.flowId);
+      yield* authPhase(h, "succeeded");
+
+      expect(yield* savedAccounts(h)).toEqual([
+        ["b@example.com", true],
+        ["a@example.com", false],
+        ["c@example.com", false],
+      ]);
+      // The list from before the account was added is no longer the whole list.
+      const stale = yield* h.instance.auth!.reorderMethods!(ids).pipe(Effect.flip);
+      expect(stale.detail).toContain("changed");
+    }),
   );
 
   it.effect.skipIf(windowsHost)("restores nothing for a profile whose token is gone", () =>

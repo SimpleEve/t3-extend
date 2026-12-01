@@ -8,6 +8,7 @@ import {
   formatAntigravityReset,
   maskAntigravityAccountEmail,
   moveAntigravityAccount,
+  pendingAntigravityArrangement,
 } from "./accounts.ts";
 
 const antigravity = ProviderDriverKind.make("antigravity");
@@ -52,6 +53,25 @@ it("shows the arrangement only while the published order is the one it was made 
   // The server published another order: its answer wins.
   const published = [{ id: "c" }, { id: "a" }, { id: "b" }];
   expect(antigravityRowsInOrder(published, arranged)).toBe(published);
+});
+
+it("drops the arrangement once the server moves on, so the old order shows when it returns", () => {
+  const order = (...ids: string[]) => ids.map((id) => ({ id }));
+  let arranged: Parameters<typeof pendingAntigravityArrangement>[1] = {
+    from: ["a", "b", "c"],
+    ids: ["b", "a", "c"],
+  };
+  // What a screen does with each published order: keep what is still waiting, then show it.
+  const publish = (...ids: string[]) => {
+    const rows = order(...ids);
+    arranged = pendingAntigravityArrangement(rows, arranged);
+    return antigravityRowsInOrder(rows, arranged).map((row) => row.id);
+  };
+  // Not answered yet, then answered, then put back by another device.
+  expect(publish("a", "b", "c")).toEqual(["b", "a", "c"]);
+  expect(publish("b", "a", "c")).toEqual(["b", "a", "c"]);
+  expect(arranged).toBeNull();
+  expect(publish("a", "b", "c")).toEqual(["a", "b", "c"]);
 });
 
 describe("Antigravity account rows", () => {

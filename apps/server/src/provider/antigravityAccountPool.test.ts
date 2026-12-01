@@ -154,11 +154,46 @@ describe("Antigravity account pool", () => {
         expect((yield* pool.list).map((account) => account.id)).toEqual(before);
         expect(yield* readCurrent()).toBe(token("a@example.com", "old-a"));
 
-        // The account in use gets the fresh token in the file agy reads.
-        expect(yield* signIn("a@example.com", "new-a")).toMatchObject({ switched: false });
+        // The account in use gets the fresh token in the file agy reads, so it has to be checked.
+        expect(yield* signIn("a@example.com", "new-a")).toMatchObject({ switched: true });
         expect(yield* readCurrent()).toBe(token("a@example.com", "new-a"));
         expect((yield* pool.list).find((account) => account.current)?.email).toBe("a@example.com");
       }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("switches to the new sign-in when asked to make it the one in use", () =>
+    Effect.gen(function* () {
+      const { pool, agyWrites, readCurrent, slotText } = yield* fixture();
+      yield* agyWrites(token("a@example.com", "old-a"));
+      const first = yield* pool.add(token("b@example.com"));
+      yield* agyWrites(token("a@example.com", "refreshed-a"));
+
+      const added = yield* pool.add(token("c@example.com"), { makeCurrent: true });
+
+      expect(added).toMatchObject({ email: "c@example.com", switched: true });
+      expect(yield* readCurrent()).toBe(token("c@example.com"));
+      const accounts = yield* pool.list;
+      expect(emails(accounts)).toEqual(["a@example.com", "b@example.com", "c@example.com"]);
+      expect(accounts.map((account) => account.current)).toEqual([false, false, true]);
+      // What agy last wrote for the account it leaves is not lost.
+      expect(yield* slotText(accounts[0]!.id)).toBe(token("a@example.com", "refreshed-a"));
+      expect(yield* slotText(first.id)).toBe(token("b@example.com"));
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("says beforehand whether a sign-in would replace the file agy reads", () =>
+    Effect.gen(function* () {
+      const { pool, agyWrites, fs, currentPath, readCurrent } = yield* fixture();
+      expect(yield* pool.replacesCurrent(token("a@example.com"))).toBe(true);
+      yield* agyWrites(token("a@example.com"));
+      expect(yield* pool.replacesCurrent(token("A@Example.com", "new-a"))).toBe(true);
+      expect(yield* pool.replacesCurrent(token("b@example.com"))).toBe(false);
+      expect(yield* pool.replacesCurrent("{}")).toBe(false);
+      // Asking writes nothing.
+      expect(yield* readCurrent()).toBe(token("a@example.com"));
+      yield* fs.remove(currentPath);
+      expect(yield* pool.replacesCurrent(token("b@example.com"))).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
   it.effect("refuses a sign-in that names no account", () =>
@@ -203,6 +238,42 @@ describe("Antigravity account pool", () => {
           expect((yield* pool.reorder(ids).pipe(Effect.flip)).detail).toContain("changed");
         }
         expect(emails(yield* pool.list)).toEqual(["a@example.com", "b@example.com"]);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.effect("loses no account when one is added while the order changes", () =>
+      Effect.gen(function* () {
+        const { pool, agyWrites, signIn, readCurrent } = yield* fixture();
+        yield* agyWrites(token("a@example.com"));
+        yield* signIn("b@example.com");
+        const [a, b] = yield* pool.list;
+
+        // Whichever takes the lock first, the new account ends up in the list exactly once.
+        for (const [order, email] of [
+          [[b!.id, a!.id], "c@example.com"],
+          [[a!.id, b!.id], "d@example.com"],
+        ] as const) {
+          const known = (yield* pool.list).map((account) => account.id);
+          const ids = [...order, ...known.slice(2)];
+          const [reordered] = yield* Effect.all(
+            [pool.reorder(ids).pipe(Effect.exit), signIn(email)],
+            { concurrency: "unbounded" },
+          );
+          const listed = yield* pool.list;
+          expect(listed).toHaveLength(known.length + 1);
+          expect(new Set(listed.map((account) => account.id)).size).toBe(listed.length);
+          expect(listed.at(-1)?.email).toBe(email);
+          if (reordered._tag === "Success") {
+            expect(listed.slice(0, -1).map((account) => account.id)).toEqual(ids);
+          }
+        }
+
+        // An order drawn up before an account was added names too few and is refused as it stands.
+        const published = emails(yield* pool.list);
+        const refused = yield* pool.reorder([b!.id, a!.id]).pipe(Effect.flip);
+        expect(refused.detail).toContain("changed");
+        expect(emails(yield* pool.list)).toEqual(published);
+        expect(yield* readCurrent()).toBe(token("a@example.com"));
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );
 

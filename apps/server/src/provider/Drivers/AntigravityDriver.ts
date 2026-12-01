@@ -369,10 +369,11 @@ export const AntigravityDriver: ProviderDriver<
         }
       }
       const profile = yield* prepareAntigravityProfile({
-        profileDirectory: privateHome ?? profileDirectory,
+        profileDirectory: privateHome ?? profileDirectory, // fork:
         baseEnv: processEnvironment,
         auth,
         userHome,
+        // fork: a private home keeps its temp files inside itself and shares nothing of the profile.
         ...(privateHome === undefined
           ? {
               tempDirectory: directories.runtimeTemp,
@@ -545,6 +546,8 @@ export const AntigravityDriver: ProviderDriver<
     // remote-friendly `--login`, which stores the sign-in where the ACP process reads it.
     const codeLogin = Effect.fn("AntigravityDriver.codeLogin")(function* (input: {
       readonly onAuthorizationUrl: (url: string) => Effect.Effect<void, AcpErrors.AcpError>;
+      readonly besideAccountInUse: boolean; // fork:
+      readonly releaseAccountInUse: Effect.Effect<void, ProviderSetupError>; // fork:
     }) {
       if (auth.authMethod !== "oauth-personal") return undefined;
       const cwd = yield* fileSystem
@@ -562,8 +565,6 @@ export const AntigravityDriver: ProviderDriver<
       // fork: with saved accounts, `--login` runs in a private home. Its sign-in lands there, so the
       // account in use and the agy sessions reading it are never touched; the result is saved as an
       // account afterwards. The home goes with the scope, whether the sign-in finished or not.
-      const failed = (detail: string, cause?: unknown) =>
-        new ProviderSetupError({ instanceId, operation: "start", detail, cause });
       const privateHome = accountPool
         ? yield* Effect.acquireRelease(
             fileSystem
@@ -575,13 +576,23 @@ export const AntigravityDriver: ProviderDriver<
                     prefix: "login-",
                   }),
                 ),
-                Effect.mapError((cause) => failed("Could not prepare Antigravity sign-in.", cause)),
+                Effect.mapError(
+                  (cause) =>
+                    new ProviderSetupError({
+                      instanceId,
+                      operation: "start",
+                      detail: "Could not prepare Antigravity sign-in.",
+                      cause,
+                    }),
+                ),
               ),
             (directory) =>
               fileSystem.remove(directory, { recursive: true, force: true }).pipe(Effect.ignore),
           )
         : undefined;
-      const { spawn } = yield* prepareSpawn(cwd, processEnvironment, privateHome);
+      const { spawn } = yield* prepareSpawn(cwd, processEnvironment, privateHome); // fork:
+      const failed = (detail: string, cause?: unknown) =>
+        new ProviderSetupError({ instanceId, operation: "start", detail, cause });
       // Without a display it prints the link only, instead of opening a browser on this machine.
       const { DISPLAY: _display, WAYLAND_DISPLAY: _wayland, ...env } = spawn.env ?? {};
       const child = yield* spawner
@@ -631,6 +642,7 @@ export const AntigravityDriver: ProviderDriver<
               "Antigravity could not finish Google sign-in. Start sign-in again.",
             );
           }
+          // fork: the sign-in agy left in the private home becomes a saved account.
           if (!accountPool || privateHome === undefined) return;
           const token = yield* fileSystem
             .readFileString(path.join(privateHome, "antigravity-acp", ANTIGRAVITY_TOKEN_FILE))
@@ -639,8 +651,12 @@ export const AntigravityDriver: ProviderDriver<
                 failed("Antigravity did not leave a sign-in. Start sign-in again.", cause),
               ),
             );
+          // Agy stops before the file it reads is replaced, or it could write the old sign-in back.
+          if (input.besideAccountInUse && (yield* accountPool.replacesCurrent(token))) {
+            yield* input.releaseAccountInUse;
+          }
           const added = yield* accountPool
-            .add(token)
+            .add(token, { makeCurrent: !input.besideAccountInUse })
             .pipe(Effect.mapError((cause) => failed(cause.detail, cause)));
           return { switched: added.switched };
         }),
@@ -728,11 +744,15 @@ export const AntigravityDriver: ProviderDriver<
                 ),
                 Effect.andThen(Effect.suspend(() => provider.onAccountsChanged)),
               ),
-            // Adding an account beside the one in use leaves running sessions alone.
-            signInKeepsSessions: accountPool.currentId.pipe(
-              Effect.map((id) => id !== null),
-              Effect.orElseSucceed(() => false),
-            ),
+            // A sign-in is added beside the account in use only while that one works; otherwise it
+            // takes over. One whose file an interrupted sign-in left missing is put back and kept.
+            signInKeepsSessions: Effect.gen(function* () {
+              const { swapped: restored } = yield* accountPool.ensureAvailable({ rotate: false });
+              if (restored) return true;
+              if ((yield* accountPool.currentId) === null) return false;
+              const snapshot = yield* Effect.suspend(() => provider.snapshot.getSnapshot);
+              return snapshot.auth.status === "authenticated";
+            }).pipe(Effect.orElseSucceed(() => false)),
             onAccountAdded: Effect.suspend(() => provider.onAccountsChanged),
           }
         : {}),

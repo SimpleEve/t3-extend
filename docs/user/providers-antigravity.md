@@ -65,7 +65,12 @@ method) can keep more than one Google account. Choose **Add account** and finish
 sign-in: the new account is only saved, and the account in use stays the one new turns run on.
 Running threads are not stopped. The first account you sign in with is the account in use. Signing
 in again with an email you already saved refreshes that account instead of adding a copy, which is
-how you renew an account whose sign-in expired.
+how you renew an account whose sign-in expired. Signing in again as the account in use stops the
+instance's running threads while the new sign-in is checked.
+
+When the account in use is not signed in any more, for example because Google revoked it, the
+button reads **Sign in**. Whichever account you sign in with then becomes the account in use: the
+instance's running threads stop, and T3 checks the new sign-in and loads its models.
 
 Saved accounts are listed under **Account** in the instance's settings on web, desktop, and mobile.
 **Use** makes one the account new turns run on, and **Remove** deletes it. Both stop the instance's

@@ -52,15 +52,29 @@ export function moveAntigravityAccount(
   return next;
 }
 
+/** An order the user just arranged, and the published order it was made from. */
+export interface AntigravityArrangement {
+  readonly from: ReadonlyArray<string>;
+  readonly ids: ReadonlyArray<string>;
+}
+
 /**
- * `rows` shown as the user just arranged them, until the server publishes a different order. The
- * arrangement belongs to the order it was made from, so a snapshot that moved on drops it.
+ * `arranged` while the server still publishes the order it was made from, else null. The caller
+ * must keep the null: an arrangement held on to would come back when that order did.
  */
+export function pendingAntigravityArrangement(
+  rows: ReadonlyArray<{ readonly id: string }>,
+  arranged: AntigravityArrangement | null,
+): AntigravityArrangement | null {
+  return arranged?.from.join() === rows.map((row) => row.id).join() ? arranged : null;
+}
+
+/** `rows` shown as the user just arranged them, until the server publishes a different order. */
 export function antigravityRowsInOrder<Row extends { readonly id: string }>(
   rows: ReadonlyArray<Row>,
-  arranged: { readonly from: ReadonlyArray<string>; readonly ids: ReadonlyArray<string> } | null,
+  arranged: AntigravityArrangement | null,
 ): ReadonlyArray<Row> {
-  if (arranged === null || arranged.from.join() !== rows.map((row) => row.id).join()) return rows;
+  if (arranged === null || pendingAntigravityArrangement(rows, arranged) === null) return rows;
   const byId = new Map(rows.map((row) => [row.id, row]));
   return arranged.ids.flatMap((id) => byId.get(id) ?? []);
 }

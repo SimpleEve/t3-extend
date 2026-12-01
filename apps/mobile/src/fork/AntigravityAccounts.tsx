@@ -8,6 +8,8 @@ import {
   formatAntigravityReset,
   maskAntigravityAccountEmail,
   moveAntigravityAccount,
+  pendingAntigravityArrangement,
+  type AntigravityArrangement,
   type AntigravityAccountRow,
 } from "@t3tools/client-runtime/fork/antigravityAccounts/accounts";
 import {
@@ -51,17 +53,17 @@ export function AntigravityAccounts({
   );
   const saved = antigravityAccountRows(provider);
   // The order the user just arranged, shown until the server publishes its own.
-  const [arranged, setArranged] = useState<{
-    readonly from: ReadonlyArray<string>;
-    readonly ids: ReadonlyArray<string>;
-  } | null>(null);
+  const [arranged, setArranged] = useState<AntigravityArrangement | null>(null);
+  // Dropped the moment the server publishes another order, so it cannot return with the old one.
+  const waiting = pendingAntigravityArrangement(saved, arranged);
+  if (waiting !== arranged) setArranged(waiting);
   const [drag, setDrag] = useState<{ readonly id: string; readonly translation: number } | null>(
     null,
   );
   const [rowHeight, setRowHeight] = useState(0);
   // Each drop remounts the rows so the new order and the cleared offsets land in one frame.
   const [drops, setDrops] = useState(0);
-  const rows = antigravityRowsInOrder(saved, arranged);
+  const rows = antigravityRowsInOrder(saved, waiting);
   const options = { reportFailure: false, reportDefect: false };
   const select = useAtomCommand(serverEnvironment.selectProviderAuthMethod, options);
   const remove = useAtomCommand(serverEnvironment.removeProviderAuthMethod, options);
@@ -181,14 +183,16 @@ export function AntigravityAccounts({
             : row.current && found.readAgoMs < STALE_LIVE_READING_MS
               ? t("{remaining}% left", { remaining: found.remaining })
               : `${t("{remaining}% left", { remaining: found.remaining })} · ${formatReadAgo(found.readAgoMs, m)}`;
-        const base = row.current
-          ? t("In use")
-          : row.exhaustedUntil !== null
+        // The badge already says which account is in use, so its line carries only quota.
+        const state =
+          row.exhaustedUntil !== null
             ? t("Out of quota until {time}", {
                 time: formatAntigravityReset(row.exhaustedUntil, locale),
               })
-            : t("Saved");
-        const status = left === null ? base : `${base} · ${left}`;
+            : row.current
+              ? null
+              : t("Saved");
+        const status = [state, left].filter(Boolean).join(" · ");
         return (
           <AccountRowFrame
             key={`${row.id}:${drops}`}
@@ -219,9 +223,11 @@ export function AntigravityAccounts({
                   ) : null}
                   <PlanBadge plan={row.plan} textRole="footnote" />
                 </View>
-                <Text textRole="footnote" className="text-foreground-muted">
-                  {status}
-                </Text>
+                {status ? (
+                  <Text textRole="footnote" className="text-foreground-muted">
+                    {status}
+                  </Text>
+                ) : null}
               </Pressable>
               {pending ? (
                 <View className="h-11 w-11 items-center justify-center">

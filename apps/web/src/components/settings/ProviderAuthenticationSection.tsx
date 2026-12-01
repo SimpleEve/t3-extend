@@ -112,7 +112,9 @@ export function ProviderAuthenticationSection({
       ? interaction.url
       : auth?.authorizationUrl;
   // fork: an Antigravity instance that keeps several accounts adds one beside the account in use.
-  const savesAccounts = signedIn && antigravityAccountRows(provider).length > 0;
+  // Only while that account works: otherwise the server signs in and switches to the new one.
+  const savesAccounts =
+    provider.auth.status === "authenticated" && antigravityAccountRows(provider).length > 0;
 
   async function run(command: () => Promise<AtomCommandResult<unknown, unknown>>) {
     if (pendingRef.current) return false;
