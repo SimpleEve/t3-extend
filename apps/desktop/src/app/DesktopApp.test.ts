@@ -232,7 +232,7 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
             pauseForApp: stub.record("service-pause").pipe(Effect.as({ kind: "stopped" as const })),
             resumeAfterApp: stub.record("service-resume"),
           }),
-          Layer.mock(DesktopPet.DesktopPet, { start: Effect.void }), // fork: desktop pet
+          Layer.mock(DesktopPet.DesktopPet, { start: Effect.void, onEnabledChange: () => {} }), // fork: desktop pet
           Layer.succeed(DesktopPrimaryPaste.DesktopPrimaryPaste, { enabled: true }),
           Layer.mock(DesktopSshEnvironment.DesktopSshEnvironment, {}),
           Layer.mock(DesktopSshPasswordPrompts.DesktopSshPasswordPrompts, {}),

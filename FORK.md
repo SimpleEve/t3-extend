@@ -350,6 +350,8 @@ mobile（Android 和 iOS 的对话列表，Home 和平板侧栏共用）：
 
 代码在 `apps/desktop/src/fork/pet/`（窗口、托盘、资源包读写）、`apps/web/src/fork/pet/`（桌宠页面和设置页）、`packages/shared/src/pet*.ts`（资源包格式、窗口模式状态机、状态类型）、`packages/client-runtime/src/state/petStatus.ts`（状态汇总与"真发生了什么"的变化跟踪）。上游文件里的接线都带 `// fork:`。
 
+- **Beta，只能在 设置 → 实验室 打开**：`PetSettings.enabled` 是唯一开关，默认关，不再弹介绍卡片（`introDismissed` 已删，旧存档里的这个键读时丢掉）。关着时设置侧栏和搜索里没有桌宠页，命令面板没有桌宠条目，Window 菜单没有桌宠项（`DesktopPet.onEnabledChange` 让菜单跟着开关重建，也在读到存档时重建一次，因为菜单比桌宠先建好），托盘本来就只在开着时有；菜单、托盘、快捷键的 `dispatch` 在关着时什么都不做，不会顺手把它打开。
+
 - **只有一个桌宠窗口**，同一个窗口承载桌宠和圆球两种形态（切换时按底部中心锚点改大小，不闪）。页面是单独的 `pet.html`，不加载聊天界面。
 - **状态来源**：主窗口开着时，由主窗口（`PetMainWindowCoordinator`）算好 `PetStatus` 经 IPC 推给桌宠页，桌宠页不加载连接运行时，也不对任何环境（包括远程）建连接。主窗口不在时（后台运行），桌宠页才懒加载 `petSelfSource` 自己连服务器；主窗口回来后，桌面进程会重载桌宠页，把它的连接全部释放。
 - **一次性反应和音效只对"看着发生的变化"触发**：`PetChangeTracker` 按线程记住上次的类别，第一次见到的线程、刚连上或重连的环境的整批线程都只记录不触发。

@@ -215,6 +215,7 @@ export const make = Effect.gen(function* () {
   };
 
   const configure = Effect.gen(function* () {
+    const petOn = Option.isSome(pet) && (yield* pet.value.getSettings).enabled; // fork: desktop pet
     const checkForUpdatesClick = () => {
       runMenuEffect("check-for-updates", handleCheckForUpdatesMenuClick);
     };
@@ -423,7 +424,7 @@ export const make = Effect.gen(function* () {
               ]
             : []),
           // fork: desktop pet
-          ...(Option.isSome(pet)
+          ...(Option.isSome(pet) && petOn
             ? [
                 { type: "separator" as const },
                 {
@@ -468,6 +469,7 @@ export const make = Effect.gen(function* () {
           if (rebuildsOnLocaleChange) return;
           rebuildsOnLocaleChange = true;
           onLocaleChange(() => runFork(configure));
+          if (Option.isSome(pet)) pet.value.onEnabledChange(() => runFork(configure)); // fork: desktop pet
         }),
       ),
     ),

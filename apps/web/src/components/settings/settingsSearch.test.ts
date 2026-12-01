@@ -111,6 +111,25 @@ describe("searchSettings", () => {
     }
   });
 
+  it("lists the desktop pet page in nav and search only while the pet is on, its Labs switch always", () => {
+    const availability = {
+      hasCloudPublicConfig: false,
+      hasEnvironment: true,
+      hasProviderSettingsEnvironment: true,
+      canManageLocalBackend: false,
+      isWslSettingsRowVisible: false,
+      hasThreadAutoSettlement: false,
+    };
+    for (const petOn of [false, true]) {
+      const navPaths = settingsNavGroups(true, petOn).flatMap((group) => group.paths);
+      // Filtered only: search itself drops desktop-only settings outside the desktop app.
+      const found = filterAvailableSettingsSearchItems({ ...availability, petOn });
+      expect(navPaths.includes("/settings/pet")).toBe(petOn);
+      expect(found.some((item) => item.to === "/settings/pet")).toBe(petOn);
+      expect(found.some((item) => item.id === "desktop-pet-beta")).toBe(true);
+    }
+  });
+
   it("finds where subagents and side chats open by any of its names", () => {
     for (const query of ["side panel", "subagent", "side chat", "linked thread", "middle click"]) {
       expect(searchSettings(query).map((item) => item.id)).toContain("side-thread-open-target");

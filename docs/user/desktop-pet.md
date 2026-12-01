@@ -1,10 +1,10 @@
 # Desktop pet and pet packs
 
-A small companion on your desktop that shows, across every project and machine you have connected, whether a thread needs you. Available in the desktop app on macOS and Windows. Off by default.
+A small companion on your desktop that shows, across every project and machine you have connected, whether a thread needs you. Available in the desktop app on macOS and Windows. It is a beta, off until you turn it on.
 
 ## Turn it on
 
-Turn on **Settings → Desktop pet → Show the desktop pet**, or accept the card the app shows once. It also appears in the command palette ("Pet: Show or hide the desktop pet") and in the tray and Window menus. No shortcut is bound; add one in Settings → Keybindings if you want it.
+Turn on **Settings → Labs → Desktop pet**. Until then the pet has no settings page, menu items or command palette entries, and its keyboard shortcuts do nothing. Once it is on, **Settings → Desktop pet** holds its settings, and it appears in the command palette ("Pet: Show or hide the desktop pet") and in the tray and Window menus. No shortcut is bound; add one in Settings → Keybindings if you want it. Turning it off, from either settings page or the pet's right-click menu, hides all of these again.
 
 The pet shows the most urgent thing first:
 
