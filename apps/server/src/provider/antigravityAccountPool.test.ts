@@ -1054,31 +1054,83 @@ describe("Antigravity account pool usage snapshots", () => {
     );
   });
 
+  // fork: the tier is what the agent said when a session opened as the account in use.
   it.effect(
-    "lends the tier an account's last reading named, so a background read need not ask again",
+    "remembers the tier a session names beside the account in use, and keeps it on a switch",
     () =>
       Effect.gen(function* () {
         const { pool, agyWrites, addAccount } = yield* fixture();
         yield* agyWrites(token("a@example.com"));
         yield* addAccount("b@example.com");
-        const [a] = yield* pool.list;
-        const first = (yield* pool.beginProbe(a!.id))!;
-        expect(first.knownPlan).toBeUndefined();
-        yield* pool.finishProbe(first, {
-          _tag: "Read",
-          token: first.token,
-          limits: { ...reading(10), plan: "Pro", planCheckedAt: "2026-01-01T01:00:00.000Z" },
-        });
-        const lease = (yield* pool.beginProbe(a!.id))!;
-        expect(lease.knownPlan).toEqual({
+        const [a, b] = yield* pool.list;
+        expect((yield* pool.list).map((account) => account.plan)).toEqual([null, null]);
+
+        // The account added last is the one in use.
+        yield* TestClock.setTime(Date.parse("2026-01-01T00:00:00.000Z"));
+        yield* pool.recordPlan("Pro");
+        const afterFirst = yield* pool.list;
+        expect(afterFirst.find((account) => account.id === b!.id)?.plan).toEqual({
           plan: "Pro",
-          checkedAt: Date.parse("2026-01-01T01:00:00.000Z"),
+          checkedAt: Date.parse("2026-01-01T00:00:00.000Z"),
         });
-        // A reading that could not ask keeps the tier together with the time it was named.
-        yield* pool.finishProbe(lease, { _tag: "Read", token: lease.token, limits: reading(20) });
-        const kept = (yield* pool.list).find((account) => account.id === a!.id)?.usageLimits;
-        expect(kept).toMatchObject({ plan: "Pro", planCheckedAt: "2026-01-01T01:00:00.000Z" });
-        expect(kept?.windows[0]?.usedPercent).toBe(20);
+        expect(afterFirst.find((account) => account.id === a!.id)?.plan).toBeNull();
+
+        // Switching to the other account: the first keeps its last tier and time.
+        yield* pool.select(a!.id);
+        yield* TestClock.setTime(Date.parse("2026-01-02T00:00:00.000Z"));
+        yield* pool.recordPlan("Ultra");
+        const afterSwitch = yield* pool.list;
+        expect(afterSwitch.find((account) => account.id === b!.id)?.plan).toEqual({
+          plan: "Pro",
+          checkedAt: Date.parse("2026-01-01T00:00:00.000Z"),
+        });
+        expect(afterSwitch.find((account) => account.id === a!.id)?.plan).toEqual({
+          plan: "Ultra",
+          checkedAt: Date.parse("2026-01-02T00:00:00.000Z"),
+        });
       }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect(
+    "keeps the remembered tier through a new quota reading and drops it with the account",
+    () =>
+      Effect.gen(function* () {
+        const { pool, agyWrites, addAccount } = yield* fixture();
+        yield* agyWrites(token("a@example.com"));
+        yield* addAccount("b@example.com");
+        const [a, b] = yield* pool.list;
+        yield* pool.select(b!.id);
+        yield* pool.recordPlan("Pro");
+        // A quota reading of the account that is not in use does not touch its tier.
+        yield* pool.select(a!.id);
+        const lease = (yield* pool.beginProbe(b!.id))!;
+        expect("knownPlan" in lease).toBe(false);
+        yield* pool.finishProbe(lease, { _tag: "Read", token: lease.token, limits: reading(20) });
+        const kept = (yield* pool.list).find((account) => account.id === b!.id);
+        expect(kept?.plan?.plan).toBe("Pro");
+        expect(kept?.usageLimits?.plan).toBeUndefined();
+        yield* pool.remove(b!.id);
+        yield* addAccount("b@example.com");
+        expect((yield* pool.list).find((account) => account.id === b!.id)?.plan).toBeNull();
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("reads a tier left in an older quota reading", () =>
+    Effect.gen(function* () {
+      const { pool, agyWrites, addAccount } = yield* fixture();
+      yield* agyWrites(token("a@example.com"));
+      yield* addAccount("b@example.com");
+      const [a] = yield* pool.list;
+      const lease = (yield* pool.beginProbe(a!.id))!;
+      yield* pool.finishProbe(lease, {
+        _tag: "Read",
+        token: lease.token,
+        limits: { ...reading(10), plan: "Pro", planCheckedAt: "2026-01-01T01:00:00.000Z" },
+      });
+      const next = (yield* pool.beginProbe(a!.id))!;
+      yield* pool.finishProbe(next, { _tag: "Read", token: next.token, limits: reading(20) });
+      const kept = (yield* pool.list).find((account) => account.id === a!.id)?.usageLimits;
+      expect(kept).toMatchObject({ plan: "Pro", planCheckedAt: "2026-01-01T01:00:00.000Z" });
+    }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 });

@@ -20,6 +20,8 @@ const STATE_FILE = "state.json";
 const USAGE_FILE = "usage.json";
 // How the background reads of the account went, so a restart does not start them over.
 const PROBE_FILE = "probe.json";
+// The tier agy named in the last session opened as this account.
+const PLAN_FILE = "plan.json";
 const ACCOUNT_ID = /^[0-9a-f]{16}$/;
 // A usage limit that names no reset time is treated as the length of agy's short window.
 const DEFAULT_EXHAUSTED_MS = 5 * 60 * 60_000;
@@ -59,6 +61,10 @@ const ProbeFile = Schema.Struct({
 });
 const decodeProbeFile = Schema.decodeUnknownOption(Schema.fromJsonString(ProbeFile));
 const encodeProbeFile = Schema.encodeSync(Schema.fromJsonString(ProbeFile));
+
+const PlanFile = Schema.Struct({ plan: Schema.NonEmptyString, checkedAt: Schema.Finite });
+const decodePlanFile = Schema.decodeUnknownOption(Schema.fromJsonString(PlanFile));
+const encodePlanFile = Schema.encodeSync(Schema.fromJsonString(PlanFile));
 
 const decodeUsage = Schema.decodeUnknownOption(Schema.fromJsonString(ServerProviderUsageLimits));
 const encodeUsage = Schema.encodeSync(Schema.fromJsonString(ServerProviderUsageLimits));
@@ -100,8 +106,6 @@ export interface AntigravityProbeLease {
   readonly id: string;
   /** The slot's token as it was lent; a write-back only happens while the slot still holds it. */
   readonly token: string;
-  /** The tier the account's last reading named, so the background read need not ask for it again. */
-  readonly knownPlan?: { readonly plan: string; readonly checkedAt: number } | undefined;
 }
 
 export type AntigravityProbeOutcome =
@@ -183,6 +187,14 @@ export interface AntigravityAccount {
   readonly usageLimits: ServerProviderUsageLimits | null;
   /** How the background reads of this account went; see `AntigravityProbeStatus`. */
   readonly probe: AntigravityProbeStatus;
+  /** The tier agy named when a session last opened as this account; null before it ever did. */
+  readonly plan: AntigravityRememberedPlan | null;
+}
+
+/** A tier and the epoch milliseconds at which a session last reported it. */
+export interface AntigravityRememberedPlan {
+  readonly plan: string;
+  readonly checkedAt: number;
 }
 
 export type AntigravityRotationPlan =
@@ -242,6 +254,11 @@ export interface AntigravityAccountPool {
     read: Effect.Effect<ServerProviderUsageLimits, E, R>,
   ) => Effect.Effect<ServerProviderUsageLimits, E, R>;
   /**
+   * Remembers the tier a session reported, beside the account in use when it was opened. A session
+   * that named no tier says nothing, so the account keeps the last one it was seen with.
+   */
+  readonly recordPlan: (plan: string) => Effect.Effect<void>;
+  /**
    * Lends the saved token of an account that is not in use, for a background read of its quota.
    * Undefined when it may not be read now: it is the current account, nothing is current, it is
    * unknown, or it is already lent.
@@ -297,9 +314,12 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
   const slotPath = (id: string) => path.join(slotDirectory(id), TOKEN_FILE);
   const usagePath = (id: string) => path.join(slotDirectory(id), USAGE_FILE);
   const probePath = (id: string) => path.join(slotDirectory(id), PROBE_FILE);
+  const planPath = (id: string) => path.join(slotDirectory(id), PLAN_FILE);
   // Readings by account, null for one never read. Only this pool writes them, so once an account is
   // here listing it never touches the disk again. Read and changed under the lock.
   const readings = new Map<string, ServerProviderUsageLimits | null>();
+  // The tier each account's last session reported, null for one never seen. Changed under the lock.
+  const plans = new Map<string, AntigravityRememberedPlan | null>();
   // Which accounts a background read has lent the token of, and how their reads went. Both are
   // changed under the lock and forgotten when the account goes.
   const lent = new Map<string, AntigravityProbeLease>();
@@ -372,6 +392,15 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     const text = yield* readText(usagePath(id));
     const loaded = text === undefined ? null : Option.getOrNull(decodeUsage(text));
     readings.set(id, loaded);
+    return loaded;
+  });
+
+  const planOf = Effect.fnUntraced(function* (id: string) {
+    const known = plans.get(id);
+    if (known !== undefined) return known;
+    const text = yield* readText(planPath(id));
+    const loaded = text === undefined ? null : Option.getOrNull(decodePlanFile(text));
+    plans.set(id, loaded);
     return loaded;
   });
 
@@ -476,6 +505,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
           usageLimits,
           // The account in use is read live and is never probed, so it carries no probe history.
           probe: id === current?.id ? NEVER_PROBED : yield* probeStatusOf(id),
+          plan: yield* planOf(id),
         });
       }
       return accounts;
@@ -603,6 +633,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
           yield* writeState(base);
         }
         readings.delete(id);
+        plans.delete(id);
         probeStatus.delete(id);
         yield* fs
           .remove(slotDirectory(id), { recursive: true, force: true })
@@ -684,21 +715,24 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     return current !== undefined && current.id !== id && state.order.includes(id);
   });
 
+  const recordPlan: AntigravityAccountPool["recordPlan"] = (plan) =>
+    synchronized(
+      Effect.gen(function* () {
+        const current = yield* currentIdentity;
+        if (current === undefined) return;
+        const seen = { plan, checkedAt: yield* Clock.currentTimeMillis };
+        yield* writeAtomic(planPath(current.id), `${encodePlanFile(seen)}\n`);
+        plans.set(current.id, seen);
+      }).pipe(Effect.ignore),
+    );
+
   const beginProbe: AntigravityAccountPool["beginProbe"] = (id) =>
     synchronized(
       Effect.gen(function* () {
         if (lent.has(id) || !(yield* probeEligible(id))) return undefined;
         const token = yield* readText(slotPath(id));
         if (token === undefined || (yield* identify(token))?.id !== id) return undefined;
-        const earlier = yield* usageOf(id);
-        const confirmedAt = Date.parse(earlier?.planCheckedAt ?? earlier?.checkedAt ?? "");
-        const lease = {
-          id,
-          token,
-          ...(earlier?.plan !== undefined && Number.isFinite(confirmedAt)
-            ? { knownPlan: { plan: earlier.plan, checkedAt: confirmedAt } }
-            : {}),
-        } satisfies AntigravityProbeLease;
+        const lease = { id, token } satisfies AntigravityProbeLease;
         lent.set(id, lease);
         return lease;
       }).pipe(Effect.orElseSucceed((): AntigravityProbeLease | undefined => undefined)),
@@ -767,6 +801,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
   const clear: AntigravityAccountPool["clear"] = synchronized(
     Effect.gen(function* () {
       readings.clear();
+      plans.clear();
       probeStatus.clear();
       yield* fs.remove(accountsDirectory, { recursive: true, force: true });
       yield* fs.remove(currentPath, { force: true });
@@ -809,6 +844,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     remove,
     markExhausted,
     observeUsage,
+    recordPlan,
     beginProbe,
     cancelProbe,
     finishProbe,

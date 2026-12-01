@@ -233,3 +233,29 @@ it("shows compatibility in the version popover even when the installed version i
     targetVersion: null,
   });
 });
+
+// fork: an executable the user supplied is announced, never offered as an update.
+it("says T3 Extend does not update an executable the user supplied", () => {
+  const advisory = {
+    status: "behind_latest",
+    currentVersion: "1.5.16",
+    latestVersion: "1.5.21",
+    updateCommand: null,
+    canUpdate: false,
+    checkedAt: null,
+    message: "English fallback",
+    unmanagedExecutable: { source: "override", path: "/opt/agy/bin/agy" },
+  } as const;
+  const custom = getProviderVersionAdvisoryPresentation(advisory);
+  expect(custom?.title).toBe("Update available");
+  expect(custom?.detail).toContain("/opt/agy/bin/agy");
+  expect(custom?.detail).toContain("does not update it");
+  expect(custom?.detail).not.toBe("English fallback");
+  expect(
+    getProviderVersionAdvisoryPresentation({
+      ...advisory,
+      unmanagedExecutable: { source: "path", path: "/usr/local/bin/agy" },
+    })?.detail,
+  ).toContain("found on your PATH");
+  expect(getProviderVersionAdvisoryPresentation({ ...advisory, status: "current" })).toBeNull();
+});

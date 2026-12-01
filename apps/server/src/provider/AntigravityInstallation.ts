@@ -61,6 +61,8 @@ const UPDATE_CHECK_INTERVAL = 60 * 60 * 1000;
 const FREE_SPACE_MARGIN = 256 * 1024 * 1024;
 const RECORD_MAX_BYTES = 8 * 1024;
 const RELEASE_RECORD = ".install-complete.json";
+const EXTERNAL_VERSION_TIMEOUT = "60 seconds";
+const EXTERNAL_VERSION = /^\d+\.\d+\.\d+(?:[-+][\w.+-]*)?$/u;
 const LARGE_PAGE_KERNEL_MESSAGE =
   "Google's linux-arm64 Antigravity runtime needs a kernel with 4 KiB memory pages, and this kernel uses larger pages (as on Asahi Linux or Raspberry Pi 5). Use a remote environment or a custom Antigravity executable.";
 
@@ -98,6 +100,16 @@ export interface AntigravityExecutable {
   readonly managedVersionDirectory: string | null;
 }
 
+/** What T3 knows about an agy it did not install, for the update notice. */
+export interface AntigravityExternalUpdate {
+  readonly executablePath: string;
+  readonly source: "override" | "path";
+  /** Null when the executable would not say. */
+  readonly version: string | null;
+  /** Null when Google's manifest could not be read. */
+  readonly latestVersion: string | null;
+}
+
 interface AntigravityInstallationService {
   readonly managedDirectory: string;
   readonly resolve: (
@@ -119,6 +131,19 @@ interface AntigravityInstallationService {
   readonly state: Effect.Effect<ProviderInstallState>;
   readonly changes: Stream.Stream<ProviderInstallState>;
   readonly checkForUpdate: Effect.Effect<void>;
+  /** Records the version an executable reported when a session started, so no handshake is needed. */
+  readonly rememberVersion: (
+    executable: AntigravityExecutable,
+    version: string,
+  ) => Effect.Effect<void>;
+  /**
+   * `null` when update checks are off, the runtime is T3's own, or no agy resolves. An executable
+   * T3 did not install is never replaced by T3; this only says whether a newer release exists.
+   */
+  readonly externalUpdate: (
+    binaryPath?: string,
+    environment?: NodeJS.ProcessEnv,
+  ) => Effect.Effect<AntigravityExternalUpdate | null>;
   readonly remove: (
     protectedBinaryPaths?: ReadonlyArray<string>,
   ) => Effect.Effect<void, AntigravityInstallationError>;
@@ -148,6 +173,11 @@ export interface AntigravityInstallationOptions {
   readonly baseDir: string;
   readonly releaseAsset?: AntigravityCliReleaseAsset | null;
   readonly updateChecksEnabled?: Effect.Effect<boolean>;
+  /** Asks an executable T3 did not install for its version. Never fails; `null` means it would not say. */
+  readonly readVersion?: (
+    executable: AntigravityExecutable,
+    environment: NodeJS.ProcessEnv,
+  ) => Effect.Effect<string | null>;
   readonly validate?: (
     executable: AntigravityExecutable,
     expectedVersion: string,
@@ -741,49 +771,60 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         ),
       ),
   });
+  // The handshake a session opens with. It starts no login, MCP server, or hook, and runs in a
+  // throwaway profile with the same environment and AGY_CLI_DISABLE_AUTO_UPDATE as a real start.
+  const initializeExecutable = Effect.fn("AntigravityInstallation.initializeExecutable")(
+    function* (executable: AntigravityExecutable, baseEnv: NodeJS.ProcessEnv) {
+      const validationScope = yield* Effect.scope;
+      const profileDirectory = yield* Effect.acquireRelease(
+        fs.makeTempDirectory({ prefix: "t3-antigravity-validate-" }),
+        (directory) =>
+          fs
+            .remove(directory, { recursive: true, force: true })
+            .pipe(retryWhileWindowsHoldsHandles, Effect.orDie),
+      );
+      const profile = yield* prepareAntigravityProfile({
+        profileDirectory,
+        platform,
+        baseEnv,
+        // A shallow scoped profile cleans up unpacked files within Windows' path limit.
+        tempDirectory: profileDirectory,
+      });
+      const runtime = yield* makeAntigravityAcpRuntime({
+        spawn: buildAntigravityAcpSpawnInput({
+          installation: executable,
+          profile,
+          cwd: profileDirectory,
+          baseEnv,
+        }),
+        cwd: profileDirectory,
+        childProcessSpawner:
+          platform === "win32"
+            ? ChildProcessSpawner.make(
+                Effect.fnUntraced(function* (command) {
+                  const child = yield* spawner.spawn(command);
+                  // Stop PyInstaller's tree before ACP closes pipes; after launcher exit, taskkill cannot reach children holding DLLs open.
+                  yield* Scope.addFinalizer(
+                    validationScope,
+                    child.kill({ forceKillAfter: "1 second" }).pipe(Effect.orDie),
+                  );
+                  return child;
+                }),
+              )
+            : spawner,
+      });
+      return yield* runtime.initialize();
+    },
+    Effect.provideService(FileSystem.FileSystem, fs),
+    Effect.provideService(Path.Path, path),
+    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    Effect.provideService(SecureRandom.SecureRandom, random),
+  );
   const validate =
     options.validate ??
     Effect.fn("AntigravityInstallation.validate")(
       function* (executable: AntigravityExecutable, expectedVersion: string) {
-        const validationScope = yield* Effect.scope;
-        const profileDirectory = yield* Effect.acquireRelease(
-          fs.makeTempDirectory({ prefix: "t3-antigravity-validate-" }),
-          (directory) =>
-            fs
-              .remove(directory, { recursive: true, force: true })
-              .pipe(retryWhileWindowsHoldsHandles, Effect.orDie),
-        );
-        const profile = yield* prepareAntigravityProfile({
-          profileDirectory,
-          platform,
-          baseEnv: environment,
-          // A shallow scoped profile cleans up unpacked files within Windows' path limit.
-          tempDirectory: profileDirectory,
-        });
-        const runtime = yield* makeAntigravityAcpRuntime({
-          spawn: buildAntigravityAcpSpawnInput({
-            installation: executable,
-            profile,
-            cwd: profileDirectory,
-            baseEnv: environment,
-          }),
-          cwd: profileDirectory,
-          childProcessSpawner:
-            platform === "win32"
-              ? ChildProcessSpawner.make(
-                  Effect.fnUntraced(function* (command) {
-                    const child = yield* spawner.spawn(command);
-                    // Stop PyInstaller's tree before ACP closes pipes; after launcher exit, taskkill cannot reach children holding DLLs open.
-                    yield* Scope.addFinalizer(
-                      validationScope,
-                      child.kill({ forceKillAfter: "1 second" }).pipe(Effect.orDie),
-                    );
-                    return child;
-                  }),
-                )
-              : spawner,
-        });
-        const initialized = yield* runtime.initialize();
+        const initialized = yield* initializeExecutable(executable, environment);
         if (
           initialized.agentInfo?.name !== "Antigravity ACP Server" ||
           initialized.agentInfo?.version !== expectedVersion ||
@@ -1264,6 +1305,106 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
     );
   });
 
+  // An agy T3 did not install is never updated by T3. Its version is what it reports in the
+  // initialize handshake, which a session already reads; a session records it here, and only a
+  // file nobody has started yet costs one extra launch. Entries follow the file's path, size, and
+  // modification time, so an upgrade in place asks again. A failed read is retried after an hour.
+  const externalVersions = new Map<
+    string,
+    { readonly version: string | null; readonly at: number }
+  >();
+  const probeGate = yield* Semaphore.make(1);
+  const readableVersion = (value: string | null | undefined) => {
+    const trimmed = value?.trim();
+    return trimmed !== undefined && EXTERNAL_VERSION.test(trimmed) ? trimmed : null;
+  };
+  const externalKey = Effect.fn("AntigravityInstallation.externalKey")(function* (
+    executablePath: string,
+  ) {
+    const resolved = yield* fs.realPath(executablePath);
+    const info = yield* fs.stat(resolved);
+    return [resolved, Option.map(info.mtime, (value) => value.getTime()), Number(info.size)].join(
+      "\0",
+    );
+  }, Effect.option);
+  const readVersion =
+    options.readVersion ??
+    ((executable: AntigravityExecutable, baseEnv: NodeJS.ProcessEnv) =>
+      initializeExecutable(executable, baseEnv).pipe(
+        Effect.map((initialized) => initialized.agentInfo?.version ?? null),
+        Effect.scoped,
+        Effect.timeout(EXTERNAL_VERSION_TIMEOUT),
+        Effect.orElseSucceed(() => null),
+      ));
+
+  const rememberVersion = Effect.fn("AntigravityInstallation.rememberVersion")(function* (
+    executable: AntigravityExecutable,
+    version: string,
+  ) {
+    const readable = readableVersion(version);
+    if (executable.source === "managed" || readable === null) return;
+    const key = yield* externalKey(executable.executablePath);
+    if (Option.isSome(key)) {
+      externalVersions.set(key.value, {
+        version: readable,
+        at: yield* Clock.currentTimeMillis,
+      });
+    }
+  });
+
+  const externalVersion = Effect.fn("AntigravityInstallation.externalVersion")(function* (
+    executable: AntigravityExecutable,
+    baseEnv: NodeJS.ProcessEnv,
+    launch: boolean,
+  ) {
+    const key = yield* externalKey(executable.executablePath);
+    if (Option.isNone(key)) return null;
+    const known = (now: number) => {
+      const entry = externalVersions.get(key.value);
+      return entry !== undefined &&
+        (entry.version !== null || now - entry.at < UPDATE_CHECK_INTERVAL)
+        ? entry
+        : undefined;
+    };
+    const cached = known(yield* Clock.currentTimeMillis);
+    if (cached !== undefined) return cached.version;
+    if (!launch) return null;
+    return yield* probeGate.withPermit(
+      Effect.gen(function* () {
+        const again = known(yield* Clock.currentTimeMillis);
+        if (again !== undefined) return again.version;
+        const version = readableVersion(yield* readVersion(executable, baseEnv));
+        externalVersions.set(key.value, { version, at: yield* Clock.currentTimeMillis });
+        return version;
+      }),
+    );
+  });
+
+  const externalUpdate: AntigravityInstallationService["externalUpdate"] = Effect.fn(
+    "AntigravityInstallation.externalUpdate",
+  )(
+    function* (binaryPath?: string, processEnvironment?: NodeJS.ProcessEnv) {
+      if (!supported || !(yield* options.updateChecksEnabled ?? Effect.succeed(true))) return null;
+      const executable = yield* resolve(binaryPath, processEnvironment);
+      if (executable.source === "managed") return null;
+      yield* refreshRelease();
+      const latestVersion = releaseAsset?.version ?? null;
+      // Without a newer release to compare with, a launch would only learn a number nobody reads.
+      const version = yield* externalVersion(
+        executable,
+        processEnvironment ?? environment,
+        latestVersion !== null,
+      );
+      return {
+        executablePath: executable.executablePath,
+        source: executable.source,
+        version,
+        latestVersion,
+      } satisfies AntigravityExternalUpdate;
+    },
+    Effect.orElseSucceed(() => null),
+  );
+
   const start = Effect.gen(function* () {
     const current = yield* SubscriptionRef.get(state);
     if (isRunning(current)) return current;
@@ -1520,6 +1661,8 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
     state: SubscriptionRef.get(state),
     changes: SubscriptionRef.changes(state),
     checkForUpdate: refreshRelease().pipe(Effect.ignore),
+    rememberVersion,
+    externalUpdate,
     remove,
   });
 });

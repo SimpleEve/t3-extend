@@ -3509,6 +3509,7 @@
   "a639775fc8ef993d": "Обновление выполняется",
   "ba210d5161bffe73": "Обновление выполнено",
   "fd9f65b64402a21b": "Обновление ничего не изменило",
+  "4fec83477b70e02e": "This provider runs an executable you supplied ({path}), so T3 Extend does not update it. Update it yourself, or install the managed runtime from Settings on the environment's machine.",
   "8a30994baa079bb1": "Обновить {provider}",
   "765b349b61bb515d": "Это окружение больше не сохранено на этом устройстве.",
   "7489306a36fff015": "Подключите это окружение, чтобы управлять им.",

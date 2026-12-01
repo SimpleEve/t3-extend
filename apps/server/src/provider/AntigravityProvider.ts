@@ -10,6 +10,7 @@ import {
   type ServerProviderModel,
   type ServerProviderSlashCommand,
 } from "@t3tools/contracts";
+import { FORK } from "@t3tools/shared/forkIdentity"; // fork:
 import { createModelCapabilities } from "@t3tools/shared/model";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -37,6 +38,7 @@ import {
   makeManagedServerProvider,
 } from "@t3tools/provider-core/server/managedProvider";
 import {
+  createProviderVersionAdvisory,
   makeManualOnlyProviderMaintenanceCapabilities,
   type ProviderMaintenanceCapabilities,
 } from "@t3tools/provider-core/server/maintenanceResolver";
@@ -48,12 +50,13 @@ import {
 import { resolveUsageLimitsAfterProbe } from "@t3tools/provider-core/server/usageLimits";
 
 import { antigravityThinkingConfig } from "./acp/AntigravityAcpSupport.ts";
+import type { AntigravityExternalUpdate } from "./AntigravityInstallation.ts"; // fork:
 import { withoutLiveReadingCopy } from "./antigravityAccountRotation.ts"; // fork:
 import type { AntigravityRememberedCatalog } from "./antigravityRememberedCatalog.ts"; // fork:
 import {
   type AntigravityUsageReading,
-  isAntigravityExpiredSignInReading,
-} from "./antigravityUsageLimits.ts"; // fork:
+  isAntigravityInconclusiveReading,
+} from "./antigravityUsageRead.ts"; // fork:
 
 const EMPTY_MODEL_CAPABILITIES = createModelCapabilities({ optionDescriptors: [] });
 const MAX_WORKSPACE_SNAPSHOTS = 32;
@@ -230,7 +233,10 @@ interface AntigravityProviderOptions {
     EffectAcpErrors.AcpError | ProviderSetupError
   >;
   readonly supportsTextGeneration: Effect.Effect<boolean>;
-  readonly probeUsage?: Effect.Effect<AntigravityUsageReading>; // fork:
+  // fork: `force` skips the reuse window, as a manual refresh does.
+  readonly probeUsage?: (input: {
+    readonly force: boolean;
+  }) => Effect.Effect<AntigravityUsageReading>;
   readonly clearUsage?: Effect.Effect<void>;
   // fork: whether the profile holds a sign-in token. Absent for sign-in methods without one.
   readonly storedSignIn?: Effect.Effect<boolean>;
@@ -238,6 +244,8 @@ interface AntigravityProviderOptions {
   // It authenticates without opening a session, so nothing else starts.
   readonly silentSignIn?: Effect.Effect<void>;
   readonly maintenanceCapabilities?: ProviderMaintenanceCapabilities;
+  // fork: whether a newer agy exists than the one T3 did not install. `null` says nothing applies.
+  readonly externalUpdate?: Effect.Effect<AntigravityExternalUpdate | null>;
   readonly auth?: { readonly type: string; readonly label: string };
   // fork: the accounts an instance with several saved sign-ins offers, read each time a snapshot is built.
   readonly accounts?: Effect.Effect<ReadonlyArray<ServerProviderAccount>>;
@@ -416,13 +424,13 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       usageRead,
       probeUsage.pipe(
         Effect.flatMap((reading) => {
-          const { signInExpired: _serverOnly, ...probed } = reading; // fork:
+          const { readInconclusive: _serverOnly, ...probed } = reading; // fork:
           return SubscriptionRef.update(metadata, (state) => ({
             ...state,
             quotaRead:
               probed.unavailable === undefined
                 ? ("accepted" as const)
-                : isAntigravityExpiredSignInReading(reading)
+                : isAntigravityInconclusiveReading(reading)
                   ? ("expired" as const) // fork:
                   : ("failed" as const),
             landedRead: Symbol(), // fork:
@@ -451,7 +459,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     );
   const refreshUsage = Effect.fn("AntigravityProvider.refreshUsage")(function* () {
     if (!options.probeUsage || (yield* PublishingUsage)) return;
-    yield* startUsageRead(options.probeUsage);
+    yield* startUsageRead(options.probeUsage({ force: false }));
   });
   // fork: a reading that landed while a check or session start ran is as new as the one it would ask
   // for. Without this, any extra step in between decides whether the two share one read or send two.
@@ -470,7 +478,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     if (!options.probeUsage) return;
     yield* Ref.set(lastRepublish, undefined);
     // A handle whose scope has closed interrupts the caller; for a refresh that is nothing to do.
-    const started = yield* startUsageRead(options.probeUsage).pipe(
+    const started = yield* startUsageRead(options.probeUsage({ force: true })).pipe(
       Effect.as(true),
       Effect.catchCause(() => Effect.succeed(false)),
     );
@@ -491,6 +499,69 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     yield* FiberHandle.clear(usageRead);
     if (options.clearUsage) yield* options.clearUsage;
   });
+
+  // fork: an agy the user installed (a custom path or PATH) is never updated by T3, so the notice
+  // says so. It runs apart from the health check because the first read may start the agent once.
+  const externalUpdateRunning = yield* Ref.make(false);
+  const refreshExternalUpdate = Effect.fn("AntigravityProvider.refreshExternalUpdate")(
+    function* () {
+      const read = options.externalUpdate;
+      if (!read || (yield* Ref.getAndSet(externalUpdateRunning, true))) return;
+      yield* read.pipe(
+        Effect.flatMap((update) =>
+          Effect.gen(function* () {
+            const checkedAt = DateTime.formatIso(yield* DateTime.now);
+            yield* SubscriptionRef.update(metadata, (state) => {
+              const { versionAdvisory: _previous, ...draft } = state.draft;
+              if (update === null) {
+                return state.draft.versionAdvisory &&
+                  state.draft.versionAdvisory.status !== "unknown"
+                  ? { ...state, draft }
+                  : state;
+              }
+              const version = update.version ?? state.draft.version;
+              const advisory = createProviderVersionAdvisory({
+                driver: ProviderDriverKind.make("antigravity"),
+                currentVersion: update.version,
+                latestVersion: update.latestVersion,
+                checkedAt,
+                maintenanceCapabilities: makeManualOnlyProviderMaintenanceCapabilities({
+                  provider: ProviderDriverKind.make("antigravity"),
+                  packageName: null,
+                  installPath: update.executablePath,
+                }),
+              });
+              const unmanagedAdvisory = {
+                ...advisory,
+                unmanagedExecutable: { source: update.source, path: update.executablePath },
+              };
+              const next =
+                advisory.status === "behind_latest" && update.latestVersion !== null
+                  ? {
+                      ...unmanagedAdvisory,
+                      message:
+                        update.source === "override"
+                          ? `Version ${update.latestVersion} is out. ${FORK.appBaseName} runs the custom executable ${update.executablePath} and does not update it. Update that executable yourself, or clear the binary path to use a runtime ${FORK.appBaseName} manages.`
+                          : `Version ${update.latestVersion} is out. ${FORK.appBaseName} runs the agy found on your PATH (${update.executablePath}) and does not update it. Update it yourself, or install the managed runtime in Antigravity setup.`,
+                    }
+                  : unmanagedAdvisory;
+              const previous = state.draft.versionAdvisory;
+              return previous?.status === next.status &&
+                previous.currentVersion === next.currentVersion &&
+                previous.latestVersion === next.latestVersion &&
+                previous.message === next.message &&
+                state.draft.version === version
+                ? state
+                : { ...state, draft: { ...state.draft, version, versionAdvisory: next } };
+            });
+          }),
+        ),
+        Effect.ignoreCause({ log: true }),
+        Effect.ensuring(Ref.set(externalUpdateRunning, false)),
+        Effect.forkIn(scope),
+      );
+    },
+  );
 
   const checkProvider = Effect.fn("checkAntigravityProvider")(function* () {
     if (!settings.enabled) return yield* getSnapshot;
@@ -609,6 +680,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       return [checked, stored === state ? Option.none() : Option.some(stored)];
     });
     if (initialized !== undefined) yield* refreshUsageUnlessReadSince(before); // fork:
+    yield* refreshExternalUpdate(); // fork:
     return yield* stamp(next.draft);
   });
 
@@ -619,6 +691,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       packageName: null,
     });
   const managed = yield* makeManagedServerProvider({
+    // fork: a turn that ended on a usage limit makes the last reading stale, so the next read is not reused.
+    ...(options.clearUsage ? { invalidateUsageCache: options.clearUsage } : {}),
     resolveMaintenance: () => Effect.succeed(maintenanceCapabilities),
     getSettings: Effect.succeed(settings),
     streamSettings: Stream.empty,

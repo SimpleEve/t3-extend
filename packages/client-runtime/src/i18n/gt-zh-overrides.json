@@ -90,8 +90,6 @@
     "read {duration} ago": "{duration}前读取",
     "All accounts": "所有账户",
     "No reading yet": "暂无读数",
-    "Update other accounts' quota automatically": "自动更新其他账户的额度",
-    "For separate Google account sign-ins with more than one saved account, when Read quota from Google is on. About every 45 minutes T3 renews a saved account that is not in use and reads its quota, so its remembered reading stays current. This starts agy briefly but uses no quota. When off, only Refresh in Usage reads other accounts.": "用于独立登录且保存了多个 Google 账户的实例，需要先打开「读取 Google 额度」。T3 大约每 45 分钟更新一次不在使用的已保存账户并读取它的额度，让记住的读数保持最新。这会短暂启动 agy，但不消耗额度。关闭后，只有「用量」里的刷新会读取其他账户。",
     "Reading": "读数",
     "may be out of date": "可能已过时",
     "Remove bookmark": "移除书签",
@@ -156,6 +154,9 @@
     "Save as shortcut": "存为快捷方式",
     "Save selection as shortcut": "将所选内容存为快捷方式",
     "Prompt shortcut not restored": "未恢复提示词快捷方式",
-    "Prompt shortcut removed": "已删除提示词快捷方式"
+    "Prompt shortcut removed": "已删除提示词快捷方式",
+    "{version} is out. This provider runs the custom executable {path}, and T3 Extend does not update it. Update that executable yourself, or clear the binary path and install the managed runtime.": "{version} 已发布。这个 provider 运行的是自定义可执行文件 {path}，T3 Extend 不会替它升级。请自行更新该文件，或清空二进制路径后安装托管运行环境。",
+    "{version} is out. This provider runs the agy found on your PATH ({path}), and T3 Extend does not update it. Update it yourself, or install the managed runtime in the setup section.": "{version} 已发布。这个 provider 运行的是 PATH 里的 agy（{path}），T3 Extend 不会替它升级。请自行更新，或在设置区安装托管运行环境。",
+    "This provider runs an executable you supplied ({path}), so T3 Extend does not update it. Update it yourself, or install the managed runtime from Settings on the environment's machine.": "这个 provider 运行的是你提供的可执行文件（{path}），T3 Extend 不会替它升级。请自行更新，或在环境所在机器的设置里安装托管运行环境。"
   }
 }

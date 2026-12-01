@@ -259,6 +259,13 @@ export const ServerProviderVersionAdvisory = Schema.Struct({
   canInstallVersion: Schema.optionalKey(Schema.Boolean),
   checkedAt: Schema.NullOr(IsoDateTime),
   message: Schema.NullOr(TrimmedNonEmptyString),
+  // fork: set when the provider runs an executable the user supplied (a custom path or PATH), which the server never updates.
+  unmanagedExecutable: Schema.optionalKey(
+    Schema.Struct({
+      source: Schema.Literals(["override", "path"]),
+      path: TrimmedNonEmptyString,
+    }),
+  ),
 });
 export type ServerProviderVersionAdvisory = typeof ServerProviderVersionAdvisory.Type;
 
