@@ -2,7 +2,7 @@ import type { ServerProviderUsageLimits } from "@t3tools/contracts";
 import type { MFunctionType } from "gt-i18n/types";
 import { describe, expect, it } from "vite-plus/test";
 
-import { limitsNotice, usageWindowLabel } from "./usageLimitsCopy.ts";
+import { antigravityQuotaGroupLabel, limitsNotice, usageWindowLabel } from "./usageLimitsCopy.ts";
 
 // Marks every message it is asked to translate, so a test sees which text went through it. A message
 // with a context carries it after a colon, which a real resolver reads and this one drops.
@@ -33,6 +33,14 @@ describe("usageWindowLabel", () => {
   it("shows a name it does not know exactly as sent, and English without a resolver", () => {
     expect(usageWindowLabel("Gemini Pro", marked)).toBe("Gemini Pro");
     expect(usageWindowLabel("Weekly")).toBe("Weekly");
+  });
+});
+
+describe("antigravityQuotaGroupLabel", () => {
+  it("names the Claude & GPT group through the resolver and keeps Gemini as the product name", () => {
+    expect(antigravityQuotaGroupLabel("3p", marked)).toBe("«Claude & GPT»");
+    expect(antigravityQuotaGroupLabel("gemini", marked)).toBe("Gemini");
+    expect(antigravityQuotaGroupLabel("3p")).toBe("Claude & GPT");
   });
 });
 

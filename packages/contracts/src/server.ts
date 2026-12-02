@@ -85,7 +85,7 @@ export const ServerProviderAccount = Schema.Struct({
   plan: Schema.optional(TrimmedNonEmptyString),
   /** The server can read this account's quota on request, the one in use too; absent on a server that cannot. */
   refreshable: Schema.optional(Schema.Boolean),
-  /** Why the last background read of this account failed; absent after a read that worked. */
+  /** Why the last read of this account failed; absent after a read that worked. */
   usageProbeFailure: Schema.optional(
     Schema.Struct({
       at: IsoDateTime,

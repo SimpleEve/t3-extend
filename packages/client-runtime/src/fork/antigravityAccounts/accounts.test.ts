@@ -217,7 +217,7 @@ it("lists an account's spent groups, and looks for what is left only in the othe
       { id: "gemini-5h", label: "Gemini · 5-hour", kind: "session" as const, usedPercent: 20 },
       {
         id: "3p-weekly",
-        label: "Claude & GPT · Weekly",
+        label: "Claude & GPT (shared) · Weekly",
         kind: "weekly" as const,
         usedPercent: 100,
       },
@@ -233,4 +233,71 @@ it("lists an account's spent groups, and looks for what is left only in the othe
   expect(
     antigravityAccountLowest(limits, now, [{ group: null, until: exhausted[0]!.until }]),
   ).toBeNull();
+});
+
+describe("quota marks that have run out", () => {
+  const spentGroups = [
+    { group: "gemini" as const, until: "2026-12-02T10:00:00.000Z" },
+    { group: "3p" as const, until: "2026-12-08T00:00:00.000Z" },
+  ];
+  const rowsAt = (now: number, account: object) =>
+    antigravityAccountRows(
+      {
+        driver: antigravity,
+        auth: { status: "authenticated", accounts: [{ id: "a", current: true, ...account }] },
+      },
+      now,
+    );
+
+  it("drops a group's mark once its time has passed, and keeps the others", () => {
+    const account = { exhaustedGroups: spentGroups };
+    expect(rowsAt(Date.parse("2026-12-02T09:59:59.000Z"), account)[0]?.exhausted).toEqual(
+      spentGroups,
+    );
+    expect(rowsAt(Date.parse("2026-12-02T10:00:00.000Z"), account)[0]?.exhausted).toEqual([
+      spentGroups[1],
+    ]);
+    expect(rowsAt(Date.parse("2026-12-09T00:00:00.000Z"), account)[0]?.exhausted).toEqual([]);
+  });
+
+  it("looks for what is left in the group whose mark has passed again", () => {
+    const limits = {
+      checkedAt: "2026-12-02T00:00:00.000Z",
+      windows: [
+        { id: "gemini-5h", label: "Gemini · 5-hour", kind: "session" as const, usedPercent: 100 },
+        {
+          id: "3p-5h",
+          label: "Claude & GPT (shared) · 5-hour",
+          kind: "session" as const,
+          usedPercent: 10,
+        },
+      ],
+    };
+    const now = Date.parse("2026-12-02T10:30:00.000Z");
+    const [row] = rowsAt(now, {
+      exhaustedGroups: [spentGroups[0]!, { ...spentGroups[1]!, until: "2026-12-02T09:00:00.000Z" }],
+    });
+    expect(row?.exhausted).toEqual([]);
+    expect(antigravityAccountLowest(limits, now, row?.exhausted)?.group).toBeUndefined();
+  });
+
+  it("reads an older server's whole-account mark the same way", () => {
+    const account = { exhaustedUntil: "2026-12-02T10:00:00.000Z" };
+    expect(rowsAt(Date.parse("2026-12-02T09:00:00.000Z"), account)[0]?.exhausted).toEqual([
+      { group: null, until: "2026-12-02T10:00:00.000Z" },
+    ]);
+    expect(rowsAt(Date.parse("2026-12-02T10:00:01.000Z"), account)[0]?.exhausted).toEqual([]);
+  });
+
+  it("prefers the groups a server names to its whole-account mark, even an empty list", () => {
+    expect(
+      rowsAt(0, { exhaustedGroups: [], exhaustedUntil: "2026-12-02T10:00:00.000Z" })[0]?.exhausted,
+    ).toEqual([]);
+  });
+
+  it("drops no mark when no time is given", () => {
+    expect(
+      rowsAt(Number.NEGATIVE_INFINITY, { exhaustedGroups: spentGroups })[0]?.exhausted,
+    ).toEqual(spentGroups);
+  });
 });

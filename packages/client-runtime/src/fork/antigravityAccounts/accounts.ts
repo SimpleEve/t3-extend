@@ -19,11 +19,18 @@ export interface AntigravityExhaustion {
   readonly until: string;
 }
 
-const exhaustionOf = (account: ServerProviderAccount): ReadonlyArray<AntigravityExhaustion> => {
-  if (account.exhaustedGroups?.length) return account.exhaustedGroups;
-  return account.exhaustedUntil === undefined
-    ? []
-    : [{ group: null, until: account.exhaustedUntil }];
+/** What is spent now: a mark whose time has passed is gone, as on the Usage page, until the server says so. */
+const exhaustionOf = (
+  account: ServerProviderAccount,
+  now: number,
+): ReadonlyArray<AntigravityExhaustion> => {
+  const marks =
+    account.exhaustedGroups !== undefined
+      ? account.exhaustedGroups
+      : account.exhaustedUntil === undefined
+        ? []
+        : [{ group: null, until: account.exhaustedUntil }];
+  return marks.filter((mark) => !(Date.parse(mark.until) <= now));
 };
 
 export interface AntigravityAccountRow {
@@ -45,17 +52,19 @@ export interface AntigravityAccountRow {
 /**
  * The saved accounts in the order they take over in, which the account list shows and lets the user
  * change. The account in use is marked, not moved. Nothing for other providers, nor before an
- * instance has a saved account.
+ * instance has a saved account. Quota marks that have run out by `now` are left out; without it,
+ * none is.
  */
 export function antigravityAccountRows(
   provider: Pick<ServerProvider, "driver" | "auth">,
+  now: number = Number.NEGATIVE_INFINITY,
 ): ReadonlyArray<AntigravityAccountRow> {
   if (provider.driver !== "antigravity") return [];
   return (provider.auth.accounts ?? []).map((account, index) => ({
     id: account.id,
     email: account.email ?? null,
     current: account.current,
-    exhausted: exhaustionOf(account),
+    exhausted: exhaustionOf(account, now),
     usageLimits: account.usageLimits ?? null,
     plan: account.plan ?? null,
     signInRequired: account.usageProbeFailure?.reason === "expired",

@@ -16,8 +16,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
-import { antigravityQuotaGroupName } from "@t3tools/shared/fork/antigravityQuotaGroups";
-import { formatReadAgo } from "@t3tools/shared/usageLimitsCopy";
+import { antigravityQuotaGroupLabel, formatReadAgo } from "@t3tools/shared/usageLimitsCopy";
 import { useAtomValue } from "@effect/atom-react";
 import {
   type DragEndEvent,
@@ -60,7 +59,7 @@ export function AntigravityAccounts({
   const m = useMessages();
   const locale = useUiLocale();
   const now = Date.parse(`${useNowMinute()}Z`);
-  const saved = antigravityAccountRows(provider);
+  const saved = antigravityAccountRows(provider, now);
   // The order the user just arranged, shown until the server publishes its own.
   const [arranged, setArranged] = useState<AntigravityArrangement | null>(null);
   // Dropped the moment the server publishes another order, so it cannot return with the old one.
@@ -85,29 +84,32 @@ export function AntigravityAccounts({
     row.email === null ? t("Account {number}", { number: row.position }) : row.email;
   // The badge already says which account is in use, so its line carries only quota.
   const state = (row: AntigravityAccountRow) => {
-    if (row.signInRequired) return t("Sign-in needed");
-    if (row.exhausted.length === 0) return row.current ? null : t("Saved");
-    return row.exhausted
-      .map(({ group, until }) => {
+    const parts = [
+      ...(row.signInRequired ? [t("Sign-in needed")] : []),
+      ...row.exhausted.map(({ group, until }) => {
         const time = formatAntigravityReset(until, locale);
         return group === null
           ? t("Out of quota until {time}", { time })
           : t("{group} out of quota until {time}", {
-              group: antigravityQuotaGroupName(group),
+              group: antigravityQuotaGroupLabel(group, m),
               time,
             });
-      })
-      .join(" · ");
+      }),
+    ];
+    if (parts.length > 0) return parts.join(" · ");
+    return row.current ? null : t("Saved");
   };
   // What is left of the account's quota; a reading of an account not in use says how old it is.
   const lowest = (row: AntigravityAccountRow) => {
+    // A sign-in that no longer works makes the last reading no promise of what is left.
+    if (row.signInRequired) return null;
     const found = antigravityAccountLowest(row.usageLimits, now, row.exhausted);
     if (found === null) return null;
     const left =
       found.group === undefined
         ? t("{remaining}% left", { remaining: found.remaining })
         : t("{group} {remaining}% left", {
-            group: antigravityQuotaGroupName(found.group),
+            group: antigravityQuotaGroupLabel(found.group, m),
             remaining: found.remaining,
           });
     // The account in use is read live; only a reading that has stopped refreshing is dated.

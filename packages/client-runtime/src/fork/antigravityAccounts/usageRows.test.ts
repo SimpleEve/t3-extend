@@ -9,6 +9,7 @@ import { collectLimitAccounts, collectLimitPools } from "@t3tools/shared/usageLi
 
 import { accountRefreshKey, accountRefreshTarget, accountRefreshTargets } from "./refresh.ts";
 import {
+  accountUsageFamilySpent,
   accountUsageGroups,
   accountUsageRows,
   listsAccountUsage,
@@ -298,5 +299,99 @@ describe("account usage rows", () => {
         ["env-b", "Desk-Mini", []],
       ]).sections.map((section) => section.label),
     ).toEqual([null]);
+  });
+
+  describe("quota that is spent", () => {
+    const withMarks = (marks: Record<string, unknown>) => {
+      const [spentPool] = collectLimitPools(
+        collectLimitAccounts(
+          new Map([
+            [
+              EnvironmentId.make("env"),
+              {
+                entry: { target: { label: "Laptop" } },
+                serverConfig: {
+                  providers: [
+                    {
+                      ...provider,
+                      usageLimits: {
+                        checkedAt: "2026-09-03T11:59:00.000Z",
+                        windows: [
+                          window("gemini-5h", "Gemini · 5-hour", 30, "2026-09-03T15:00:00.000Z"),
+                          window(
+                            "3p-5h",
+                            "Claude & GPT (shared) · 5-hour",
+                            10,
+                            "2026-09-03T15:00:00.000Z",
+                          ),
+                        ],
+                      },
+                      auth: {
+                        status: "authenticated" as const,
+                        accounts: [
+                          {
+                            id: "eeeeeeeeeeeeeeee",
+                            email: "spent@example.com",
+                            current: false,
+                            refreshable: true,
+                            usageLimits: {
+                              checkedAt: "2026-09-03T11:55:00.000Z",
+                              windows: [
+                                window(
+                                  "gemini-5h",
+                                  "Gemini · 5-hour",
+                                  100,
+                                  "2026-09-03T16:00:00.000Z",
+                                ),
+                                window(
+                                  "3p-5h",
+                                  "Claude & GPT (shared) · 5-hour",
+                                  10,
+                                  "2026-09-03T16:00:00.000Z",
+                                ),
+                              ],
+                            },
+                            ...marks,
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          ]),
+        ),
+        now,
+      );
+      return accountUsageRows(spentPool!, now);
+    };
+    const hour = "2026-09-03T13:00:00.000Z";
+    const past = "2026-09-03T11:00:00.000Z";
+
+    it("keeps only the groups whose recovery time has not passed", () => {
+      const { rows } = withMarks({
+        exhaustedGroups: [
+          { group: "gemini", until: hour },
+          { group: "3p", until: past },
+        ],
+      });
+      expect(rows[0]?.exhausted).toEqual([{ group: "gemini", until: Date.parse(hour) }]);
+      expect(rows[0]?.exhaustedUntil).toBeNull();
+    });
+
+    it("falls back to the whole account for a server that does not tell groups apart", () => {
+      const { rows } = withMarks({ exhaustedUntil: hour });
+      expect(rows[0]?.exhausted).toEqual([{ group: null, until: Date.parse(hour) }]);
+      expect(rows[0]?.exhaustedUntil).toBe(Date.parse(hour));
+      expect(withMarks({ exhaustedUntil: past }).rows[0]?.exhausted).toEqual([]);
+    });
+
+    it("fades a family only when its own group is spent", () => {
+      const { rows, columns } = withMarks({ exhaustedGroups: [{ group: "gemini", until: hour }] });
+      const [gemini, claude] = accountUsageGroups(columns);
+      expect(accountUsageFamilySpent(rows[0]!, columns, gemini!)).toBe(true);
+      expect(accountUsageFamilySpent(rows[0]!, columns, claude!)).toBe(false);
+    });
   });
 });

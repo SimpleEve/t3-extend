@@ -21,8 +21,11 @@ import {
   type LimitPool,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
-import { antigravityQuotaGroupName } from "@t3tools/shared/fork/antigravityQuotaGroups";
-import { formatReadAgo, usageWindowLabel } from "@t3tools/shared/usageLimitsCopy";
+import {
+  antigravityQuotaGroupLabel,
+  formatReadAgo,
+  usageWindowLabel,
+} from "@t3tools/shared/usageLimitsCopy";
 import { useGT, useMessages } from "gt-react-native";
 import { type ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -100,7 +103,7 @@ function FamilyGroup({
   readonly children: ReactNode;
 }) {
   return (
-    <View className={cn("gap-1", muted && "opacity-70")}>
+    <View className={cn("gap-1", muted && "opacity-50")}>
       {family ? (
         <Text numberOfLines={1} className="text-xs text-foreground-muted">
           {family}
@@ -331,7 +334,7 @@ function AccountBlock({
               {group === null
                 ? t("Out of quota until {time}", { time })
                 : t("{group} out of quota until {time}", {
-                    group: antigravityQuotaGroupName(group),
+                    group: antigravityQuotaGroupLabel(group, m),
                     time,
                   })}
             </Text>
@@ -345,7 +348,7 @@ function AccountBlock({
             <FamilyGroup
               key={group.family ?? ""}
               family={group.family}
-              muted={!dimmed && accountUsageFamilySpent(row, columns, group)}
+              muted={accountUsageFamilySpent(row, columns, group)}
             >
               {group.windows.map(({ index, name }) => {
                 const member = row.cells[index];

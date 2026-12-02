@@ -354,7 +354,7 @@ export interface LimitAccount {
         readonly accountId: string;
       }
     | undefined;
-  /** fork: the last background read of this account failed, when and why. */
+  /** fork: the last read of this account failed, when and why. */
   readonly probeFailure?:
     | {
         readonly at: number;

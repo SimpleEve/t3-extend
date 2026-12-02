@@ -22,8 +22,12 @@ import {
   type LimitPoolMember,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
-import { antigravityQuotaGroupName } from "@t3tools/shared/fork/antigravityQuotaGroups";
-import { formatReadAgo, formatResetsIn, usageWindowLabel } from "@t3tools/shared/usageLimitsCopy";
+import {
+  antigravityQuotaGroupLabel,
+  formatReadAgo,
+  formatResetsIn,
+  usageWindowLabel,
+} from "@t3tools/shared/usageLimitsCopy";
 import { useGT, useMessages } from "gt-react";
 import { TicketIcon } from "lucide-react";
 import { type ReactNode, use, useId } from "react";
@@ -242,7 +246,7 @@ function FamilyGroup({
     <div
       role="group"
       aria-label={family ?? undefined}
-      className={cn("flex min-w-0 flex-col gap-0.5", muted && "opacity-70")}
+      className={cn("flex min-w-0 flex-col gap-0.5", muted && "opacity-50")}
     >
       {family ? <span className="truncate text-2xs text-muted-foreground">{family}</span> : null}
       {children}
@@ -403,7 +407,7 @@ function AccountUsageRowItem({
               {group === null
                 ? t("Out of quota until {time}", { time })
                 : t("{group} out of quota until {time}", {
-                    group: antigravityQuotaGroupName(group),
+                    group: antigravityQuotaGroupLabel(group, m),
                     time,
                   })}
             </span>
@@ -416,7 +420,7 @@ function AccountUsageRowItem({
           <FamilyGroup
             key={group.family ?? ""}
             family={group.family}
-            muted={!dimmed && accountUsageFamilySpent(row, columns, group)}
+            muted={accountUsageFamilySpent(row, columns, group)}
           >
             {group.windows.map(({ index, name: windowName }) => {
               const member = row.cells[index];

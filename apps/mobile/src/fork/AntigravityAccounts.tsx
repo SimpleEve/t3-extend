@@ -18,8 +18,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
-import { antigravityQuotaGroupName } from "@t3tools/shared/fork/antigravityQuotaGroups";
-import { formatReadAgo } from "@t3tools/shared/usageLimitsCopy";
+import { antigravityQuotaGroupLabel, formatReadAgo } from "@t3tools/shared/usageLimitsCopy";
 import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -52,7 +51,7 @@ export function AntigravityAccounts({
   const now = Date.parse(
     `${useSyncExternalStore(minuteTick.subscribe, minuteTick.getSnapshot, minuteTick.getSnapshot)}Z`,
   );
-  const saved = antigravityAccountRows(provider);
+  const saved = antigravityAccountRows(provider, now);
   // The order the user just arranged, shown until the server publishes its own.
   const [arranged, setArranged] = useState<AntigravityArrangement | null>(null);
   // Dropped the moment the server publishes another order, so it cannot return with the old one.
@@ -177,14 +176,17 @@ export function AntigravityAccounts({
           ...(row.current ? [] : [{ id: "use", title: t("Use") }]),
           { id: "remove", title: t("Remove"), attributes: { destructive: true } },
         ];
-        const found = antigravityAccountLowest(row.usageLimits, now, row.exhausted);
+        // A sign-in that no longer works makes the last reading no promise of what is left.
+        const found = row.signInRequired
+          ? null
+          : antigravityAccountLowest(row.usageLimits, now, row.exhausted);
         const remaining =
           found === null
             ? null
             : found.group === undefined
               ? t("{remaining}% left", { remaining: found.remaining })
               : t("{group} {remaining}% left", {
-                  group: antigravityQuotaGroupName(found.group),
+                  group: antigravityQuotaGroupLabel(found.group, m),
                   remaining: found.remaining,
                 });
         // The account in use is read live; only a reading that has stopped refreshing is dated.
@@ -193,23 +195,19 @@ export function AntigravityAccounts({
             ? remaining
             : `${remaining} · ${formatReadAgo(found.readAgoMs, m)}`;
         // The badge already says which account is in use, so its line carries only quota.
-        const state = row.signInRequired
-          ? t("Sign-in needed")
-          : row.exhausted.length === 0
-            ? row.current
-              ? null
-              : t("Saved")
-            : row.exhausted
-                .map(({ group, until }) => {
-                  const time = formatAntigravityReset(until, locale);
-                  return group === null
-                    ? t("Out of quota until {time}", { time })
-                    : t("{group} out of quota until {time}", {
-                        group: antigravityQuotaGroupName(group),
-                        time,
-                      });
-                })
-                .join(" · ");
+        const spent = [
+          ...(row.signInRequired ? [t("Sign-in needed")] : []),
+          ...row.exhausted.map(({ group, until }) => {
+            const time = formatAntigravityReset(until, locale);
+            return group === null
+              ? t("Out of quota until {time}", { time })
+              : t("{group} out of quota until {time}", {
+                  group: antigravityQuotaGroupLabel(group, m),
+                  time,
+                });
+          }),
+        ];
+        const state = spent.length > 0 ? spent.join(" · ") : row.current ? null : t("Saved");
         const status = [state, left].filter(Boolean).join(" · ");
         return (
           <AccountRowFrame

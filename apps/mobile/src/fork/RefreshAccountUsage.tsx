@@ -145,7 +145,7 @@ export function RefreshAllAccountsButton({
   );
 }
 
-/** Why the last background read of an account failed, as a line under its name. */
+/** Why the last read of an account failed, as a line under its name. */
 export function ProbeFailureNote({ account }: { readonly account: LimitAccount }) {
   const t = useT();
   const failure = account.probeFailure;
