@@ -60,7 +60,6 @@ describe("ProviderSettingsForm helpers", () => {
       "loginSource",
       "readUsageLimits",
       "accountRotation",
-      "backgroundAccountCheck",
       "networkProxy",
       "useGlobalMcp",
     ]);

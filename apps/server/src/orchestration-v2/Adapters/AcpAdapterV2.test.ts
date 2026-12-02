@@ -1555,6 +1555,14 @@ describe("AcpAdapterV2", () => {
       const promptTexts: Array<string> = [];
       const watchedSessions: Array<string> = [];
       const asked: Array<string> = [];
+      const askedModels: Array<ReadonlyArray<string | undefined>> = [];
+      const spawnModels: Array<string | undefined> = [];
+      const recordingSpawnModels =
+        (make: AcpAdapterV2Flavor["makeRuntime"]): AcpAdapterV2Flavor["makeRuntime"] =>
+        (runtimeInput) => {
+          spawnModels.push(runtimeInput.modelId);
+          return make(runtimeInput);
+        };
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         selfInvocation: yield* resolveSelfInvocation(),
@@ -1567,7 +1575,11 @@ describe("AcpAdapterV2", () => {
               watchedSessions.push(sessionId);
               const outcome =
                 watchedSessions.length === 1
-                  ? { failure: quota, threadDisposition: "reusable" as const }
+                  ? {
+                      failure: quota,
+                      threadDisposition: "reusable" as const,
+                      quotaModelId: "helper-model",
+                    }
                   : undefined;
               return () => Effect.succeed(outcome);
             }),
@@ -1575,25 +1587,28 @@ describe("AcpAdapterV2", () => {
             Effect.sync(() => {
               // The pool needs the send time to tell whose account the failure was.
               asked.push(`${failure.code ?? ""}:${turn.promptSentAt === null ? "unsent" : "sent"}`);
+              askedModels.push([turn.modelId, turn.quotaModelId]);
               return { notice };
             }),
-          makeRuntime: makeMockRuntime({
-            childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
-            mockAgentPath: yield* bundledMockAgentPath,
-            wrapRuntime: (runtime, runtimeOrdinal) => ({
-              ...runtime,
-              prompt: (payload) =>
-                Effect.sync(() => {
-                  promptRuntimes.push(runtimeOrdinal);
-                  promptTexts.push(
-                    payload.prompt
-                      .flatMap((block) => (block.type === "text" ? [block.text] : []))
-                      .join("\n"),
-                  );
-                  return { stopReason: "end_turn" as const };
-                }),
+          makeRuntime: recordingSpawnModels(
+            makeMockRuntime({
+              childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+              mockAgentPath: yield* bundledMockAgentPath,
+              wrapRuntime: (runtime, runtimeOrdinal) => ({
+                ...runtime,
+                prompt: (payload) =>
+                  Effect.sync(() => {
+                    promptRuntimes.push(runtimeOrdinal);
+                    promptTexts.push(
+                      payload.prompt
+                        .flatMap((block) => (block.type === "text" ? [block.text] : []))
+                        .join("\n"),
+                    );
+                    return { stopReason: "end_turn" as const };
+                  }),
+              }),
             }),
-          }),
+          ),
         },
       });
       const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
@@ -1640,6 +1655,9 @@ describe("AcpAdapterV2", () => {
       assert.equal(watchedSessions.length, 2);
       assert.equal(watchedSessions[0], watchedSessions[1], "the same native session is reused");
       assert.deepEqual(asked, ["QUOTA_EXHAUSTED:sent"]);
+      assert.deepEqual(askedModels, [["default", "helper-model"]]);
+      // Both agents are started for the turn's model, which is what the account is chosen by.
+      assert.deepEqual(spawnModels, ["default", "default"]);
       const retryItem = events.findLast(
         (event) =>
           event.type === "turn_item.updated" &&

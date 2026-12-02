@@ -10,9 +10,9 @@ import {
   type ServerProviderModel,
   type ServerProviderSlashCommand,
 } from "@t3tools/contracts";
+import { FORK } from "@t3tools/shared/forkIdentity"; // fork:
 import { createModelCapabilities } from "@t3tools/shared/model";
 import * as Clock from "effect/Clock";
-import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -37,6 +37,7 @@ import {
   makeManagedServerProvider,
 } from "@t3tools/provider-core/server/managedProvider";
 import {
+  createProviderVersionAdvisory,
   makeManualOnlyProviderMaintenanceCapabilities,
   type ProviderMaintenanceCapabilities,
 } from "@t3tools/provider-core/server/maintenanceResolver";
@@ -48,12 +49,13 @@ import {
 import { resolveUsageLimitsAfterProbe } from "@t3tools/provider-core/server/usageLimits";
 
 import { antigravityThinkingConfig } from "./acp/AntigravityAcpSupport.ts";
+import type { AntigravityExternalUpdate } from "./antigravityExternalAgy.ts"; // fork:
 import { withoutLiveReadingCopy } from "./antigravityAccountRotation.ts"; // fork:
 import type { AntigravityRememberedCatalog } from "./antigravityRememberedCatalog.ts"; // fork:
 import {
   type AntigravityUsageReading,
-  isAntigravityExpiredSignInReading,
-} from "./antigravityUsageLimits.ts"; // fork:
+  isAntigravityInconclusiveReading,
+} from "./antigravityUsageRead.ts"; // fork:
 
 const EMPTY_MODEL_CAPABILITIES = createModelCapabilities({ optionDescriptors: [] });
 const MAX_WORKSPACE_SNAPSHOTS = 32;
@@ -66,11 +68,6 @@ export const SHARED_SIGN_IN_TTL_MS = 30 * 60_000;
 const SIGN_IN_MESSAGE = "Sign in with Google to use Antigravity.";
 const AUTH_UNCHECKED_MESSAGE =
   "Antigravity is installed. Google account access is not checked yet.";
-// Set while a finished quota read republishes, so that health check does not read again.
-const PublishingUsage = Context.Reference<boolean>("t3/provider/AntigravityPublishingUsage", {
-  defaultValue: () => false,
-});
-
 type SessionSetupResult = Pick<
   AcpSessionRuntime.AcpSessionRuntimeStartResult["sessionSetupResult"],
   "configOptions" | "models"
@@ -210,12 +207,10 @@ function isMissingInstallation(error: EffectAcpErrors.AcpError | ProviderSetupEr
 interface AntigravityProviderState {
   readonly draft: ServerProviderDraft;
   readonly authRevision: number;
-  // fork: whether the last quota read was accepted. A read Google accepts proves the stored token.
-  // "expired" is a stored token only a running agy renews, so it says nothing about the sign-in.
-  readonly quotaRead?: "accepted" | "failed" | "expired" | undefined;
-  // fork: replaced by every quota read that lands, so a check or session start can tell that one
-  // did while it ran.
-  readonly landedRead?: symbol | undefined;
+  // fork: what the last quota read said about the sign-in. One that answered proves the stored
+  // token; "failed" is a sign-in agy says no longer works; "inconclusive" is a read agy could not
+  // finish, which says nothing about it.
+  readonly quotaRead?: "accepted" | "failed" | "inconclusive" | undefined;
   // fork: what agy reported for a sign-in nothing has contradicted since; saved across restarts.
   readonly catalog?: AntigravityRememberedCatalog | undefined;
   // fork: when a shared CLI login last worked, from the agent or a session.
@@ -230,7 +225,11 @@ interface AntigravityProviderOptions {
     EffectAcpErrors.AcpError | ProviderSetupError
   >;
   readonly supportsTextGeneration: Effect.Effect<boolean>;
-  readonly probeUsage?: Effect.Effect<AntigravityUsageReading>; // fork:
+  // fork: only the Usage page and a manual refresh read limits; health checks and sessions never
+  // start agy for them. `force` skips the reuse window, as a manual refresh does.
+  readonly probeUsage?: (input: {
+    readonly force: boolean;
+  }) => Effect.Effect<AntigravityUsageReading>;
   readonly clearUsage?: Effect.Effect<void>;
   // fork: whether the profile holds a sign-in token. Absent for sign-in methods without one.
   readonly storedSignIn?: Effect.Effect<boolean>;
@@ -238,6 +237,8 @@ interface AntigravityProviderOptions {
   // It authenticates without opening a session, so nothing else starts.
   readonly silentSignIn?: Effect.Effect<void>;
   readonly maintenanceCapabilities?: ProviderMaintenanceCapabilities;
+  // fork: whether a newer agy exists than the one T3 did not install. `null` says nothing applies.
+  readonly externalUpdate?: Effect.Effect<AntigravityExternalUpdate | null>;
   readonly auth?: { readonly type: string; readonly label: string };
   // fork: the accounts an instance with several saved sign-ins offers, read each time a snapshot is built.
   readonly accounts?: Effect.Effect<ReadonlyArray<ServerProviderAccount>>;
@@ -411,21 +412,23 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   // fork: the republish the last finished read started, so a manual read waits for that one
   // instead of publishing a second time.
   const lastRepublish = yield* Ref.make<Fiber.Fiber<void> | undefined>(undefined);
+  // fork: whether the read under way was forced. Only read while one runs, so a value left over from
+  // a read that ended is harmless: with none running, awaiting the handle returns at once.
+  let readUnderWayIsForced = false;
   const startUsageRead = (probeUsage: Effect.Effect<AntigravityUsageReading>) =>
     FiberHandle.run(
       usageRead,
       probeUsage.pipe(
         Effect.flatMap((reading) => {
-          const { signInExpired: _serverOnly, ...probed } = reading; // fork:
+          const { readInconclusive: _serverOnly, signInRequired: _alsoServer, ...probed } = reading; // fork:
           return SubscriptionRef.update(metadata, (state) => ({
             ...state,
             quotaRead:
               probed.unavailable === undefined
                 ? ("accepted" as const)
-                : isAntigravityExpiredSignInReading(reading)
-                  ? ("expired" as const) // fork:
+                : isAntigravityInconclusiveReading(reading)
+                  ? ("inconclusive" as const) // fork:
                   : ("failed" as const),
-            landedRead: Symbol(), // fork:
             draft: {
               ...state.draft,
               usageLimits: resolveUsageLimitsAfterProbe({
@@ -439,38 +442,30 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
         Effect.andThen(
           Deferred.await(republish).pipe(
             Effect.flatten,
-            Effect.provideService(PublishingUsage, true),
             Effect.ignoreCause({ log: true }),
             Effect.forkIn(scope),
             Effect.flatMap((fiber) => Ref.set(lastRepublish, fiber)),
           ),
         ),
+        // fork: a read may have just learned the version an update notice compares.
+        Effect.andThen(Effect.suspend(() => refreshExternalUpdate())),
       ),
       // Store the fiber before it runs, so a sign-out during the read can interrupt it.
       { onlyIfMissing: true, startImmediately: false },
     );
-  const refreshUsage = Effect.fn("AntigravityProvider.refreshUsage")(function* () {
-    if (!options.probeUsage || (yield* PublishingUsage)) return;
-    yield* startUsageRead(options.probeUsage);
-  });
-  // fork: a reading that landed while a check or session start ran is as new as the one it would ask
-  // for. Without this, any extra step in between decides whether the two share one read or send two.
-  const refreshUsageUnlessReadSince = Effect.fn("AntigravityProvider.refreshUsageUnlessReadSince")(
-    function* (since: AntigravityProviderState) {
-      const { landedRead } = yield* SubscriptionRef.get(metadata);
-      if (landedRead !== undefined && landedRead !== since.landedRead) return;
-      yield* refreshUsage();
-    },
-  );
-  // fork: reads the account in use now, for a manual refresh that has to answer once the numbers
-  // are out. A read already under way is waited for, not repeated, and so is the republish it
-  // starts; one is made here only when the read ended without it (signed out or in meanwhile, and
-  // then the new account's limits come with its session start).
-  const readUsageNow = Effect.fn("AntigravityProvider.readUsageNow")(function* () {
-    if (!options.probeUsage) return;
+  // fork: reads the account in use now and answers once the numbers are out. A read already under
+  // way is waited for, not repeated, and so is the republish it starts; one is made here only when
+  // the read ended without it (signed out or in meanwhile, and then the new account has no reading
+  // until the next one is asked for).
+  const readUsage = Effect.fn("AntigravityProvider.readUsage")(function* (force: boolean) {
+    if (!settings.enabled || !options.probeUsage) return;
+    // A Usage page read may answer from the cache, which is not what a refresh asked for.
+    if (force && !readUnderWayIsForced) yield* FiberHandle.awaitEmpty(usageRead);
+    const running = yield* FiberHandle.get(usageRead);
+    if (Option.isNone(running)) readUnderWayIsForced = force;
     yield* Ref.set(lastRepublish, undefined);
     // A handle whose scope has closed interrupts the caller; for a refresh that is nothing to do.
-    const started = yield* startUsageRead(options.probeUsage).pipe(
+    const started = yield* startUsageRead(options.probeUsage({ force })).pipe(
       Effect.as(true),
       Effect.catchCause(() => Effect.succeed(false)),
     );
@@ -481,16 +476,76 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       yield* Fiber.await(republishing);
       return;
     }
-    yield* Deferred.await(republish).pipe(
-      Effect.flatten,
-      Effect.provideService(PublishingUsage, true),
-      Effect.ignoreCause({ log: true }),
-    );
+    yield* Deferred.await(republish).pipe(Effect.flatten, Effect.ignoreCause({ log: true }));
   });
   const resetUsage = Effect.gen(function* () {
     yield* FiberHandle.clear(usageRead);
     if (options.clearUsage) yield* options.clearUsage;
   });
+
+  // fork: an agy the user installed (a custom path or PATH) is never updated by T3, so the notice
+  // says so. It compares versions agy already reported, so it never starts agy; it runs apart from
+  // the health check because the release manifest is a network read.
+  const externalUpdateRunning = yield* Ref.make(false);
+  const refreshExternalUpdate = Effect.fn("AntigravityProvider.refreshExternalUpdate")(
+    function* () {
+      const read = options.externalUpdate;
+      if (!read || (yield* Ref.getAndSet(externalUpdateRunning, true))) return;
+      yield* read.pipe(
+        Effect.flatMap((update) =>
+          Effect.gen(function* () {
+            const checkedAt = DateTime.formatIso(yield* DateTime.now);
+            yield* SubscriptionRef.update(metadata, (state) => {
+              const { versionAdvisory: _previous, ...draft } = state.draft;
+              if (update === null) {
+                return state.draft.versionAdvisory &&
+                  state.draft.versionAdvisory.status !== "unknown"
+                  ? { ...state, draft }
+                  : state;
+              }
+              const version = update.version ?? state.draft.version;
+              const advisory = createProviderVersionAdvisory({
+                driver: ProviderDriverKind.make("antigravity"),
+                currentVersion: update.version,
+                latestVersion: update.latestVersion,
+                checkedAt,
+                maintenanceCapabilities: makeManualOnlyProviderMaintenanceCapabilities({
+                  provider: ProviderDriverKind.make("antigravity"),
+                  packageName: null,
+                  installPath: update.executablePath,
+                }),
+              });
+              const unmanagedAdvisory = {
+                ...advisory,
+                unmanagedExecutable: { source: update.source, path: update.executablePath },
+              };
+              const next =
+                advisory.status === "behind_latest" && update.latestVersion !== null
+                  ? {
+                      ...unmanagedAdvisory,
+                      message:
+                        update.source === "override"
+                          ? `Version ${update.latestVersion} is out. ${FORK.appBaseName} runs the custom executable ${update.executablePath} and does not update it. Update that executable yourself, or clear the binary path to use a runtime ${FORK.appBaseName} manages.`
+                          : `Version ${update.latestVersion} is out. ${FORK.appBaseName} runs the agy found on your PATH (${update.executablePath}) and does not update it. Update it yourself, or install the managed runtime in Antigravity setup.`,
+                    }
+                  : unmanagedAdvisory;
+              const previous = state.draft.versionAdvisory;
+              return previous?.status === next.status &&
+                previous.currentVersion === next.currentVersion &&
+                previous.latestVersion === next.latestVersion &&
+                previous.message === next.message &&
+                state.draft.version === version
+                ? state
+                : { ...state, draft: { ...state.draft, version, versionAdvisory: next } };
+            });
+          }),
+        ),
+        Effect.ignoreCause({ log: true }),
+        Effect.ensuring(Ref.set(externalUpdateRunning, false)),
+        Effect.forkIn(scope),
+      );
+    },
+  );
 
   const checkProvider = Effect.fn("checkAntigravityProvider")(function* () {
     if (!settings.enabled) return yield* getSnapshot;
@@ -608,7 +663,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       const stored = deferFailure && state.draft.status === "ready" ? state : checked;
       return [checked, stored === state ? Option.none() : Option.some(stored)];
     });
-    if (initialized !== undefined) yield* refreshUsageUnlessReadSince(before); // fork:
+    // fork: a health check starts no agy, so limits are only what the last read published.
+    yield* refreshExternalUpdate(); // fork:
     return yield* stamp(next.draft);
   });
 
@@ -619,6 +675,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       packageName: null,
     });
   const managed = yield* makeManagedServerProvider({
+    // fork: a turn that ended on a usage limit makes the last reading stale, so the next read is not reused.
+    ...(options.clearUsage ? { invalidateUsageCache: options.clearUsage } : {}),
     resolveMaintenance: () => Effect.succeed(maintenanceCapabilities),
     getSettings: Effect.succeed(settings),
     streamSettings: Stream.empty,
@@ -664,7 +722,6 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       const next = {
         authRevision: state.authRevision + 1,
         signInConfirmedAt: confirmedAt, // fork:
-        landedRead: state.landedRead, // fork:
         draft: {
           ...draft,
           installed: true,
@@ -713,8 +770,19 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     });
     if (catalogChanged) yield* saveCatalog; // fork:
     yield* rememberRuntimeModes(previousModes, supportedRuntimeModes);
-    if (!before.draft.usageLimits || before.draft.usageLimits.unavailable) {
-      yield* refreshUsageUnlessReadSince(before); // fork:
+    // fork: no limits are read here. A notice the session just contradicted (a dead sign-in, an
+    // unknown version) goes, and the next read asks again instead of repeating it.
+    const code = before.draft.usageLimits?.unavailable?.code;
+    if (
+      code === "antigravitySignInRequired" ||
+      (code === "antigravityVersionUnknown" && started.initializeResult.agentInfo?.version)
+    ) {
+      yield* options.clearUsage ?? Effect.void;
+      yield* SubscriptionRef.update(metadata, (state) => {
+        if (state.draft.usageLimits?.unavailable?.code !== code) return state;
+        const { usageLimits: _stale, ...draft } = state.draft;
+        return { ...state, draft };
+      });
     }
   });
 
@@ -883,32 +951,24 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     onSessionStarted,
     onConfigOptionsUpdated,
     onAvailableCommands,
-    readUsageNow: readUsageNow(), // fork:
+    // fork: a refresh the user asked for reads again; the Usage page reuses a recent reading.
+    readUsageNow: readUsage(true),
+    readUsageForView: readUsage(false),
     // The new sign-in may be another account. Clear and republish its limits so a failed read
-    // cannot fall back to them; the session start then reads the new account's limits.
+    // cannot fall back to them; the next read of the Usage page reads the new account's limits.
     onSignedIn: resetUsage.pipe(
       Effect.andThen(forgetOtherAccountsCatalog), // fork:
       Effect.andThen(
         SubscriptionRef.update(metadata, (state) => {
           const { usageLimits: _previousAccount, ...draft } = state.draft;
-          return { ...state, quotaRead: undefined, landedRead: undefined, draft };
+          return { ...state, quotaRead: undefined, draft };
         }),
       ),
-      Effect.andThen(
-        Deferred.await(republish).pipe(
-          Effect.flatten,
-          Effect.provideService(PublishingUsage, true),
-        ),
-      ),
+      Effect.andThen(Deferred.await(republish).pipe(Effect.flatten)),
       Effect.asVoid,
     ),
-    // fork: a background read changed what the account list shows; one republish per read, with no
-    // quota read of its own.
-    onAccountsChanged: Deferred.await(republish).pipe(
-      Effect.flatten,
-      Effect.provideService(PublishingUsage, true),
-      Effect.asVoid,
-    ),
+    // fork: a background read changed what the account list shows; one republish per read.
+    onAccountsChanged: Deferred.await(republish).pipe(Effect.flatten, Effect.asVoid),
     onSignedOut: clearAccountMetadata(),
     onAuthRequired: clearAccountMetadata(),
     // fork: the agent accepted the shared login. Models load with the next session or refresh.

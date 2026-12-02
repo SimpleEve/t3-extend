@@ -57,6 +57,8 @@ const decodeVerificationErrorInfo = Schema.decodeUnknownOption(
 // history, so every later prompt to that session fails the same way.
 const INVALID_THINKING_SIGNATURE =
   /\bmessages\.\d+\.content\.\d+(?:\.thinking\.signature: Field required|: Invalid `signature` in `thinking` block)/;
+// fork: ErrorInfo's `metadata.model`, as JSON or as a Go map: the model whose quota ran out.
+const QUOTA_MODEL = /\bmetadata"?:\s*(?:\{|map\[)[^}\]]*?\bmodel"?:\s*"?([\w./-]+)/;
 const RESET_TIMESTAMP = /\bquotaResetTimeStamp"?:\s*"?([^\s\]",]+)/; // fork: also JSON
 const RESET_DELAY =
   /\bquotaResetDelay"?:\s*"?((?:\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|h|m|s))+)(?=[\s\]"])/; // fork: also JSON
@@ -209,6 +211,7 @@ function turnFailure(
       readonly failure: OrchestrationV2ProviderFailure;
       readonly threadDisposition: "reusable" | "broken";
       readonly resumeWith?: string;
+      readonly quotaModelId?: string; // fork:
     }
   | undefined {
   const errorText =
@@ -222,16 +225,21 @@ function turnFailure(
   const apiError = API_ERROR.exec(text) ?? statusError(text) ?? JSON_API_ERROR.exec(text);
   const reusable = (failure: OrchestrationV2ProviderFailure) =>
     ({ failure, threadDisposition: "reusable" }) as const;
+  const quotaModelId = QUOTA_MODEL.exec(text)?.[1]; // fork:
+  const namingQuotaModel = quotaModelId === undefined ? {} : { quotaModelId }; // fork:
   if (stopReason === "refusal" || QUOTA_EXHAUSTED.test(text)) {
-    return reusable(
-      makeProviderFailure({
-        class: "usage_limit",
-        message: "You have reached your Antigravity quota for this period.",
-        code: apiError?.[3] ?? "QUOTA_EXHAUSTED",
-        retryable: true,
-        resetAt: resetAtFrom(text, now) ?? null,
-      }),
-    );
+    return {
+      ...reusable(
+        makeProviderFailure({
+          class: "usage_limit",
+          message: "You have reached your Antigravity quota for this period.",
+          code: apiError?.[3] ?? "QUOTA_EXHAUSTED",
+          retryable: true,
+          resetAt: resetAtFrom(text, now) ?? null,
+        }),
+      ),
+      ...namingQuotaModel, // fork:
+    };
   }
   if (INVALID_THINKING_SIGNATURE.test(text)) {
     return {
@@ -278,7 +286,7 @@ function turnFailure(
   });
   return transientNotFound
     ? { failure, threadDisposition: "reusable", resumeWith: "continue" }
-    : reusable(failure);
+    : { ...reusable(failure), ...(rateLimited ? namingQuotaModel : {}) }; // fork:
 }
 
 const conversationSegments = ["antigravity-acp", "conversations"];

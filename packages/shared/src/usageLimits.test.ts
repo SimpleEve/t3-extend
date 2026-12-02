@@ -2441,6 +2441,52 @@ describe("Antigravity instances with several accounts", () => {
     }
   });
 
+  it("empties only the windows of a spent quota group, keeping the later mark of each", () => {
+    const reading = {
+      checkedAt: "2026-09-03T08:00:00.000Z",
+      windows: ["gemini-5h", "3p-5h"].map((id) => ({
+        id,
+        kind: "session" as const,
+        label: id,
+        usedPercent: 20,
+      })),
+    };
+    const saved = (
+      id: string,
+      exhaustedGroups: ReadonlyArray<{ group: "gemini" | "3p"; until: string }>,
+    ) =>
+      instance([
+        { id: "aaaaaaaaaaaaaaaa", email: "a@example.com", current: true },
+        { id, email: "b@example.com", current: false, exhaustedGroups, usageLimits: reading },
+      ]);
+    const spent = accountsOf([
+      saved("bbbbbbbbbbbbbbbb", [{ group: "3p", until: "2026-09-08T00:00:00.000Z" }]),
+    ]);
+    const [pool] = collectLimitPools(spent, now);
+    const used = Object.fromEntries(
+      pool!.windows.map((window) => [
+        window.id,
+        window.members.find((member) => member.account.email === "b@example.com")!.window
+          .usedPercent,
+      ]),
+    );
+    expect(used).toEqual({ "gemini-5h": 20, "3p-5h": 100 });
+
+    const merged = onEnvironments(
+      ["env-a", [saved("bbbbbbbbbbbbbbbb", [{ group: "3p", until: "2026-09-08T00:00:00.000Z" }])]],
+      [
+        "env-b",
+        [saved("cccccccccccccccc", [{ group: "gemini", until: "2026-09-03T15:00:00.000Z" }])],
+      ],
+    ).find((account) => account.email === "b@example.com")!;
+    expect(merged.exhaustedGroups).toEqual([
+      { group: "gemini", until: Date.parse("2026-09-03T15:00:00.000Z") },
+      { group: "3p", until: Date.parse("2026-09-08T00:00:00.000Z") },
+    ]);
+    // Both groups spent: the account as a whole is, until the first one is back.
+    expect(merged.exhaustedUntil).toBe(Date.parse("2026-09-03T15:00:00.000Z"));
+  });
+
   // An instance as the server reports it: any id, optional saved accounts, optional live reading.
   const agy = (
     instanceId: string,

@@ -64,6 +64,32 @@ describe("subscription widget snapshots", () => {
     expect(snapshot.url).toBe(deepLink);
     expect(JSON.stringify(snapshot)).not.toContain("private@example.com");
   });
+  it("names a window the server labels in English in the resolver's language", () => {
+    const resolve = ((message: string) =>
+      message.replace(/:ey[\w=-]+$/u, "") === "Weekly" ? "每周" : message) as unknown as Parameters<
+      typeof buildSubscriptionUsageSnapshot
+    >[3];
+    const snapshot = buildSubscriptionUsageSnapshot(
+      presentations([
+        provider({
+          usageLimits: {
+            checkedAt,
+            windows: [
+              { ...window, id: "gemini-weekly", kind: "weekly", label: "Gemini · Weekly" },
+              { ...window, id: "other", kind: "session", label: "Reported quota" },
+            ],
+          },
+        }),
+      ]),
+      deepLink,
+      6,
+      resolve,
+    );
+    expect(snapshot.providers[0]?.windows.map((entry) => entry.label).toSorted()).toEqual([
+      "Gemini · 每周",
+      "Reported quota",
+    ]);
+  });
   it("splits a pooled window by account without exposing emails", () => {
     const claude = (id: string, overrides: Partial<ServerProvider>) =>
       provider({

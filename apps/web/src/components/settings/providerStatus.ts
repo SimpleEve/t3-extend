@@ -195,9 +195,29 @@ export function getProviderVersionAdvisoryPresentation(
   const version = advisory.latestVersion;
   const versionLabel = getProviderVersionLabel(version);
 
+  // fork: an executable the user supplied is not updated by T3 Extend, so say who updates it.
+  const unmanaged = advisory.unmanagedExecutable;
+  const unmanagedDetail =
+    unmanaged && versionLabel
+      ? unmanaged.source === "override"
+        ? resolve(
+            msg(
+              "{version} is out. This provider runs the custom executable {path}, and T3 Extend does not update it. Update that executable yourself, or clear the binary path and install the managed runtime.",
+              { version: versionLabel, path: unmanaged.path },
+            ),
+          )
+        : resolve(
+            msg(
+              "{version} is out. This provider runs the agy found on your PATH ({path}), and T3 Extend does not update it. Update it yourself, or install the managed runtime in the setup section.",
+              { version: versionLabel, path: unmanaged.path },
+            ),
+          )
+      : null;
+
   return {
     title: resolve(msg("Update available")),
     detail:
+      unmanagedDetail ??
       advisory.message ??
       (versionLabel
         ? resolve(msg("Update available: install {version}.", { version: versionLabel }))

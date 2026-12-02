@@ -61,20 +61,31 @@ export const ServerProviderAuthStatus = Schema.Literals([
 ]);
 export type ServerProviderAuthStatus = typeof ServerProviderAuthStatus.Type;
 
+/** fork: the models Antigravity meters apart, named after the bucket ids of agy's `/usage`. */
+export const AntigravityQuotaGroup = Schema.Literals(["gemini", "3p"]);
+export type AntigravityQuotaGroup = typeof AntigravityQuotaGroup.Type;
+
 /** fork: one of the Google accounts an Antigravity instance keeps. */
 export const ServerProviderAccount = Schema.Struct({
   id: TrimmedNonEmptyString,
   email: Schema.optional(TrimmedNonEmptyString),
   current: Schema.Boolean,
-  /** When its quota is back; absent while it has quota. */
+  /**
+   * Set only while every quota group is spent, to when the first one is back. A client that knows
+   * no groups reads it as the whole account, which it then is.
+   */
   exhaustedUntil: Schema.optional(IsoDateTime),
+  /** The quota groups that are spent, and when each is back; absent while all have quota. */
+  exhaustedGroups: Schema.optional(
+    ForwardCompatibleArray(Schema.Struct({ group: AntigravityQuotaGroup, until: IsoDateTime })),
+  ),
   /** The last quota reading taken while this account was in use; `checkedAt` says how old it is. */
   usageLimits: Schema.optional(ServerProviderUsageLimits),
   /** The subscription tier Google reports for this account, such as "Pro"; absent until it has been read. */
   plan: Schema.optional(TrimmedNonEmptyString),
   /** The server can read this account's quota on request, the one in use too; absent on a server that cannot. */
   refreshable: Schema.optional(Schema.Boolean),
-  /** Why the last background read of this account failed; absent after a read that worked. */
+  /** Why the last read of this account failed; absent after a read that worked. */
   usageProbeFailure: Schema.optional(
     Schema.Struct({
       at: IsoDateTime,
@@ -259,6 +270,13 @@ export const ServerProviderVersionAdvisory = Schema.Struct({
   canInstallVersion: Schema.optionalKey(Schema.Boolean),
   checkedAt: Schema.NullOr(IsoDateTime),
   message: Schema.NullOr(TrimmedNonEmptyString),
+  // fork: set when the provider runs an executable the user supplied (a custom path or PATH), which the server never updates.
+  unmanagedExecutable: Schema.optionalKey(
+    Schema.Struct({
+      source: Schema.Literals(["override", "path"]),
+      path: TrimmedNonEmptyString,
+    }),
+  ),
 });
 export type ServerProviderVersionAdvisory = typeof ServerProviderVersionAdvisory.Type;
 

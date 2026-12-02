@@ -2,8 +2,10 @@
 // Keeps what the segment card has: the pooled share with its pace and next refill, a pace tick on
 // every bar, the refill shading, reset credits, and a tap through to the account's details.
 import { useNavigation } from "@react-navigation/native";
+import { formatAntigravityReset } from "@t3tools/client-runtime/fork/antigravityAccounts/accounts";
 import { accountRefreshTarget } from "@t3tools/client-runtime/fork/antigravityAccounts/refresh";
 import {
+  accountUsageFamilySpent,
   accountUsageGroups,
   accountUsageRows,
   type AccountUsageColumn,
@@ -19,7 +21,11 @@ import {
   type LimitPool,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
-import { formatReadAgo } from "@t3tools/shared/usageLimitsCopy";
+import {
+  antigravityQuotaGroupLabel,
+  formatReadAgo,
+  usageWindowLabel,
+} from "@t3tools/shared/usageLimitsCopy";
 import { useGT, useMessages } from "gt-react-native";
 import { type ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -36,7 +42,7 @@ import { PlanBadge } from "./PlanBadge";
 import { FoldChevron, FoldSummary } from "./UsageFold";
 import { useUsageCollapse } from "./useUsageCollapse";
 import { refillLabel, resetLabels } from "../features/usage/UsageLimitsSection";
-import { useT } from "../hooks/useT";
+import { useT, useUiLocale } from "../hooks/useT";
 import {
   ProbeFailureNote,
   RefreshAccountButton,
@@ -88,13 +94,16 @@ function Bar({
 
 function FamilyGroup({
   family,
+  muted,
   children,
 }: {
   readonly family: string | null;
+  /** This family's quota is spent while the account's other quota is not. */
+  readonly muted?: boolean;
   readonly children: ReactNode;
 }) {
   return (
-    <View className="gap-1">
+    <View className={cn("gap-1", muted && "opacity-50")}>
       {family ? (
         <Text numberOfLines={1} className="text-xs text-foreground-muted">
           {family}
@@ -281,7 +290,9 @@ function AccountBlock({
   const m = useMessages();
   const navigation = useNavigation();
   const { account } = row;
+  const locale = useUiLocale();
   const spent = row.exhaustedUntil !== null;
+  const dimmed = spent || row.readAgoMs !== null;
   const note = row.unread
     ? gt("No reading yet")
     : row.readAgoMs === null
@@ -316,12 +327,29 @@ function AccountBlock({
           )}
         </View>
         {note ? <Text className="text-xs text-foreground-muted">{note}</Text> : null}
+        {row.exhausted.map(({ group, until }) => {
+          const time = formatAntigravityReset(until, locale);
+          return (
+            <Text key={group ?? ""} className="text-xs tabular-nums text-foreground-muted">
+              {group === null
+                ? t("Out of quota until {time}", { time })
+                : t("{group} out of quota until {time}", {
+                    group: antigravityQuotaGroupLabel(group, m),
+                    time,
+                  })}
+            </Text>
+          );
+        })}
         <ProbeFailureNote account={account} />
       </View>
       {row.unread ? null : (
-        <View className={cn("gap-2", (spent || row.readAgoMs !== null) && "opacity-70")}>
+        <View className={cn("gap-2", dimmed && "opacity-70")}>
           {groups.map((group) => (
-            <FamilyGroup key={group.family ?? ""} family={group.family}>
+            <FamilyGroup
+              key={group.family ?? ""}
+              family={group.family}
+              muted={accountUsageFamilySpent(row, columns, group)}
+            >
               {group.windows.map(({ index, name }) => {
                 const member = row.cells[index];
                 const poolWindow = windows[index];
@@ -401,7 +429,10 @@ export function AccountUsageList({
   readonly now: number;
   readonly environmentIds: readonly string[] | null;
 }) {
-  const { columns, windows, sections } = accountUsageRows(pool, now);
+  const { columns: sent, windows, sections } = accountUsageRows(pool, now);
+  const m = useMessages();
+  // The family headings, window names and screen reader labels all come from these.
+  const columns = sent.map((column) => ({ ...column, label: usageWindowLabel(column.label, m) }));
   const groups = accountUsageGroups(columns);
   const refresh = useAccountUsageRefresh();
   const { collapsed, toggle } = useUsageCollapse();

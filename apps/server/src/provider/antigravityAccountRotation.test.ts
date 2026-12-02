@@ -7,6 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
+import { ANTIGRAVITY_DEFAULT_MODEL, type ServerProviderAccount } from "@t3tools/contracts";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 
 import { makeAntigravityAccountPool } from "./antigravityAccountPool.ts";
@@ -118,6 +119,77 @@ describe("Antigravity usage-limit recovery", () => {
           null,
         ]);
       }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  const turn = (modelId: string, quotaModelId?: string) => ({
+    promptSentAt: null,
+    modelId,
+    ...(quotaModelId === undefined ? {} : { quotaModelId }),
+  });
+  const groupsOf = (pool: Parameters<typeof antigravityServerAccounts>[0]) =>
+    pool.list.pipe(
+      Effect.map((accounts) =>
+        accounts.map((account) => account.exhaustedGroups.map((mark) => mark.group)),
+      ),
+    );
+
+  it.effect.each([
+    // The model Google's error names decides, whatever the turn asked for.
+    { turnModel: "claude-opus-5-5", errorModel: "gemini-4-neon-high", spent: ["gemini"] },
+    // No model in the error, or one that names no family: the turn's model.
+    { turnModel: "claude-opus-5-5", errorModel: undefined, spent: ["3p"] },
+    { turnModel: "gpt-oss-120b-medium", errorModel: "chat_20706", spent: ["3p"] },
+    { turnModel: "gemini-4-carbon", errorModel: undefined, spent: ["gemini"] },
+    // The default selection is the instance's default model.
+    { turnModel: ANTIGRAVITY_DEFAULT_MODEL, errorModel: undefined, spent: ["gemini"] },
+    // Neither says: the whole account, as before.
+    { turnModel: "mystery-model", errorModel: undefined, spent: ["gemini", "3p"] },
+  ])(
+    "marks $spent spent for a $turnModel turn whose error names $errorModel",
+    ({ turnModel, errorModel, spent }) =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(1_000_000);
+        const { pool } = yield* fixture(["alice@example.com", "bob@example.com"]);
+        const recover = makeAntigravityUsageLimitRecovery(pool, {
+          defaultModel: Effect.succeed("gemini-3.8-flash"),
+        });
+        yield* recover(quota(1_000_000 + HOUR), turn(turnModel, errorModel));
+        expect(yield* groupsOf(pool)).toEqual([spent, []]);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("says which quota every saved account has used up", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(1_000_000);
+      const { pool, recover } = yield* fixture(["alice@example.com", "bob@example.com"]);
+      const first = yield* recover(quota(1_000_000 + 3 * HOUR), turn("claude-opus-5-5"));
+      expect(first && "notice" in first ? first.notice : "").toContain(
+        "a•••@example.com used its Antigravity Claude & GPT quota",
+      );
+      yield* pool.ensureAvailable({ rotate: true, group: "3p" });
+      const second = yield* recover(quota(1_000_000 + HOUR), turn("claude-opus-5-5"));
+      const failure = second && "failure" in second ? second.failure : undefined;
+      expect(failure?.message).toContain(
+        "Every saved Antigravity account has used its Claude & GPT quota.",
+      );
+      expect(failure?.resetAt).toBe(DateTime.formatIso(DateTime.makeUnsafe(1_000_000 + HOUR)));
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("lists a group's mark on its own, and the account as spent only when both are", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(1_000_000);
+      const { pool } = yield* fixture(["alice@example.com", "bob@example.com"]);
+      yield* pool.markExhausted(1_000_000 + 2 * HOUR, undefined, "3p");
+      const iso = (at: number) => DateTime.formatIso(DateTime.makeUnsafe(at));
+      const listed = () => antigravityServerAccounts(pool, { readUsageLimits: false });
+      const partial = (yield* listed())[0]!;
+      expect(partial.exhaustedGroups).toEqual([{ group: "3p", until: iso(1_000_000 + 2 * HOUR) }]);
+      // An older client reads this alone and takes it to mean the whole account.
+      expect(partial.exhaustedUntil).toBeUndefined();
+      yield* pool.markExhausted(1_000_000 + HOUR, undefined, "gemini");
+      expect((yield* listed())[0]?.exhaustedUntil).toBe(iso(1_000_000 + HOUR));
+    }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
   it.effect("leaves the plain failure alone when there is only one account", () =>
@@ -253,9 +325,11 @@ describe("the accounts a snapshot lists", () => {
       expect(planOf(later, current!.id)).toBe("Pro");
       expect(planOf(later, other!.id)).toBe("Ultra");
 
-      // With quota reading off nothing read earlier is listed, the tier included.
+      // With quota reading off no reading is listed, and the tiers still are.
       const off = yield* antigravityServerAccounts(pool, { readUsageLimits: false });
-      expect(off.every((account) => account.plan === undefined)).toBe(true);
+      expect(off.every((account) => account.usageLimits === undefined)).toBe(true);
+      expect(planOf(off, current!.id)).toBe("Pro");
+      expect(planOf(off, other!.id)).toBe("Ultra");
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
@@ -298,5 +372,37 @@ describe("the accounts a snapshot lists", () => {
         expect(of(current!.id)?.usageLimits?.planCheckedAt).toBeUndefined();
         expect(of(other!.id)?.usageLimits?.windows).toHaveLength(1);
       }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  // fork: a session names the tier now; a quota reading from before that is only a fallback.
+  it.effect("lists the tier a session named, which wins over an older reading and ages out", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse("2026-11-28T12:00:00Z"));
+      const { pool } = yield* fixture(["a@example.com", "b@example.com"]);
+      const [current, other] = yield* pool.list;
+      const windows = [
+        { id: "gemini-5h", kind: "session" as const, label: "Gemini", usedPercent: 40 },
+      ];
+      yield* pool.observeUsage(
+        Effect.succeed({
+          checkedAt: "2026-11-28T10:00:00.000Z",
+          windows,
+          plan: "Pro",
+          planCheckedAt: "2026-11-28T10:00:00.000Z",
+        }),
+      );
+      yield* pool.recordSession(current!.id, "Ultra");
+      const planOf = (listed: ReadonlyArray<ServerProviderAccount>, id: string) =>
+        listed.find((account) => account.id === id)?.plan;
+      const now = yield* antigravityServerAccounts(pool, { readUsageLimits: true });
+      expect(planOf(now, current!.id)).toBe("Ultra");
+      expect(planOf(now, other!.id)).toBeUndefined();
+      // A session asks nothing of anyone for it, so quota reading off lists it too.
+      const off = yield* antigravityServerAccounts(pool, { readUsageLimits: false });
+      expect(planOf(off, current!.id)).toBe("Ultra");
+      yield* TestClock.adjust(8 * 24 * 60 * 60_000);
+      const later = yield* antigravityServerAccounts(pool, { readUsageLimits: false });
+      expect(planOf(later, current!.id)).toBeUndefined();
+    }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 });

@@ -1,4 +1,12 @@
-import { ServerProviderUsageLimits, type ServerProviderAccount } from "@t3tools/contracts";
+import {
+  type AntigravityQuotaGroup,
+  ServerProviderUsageLimits,
+  type ServerProviderAccount,
+} from "@t3tools/contracts";
+import {
+  ANTIGRAVITY_QUOTA_GROUPS,
+  antigravityWindowQuotaGroup,
+} from "@t3tools/shared/fork/antigravityQuotaGroups";
 import * as Clock from "effect/Clock";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
@@ -20,6 +28,8 @@ const STATE_FILE = "state.json";
 const USAGE_FILE = "usage.json";
 // How the background reads of the account went, so a restart does not start them over.
 const PROBE_FILE = "probe.json";
+// The tier agy named in the last session opened as this account.
+const PLAN_FILE = "plan.json";
 const ACCOUNT_ID = /^[0-9a-f]{16}$/;
 // A usage limit that names no reset time is treated as the length of agy's short window.
 const DEFAULT_EXHAUSTED_MS = 5 * 60 * 60_000;
@@ -34,18 +44,108 @@ const TokenIdentity = Schema.Struct({
 });
 const decodeTokenIdentity = Schema.decodeUnknownOption(Schema.fromJsonString(TokenIdentity));
 
-// Holds order and exhaustion only; never a credential.
-const PoolState = Schema.Struct({
+/** Until when each quota group of an account is spent, in epoch milliseconds. */
+const GroupMarks = Schema.Struct({
+  gemini: Schema.optionalKey(Schema.Finite),
+  "3p": Schema.optionalKey(Schema.Finite),
+});
+type GroupMarks = typeof GroupMarks.Type;
+
+// Holds order and exhaustion only; never a credential. `version` stays 1 because a build that cannot
+// decode the file takes the pool for empty and writes over it, losing the order.
+const PoolFile = Schema.Struct({
   version: Schema.Literal(1),
   order: Schema.Array(Schema.String),
   currentId: Schema.NullOr(Schema.String),
+  /**
+   * One mark per account. Builds from before quota groups read only this, so it lists the accounts
+   * with every group spent. A file without `quotaExhaustedUntil` was written by one of them.
+   */
   exhaustedUntil: Schema.Record(Schema.String, Schema.Finite),
+  quotaExhaustedUntil: Schema.optional(Schema.Record(Schema.String, GroupMarks)),
   /** When the current account last changed, so a failure from before then is not blamed on it. */
   currentSince: Schema.optional(Schema.Finite),
 });
-type PoolState = typeof PoolState.Type;
-const decodePoolState = Schema.decodeUnknownOption(Schema.fromJsonString(PoolState));
-const encodePoolState = Schema.encodeSync(Schema.fromJsonString(PoolState));
+const decodePoolFile = Schema.decodeUnknownOption(Schema.fromJsonString(PoolFile));
+const encodePoolFile = Schema.encodeSync(Schema.fromJsonString(PoolFile));
+
+interface PoolState {
+  readonly order: ReadonlyArray<string>;
+  readonly currentId: string | null;
+  readonly marks: Readonly<Record<string, GroupMarks>>;
+  readonly currentSince?: number | undefined;
+}
+
+const marksOf = (
+  groups: ReadonlyArray<AntigravityQuotaGroup>,
+  until: (group: AntigravityQuotaGroup) => number,
+): GroupMarks => Object.fromEntries(groups.map((group) => [group, until(group)]));
+
+/** An older mark did not say which quota ran out, so it counts against every group. */
+const poolStateOf = (file: typeof PoolFile.Type): PoolState => ({
+  order: file.order,
+  currentId: file.currentId,
+  marks:
+    file.quotaExhaustedUntil ??
+    Object.fromEntries(
+      Object.entries(file.exhaustedUntil).map(([id, until]) => [
+        id,
+        marksOf(ANTIGRAVITY_QUOTA_GROUPS, () => until),
+      ]),
+    ),
+  currentSince: file.currentSince,
+});
+
+/** The first time something of a wholly spent account is back; undefined while any group is free. */
+const wholeMark = (marks: GroupMarks): number | undefined => {
+  const untils = ANTIGRAVITY_QUOTA_GROUPS.flatMap((group) => marks[group] ?? []);
+  return untils.length === ANTIGRAVITY_QUOTA_GROUPS.length ? Math.min(...untils) : undefined;
+};
+
+const poolFileOf = (state: PoolState): typeof PoolFile.Type => ({
+  version: 1,
+  order: state.order,
+  currentId: state.currentId,
+  exhaustedUntil: Object.fromEntries(
+    Object.entries(state.marks).flatMap(([id, marks]) => {
+      const until = wholeMark(marks);
+      return until === undefined ? [] : [[id, until]];
+    }),
+  ),
+  quotaExhaustedUntil: state.marks,
+  ...(state.currentSince === undefined ? {} : { currentSince: state.currentSince }),
+});
+
+/** The groups of an account that are spent at `now`. */
+const spentGroups = (state: PoolState, id: string, now: number): AntigravityGroupMark[] =>
+  ANTIGRAVITY_QUOTA_GROUPS.flatMap((group) => {
+    const until = state.marks[id]?.[group];
+    return until !== undefined && until > now ? [{ group, until }] : [];
+  });
+
+/**
+ * Until when an account cannot take a turn that draws on `group`; null when it can. A turn whose
+ * group is unknown needs an account with nothing spent.
+ */
+const blockedUntil = (
+  state: PoolState,
+  id: string,
+  group: AntigravityQuotaGroup | undefined,
+  now: number,
+): number | null => {
+  const untils = spentGroups(state, id, now)
+    .filter((mark) => group === undefined || mark.group === group)
+    .map((mark) => mark.until);
+  return untils.length === 0 ? null : Math.max(...untils);
+};
+
+/** Set while no turn at all can run on the account: when the first of its groups is back. */
+const wholeUntil = (state: PoolState, id: string, now: number): number | null => {
+  const spent = spentGroups(state, id, now);
+  return spent.length === ANTIGRAVITY_QUOTA_GROUPS.length
+    ? Math.min(...spent.map((mark) => mark.until))
+    : null;
+};
 
 const ProbeFile = Schema.Struct({
   lastAttemptAt: Schema.NullOr(Schema.Finite),
@@ -60,15 +160,14 @@ const ProbeFile = Schema.Struct({
 const decodeProbeFile = Schema.decodeUnknownOption(Schema.fromJsonString(ProbeFile));
 const encodeProbeFile = Schema.encodeSync(Schema.fromJsonString(ProbeFile));
 
+const PlanFile = Schema.Struct({ plan: Schema.NonEmptyString, checkedAt: Schema.Finite });
+const decodePlanFile = Schema.decodeUnknownOption(Schema.fromJsonString(PlanFile));
+const encodePlanFile = Schema.encodeSync(Schema.fromJsonString(PlanFile));
+
 const decodeUsage = Schema.decodeUnknownOption(Schema.fromJsonString(ServerProviderUsageLimits));
 const encodeUsage = Schema.encodeSync(Schema.fromJsonString(ServerProviderUsageLimits));
 
-const emptyState = (): PoolState => ({
-  version: 1,
-  order: [],
-  currentId: null,
-  exhaustedUntil: {},
-});
+const emptyState = (): PoolState => ({ order: [], currentId: null, marks: {} });
 
 export class AntigravityAccountPoolError extends Schema.TaggedError<AntigravityAccountPoolError>()(
   "AntigravityAccountPoolError",
@@ -100,8 +199,6 @@ export interface AntigravityProbeLease {
   readonly id: string;
   /** The slot's token as it was lent; a write-back only happens while the slot still holds it. */
   readonly token: string;
-  /** The tier the account's last reading named, so the background read need not ask for it again. */
-  readonly knownPlan?: { readonly plan: string; readonly checkedAt: number } | undefined;
 }
 
 export type AntigravityProbeOutcome =
@@ -155,34 +252,104 @@ const withKnownWindows = (
 });
 
 /**
- * True when `next` shows every window `previous` had, of the same kind, and none of them spent. A
- * reading that lacks a window says nothing about it, so it never counts as quota being back, and with
- * no earlier reading there is nothing to compare: the mark then runs out on its own.
+ * True when `next` shows quota back for a group: every window of the group that `previous` had, of
+ * the same kind, and none of the group's windows spent. A reading that lacks a window says nothing
+ * about it. With no earlier window of the group to compare with, only a reading with both its
+ * 5-hour and its weekly window counts.
  */
-const antigravityQuotaIsBack = (
+const antigravityGroupIsBack = (
   previous: ServerProviderUsageLimits | null,
   next: ServerProviderUsageLimits,
-): boolean =>
-  previous !== null &&
-  previous.windows.length > 0 &&
-  next.unavailable === undefined &&
-  previous.windows.every((known) =>
-    next.windows.some(
-      (window) => window.id === known.id && window.kind === known.kind && window.usedPercent < 100,
-    ),
+  group: AntigravityQuotaGroup,
+): boolean => {
+  if (next.unavailable !== undefined) return false;
+  const inGroup = (window: ServerProviderUsageLimits["windows"][number]) =>
+    antigravityWindowQuotaGroup(window.id) === group;
+  const seen = next.windows.filter(inGroup);
+  const known = previous?.windows.filter(inGroup) ?? [];
+  return (
+    seen.every((window) => window.usedPercent < 100) &&
+    known.every((before) =>
+      seen.some((window) => window.id === before.id && window.kind === before.kind),
+    ) &&
+    (known.length > 0 ||
+      (["session", "weekly"] as const).every((kind) => seen.some((window) => window.kind === kind)))
   );
+};
+
+/**
+ * What a new reading of an account does to its marks: the groups it shows to be back lose theirs.
+ * While a group stays marked, a window of it that the reading lacks keeps its last value, so a later
+ * partial reading is still compared with everything the account had.
+ */
+const settleReading = (input: {
+  readonly state: PoolState;
+  readonly id: string;
+  readonly now: number;
+  readonly earlier: ServerProviderUsageLimits | null;
+  readonly next: ServerProviderUsageLimits;
+  /** Whether the reading is recent enough to say anything about the mark on a group. */
+  readonly speaksFor: (group: AntigravityQuotaGroup) => boolean;
+}): { readonly state: PoolState | undefined; readonly limits: ServerProviderUsageLimits } => {
+  const { state, id, now, earlier, next } = input;
+  const marked = spentGroups(state, id, now).map((mark) => mark.group);
+  const back = marked.filter(
+    (group) => input.speaksFor(group) && antigravityGroupIsBack(earlier, next, group),
+  );
+  const still = marked.filter((group) => !back.includes(group));
+  return {
+    state:
+      back.length === 0
+        ? undefined
+        : {
+            ...state,
+            marks: { ...state.marks, [id]: marksOf(still, (group) => state.marks[id]![group]!) },
+          },
+    limits:
+      still.length === 0 || earlier === null
+        ? next
+        : withKnownWindows(next, {
+            ...earlier,
+            windows: earlier.windows.filter((window) => {
+              const group = antigravityWindowQuotaGroup(window.id);
+              return group === undefined || still.includes(group);
+            }),
+          }),
+  };
+};
+
+/** One spent quota group of an account, and the epoch milliseconds at which it is back. */
+export interface AntigravityGroupMark {
+  readonly group: AntigravityQuotaGroup;
+  readonly until: number;
+}
 
 export interface AntigravityAccount {
   readonly id: string;
   /** Absent only when the saved sign-in carries no email. */
   readonly email: string | null;
   readonly current: boolean;
-  /** Epoch milliseconds until which the account's quota is spent; null when it is usable. */
+  /**
+   * Set only while every quota group is spent: epoch milliseconds at which the first one is back.
+   */
   readonly exhaustedUntil: number | null;
+  /** The quota groups that are spent; empty while all have quota. */
+  readonly exhaustedGroups: ReadonlyArray<AntigravityGroupMark>;
   /** The last quota reading taken while this account was in use; null before it ever was. */
   readonly usageLimits: ServerProviderUsageLimits | null;
-  /** How the background reads of this account went; see `AntigravityProbeStatus`. */
+  /**
+   * How the background reads of this account went; see `AntigravityProbeStatus`. The account in use
+   * is read live, so it only says that its sign-in needs to be made again.
+   */
   readonly probe: AntigravityProbeStatus;
+  /** The tier agy named when a session last opened as this account; null before it ever did. */
+  readonly plan: AntigravityRememberedPlan | null;
+}
+
+/** A tier and the epoch milliseconds at which a session last reported it. */
+export interface AntigravityRememberedPlan {
+  readonly plan: string;
+  readonly checkedAt: number;
 }
 
 export type AntigravityRotationPlan =
@@ -193,7 +360,12 @@ export type AntigravityRotationPlan =
     }
   /** Another turn already moved the instance on; the failed account was the one before. */
   | { readonly _tag: "Moved"; readonly to: { readonly email: string | null } }
-  | { readonly _tag: "AllExhausted"; readonly earliestResetAt: number }
+  | {
+      readonly _tag: "AllExhausted";
+      /** Absent when the failure did not say which quota ran out. */
+      readonly group?: AntigravityQuotaGroup;
+      readonly earliestResetAt: number;
+    }
   | { readonly _tag: "NoAccount" };
 
 export interface AntigravityAccountPool {
@@ -227,11 +399,16 @@ export interface AntigravityAccountPool {
   ) => Effect.Effect<void, AntigravityAccountPoolError>;
   readonly select: (id: string) => Effect.Effect<void, AntigravityAccountPoolError>;
   readonly remove: (id: string) => Effect.Effect<void, AntigravityAccountPoolError>;
-  /** Records the current account's spent quota and names the account that takes over. */
+  /**
+   * Records the current account's spent quota and names the account that takes over: the next one,
+   * in order and wrapping, that has quota left in that group.
+   */
   readonly markExhausted: (
     resetAt?: number,
     /** When the failed prompt was sent; a change of account after it means another turn moved on. */
     promptSentAt?: number,
+    /** The quota that ran out. Absent marks every group. */
+    group?: AntigravityQuotaGroup,
   ) => Effect.Effect<AntigravityRotationPlan>;
   /**
    * Runs a quota read for the account in use and remembers a usable result beside that account,
@@ -241,6 +418,13 @@ export interface AntigravityAccountPool {
   readonly observeUsage: <E, R>(
     read: Effect.Effect<ServerProviderUsageLimits, E, R>,
   ) => Effect.Effect<ServerProviderUsageLimits, E, R>;
+  /**
+   * Remembers what a session that opened as this account showed: its sign-in works, and the tier it
+   * named, if it named one (a session without a tier keeps the account's last one). The account is
+   * the one the session was started as, which may no longer be in use; one that is no longer saved
+   * is left alone.
+   */
+  readonly recordSession: (accountId: string, plan: string | undefined) => Effect.Effect<void>;
   /**
    * Lends the saved token of an account that is not in use, for a background read of its quota.
    * Undefined when it may not be read now: it is the current account, nothing is current, it is
@@ -255,7 +439,7 @@ export interface AntigravityAccountPool {
   /**
    * Takes the outcome of a lent read. The renewed token goes back into the slot it came from, and the
    * reading beside it, only while the account is still saved, still not in use and its slot unchanged;
-   * otherwise nothing is written. A reading showing quota back clears the account's exhaustion mark.
+   * otherwise nothing is written. A reading showing a group's quota back clears that group's mark.
    */
   readonly finishProbe: (
     lease: AntigravityProbeLease,
@@ -264,12 +448,13 @@ export interface AntigravityAccountPool {
   /** Signing out leaves no saved account behind. */
   readonly clear: Effect.Effect<void, AntigravityAccountPoolError>;
   /**
-   * Run before agy starts. Always restores the current account if its file is gone; with
-   * `rotate`, also moves to the first usable account when the current one is spent. `swapped` when
-   * the file agy reads now holds a different account than before; `spent` names the one rotated away from.
+   * Run before agy starts: restores a missing current file and, with `rotate`, leaves an account
+   * that has spent `group` (without one, every group), or makes the switch `markExhausted` announced.
+   * `swapped` when the file agy reads changed accounts; `spent` names the one rotated away from.
    */
   readonly ensureAvailable: (options: {
     readonly rotate: boolean;
+    readonly group?: AntigravityQuotaGroup | undefined;
   }) => Effect.Effect<
     { readonly swapped: boolean; readonly spent?: string },
     AntigravityAccountPoolError
@@ -297,13 +482,24 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
   const slotPath = (id: string) => path.join(slotDirectory(id), TOKEN_FILE);
   const usagePath = (id: string) => path.join(slotDirectory(id), USAGE_FILE);
   const probePath = (id: string) => path.join(slotDirectory(id), PROBE_FILE);
+  const planPath = (id: string) => path.join(slotDirectory(id), PLAN_FILE);
   // Readings by account, null for one never read. Only this pool writes them, so once an account is
   // here listing it never touches the disk again. Read and changed under the lock.
   const readings = new Map<string, ServerProviderUsageLimits | null>();
+  // The tier each account's last session reported, null for one never seen. Changed under the lock.
+  const plans = new Map<string, AntigravityRememberedPlan | null>();
   // Which accounts a background read has lent the token of, and how their reads went. Both are
   // changed under the lock and forgotten when the account goes.
   const lent = new Map<string, AntigravityProbeLease>();
   const probeStatus = new Map<string, AntigravityProbeStatus>();
+  // When each mark was set (`id group`), so an older reading cannot clear it. A restart forgets
+  // both the times and every cached reading. Changed under the lock.
+  const markedAt = new Map<string, number>();
+  // The switch `markExhausted` announced and the next agy start owes: a helper model of another
+  // group can run out inside a turn, so the turn's own model would not always ask for it.
+  let handover:
+    | { readonly from: string; readonly group: AntigravityQuotaGroup | undefined }
+    | undefined;
 
   const poolError = (detail: string, cause?: unknown) =>
     new AntigravityAccountPoolError({ detail, ...(cause === undefined ? {} : { cause }) });
@@ -343,7 +539,10 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     const text = yield* readText(statePath);
     if (text === undefined) return emptyState();
     // A damaged file counts as no pool; the next change writes a fresh one. Ids name directories.
-    const state = Option.getOrElse(decodePoolState(text), emptyState);
+    const state = Option.match(decodePoolFile(text), {
+      onNone: emptyState,
+      onSome: poolStateOf,
+    });
     return {
       ...state,
       order: state.order.filter((id) => ACCOUNT_ID.test(id)),
@@ -351,7 +550,8 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
         state.currentId !== null && ACCOUNT_ID.test(state.currentId) ? state.currentId : null,
     };
   });
-  const writeState = (state: PoolState) => writeAtomic(statePath, `${encodePoolState(state)}\n`);
+  const writeState = (state: PoolState) =>
+    writeAtomic(statePath, `${encodePoolFile(poolFileOf(state))}\n`);
 
   const currentIdentity = Effect.gen(function* () {
     const text = yield* readText(currentPath);
@@ -375,6 +575,15 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     return loaded;
   });
 
+  const planOf = Effect.fnUntraced(function* (id: string) {
+    const known = plans.get(id);
+    if (known !== undefined) return known;
+    const text = yield* readText(planPath(id));
+    const loaded = text === undefined ? null : Option.getOrNull(decodePlanFile(text));
+    plans.set(id, loaded);
+    return loaded;
+  });
+
   const probeStatusOf = Effect.fnUntraced(function* (id: string) {
     const known = probeStatus.get(id);
     if (known !== undefined) return known;
@@ -391,7 +600,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     yield* writeAtomic(probePath(id), `${encodeProbeFile(status)}\n`).pipe(Effect.ignore);
   });
 
-  /** An account that runs again has a sign-in that works, so what went wrong before is moot. */
+  /** A sign-in that is known to work again makes what went wrong before moot. */
   const forgetProbe = Effect.fnUntraced(function* (id: string) {
     probeStatus.set(id, NEVER_PROBED);
     yield* fs.remove(probePath(id), { force: true }).pipe(Effect.ignore);
@@ -408,8 +617,12 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
   ) {
     const current = yield* currentIdentity;
     if (current === undefined) return { state, current: undefined };
+    // Only agy renewing the sign-in shows it works; one Google refused stays refused until then.
+    const refused =
+      (yield* probeStatusOf(current.id)).failure?.reason === "expired" &&
+      (yield* readText(slotPath(current.id))) === current.text;
     yield* writeAtomic(slotPath(current.id), current.text);
-    yield* forgetProbe(current.id);
+    if (!refused) yield* forgetProbe(current.id);
     return {
       state: {
         ...(yield* withCurrent(state, current.id)),
@@ -427,18 +640,13 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     yield* writeAtomic(currentPath, text);
   });
 
-  const exhaustedAt = (state: PoolState, id: string, now: number) => {
-    const until = state.exhaustedUntil[id];
-    return until !== undefined && until > now ? until : null;
-  };
-
-  /** The accounts after `currentId`, in order and wrapping, that still have quota. */
-  const nextUsable = (state: PoolState, currentId: string, now: number) => {
+  /** The first account after `currentId`, in order and wrapping, that `usable` accepts. */
+  const nextAfter = (state: PoolState, currentId: string, usable: (id: string) => boolean) => {
     const start = state.order.indexOf(currentId);
     const count = state.order.length;
     for (let step = 1; step < count; step++) {
       const id = state.order[(start + step) % count]!;
-      if (exhaustedAt(state, id, now) === null) return id;
+      if (usable(id)) return id;
     }
     return undefined;
   };
@@ -446,10 +654,11 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
   // Expired marks carry no information.
   const pruned = (state: PoolState, now: number): PoolState => ({
     ...state,
-    exhaustedUntil: Object.fromEntries(
-      Object.entries(state.exhaustedUntil).filter(
-        ([id, until]) => until > now && state.order.includes(id),
-      ),
+    marks: Object.fromEntries(
+      state.order.flatMap((id) => {
+        const live = spentGroups(state, id, now).map((mark) => mark.group);
+        return live.length === 0 ? [] : [[id, marksOf(live, (group) => state.marks[id]![group]!)]];
+      }),
     ),
   });
 
@@ -468,14 +677,18 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
       for (const id of ids) {
         const email = id === current?.id ? current.email : (yield* slotIdentity(id))?.email;
         const usageLimits = yield* usageOf(id);
+        const probed = yield* probeStatusOf(id);
         accounts.push({
           id,
           email: email ?? null,
           current: id === current?.id,
-          exhaustedUntil: exhaustedAt(state, id, now),
+          exhaustedUntil: wholeUntil(state, id, now),
+          exhaustedGroups: spentGroups(state, id, now),
           usageLimits,
-          // The account in use is read live and is never probed, so it carries no probe history.
-          probe: id === current?.id ? NEVER_PROBED : yield* probeStatusOf(id),
+          // The account in use is read live and is never probed; all its history can say is that
+          // its sign-in needs to be made again.
+          probe: id === current?.id && probed.failure?.reason !== "expired" ? NEVER_PROBED : probed,
+          plan: yield* planOf(id),
         });
       }
       return accounts;
@@ -538,6 +751,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
         ) {
           yield* install(added.id);
           yield* writeState(yield* withCurrent({ ...captured.state, order }, added.id));
+          handover = undefined;
           return { id: added.id, email: added.email, switched: true };
         }
         yield* writeState({ ...captured.state, order });
@@ -573,6 +787,8 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
         }
         yield* install(id);
         yield* writeState(yield* withCurrent(captured.state, id));
+        // The user chose this account, so no earlier failure moves off it.
+        handover = undefined;
       }),
     );
 
@@ -587,9 +803,12 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
         const remaining = state.order.filter((entry) => entry !== id);
         const base = pruned({ ...state, order: remaining }, now);
         if (captured.current?.id === id) {
-          // The account in use goes: an account with quota takes over, then any other, else signed out.
+          // The account in use goes: one with all its quota takes over, else one with some, then
+          // any other, else signed out.
           const next =
-            nextUsable(state, id, now) ?? remaining[state.order.indexOf(id) % remaining.length];
+            nextAfter(state, id, (other) => blockedUntil(state, other, undefined, now) === null) ??
+            nextAfter(state, id, (other) => wholeUntil(state, other, now) === null) ??
+            remaining[state.order.indexOf(id) % remaining.length];
           if (next === undefined) {
             yield* fs
               .remove(currentPath, { force: true })
@@ -603,6 +822,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
           yield* writeState(base);
         }
         readings.delete(id);
+        plans.delete(id);
         probeStatus.delete(id);
         yield* fs
           .remove(slotDirectory(id), { recursive: true, force: true })
@@ -610,7 +830,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
       }),
     );
 
-  const markExhausted: AntigravityAccountPool["markExhausted"] = (resetAt, promptSentAt) =>
+  const markExhausted: AntigravityAccountPool["markExhausted"] = (resetAt, promptSentAt, group) =>
     synchronized(
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
@@ -624,56 +844,115 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
           promptSentAt !== undefined &&
           captured.state.currentSince !== undefined &&
           captured.state.currentSince > promptSentAt;
+        const known = captured.state.marks[current.id];
+        // A failure that names no group must not shorten what is known about one.
+        const added = marksOf(group === undefined ? ANTIGRAVITY_QUOTA_GROUPS : [group], (each) =>
+          group === undefined ? Math.max(until, known?.[each] ?? 0) : until,
+        );
+        if (!movedOn) {
+          for (const each of ANTIGRAVITY_QUOTA_GROUPS) {
+            if (added[each] !== undefined) markedAt.set(`${current.id} ${each}`, now);
+          }
+        }
         const state = pruned(
           movedOn
             ? captured.state
             : {
                 ...captured.state,
-                exhaustedUntil: { ...captured.state.exhaustedUntil, [current.id]: until },
+                marks: { ...captured.state.marks, [current.id]: { ...known, ...added } },
               },
           now,
         );
         yield* writeState(state);
-        if (movedOn && exhaustedAt(state, current.id, now) === null) {
+        if (movedOn && blockedUntil(state, current.id, group, now) === null) {
           return { _tag: "Moved", to: { email: current.email } } as const;
         }
-        const next = nextUsable(state, current.id, now);
+        const next = nextAfter(
+          state,
+          current.id,
+          (id) => blockedUntil(state, id, group, now) === null,
+        );
         if (next === undefined) {
           const earliest = Math.min(
-            ...state.order.map((id) => exhaustedAt(state, id, now) ?? Number.POSITIVE_INFINITY),
+            ...state.order.map(
+              (id) => blockedUntil(state, id, group, now) ?? Number.POSITIVE_INFINITY,
+            ),
           );
           return {
             _tag: "AllExhausted",
+            ...(group === undefined ? {} : { group }),
             earliestResetAt: Number.isFinite(earliest) ? earliest : until,
           } as const;
         }
+        handover = { from: current.id, group };
         return {
           _tag: "Rotate",
-          from: { email: current.email, resetAt: exhaustedAt(state, current.id, now) ?? until },
+          from: {
+            email: current.email,
+            resetAt: blockedUntil(state, current.id, group, now) ?? until,
+          },
           to: { email: (yield* slotIdentity(next))?.email ?? null },
         } as const;
       }).pipe(Effect.orElseSucceed((): AntigravityRotationPlan => ({ _tag: "NoAccount" }))),
     );
 
-  const observeUsage = Effect.fn("AntigravityAccountPool.observeUsage")(function* <E, R>(
-    read: Effect.Effect<ServerProviderUsageLimits, E, R>,
-  ) {
+  /** Records that the account in use has to sign in again, as its live read said. */
+  const recordSignInRequired = Effect.fnUntraced(function* (id: string, at: number) {
+    const previous = yield* probeStatusOf(id);
+    // A reused reading is the same answer, not another failure.
+    if (previous.failure?.reason === "expired" && previous.failure.at === at) return;
+    yield* rememberProbe(id, {
+      lastAttemptAt: at,
+      failures: previous.failures + 1,
+      failure: { at, reason: "expired" },
+    });
+  });
+
+  const observeUsage = Effect.fn("AntigravityAccountPool.observeUsage")(function* <
+    L extends ServerProviderUsageLimits & { readonly signInRequired?: true },
+    E,
+    R,
+  >(read: Effect.Effect<L, E, R>) {
     const before = yield* currentIdentity.pipe(Effect.orElseSucceed(() => undefined));
+    const startedAt = yield* Clock.currentTimeMillis;
     const limits = yield* read;
+    if (before !== undefined && limits.signInRequired === true) {
+      yield* synchronized(
+        Effect.gen(function* () {
+          if ((yield* currentIdentity)?.id !== before.id) return;
+          const readAt = Date.parse(limits.checkedAt);
+          yield* recordSignInRequired(before.id, readAt);
+        }),
+      ).pipe(Effect.ignore);
+    }
     if (before === undefined || limits.unavailable !== undefined || limits.windows.length === 0) {
-      return withoutPlan(limits);
+      return withoutPlan(limits) as L;
     }
     // The read takes seconds; a switch in between means it may describe the account left behind.
     yield* synchronized(
       Effect.gen(function* () {
         const now = yield* currentIdentity;
         if (now?.id !== before.id) return;
-        const remembered = keepingKnownPlan(limits, yield* usageOf(before.id));
+        const earlier = yield* usageOf(before.id);
+        const takenAt = Date.parse(limits.checkedAt);
+        const settled = settleReading({
+          state: yield* readState,
+          id: before.id,
+          now: yield* Clock.currentTimeMillis,
+          earlier,
+          next: limits,
+          // The reuse window can hand back a reading from before the failure that set a mark.
+          speaksFor: (group) =>
+            takenAt >= startedAt && startedAt >= (markedAt.get(`${before.id} ${group}`) ?? 0),
+        });
+        const remembered = keepingKnownPlan(settled.limits, earlier);
         yield* writeAtomic(usagePath(before.id), `${encodeUsage(remembered)}\n`);
         readings.set(before.id, remembered);
+        if (settled.state !== undefined) yield* writeState(settled.state);
+        if ((yield* probeStatusOf(before.id)).failure !== null) yield* forgetProbe(before.id);
       }),
     ).pipe(Effect.ignore);
-    return withoutPlan(limits);
+    return withoutPlan(limits) as L;
   });
 
   /** Whether `id` may be read in the background right now. Call under the lock. */
@@ -684,21 +963,35 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     return current !== undefined && current.id !== id && state.order.includes(id);
   });
 
+  const recordSession: AntigravityAccountPool["recordSession"] = (accountId, plan) =>
+    synchronized(
+      Effect.gen(function* () {
+        if (!ACCOUNT_ID.test(accountId)) return;
+        const current = yield* currentIdentity;
+        if (
+          current?.id !== accountId &&
+          (!(yield* readState).order.includes(accountId) ||
+            (yield* slotIdentity(accountId))?.id !== accountId)
+        ) {
+          return;
+        }
+        if ((yield* probeStatusOf(accountId)).failure?.reason === "expired") {
+          yield* forgetProbe(accountId);
+        }
+        if (plan === undefined) return;
+        const seen = { plan, checkedAt: yield* Clock.currentTimeMillis };
+        yield* writeAtomic(planPath(accountId), `${encodePlanFile(seen)}\n`);
+        plans.set(accountId, seen);
+      }).pipe(Effect.ignore),
+    );
+
   const beginProbe: AntigravityAccountPool["beginProbe"] = (id) =>
     synchronized(
       Effect.gen(function* () {
         if (lent.has(id) || !(yield* probeEligible(id))) return undefined;
         const token = yield* readText(slotPath(id));
         if (token === undefined || (yield* identify(token))?.id !== id) return undefined;
-        const earlier = yield* usageOf(id);
-        const confirmedAt = Date.parse(earlier?.planCheckedAt ?? earlier?.checkedAt ?? "");
-        const lease = {
-          id,
-          token,
-          ...(earlier?.plan !== undefined && Number.isFinite(confirmedAt)
-            ? { knownPlan: { plan: earlier.plan, checkedAt: confirmedAt } }
-            : {}),
-        } satisfies AntigravityProbeLease;
+        const lease = { id, token } satisfies AntigravityProbeLease;
         lent.set(id, lease);
         return lease;
       }).pipe(Effect.orElseSucceed((): AntigravityProbeLease | undefined => undefined)),
@@ -732,31 +1025,30 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
         const stillThere =
           (yield* probeEligible(id)) && (yield* readText(slotPath(id))) === lease.token;
         if (!stillThere) return "discarded" as const;
-        if (outcome._tag === "Failed") return yield* failed(outcome.reason);
+        if (outcome._tag === "Failed") {
+          // A read that never started agy (none found, version unknown or too old) says nothing
+          // about the account, so it must not hold the account back for the reuse window.
+          if (outcome.reason === "unavailable") return "failed" as const;
+          return yield* failed(outcome.reason);
+        }
         // The renewed token must still be this account's, or it would land in the wrong slot.
         if ((yield* identify(outcome.token))?.id !== id) return yield* failed("failed");
         if (outcome.token !== lease.token) yield* writeAtomic(slotPath(id), outcome.token);
         if (outcome._tag === "Renewed") return yield* failed(outcome.reason);
         const earlier = yield* usageOf(id);
-        const state = yield* readState;
-        const mark = state.exhaustedUntil[id];
-        const marked = mark !== undefined && mark > now;
-        const back = antigravityQuotaIsBack(earlier, outcome.limits);
-        // While the account is marked spent, a window the new reading lacks keeps its last value, so a
-        // later partial reading is still compared with everything the account had.
-        const limits = keepingKnownPlan(
-          marked && !back && earlier !== null
-            ? withKnownWindows(outcome.limits, earlier)
-            : outcome.limits,
+        const settled = settleReading({
+          state: yield* readState,
+          id,
+          now,
           earlier,
-        );
+          next: outcome.limits,
+          speaksFor: () => true,
+        });
+        const limits = keepingKnownPlan(settled.limits, earlier);
         yield* writeAtomic(usagePath(id), `${encodeUsage(limits)}\n`);
         readings.set(id, limits);
         yield* rememberProbe(id, { lastAttemptAt: now, failures: 0, failure: null });
-        if (marked && back) {
-          const { [id]: _spent, ...rest } = state.exhaustedUntil;
-          yield* writeState({ ...state, exhaustedUntil: rest });
-        }
+        if (settled.state !== undefined) yield* writeState(settled.state);
         return "saved" as const;
       }).pipe(Effect.catch(() => release(lease).pipe(Effect.as("failed" as const)))),
     ).pipe(
@@ -767,13 +1059,16 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
   const clear: AntigravityAccountPool["clear"] = synchronized(
     Effect.gen(function* () {
       readings.clear();
+      plans.clear();
       probeStatus.clear();
+      markedAt.clear();
+      handover = undefined;
       yield* fs.remove(accountsDirectory, { recursive: true, force: true });
       yield* fs.remove(currentPath, { force: true });
     }).pipe(Effect.mapError((cause) => poolError("Could not remove the saved accounts.", cause))),
   );
 
-  const ensureAvailable: AntigravityAccountPool["ensureAvailable"] = ({ rotate }) =>
+  const ensureAvailable: AntigravityAccountPool["ensureAvailable"] = ({ rotate, group }) =>
     synchronized(
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
@@ -789,12 +1084,30 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
           }
           return { swapped: false };
         }
-        if (!rotate || exhaustedAt(state, current.id, now) === null) return { swapped: false };
+        if (!rotate) return { swapped: false };
+        const owed =
+          handover?.from === current.id &&
+          blockedUntil(state, current.id, handover.group, now) !== null
+            ? handover
+            : undefined;
+        // With no group to go by, only an account with nothing left is certainly of no use.
+        const leaves =
+          owed !== undefined ||
+          (group === undefined
+            ? wholeUntil(state, current.id, now) !== null
+            : blockedUntil(state, current.id, group, now) !== null);
+        if (!leaves) return { swapped: false };
+        const wanted = owed === undefined ? group : owed.group;
         const captured = yield* captureCurrent(state);
-        const next = nextUsable(captured.state, current.id, now);
+        const next = nextAfter(
+          captured.state,
+          current.id,
+          (id) => blockedUntil(captured.state, id, wanted, now) === null,
+        );
         if (next === undefined) return { swapped: false };
         yield* install(next);
         yield* writeState(pruned(yield* withCurrent(captured.state, next), now));
+        handover = undefined;
         return { swapped: true, spent: current.id };
       }),
     );
@@ -809,6 +1122,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     remove,
     markExhausted,
     observeUsage,
+    recordSession,
     beginProbe,
     cancelProbe,
     finishProbe,

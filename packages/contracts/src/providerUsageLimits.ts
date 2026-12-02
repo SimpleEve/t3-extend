@@ -9,6 +9,22 @@ import {
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 
+/**
+ * fork: why Antigravity has no reading. Sent as `unavailable.code`, a string on the wire so that a
+ * client that does not know a newer code still shows the server's English `message`.
+ */
+export type AntigravityUsageNoticeCode =
+  | "antigravityReadFailed"
+  | "antigravityNoQuota"
+  | "antigravityNeedsNewerAgy"
+  | "antigravityVersionUnknown"
+  | "antigravityCliLoginUnreadable"
+  | "antigravitySignedOut"
+  | "antigravitySignInRequired";
+
+/** fork: the oldest agy that prints `/usage` instead of billing it as a prompt; servers check it, clients name it. */
+export const ANTIGRAVITY_USAGE_MIN_VERSION = "1.1.11";
+
 /** Stable per-provider ids let sparse updates merge with full probes. */
 export const ServerProviderUsageWindow = Schema.Struct({
   id: TrimmedNonEmptyString,
@@ -65,6 +81,8 @@ export const ServerProviderUsageLimits = Schema.Struct({
     Schema.Struct({
       reason: Schema.Literals(["unsupported", "probeFailed"]),
       message: Schema.optional(TrimmedNonEmptyString),
+      /** fork: names a `message` clients translate; see `AntigravityUsageNoticeCode`. */
+      code: Schema.optional(TrimmedNonEmptyString),
     }),
   ),
 });

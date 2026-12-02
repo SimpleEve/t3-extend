@@ -29,7 +29,6 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { HttpClient } from "effect/http";
 import * as AcpErrors from "effect-acp/errors";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
@@ -86,11 +85,10 @@ import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeL
 import { ProviderDriverError } from "../Errors.ts";
 import { makeAntigravityProvider } from "../AntigravityProvider.ts";
 import {
-  makeAntigravityCliLoginReader,
-  AntigravityCliLoginSource,
-} from "../antigravityCliLogin.ts"; // fork:
-import { makeAntigravityUsageProbe } from "../antigravityUsageLimits.ts";
-import { makeAntigravityProxyDispatcher } from "../antigravityNetworkProxy.ts"; // fork:
+  makeAntigravityCurrentUsage,
+  makeAntigravityUsageRunner,
+} from "../antigravityUsageRead.ts"; // fork:
+import { antigravityPlanOfSessionMeta } from "../antigravityPlan.ts"; // fork:
 import { syncAntigravityGlobalMcp } from "../antigravityGlobalMcp.ts"; // fork:
 import { makeAntigravityCatalogFile } from "../antigravityRememberedCatalog.ts"; // fork:
 import {
@@ -98,13 +96,12 @@ import {
   makeAntigravityAccountPool,
   type AntigravityAccountPoolError,
 } from "../antigravityAccountPool.ts"; // fork:
-import {
-  makeAntigravityAccountProber,
-  makeAntigravityAccountReader,
-  startAntigravityBackgroundProbe,
-} from "../antigravityBackgroundProbe.ts"; // fork:
+import { makeAntigravityAccountProber } from "../antigravityAccountRefresh.ts"; // fork:
+import { makeAntigravityExternalAgy } from "../antigravityExternalAgy.ts"; // fork:
 import { antigravityServerAccounts } from "../antigravityAccountRotation.ts"; // fork:
+import { antigravityModelQuotaGroup } from "@t3tools/shared/fork/antigravityQuotaGroups"; // fork:
 import { makeAntigravityUsageLimitRecovery } from "../antigravityAccountRotation.ts"; // fork:
+import { antigravitySelectedModel } from "../antigravityAccountRotation.ts"; // fork:
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import {
@@ -152,7 +149,6 @@ export type AntigravityDriverEnv =
   | Digest.Digest
   | SecureRandom.SecureRandom
   | FileSystem.FileSystem
-  | HttpClient.HttpClient
   | IdAllocator.IdAllocatorV2
   | McpProviderSessions.McpProviderSessions
   | ModelCatalog.ModelCatalog
@@ -180,7 +176,6 @@ export const AntigravityDriver: ProviderDriver<
     const digest = yield* Digest.Digest;
     const random = yield* SecureRandom.SecureRandom;
     const fileSystem = yield* FileSystem.FileSystem;
-    const httpClient = yield* HttpClient.HttpClient;
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const host = yield* ProviderHost.ProviderHost;
@@ -202,6 +197,22 @@ export const AntigravityDriver: ProviderDriver<
     };
     const authConfigIssue = antigravityAuthConfigIssue(auth);
     const processEnvironment = yield* mergeProviderInstanceEnvironment(environment);
+    // fork: an agy T3 did not install, and the turn every agy that reads limits takes.
+    const externalAgy = yield* makeAntigravityExternalAgy({
+      installation,
+      binaryPath: settings.binaryPath,
+      environment: processEnvironment,
+      networkProxy: settings.networkProxy,
+      updateChecksEnabled: host.settings.get.pipe(
+        Effect.map((value) => value.enableProviderUpdateChecks),
+        Effect.orElseSucceed(() => false),
+      ),
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+      Effect.provideService(SecureRandom.SecureRandom, random),
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    );
     const userHome = resolveAntigravityUserHome(
       yield* HostProcess.Platform,
       processEnvironment,
@@ -260,8 +271,6 @@ export const AntigravityDriver: ProviderDriver<
     ) {
       yield* rememberProfileLogin;
     }
-    // fork: reads started by a session outlive it, but not the instance.
-    const instanceScope = yield* Effect.scope;
     // fork: several saved Google accounts, only for an instance that signs in on its own.
     const accountPool =
       !sharedLogin && auth.authMethod === "oauth-personal"
@@ -319,15 +328,20 @@ export const AntigravityDriver: ProviderDriver<
         Effect.map((catalog) => stampIdentity(ModelCatalog.applyModelCatalog(draft, catalog))),
       );
 
+    const defaultModel = currentCatalog.pipe(Effect.map((catalog) => catalog?.defaultChatModel));
     const prepareSpawn = Effect.fn("AntigravityDriver.prepareSpawn")(function* (
       cwd: string,
       baseEnv: NodeJS.ProcessEnv,
       // fork: a private home for an agy that must not touch the profile's own sign-in.
       privateHome?: string,
+      // fork: the model of the turn agy is started for; its quota decides whether to change account.
+      modelId?: string,
     ): Effect.fn.Return<
       {
         readonly executable: AntigravityInstallation.AntigravityExecutable;
         readonly spawn: AcpSessionRuntime.AcpSpawnInput;
+        // fork: the saved account this process signs in as; null without one.
+        readonly accountId: string | null;
       },
       AcpErrors.AcpError | ProviderSetupError,
       Scope.Scope
@@ -352,21 +366,20 @@ export const AntigravityDriver: ProviderDriver<
       );
       // fork: with the old agy gone, the account that takes over is put in place before the new one starts.
       if (accountPool && privateHome === undefined) {
-        const { swapped, spent } = yield* accountPool
-          .ensureAvailable({ rotate: settings.accountRotation })
+        const group = antigravityModelQuotaGroup(
+          yield* antigravitySelectedModel(modelId, defaultModel),
+        );
+        const { swapped } = yield* accountPool
+          .ensureAvailable({ rotate: settings.accountRotation, group })
           .pipe(
             Effect.catch((cause) =>
               Effect.logWarning("Could not prepare the Antigravity account.", { cause }).pipe(
-                Effect.as({ swapped: false, spent: undefined }),
+                Effect.as({ swapped: false }),
               ),
             ),
           );
         // The quota on screen belonged to the account that was just replaced.
         if (swapped) yield* Effect.suspend(() => provider.onSignedIn);
-        // Its last reading predates running out, so it cannot say which window did; read it now.
-        if (spent !== undefined && accountProber) {
-          yield* Effect.forkIn(accountProber.probe(spent), instanceScope);
-        }
       }
       const profile = yield* prepareAntigravityProfile({
         profileDirectory: privateHome ?? profileDirectory, // fork:
@@ -420,6 +433,12 @@ export const AntigravityDriver: ProviderDriver<
               ),
             ),
       );
+      // fork: read last, right before the process starts; a switch while it opens its session must
+      // not move what the session reports onto another account.
+      const accountId =
+        accountPool && privateHome === undefined
+          ? yield* accountPool.currentId.pipe(Effect.orElseSucceed(() => null))
+          : null;
       return {
         executable,
         spawn: buildAntigravityAcpSpawnInput({
@@ -430,6 +449,7 @@ export const AntigravityDriver: ProviderDriver<
           auth,
           runtimeTempDirectory,
         }),
+        accountId,
       };
     });
 
@@ -442,12 +462,15 @@ export const AntigravityDriver: ProviderDriver<
     > {
       // `buildAntigravityAcpSpawnInput` sets `extendEnv: false`, so thread variables only reach the
       // agent's shell through `baseEnv`.
-      const { processEnvironment: threadEnvironment, ...runtimeInput } = input;
-      const { executable, spawn } = yield* prepareSpawn(
+      const { processEnvironment: threadEnvironment, modelId, ...runtimeInput } = input; // fork:
+      const { executable, spawn, accountId } = yield* prepareSpawn(
+        // fork:
         runtimeInput.cwd,
         threadEnvironment === undefined
           ? processEnvironment
           : { ...processEnvironment, ...threadEnvironment },
+        undefined, // fork:
+        modelId, // fork:
       );
       const runtime = yield* makeAntigravityAcpRuntime({
         ...runtimeInput,
@@ -458,6 +481,7 @@ export const AntigravityDriver: ProviderDriver<
       // A custom or PATH executable has no version until it answers initialize.
       const startCompatible = Effect.fn("AntigravityDriver.startCompatible")(function* () {
         const version = (yield* runtime.initialize()).agentInfo?.version;
+        if (version) yield* externalAgy.rememberVersion(executable, version); // fork:
         const advisory = version ? yield* installation.compatibility(version) : undefined;
         const action =
           executable.source === "managed"
@@ -476,7 +500,14 @@ export const AntigravityDriver: ProviderDriver<
         if (refused) {
           return yield* new AcpErrors.AcpTransportError({ detail: refused.detail, cause: refused });
         }
-        return yield* runtime.start();
+        const started = yield* runtime.start();
+        // fork: a session that opened shows the account's sign-in works, and names its tier; a
+        // session that names none leaves the tier be.
+        if (accountId !== null && accountPool) {
+          const plan = antigravityPlanOfSessionMeta(started.sessionSetupResult._meta);
+          yield* accountPool.recordSession(accountId, plan);
+        }
+        return started;
       });
       return {
         ...runtime,
@@ -810,59 +841,51 @@ export const AntigravityDriver: ProviderDriver<
       };
     });
 
-    const cliLoginSource = yield* AntigravityCliLoginSource; // fork:
-    const cliLoginRead = makeAntigravityCliLoginReader({
-      platform: cliLoginSource.platform ?? (yield* HostProcess.Platform),
-      spawner,
-    }); // fork:
-    // fork: T3's own Google requests leave through the same proxy as agy.
-    const proxyDispatcher = yield* makeAntigravityProxyDispatcher(settings.networkProxy);
-    // fork: reading quota calls Google's cloudcode-pa API, which Google says can get an account
-    // flagged, so nothing below that reads it exists unless the instance turns it on. Account
-    // rotation does not need it: it works from the errors a turn reports.
+    // fork: quota is whatever the agy CLI prints for `/usage`, run on a private copy of one account's
+    // sign-in. T3 sends no request to Google for it, and starts agy for it only when the Usage page
+    // is opened or a refresh is asked for. Account rotation does not need it: it works from the
+    // errors a turn reports.
     const readUsageLimits = settings.readUsageLimits;
-    const usage = readUsageLimits
-      ? yield* makeAntigravityUsageProbe({
-          profileDirectory,
-          authMethod: auth.authMethod,
-          sharedLogin, // fork:
-          readCliLogin: cliLoginRead && cliLoginSource.share(cliLoginRead), // fork:
-          proxyDispatcher,
-          readPlan: accountPool !== undefined, // fork: only an instance with saved accounts shows it
+    const usageRunner = readUsageLimits
+      ? yield* makeAntigravityUsageRunner({
+          // The lease a real session holds, so a reinstall cannot remove the binary in use.
+          acquireExecutable: installation.acquire(settings.binaryPath, processEnvironment),
+          versionOf: externalAgy.version,
+          baseEnv: processEnvironment,
+          auth,
+          tempRoot: directories.runtimeTemp,
         }).pipe(
           Effect.provideService(FileSystem.FileSystem, fileSystem),
           Effect.provideService(Path.Path, path),
           Effect.provideService(Digest.Digest, digest),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         )
       : undefined;
-    // fork: the saved accounts that are not in use are read in the background, and on request.
+    const usage = usageRunner
+      ? yield* makeAntigravityCurrentUsage({
+          profileDirectory,
+          authMethod: auth.authMethod,
+          sharedLogin,
+          run: usageRunner,
+          oneAtATime: externalAgy.oneAtATime,
+        }).pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+        )
+      : undefined;
+    // fork: saved accounts that are not in use are read only when the user presses Refresh.
     const accountProber =
-      accountPool && readUsageLimits
+      accountPool && usageRunner
         ? yield* makeAntigravityAccountProber({
             instanceId,
             pool: accountPool,
-            read: yield* makeAntigravityAccountReader({
-              // The lease a real session holds, so a reinstall cannot remove the binary in use.
-              acquireExecutable: installation.acquire(settings.binaryPath, processEnvironment),
-              baseEnv: processEnvironment,
-              auth,
-              userHome,
-              tempRoot: directories.runtimeTemp,
-              proxyDispatcher,
-            }).pipe(
-              Effect.provideService(FileSystem.FileSystem, fileSystem),
-              Effect.provideService(Path.Path, path),
-              Effect.provideService(Digest.Digest, digest),
-              Effect.provideService(SecureRandom.SecureRandom, random),
-              Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-            ),
+            read: (token) => usageRunner(token, { retryVersion: true }),
+            oneAtATime: externalAgy.oneAtATime,
             // The provider is made below; the account list is republished once per finished read.
             onProbed: Effect.suspend(() => provider.onAccountsChanged),
-            // The account in use is read the way the health check reads it, not by an agy of its own.
+            // The account in use is read live, and not from the reuse window.
             readCurrent: Effect.suspend(() => provider.readUsageNow),
-            // A manual refresh stops with the instance, so it never outlives its proxy or pool.
+            // A manual refresh stops with the instance, so it never outlives its pool.
             lifetime: yield* Effect.scope,
           })
         : undefined;
@@ -870,9 +893,11 @@ export const AntigravityDriver: ProviderDriver<
       environment: processEnvironment,
       stampIdentity: classifyModels,
       probe,
+      externalUpdate: externalAgy.externalUpdate, // fork:
       ...(usage
         ? {
-            probeUsage: accountPool ? accountPool.observeUsage(usage.probe) : usage.probe, // fork:
+            probeUsage: (request) =>
+              accountPool ? accountPool.observeUsage(usage.probe(request)) : usage.probe(request), // fork:
             clearUsage: usage.clear,
           }
         : {}),
@@ -933,10 +958,6 @@ export const AntigravityDriver: ProviderDriver<
           }),
       ),
     );
-    if (accountProber) {
-      yield* startAntigravityBackgroundProbe({ enabled, settings, prober: accountProber });
-    }
-    const defaultModel = currentCatalog.pipe(Effect.map((catalog) => catalog?.defaultChatModel));
     const orchestrationAdapter = yield* makeAntigravityAdapterV2({
       instanceId,
       selfInvocation,
@@ -951,7 +972,9 @@ export const AntigravityDriver: ProviderDriver<
       profileDirectory,
       // fork: only with the setting on, and only for an instance that has several accounts to use.
       ...(accountPool && settings.accountRotation
-        ? { recoverFromUsageLimit: makeAntigravityUsageLimitRecovery(accountPool) }
+        ? {
+            recoverFromUsageLimit: makeAntigravityUsageLimitRecovery(accountPool, { defaultModel }),
+          }
         : {}),
       onSessionStarted: (started, cwd, session) =>
         provider
@@ -977,10 +1000,11 @@ export const AntigravityDriver: ProviderDriver<
       profileDirectory,
       defaultModel,
       withProcess: authFlow.withProcess,
-      makeRuntime: (cwd) =>
+      makeRuntime: (cwd, modelId) =>
         makeRuntime({
           cwd,
           mcpServers: [],
+          modelId, // fork:
         }),
     });
 
@@ -1125,6 +1149,13 @@ export const AntigravityDriver: ProviderDriver<
       textGeneration,
       auth: authFlow.controller,
       refreshModels,
+      // fork: the Usage page and its refresh button are the only things that read limits.
+      ...(usage
+        ? {
+            readUsageLimitsOnDemand: (request: "view" | "refresh") =>
+              request === "refresh" ? provider.readUsageNow : provider.readUsageForView,
+          }
+        : {}),
     } satisfies ProviderInstance;
   }),
 };

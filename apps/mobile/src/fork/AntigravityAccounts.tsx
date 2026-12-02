@@ -2,23 +2,21 @@
 import { minuteTick } from "@t3tools/client-runtime/clock";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
-  antigravityAccountLowest,
   antigravityAccountRows,
   antigravityRowsInOrder,
-  formatAntigravityReset,
   maskAntigravityAccountEmail,
   moveAntigravityAccount,
   pendingAntigravityArrangement,
   type AntigravityArrangement,
   type AntigravityAccountRow,
 } from "@t3tools/client-runtime/fork/antigravityAccounts/accounts";
+import { antigravityAccountStatusLine } from "@t3tools/client-runtime/fork/antigravityAccounts/statusLine";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
-import { formatReadAgo } from "@t3tools/shared/usageLimitsCopy";
 import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -32,12 +30,11 @@ import { ControlPill } from "../components/ui/ControlPill";
 import { Menu } from "../components/ui/Menu";
 import { useT, useUiLocale } from "../hooks/useT";
 import { m } from "../i18n/messages";
+import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
 import { SettingsDragHandle } from "../features/settings/components/SettingsDragHandle";
 import { PlanBadge } from "./PlanBadge";
-
-const STALE_LIVE_READING_MS = 15 * 60_000;
 
 export function AntigravityAccounts({
   environmentId,
@@ -51,7 +48,7 @@ export function AntigravityAccounts({
   const now = Date.parse(
     `${useSyncExternalStore(minuteTick.subscribe, minuteTick.getSnapshot, minuteTick.getSnapshot)}Z`,
   );
-  const saved = antigravityAccountRows(provider);
+  const saved = antigravityAccountRows(provider, now);
   // The order the user just arranged, shown until the server publishes its own.
   const [arranged, setArranged] = useState<AntigravityArrangement | null>(null);
   // Dropped the moment the server publishes another order, so it cannot return with the old one.
@@ -67,6 +64,7 @@ export function AntigravityAccounts({
   const options = { reportFailure: false, reportDefect: false };
   const select = useAtomCommand(serverEnvironment.selectProviderAuthMethod, options);
   const remove = useAtomCommand(serverEnvironment.removeProviderAuthMethod, options);
+  const signInAgain = useAtomCommand(serverEnvironment.startProviderAuth, options);
   const reorder = useAtomCommand(serverEnvironment.reorderProviderAuthMethods, options);
   const canManage = useAtomValue(
     serverEnvironment.selectProviderAuthMethod.permissionAtom(environmentId),
@@ -75,13 +73,28 @@ export function AntigravityAccounts({
   const pendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<string | null>(null);
+  // The account whose sign-in was just started here, and the flow that was started for it.
+  const [signingIn, setSigningIn] = useState<{
+    readonly id: string;
+    readonly flowId: string | null;
+  } | null>(null);
+  const authState = useEnvironmentQuery(
+    serverEnvironment.providerAuthState({
+      environmentId,
+      input: { instanceId: provider.instanceId },
+    }),
+  ).data;
+  const flowActive =
+    authState?.phase === "starting" ||
+    authState?.phase === "waiting" ||
+    authState?.phase === "verifying";
   if (rows.length === 0) return null;
 
   async function run(
     command: () => Promise<AtomCommandResult<unknown, unknown>>,
     onFailure?: () => void,
   ) {
-    if (pendingRef.current) return;
+    if (pendingRef.current) return undefined;
     pendingRef.current = true;
     setPending(true);
     setError(null);
@@ -97,7 +110,19 @@ export function AntigravityAccounts({
           : t("Could not change the account. Try again."),
       );
     }
+    return result;
   }
+
+  // The sign-in page is opened from the row above this list, so the tap would otherwise change
+  // nothing where the user is looking.
+  const signIn = async (row: AntigravityAccountRow) => {
+    const result = await run(() =>
+      signInAgain({ environmentId, input: { instanceId: provider.instanceId } }),
+    );
+    if (result?._tag !== "Success") return;
+    const started = result.value as { readonly flowId?: string | null };
+    setSigningIn({ id: row.id, flowId: started.flowId ?? null });
+  };
 
   const ids = rows.map((row) => row.id);
   const move = (id: string, steps: number) => {
@@ -157,7 +182,7 @@ export function AntigravityAccounts({
       <View className="px-4 pb-1">
         <Text textRole="footnote" className="text-foreground-muted">
           {t(
-            "Add account saves another Google account without switching to it, and the account in use runs new turns. When its quota runs out, the next account in this list takes over; drag to change the order.",
+            "Add account saves another Google account without switching to it, and the account in use runs new turns. Gemini and Claude & GPT have separate quotas: when one runs out, the next account in this list that still has it takes over. Drag to change the order.",
           )}
         </Text>
       </View>
@@ -171,28 +196,11 @@ export function AntigravityAccounts({
                 ? rowHeight
                 : 0;
         const actions: MenuAction[] = [
+          ...(row.signInRequired ? [{ id: "signin", title: t("Sign in again") }] : []),
           ...(row.current ? [] : [{ id: "use", title: t("Use") }]),
           { id: "remove", title: t("Remove"), attributes: { destructive: true } },
         ];
-        const found =
-          row.exhaustedUntil === null ? antigravityAccountLowest(row.usageLimits, now) : null;
-        // The account in use is read live; only a reading that has stopped refreshing is dated.
-        const left =
-          found === null
-            ? null
-            : row.current && found.readAgoMs < STALE_LIVE_READING_MS
-              ? t("{remaining}% left", { remaining: found.remaining })
-              : `${t("{remaining}% left", { remaining: found.remaining })} · ${formatReadAgo(found.readAgoMs, m)}`;
-        // The badge already says which account is in use, so its line carries only quota.
-        const state =
-          row.exhaustedUntil !== null
-            ? t("Out of quota until {time}", {
-                time: formatAntigravityReset(row.exhaustedUntil, locale),
-              })
-            : row.current
-              ? null
-              : t("Saved");
-        const status = [state, left].filter(Boolean).join(" · ");
+        const status = antigravityAccountStatusLine(row, now, { t, m, locale });
         return (
           <AccountRowFrame
             key={`${row.id}:${drops}`}
@@ -228,6 +236,15 @@ export function AntigravityAccounts({
                     {status}
                   </Text>
                 ) : null}
+                {signingIn?.id === row.id &&
+                flowActive &&
+                (signingIn.flowId === null || authState?.flowId === signingIn.flowId) ? (
+                  <Text accessibilityRole="alert" textRole="footnote" className="text-foreground">
+                    {t("Finish signing in as {account} with the sign-in link above.", {
+                      account: label(row),
+                    })}
+                  </Text>
+                ) : null}
               </Pressable>
               {pending ? (
                 <View className="h-11 w-11 items-center justify-center">
@@ -241,7 +258,9 @@ export function AntigravityAccounts({
                   title={label(row)}
                   actions={actions}
                   onPressAction={({ nativeEvent }) => {
-                    if (nativeEvent.event === "use") {
+                    if (nativeEvent.event === "signin") {
+                      void signIn(row);
+                    } else if (nativeEvent.event === "use") {
                       confirm(
                         row,
                         select,

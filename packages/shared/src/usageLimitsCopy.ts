@@ -1,8 +1,11 @@
-import type {
-  ProviderConsumeResetCreditInput,
-  ServerProviderResetCredits,
-  ServerProviderUsageLimits,
-  ServerProviderUsageWindow,
+import {
+  ANTIGRAVITY_USAGE_MIN_VERSION,
+  type AntigravityQuotaGroup,
+  type AntigravityUsageNoticeCode,
+  type ProviderConsumeResetCreditInput,
+  type ServerProviderResetCredits,
+  type ServerProviderUsageLimits,
+  type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
@@ -65,16 +68,87 @@ export function collectExternalUsageLinks(
   );
 }
 
+// fork: the server builds window labels in English; clients show the parts it knows in the UI
+// language. Names it does not know (a model family, a provider's own wording) stay as sent.
+const USAGE_WINDOW_COPY: ReadonlyMap<string, string> = new Map([
+  ["5-hour", msg("5-hour", { $context: "usage limit window" })],
+  ["Weekly", msg("Weekly", { $context: "usage limit window" })],
+  ["Monthly", msg("Monthly", { $context: "usage limit window" })],
+  ["Monthly credit limit", msg("Monthly credit limit")],
+  ["Monthly spend", msg("Monthly spend")],
+  ["Subscription", msg("Subscription", { $context: "usage limit window" })],
+  ["Quota", msg("Quota", { $context: "usage limit window" })],
+  ["Claude & GPT (shared)", msg("Claude & GPT (shared)")],
+]);
+
+/**
+ * fork: a window label, or a "Family · Window" part of one, in the UI language.
+ * @public
+ */
+export function usageWindowLabel(label: string, resolve: MFunctionType = mFallback): string {
+  return label
+    .split(" · ")
+    .map((part) => {
+      const copy = USAGE_WINDOW_COPY.get(part);
+      return copy === undefined ? part : resolve(copy);
+    })
+    .join(" · ");
+}
+
+/**
+ * fork: an Antigravity quota group's name in the UI language; the server's English name is
+ * `antigravityQuotaGroupName`, which lives where the server can import it.
+ * @public
+ */
+export function antigravityQuotaGroupLabel(
+  group: AntigravityQuotaGroup,
+  resolve: MFunctionType = mFallback,
+): string {
+  return group === "gemini" ? "Gemini" : resolve(msg("Claude & GPT"));
+}
+
+// fork: why Antigravity has no reading, by the `unavailable.code` the server sends with its English.
+const ANTIGRAVITY_NOTICE_COPY: Readonly<Record<AntigravityUsageNoticeCode, () => string>> = {
+  antigravityReadFailed: () => msg("Could not read Antigravity limits. Refresh to try again."),
+  antigravityNoQuota: () => msg("Antigravity did not return usable quota information."),
+  antigravityNeedsNewerAgy: () =>
+    msg("Reading limits needs agy {version} or newer.", {
+      version: ANTIGRAVITY_USAGE_MIN_VERSION,
+    }),
+  antigravityVersionUnknown: () =>
+    msg(
+      "Could not confirm which version this agy is, and reading limits needs agy {version} or newer. Refresh to try again.",
+      { version: ANTIGRAVITY_USAGE_MIN_VERSION },
+    ),
+  antigravityCliLoginUnreadable: () =>
+    msg(
+      "Limits are not available while Antigravity uses your agy CLI sign-in on this system. Set Login source to Separate sign-in to see them.",
+    ),
+  antigravitySignedOut: () => msg("Sign in with Google to see Antigravity limits."),
+  antigravitySignInRequired: () =>
+    msg("This Antigravity sign-in no longer works. Sign in to the account again."),
+};
+
+const unavailableMessage = (limits: ServerProviderUsageLimits, resolve: MFunctionType) => {
+  const code = limits.unavailable?.code;
+  return code !== undefined && Object.hasOwn(ANTIGRAVITY_NOTICE_COPY, code)
+    ? resolve(ANTIGRAVITY_NOTICE_COPY[code as AntigravityUsageNoticeCode]())
+    : limits.unavailable?.message;
+};
+
 /** @public */
 export function limitsNotice(
   limits: ServerProviderUsageLimits,
   resolve: MFunctionType = mFallback,
 ): string | null {
   if (limits.unavailable?.reason === "unsupported") {
-    return limits.unavailable.message ?? resolve(msg("This account has no subscription limits."));
+    return (
+      unavailableMessage(limits, resolve) ??
+      resolve(msg("This account has no subscription limits."))
+    );
   }
   if (limits.unavailable?.reason === "probeFailed") {
-    return limits.unavailable.message ?? resolve(msg("Could not read limits."));
+    return unavailableMessage(limits, resolve) ?? resolve(msg("Could not read limits."));
   }
   return limits.windows.length === 0 ? resolve(msg("No limits reported.")) : null;
 }
