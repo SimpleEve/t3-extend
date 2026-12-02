@@ -176,6 +176,47 @@ describe("Antigravity usage-limit recovery", () => {
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
+  it.effect(
+    "sends a code and params beside the English, so a client can say it in its language",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(1_000_000);
+        const { pool, recover } = yield* fixture(["alice@example.com", "bob@example.com"]);
+        const first = yield* recover(quota(1_000_000 + 3 * HOUR), turn("claude-opus-5-5"));
+        expect(first && "i18n" in first ? first.i18n : undefined).toEqual({
+          code: "accountSwitched",
+          params: {
+            from: "a•••@example.com",
+            to: "b•••@example.com",
+            group: "3p",
+            resetAt: DateTime.formatIso(DateTime.makeUnsafe(1_000_000 + 3 * HOUR)),
+          },
+        });
+        yield* pool.ensureAvailable({ rotate: true, group: "3p" });
+        const second = yield* recover(quota(1_000_000 + HOUR), turn("claude-opus-5-5"));
+        const failure = second && "failure" in second ? second.failure : undefined;
+        expect(failure?.i18n).toEqual({
+          code: "allAccountsExhausted",
+          params: {
+            group: "3p",
+            resetAt: DateTime.formatIso(DateTime.makeUnsafe(1_000_000 + HOUR)),
+          },
+        });
+        expect(failure?.message).toContain("Every saved Antigravity account has used its");
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("leaves the group out when no model says which quota was spent", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(1_000_000);
+      const { recover } = yield* fixture(["alice@example.com", "bob@example.com"]);
+      const recovery = yield* recover(quota(1_000_000 + 2 * HOUR), turn("mystery-model"));
+      const i18n = recovery && "i18n" in recovery ? recovery.i18n : undefined;
+      expect(i18n?.code).toBe("accountSwitched");
+      expect(i18n?.params).not.toHaveProperty("group");
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
   it.effect("lists a group's mark on its own, and the account as spent only when both are", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(1_000_000);

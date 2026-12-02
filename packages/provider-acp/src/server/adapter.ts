@@ -8,6 +8,7 @@ import {
   type OrchestrationV2PlanArtifact,
   type OrchestrationV2PlanStep,
   type OrchestrationV2ProviderCapabilities,
+  type LocalizedNotice, // fork:
   type OrchestrationV2ProviderFailure,
   type OrchestrationV2ProviderRetry,
   type OrchestrationV2ProviderSession,
@@ -794,7 +795,9 @@ export interface AcpAdapterV2Flavor {
       readonly quotaModelId: string | undefined;
     },
   ) => Effect.Effect<
-    { readonly notice: string } | { readonly failure: OrchestrationV2ProviderFailure } | undefined
+    | { readonly notice: string; readonly i18n?: LocalizedNotice }
+    | { readonly failure: OrchestrationV2ProviderFailure }
+    | undefined
   >;
   readonly restartRuntimeOnEveryInterrupt?: boolean;
   readonly terminateRuntimeProcessGroupOnInterrupt?: boolean;
@@ -10294,6 +10297,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                         settle.promptParts,
                         hiddenFailure.failure,
                         recovery.notice,
+                        recovery.i18n,
                       ).pipe(Effect.forkIn(sessionScope));
                       return;
                     }
@@ -10472,6 +10476,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           promptParts: Effect.Success<ReturnType<typeof resolvePromptParts>>,
           failure: OrchestrationV2ProviderFailure,
           notice: string,
+          noticeI18n?: LocalizedNotice, // fork:
         ): Effect.fn.Return<void> {
           const failTurn = Effect.gen(function* () {
             yield* Ref.set(runtimeRestartRequired, true);
@@ -10521,7 +10526,12 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     if (context.finalized || context.interrupted) return false;
                     const now = yield* DateTime.now;
                     context.providerRetry = {
-                      failure: { ...failure, message: notice },
+                      // fork: the notice replaces the failure's text, so its code goes with it.
+                      failure: (({ i18n: _failureCode, ...rest }) => ({
+                        ...rest,
+                        message: notice,
+                        ...(noticeI18n === undefined ? {} : { i18n: noticeI18n }),
+                      }))(failure),
                       retry: {
                         attempt: context.accountRetries,
                         maxAttempts: null,
