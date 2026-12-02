@@ -14,6 +14,8 @@ export interface AntigravityAccountRow {
   readonly usageLimits: ServerProviderUsageLimits | null;
   /** The subscription tier Google reports for the account; null until it has been read. */
   readonly plan: string | null;
+  /** agy said this account's sign-in no longer works; only signing in again helps. */
+  readonly signInRequired: boolean;
   readonly position: number;
 }
 
@@ -33,6 +35,7 @@ export function antigravityAccountRows(
     exhaustedUntil: account.exhaustedUntil ?? null,
     usageLimits: account.usageLimits ?? null,
     plan: account.plan ?? null,
+    signInRequired: account.usageProbeFailure?.reason === "expired",
     position: index + 1,
   }));
 }

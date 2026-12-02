@@ -4,7 +4,8 @@ import {
   type UsageSummary,
   type UsageTone,
 } from "@t3tools/client-runtime/fork/usageCollapse/collapse";
-import { useGT } from "gt-react";
+import { usageWindowLabel } from "@t3tools/shared/usageLimitsCopy";
+import { useGT, useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 
 import { cn } from "../lib/utils";
@@ -28,12 +29,13 @@ export function FoldChevron({ open }: { readonly open: boolean }) {
 /** The tightest window a folded part has, with its share left coloured by how tight it is. */
 export function FoldSummary({ summary }: { readonly summary: UsageSummary | null }) {
   const gt = useGT();
+  const m = useMessages();
   if (summary === null) return null;
   const text = gt("{remaining}% left", { remaining: summary.remaining });
   return (
     <span className="ml-auto flex min-w-0 shrink-0 items-baseline gap-1.5 text-xs font-normal tabular-nums">
       <span className="hidden max-w-64 truncate text-2xs text-muted-foreground @sm/usage:inline">
-        {summary.label}
+        {usageWindowLabel(summary.label, m)}
       </span>
       <span className={cn("font-medium", TONE_CLASS[usageTone(summary.remaining)])}>{text}</span>
     </span>

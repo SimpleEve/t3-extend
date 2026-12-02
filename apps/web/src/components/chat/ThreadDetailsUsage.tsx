@@ -12,7 +12,11 @@ import {
   paceRemainingPercent,
   remainingPercent,
 } from "@t3tools/shared/usageLimits";
-import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import {
+  formatDuration,
+  limitsNotice,
+  usageWindowLabel, // fork:
+} from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { msg, useGT, useLocale, useMessages } from "gt-react";
 import type { ReactNode } from "react";
@@ -198,9 +202,10 @@ function LimitRow({
   const pace = paceOf(window, now);
   const timeLeft = paceRemainingPercent(window, now);
   const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
+  const label = usageWindowLabel(window.label, m); // fork:
   return (
     <UsageRow
-      label={window.label}
+      label={label}
       fill={left}
       tone={limitTone(left)}
       tick={timeLeft}
@@ -209,9 +214,7 @@ function LimitRow({
       opensUsage
       tooltip={
         <>
-          <span className="text-foreground">
-            {gt("{label}: {left}% left", { label: window.label, left })}
-          </span>
+          <span className="text-foreground">{gt("{label}: {left}% left", { label, left })}</span>
           {accountLabel ? <span className="text-muted-foreground">{accountLabel}</span> : null}
           {pace && timeLeft !== null ? (
             <span className="text-muted-foreground">
@@ -249,9 +252,10 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
           time: formatUpcomingTimestamp(resetsAt, timestampFormat, now, undefined, m),
         }
       : null;
+  const label = usageWindowLabel(window.label, m); // fork:
   return (
     <UsageRow
-      label={window.label}
+      label={label}
       fill={left}
       tone={limitTone(left)}
       value={`${left}%`}
@@ -262,11 +266,11 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
           <span className="text-foreground">
             {accounts > 1
               ? gt("{label}: {left}% left across {accounts} accounts", {
-                  label: window.label,
+                  label,
                   left,
                   accounts,
                 })
-              : gt("{label}: {left}% left", { label: window.label, left })}
+              : gt("{label}: {left}% left", { label, left })}
           </span>
           {window.pace ? (
             <span className="text-muted-foreground">{m(PACE_LABEL[window.pace])}</span>

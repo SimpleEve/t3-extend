@@ -20,7 +20,7 @@ import {
   type LimitPoolMember,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
-import { formatReadAgo, formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
+import { formatReadAgo, formatResetsIn, usageWindowLabel } from "@t3tools/shared/usageLimitsCopy";
 import { useGT, useMessages } from "gt-react";
 import { TicketIcon } from "lucide-react";
 import { type ReactNode, use, useId } from "react";
@@ -485,7 +485,10 @@ export function AccountUsageList({
   readonly color: string;
   readonly now: number;
 }) {
-  const { columns, windows, sections } = accountUsageRows(pool, now);
+  const { columns: sent, windows, sections } = accountUsageRows(pool, now);
+  const m = useMessages();
+  // The family headings, window names and screen reader labels all come from these.
+  const columns = sent.map((column) => ({ ...column, label: usageWindowLabel(column.label, m) }));
   const groups = accountUsageGroups(columns);
   const refresh = useAccountUsageRefresh();
   return (
