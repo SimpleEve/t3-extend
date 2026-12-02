@@ -75,6 +75,7 @@ const NOTICES = {
 // messages; a revoked sign-in has not been reproduced with a real account.
 const SIGN_IN_PROMPT =
   /Authentication required\. Please visit|Waiting for authentication \(|You are not logged into Antigravity|Please sign in to view available models|__T3_ANTIGRAVITY_AUTH_URL__/;
+const SIGN_IN_PROMPT_GRACE = Duration.millis(500);
 // Google's answer to a revoked or expired refresh token: nothing but a new sign-in helps.
 const REVOKED_SIGN_IN = /\binvalid_grant\b/;
 // A network that is down also leaves agy unable to sign in, which says nothing about the account.
@@ -419,6 +420,7 @@ export const makeAntigravityUsageRunner = Effect.fn("makeAntigravityUsageRunner"
             );
           }
           const asked = yield* Deferred.make<void>();
+          let promptSeen = false;
           const collect = (stream: typeof child.stdout, kind: keyof typeof printed) =>
             stream.pipe(
               Stream.decodeText(),
@@ -426,10 +428,22 @@ export const makeAntigravityUsageRunner = Effect.fn("makeAntigravityUsageRunner"
                 if (printed[kind].length < MAX_OUTPUT_CHARS) {
                   printed[kind] = (printed[kind] + chunk).slice(0, MAX_OUTPUT_CHARS);
                 }
-                return SIGN_IN_PROMPT.test(printed[kind]) &&
-                  antigravityOutputNeedsSignIn(printed[kind])
-                  ? Deferred.succeed(asked, undefined)
-                  : Effect.void;
+                const seen = `${printed.stdout}\n${printed.stderr}`;
+                if (
+                  promptSeen ||
+                  !SIGN_IN_PROMPT.test(seen) ||
+                  !antigravityOutputNeedsSignIn(seen)
+                ) {
+                  return Effect.void;
+                }
+                promptSeen = true;
+                // The network error that explains the prompt may still be on its way on the other
+                // stream; the verdict below judges both once it has had a moment to arrive.
+                return Effect.sleep(SIGN_IN_PROMPT_GRACE).pipe(
+                  Effect.andThen(Deferred.succeed(asked, undefined)),
+                  Effect.forkIn(scope),
+                  Effect.asVoid,
+                );
               }),
             );
           const finished = Effect.all(

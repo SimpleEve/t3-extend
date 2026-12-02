@@ -412,7 +412,9 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   // fork: the republish the last finished read started, so a manual read waits for that one
   // instead of publishing a second time.
   const lastRepublish = yield* Ref.make<Fiber.Fiber<void> | undefined>(undefined);
-  let readUnderWayIsForced = false; // fork:
+  // fork: whether the read under way was forced. Only read while one runs, so a value left over from
+  // a read that ended is harmless: with none running, awaiting the handle returns at once.
+  let readUnderWayIsForced = false;
   const startUsageRead = (probeUsage: Effect.Effect<AntigravityUsageReading>) =>
     FiberHandle.run(
       usageRead,

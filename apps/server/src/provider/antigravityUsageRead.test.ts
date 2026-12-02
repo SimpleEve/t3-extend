@@ -317,6 +317,13 @@ if (mode === "sign-in" || mode === "sign-in-stderr") {
   process.stderr.write("Post https://example.invalid/token: dial tcp: lookup example.invalid: no such host\\n");
   process.stdout.write(SIGN_IN_PROMPT);
   process.exit(1);
+} else if (mode === "sign-in-then-offline") {
+  // The prompt first, on stdout; the network error that explains it only afterwards, on stderr.
+  process.stdout.write(SIGN_IN_PROMPT);
+  setTimeout(() => {
+    process.stderr.write("Post https://example.invalid/token: dial tcp: lookup example.invalid: no such host\\n");
+    process.exit(1);
+  }, 150);
 } else if (mode === "hang") {
   setInterval(() => {}, 1000);
 } else if (mode === "fail") {
@@ -706,6 +713,16 @@ describe("running agy for /usage", () => {
     it.live("is not claimed when the network is what kept agy from signing in", () =>
       Effect.gen(function* () {
         const { run } = yield* runnerHarness({ mode: "offline" });
+        expect(yield* run(tokenOf("a@example.com"))).toMatchObject({
+          _tag: "Failed",
+          reason: "failed",
+        });
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.live("is not claimed when the network error comes after the prompt", () =>
+      Effect.gen(function* () {
+        const { run } = yield* runnerHarness({ mode: "sign-in-then-offline" });
         expect(yield* run(tokenOf("a@example.com"))).toMatchObject({
           _tag: "Failed",
           reason: "failed",

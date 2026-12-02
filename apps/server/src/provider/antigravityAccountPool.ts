@@ -1025,7 +1025,12 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
         const stillThere =
           (yield* probeEligible(id)) && (yield* readText(slotPath(id))) === lease.token;
         if (!stillThere) return "discarded" as const;
-        if (outcome._tag === "Failed") return yield* failed(outcome.reason);
+        if (outcome._tag === "Failed") {
+          // A read that never started agy (none found, version unknown or too old) says nothing
+          // about the account, so it must not hold the account back for the reuse window.
+          if (outcome.reason === "unavailable") return "failed" as const;
+          return yield* failed(outcome.reason);
+        }
         // The renewed token must still be this account's, or it would land in the wrong slot.
         if ((yield* identify(outcome.token))?.id !== id) return yield* failed("failed");
         if (outcome.token !== lease.token) yield* writeAtomic(slotPath(id), outcome.token);

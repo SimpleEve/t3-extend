@@ -904,6 +904,20 @@ describe("Antigravity account pool usage snapshots", () => {
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );
 
+    it.effect("does not count a read that never started agy as an attempt", () =>
+      Effect.gen(function* () {
+        const { pool, a } = yield* twoAccounts();
+        const before = (yield* pool.list).find((account) => account.id === a.id)!.probe;
+        const lease = (yield* pool.beginProbe(a.id))!;
+        expect(yield* pool.finishProbe(lease, { _tag: "Failed", reason: "unavailable" })).toBe(
+          "failed",
+        );
+        expect((yield* pool.list).find((account) => account.id === a.id)?.probe).toEqual(before);
+        // Another read may start at once; it is not held back for the reuse window.
+        expect(yield* pool.beginProbe(a.id)).toBeDefined();
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
     it.effect("still saves a token that was renewed when the quota could not be read", () =>
       Effect.gen(function* () {
         const { pool, a, slotText } = yield* twoAccounts();
