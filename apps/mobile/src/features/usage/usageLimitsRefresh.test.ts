@@ -7,6 +7,7 @@ import { expect, it, vi } from "vite-plus/test";
 type RefreshResult = AsyncResult.AsyncResult<void, string>;
 
 const state = vi.hoisted(() => ({
+  inputs: [] as unknown[],
   refresh: (_environmentId: string): Promise<RefreshResult> => {
     throw new Error("refresh not set up");
   },
@@ -17,8 +18,14 @@ vi.mock("../../state/server", async () => {
     serverEnvironment: {
       refreshProviders: {
         label: "refresh providers",
-        run: (_registry: unknown, input: { readonly environmentId: string }) =>
-          Effect.promise(() => state.refresh(input.environmentId)).pipe(
+        run: (
+          _registry: unknown,
+          input: { readonly environmentId: string; readonly input?: unknown },
+        ) =>
+          Effect.promise(() => {
+            state.inputs.push(input.input);
+            return state.refresh(input.environmentId);
+          }).pipe(
             Effect.flatMap((result) =>
               result._tag === "Failure" ? Effect.failCause(result.cause) : Effect.void,
             ),
@@ -104,4 +111,13 @@ it("skips an automatic refresh inside the throttle window without touching the o
   expect(failures([a])).toEqual([a]);
   await refreshEnvironmentLimits(registry, a);
   expect(failures([a])).toEqual([]);
+});
+
+it("asks to read Antigravity's limits when the view opens, and to read again on a refresh", async () => {
+  const a = EnvironmentId.make("mobile-limits-read-a");
+  const { registry } = setup(() => Promise.resolve(success));
+  state.inputs.length = 0;
+  await refreshEnvironmentLimits(registry, a, { automatic: true });
+  await refreshEnvironmentLimits(registry, a);
+  expect(state.inputs).toEqual([{ limitsRead: "view" }, { limitsRead: "refresh" }]);
 });

@@ -263,7 +263,11 @@ export function UsagePage() {
           if (presentation.connection.phase === "connected" && presentation.serverConfig !== null) {
             return refreshUsageLimits(
               environmentId,
-              () => refreshProviders({ environmentId, input: {} }),
+              () =>
+                refreshProviders({
+                  environmentId,
+                  input: { limitsRead: automatic ? "view" : "refresh" }, // fork: starts agy only here
+                }),
               automatic,
             );
           }
