@@ -1,0 +1,59 @@
+import * as Schema from "effect/Schema";
+
+import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+
+// fork: a sentence the server wrote in English, with what a client needs to write it in the
+// reader's language. It travels beside the English text (`message`), never instead of it: a client
+// that does not know the code, or an older client that does not know the field, shows the English.
+
+/** The code is a string on the wire so that a newer server's codes never fail an older client. */
+export const LocalizedNotice = Schema.Struct({
+  code: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  params: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+});
+export type LocalizedNotice = typeof LocalizedNotice.Type;
+
+/** What the server may say about an Antigravity account switch. Params are named in the copy. */
+export const ANTIGRAVITY_TURN_NOTICE_CODES = [
+  "accountSwitched",
+  "accountAlreadySwitched",
+  "allAccountsExhausted",
+] as const;
+
+/** What the server may say while a person signs in to Antigravity or signs out. */
+export const ANTIGRAVITY_AUTH_NOTICE_CODES = [
+  "authBusyElsewhere",
+  "authProcessBusy",
+  "authStarting",
+  "authCheckingCredentials",
+  "authChecking",
+  "authOpenLinkRemote",
+  "authOpenLinkCode",
+  "authWaiting",
+  "authNotStarted",
+  "authNotResponding",
+  "authNoResponse",
+  "authUnreachable",
+  "authMultipleRequests",
+  "authAccountAdded",
+  "authSignedIn",
+  "authConnected",
+  "authCancelled",
+  "authCancelledBySignOut",
+  "authForwardingFailed",
+  "authExpired",
+  "authExited",
+  "authExitedSignal",
+  "authExitedCode",
+  "authSubscriptionRequired",
+  "authNotApproved",
+  "authSessionInitFailed",
+  "authCredentialsRejected",
+  "authSignInFailed",
+  "authCouldNotAuthenticate",
+  "authSignedOut",
+  "authSignOutFailed",
+] as const;
+
+export type AntigravityTurnNoticeCode = (typeof ANTIGRAVITY_TURN_NOTICE_CODES)[number];
+export type AntigravityAuthNoticeCode = (typeof ANTIGRAVITY_AUTH_NOTICE_CODES)[number];

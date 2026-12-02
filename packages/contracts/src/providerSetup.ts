@@ -7,6 +7,7 @@ import {
   IsoDateTime,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { LocalizedNotice } from "./forkAntigravityNotice.ts"; // fork:
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 export const ProviderSetupInput = Schema.Struct({
@@ -147,6 +148,8 @@ export const ProviderAuthState = Schema.Struct({
   authorizationUrl: Schema.NullOr(SignInUrl),
   expiresAt: Schema.NullOr(IsoDateTime),
   message: Schema.NullOr(Schema.String),
+  // fork: `message` for clients that translate it; see `LocalizedNotice`.
+  i18n: Schema.optional(LocalizedNotice),
   // Drop unknown auth methods rather than rejecting the entire state.
   methods: Schema.optionalKey(
     ForwardCompatibleArray(ProviderAuthMethod).check(Schema.isMaxLength(32)),
