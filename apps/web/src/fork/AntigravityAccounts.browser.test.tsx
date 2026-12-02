@@ -142,7 +142,7 @@ describe("saved Antigravity accounts", () => {
     );
     expect(screen.container.textContent).not.toContain("Finish signing in as");
     await act(async () => {
-      screen.getByRole("button", { name: "Sign in again" }).element().click();
+      (screen.getByRole("button", { name: "Sign in again" }).element() as HTMLElement).click();
     });
     expect(mocks.start).toHaveBeenCalledExactlyOnceWith({
       environmentId,
