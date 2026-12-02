@@ -123,6 +123,37 @@ describe("Antigravity accounts listed by machine", () => {
   });
 });
 
+describe("a spent quota group", () => {
+  it("is named in the row, and only its own family is faded; a mark whose time has passed is gone", async () => {
+    const presentations = new Map([
+      [
+        EnvironmentId.make("env-a"),
+        environment("Laptop", [
+          antigravity([
+            { ...saved("a1", "mine@example.com", 30), current: true },
+            saved("a2", "spent@example.com", 100, {
+              exhaustedGroups: [
+                { group: "gemini", until: "2026-09-04T00:00:00.000Z" },
+                { group: "3p", until: "2026-09-03T11:00:00.000Z" },
+              ],
+            }),
+          ]),
+        ]),
+      ],
+    ]);
+    await using screen = await render(
+      <UsageLimitsPooled presentations={presentations} now={now} />,
+    );
+    await expect.element(screen.getByText(/Gemini out of quota until/u)).toBeVisible();
+    expect(screen.container.textContent).not.toContain("Claude & GPT out of quota");
+    const families = [...screen.container.querySelectorAll('[role="group"]')].filter((group) =>
+      group.closest("li")?.textContent?.includes("spent@example.com"),
+    );
+    const faded = families.filter((group) => group.className.includes("opacity-50"));
+    expect(faded.map((group) => group.getAttribute("aria-label"))).toEqual(["Gemini"]);
+  });
+});
+
 describe("refreshing Usage > Limits", () => {
   it("offers a refresh on every account, the one in use too, and one that reads them all", async () => {
     const presentations = new Map([

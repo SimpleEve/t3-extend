@@ -2,23 +2,21 @@
 import { minuteTick } from "@t3tools/client-runtime/clock";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
-  antigravityAccountLowest,
   antigravityAccountRows,
   antigravityRowsInOrder,
-  formatAntigravityReset,
   maskAntigravityAccountEmail,
   moveAntigravityAccount,
   pendingAntigravityArrangement,
   type AntigravityArrangement,
   type AntigravityAccountRow,
 } from "@t3tools/client-runtime/fork/antigravityAccounts/accounts";
+import { antigravityAccountStatusLine } from "@t3tools/client-runtime/fork/antigravityAccounts/statusLine";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
-import { antigravityQuotaGroupLabel, formatReadAgo } from "@t3tools/shared/usageLimitsCopy";
 import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -32,12 +30,11 @@ import { ControlPill } from "../components/ui/ControlPill";
 import { Menu } from "../components/ui/Menu";
 import { useT, useUiLocale } from "../hooks/useT";
 import { m } from "../i18n/messages";
+import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
 import { SettingsDragHandle } from "../features/settings/components/SettingsDragHandle";
 import { PlanBadge } from "./PlanBadge";
-
-const STALE_LIVE_READING_MS = 15 * 60_000;
 
 export function AntigravityAccounts({
   environmentId,
@@ -76,13 +73,28 @@ export function AntigravityAccounts({
   const pendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<string | null>(null);
+  // The account whose sign-in was just started here, and the flow that was started for it.
+  const [signingIn, setSigningIn] = useState<{
+    readonly id: string;
+    readonly flowId: string | null;
+  } | null>(null);
+  const authState = useEnvironmentQuery(
+    serverEnvironment.providerAuthState({
+      environmentId,
+      input: { instanceId: provider.instanceId },
+    }),
+  ).data;
+  const flowActive =
+    authState?.phase === "starting" ||
+    authState?.phase === "waiting" ||
+    authState?.phase === "verifying";
   if (rows.length === 0) return null;
 
   async function run(
     command: () => Promise<AtomCommandResult<unknown, unknown>>,
     onFailure?: () => void,
   ) {
-    if (pendingRef.current) return;
+    if (pendingRef.current) return undefined;
     pendingRef.current = true;
     setPending(true);
     setError(null);
@@ -98,7 +110,19 @@ export function AntigravityAccounts({
           : t("Could not change the account. Try again."),
       );
     }
+    return result;
   }
+
+  // The sign-in page is opened from the row above this list, so the tap would otherwise change
+  // nothing where the user is looking.
+  const signIn = async (row: AntigravityAccountRow) => {
+    const result = await run(() =>
+      signInAgain({ environmentId, input: { instanceId: provider.instanceId } }),
+    );
+    if (result?._tag !== "Success") return;
+    const started = result.value as { readonly flowId?: string | null };
+    setSigningIn({ id: row.id, flowId: started.flowId ?? null });
+  };
 
   const ids = rows.map((row) => row.id);
   const move = (id: string, steps: number) => {
@@ -176,39 +200,7 @@ export function AntigravityAccounts({
           ...(row.current ? [] : [{ id: "use", title: t("Use") }]),
           { id: "remove", title: t("Remove"), attributes: { destructive: true } },
         ];
-        // A sign-in that no longer works makes the last reading no promise of what is left.
-        const found = row.signInRequired
-          ? null
-          : antigravityAccountLowest(row.usageLimits, now, row.exhausted);
-        const remaining =
-          found === null
-            ? null
-            : found.group === undefined
-              ? t("{remaining}% left", { remaining: found.remaining })
-              : t("{group} {remaining}% left", {
-                  group: antigravityQuotaGroupLabel(found.group, m),
-                  remaining: found.remaining,
-                });
-        // The account in use is read live; only a reading that has stopped refreshing is dated.
-        const left =
-          found === null || (row.current && found.readAgoMs < STALE_LIVE_READING_MS)
-            ? remaining
-            : `${remaining} · ${formatReadAgo(found.readAgoMs, m)}`;
-        // The badge already says which account is in use, so its line carries only quota.
-        const spent = [
-          ...(row.signInRequired ? [t("Sign-in needed")] : []),
-          ...row.exhausted.map(({ group, until }) => {
-            const time = formatAntigravityReset(until, locale);
-            return group === null
-              ? t("Out of quota until {time}", { time })
-              : t("{group} out of quota until {time}", {
-                  group: antigravityQuotaGroupLabel(group, m),
-                  time,
-                });
-          }),
-        ];
-        const state = spent.length > 0 ? spent.join(" · ") : row.current ? null : t("Saved");
-        const status = [state, left].filter(Boolean).join(" · ");
+        const status = antigravityAccountStatusLine(row, now, { t, m, locale });
         return (
           <AccountRowFrame
             key={`${row.id}:${drops}`}
@@ -244,6 +236,15 @@ export function AntigravityAccounts({
                     {status}
                   </Text>
                 ) : null}
+                {signingIn?.id === row.id &&
+                flowActive &&
+                (signingIn.flowId === null || authState?.flowId === signingIn.flowId) ? (
+                  <Text accessibilityRole="alert" textRole="footnote" className="text-foreground">
+                    {t("Finish signing in as {account} with the sign-in link above.", {
+                      account: label(row),
+                    })}
+                  </Text>
+                ) : null}
               </Pressable>
               {pending ? (
                 <View className="h-11 w-11 items-center justify-center">
@@ -258,9 +259,7 @@ export function AntigravityAccounts({
                   actions={actions}
                   onPressAction={({ nativeEvent }) => {
                     if (nativeEvent.event === "signin") {
-                      void run(() =>
-                        signInAgain({ environmentId, input: { instanceId: provider.instanceId } }),
-                      );
+                      void signIn(row);
                     } else if (nativeEvent.event === "use") {
                       confirm(
                         row,

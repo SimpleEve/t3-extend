@@ -91,13 +91,15 @@ thread shows a "Provider recovered" notice naming both accounts, with part of ea
 Before an agent starts, T3 also moves off an account only if the quota of the model you chose is
 used up there. If every saved account has used that quota the turn fails once, says which quota it
 is and when the first account gets it back, and a single turn switches at most eight times. When
-neither the error nor the model says which quota ran out, T3 treats both as used up. The account
-list and **Usage > Limits** show each used-up quota with the time it returns. With the setting off, nothing changes. Switching works from the error the turn reports, not from a quota reading, so it needs no quota reading and works with **Read quota from agy** off too, taking the saved accounts in the order they are listed. Drag an account by its handle, or use the up and down buttons, to change that order; the account after the one in use takes over first, and the last one hands over to the first. Changing the order does not stop anything.
+neither the error nor the model says which quota ran out, T3 treats both as used up. The saved-account list in Settings shows each used-up quota with the time it returns; **Usage > Limits** shows them too, but only while **Read quota from agy** is on. With the setting off, nothing changes. Switching works from the error the turn reports, not from a quota reading, so it needs no quota reading and works with **Read quota from agy** off too, taking the saved accounts in the order they are listed. Drag an account by its handle, or use the up and down buttons, to change that order; the account after the one in use takes over first, and the last one hands over to the first. Changing the order does not stop anything.
 
 With [Read quota from agy](#antigravity-quota-is-not-read-by-default) on, **Usage > Limits**
 shows the account in use live and every other saved account as its last
-reading, with how old it is. An account whose sign-in `agy` says no longer works shows **Sign-in
-needed** with a **Sign in again** button, until a session, a reading or a new sign-in shows it works.
+reading, with how old it is. If `agy` says an account's sign-in no longer works, Usage says why that
+account could not be read, and the saved-account list in Settings shows **Sign-in needed** with a
+**Sign in again** button, until a session, a reading or a new sign-in shows it works. **Sign in again**
+starts Google's sign-in on the instance; finish it with the sign-in link just above the list, and choose
+that account. The list does not show the old percentage left for such an account.
 
 Each account carries a small badge with the subscription plan Antigravity reports for it (for
 example **Free**, **Pro** or **Ultra**), in the account list and in Usage, whether or not

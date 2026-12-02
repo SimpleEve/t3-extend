@@ -19,6 +19,8 @@ export default {
   "Could not change the account. Try again.": "无法更改账号，请重试。",
   "Sign-in needed": "需要重新登录",
   "Sign in again": "重新登录",
+  "Finish signing in as {account} with the sign-in link above.":
+    "请用上方的登录链接完成登录，并选择 {account}。",
   "Refresh this account": "刷新这个账号",
   "Refresh all accounts": "刷新全部账号",
   "Refreshing…": "正在刷新…",

@@ -78,6 +78,7 @@ import {
   WorkspaceBreadcrumbText,
 } from "../WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
+import { usageLimitsRefreshInput } from "./usageLimitsRefresh"; // fork:
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
@@ -266,7 +267,7 @@ export function UsagePage() {
               () =>
                 refreshProviders({
                   environmentId,
-                  input: { limitsRead: automatic ? "view" : "refresh" }, // fork: starts agy only here
+                  input: usageLimitsRefreshInput(automatic), // fork: starts agy only here
                 }),
               automatic,
             );

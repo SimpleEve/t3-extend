@@ -1,22 +1,20 @@
 // fork: Settings → Antigravity → the Google accounts a separate sign-in keeps.
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
-  antigravityAccountLowest,
   antigravityAccountRows,
   antigravityRowsInOrder,
-  formatAntigravityReset,
   moveAntigravityAccount,
   pendingAntigravityArrangement,
   type AntigravityArrangement,
   type AntigravityAccountRow,
 } from "@t3tools/client-runtime/fork/antigravityAccounts/accounts";
+import { antigravityAccountStatusLine } from "@t3tools/client-runtime/fork/antigravityAccounts/statusLine";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
-import { antigravityQuotaGroupLabel, formatReadAgo } from "@t3tools/shared/usageLimitsCopy";
 import { useAtomValue } from "@effect/atom-react";
 import {
   type DragEndEvent,
@@ -39,12 +37,11 @@ import { cn } from "../lib/utils";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { useT, useUiLocale } from "../hooks/useT";
 import { ensureLocalApi } from "../localApi";
+import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
 import { PlanBadge } from "./PlanBadge";
 import { TranslatedDndContext } from "./TranslatedDndContext";
-
-const STALE_LIVE_READING_MS = 15 * 60_000;
 
 export function AntigravityAccounts({
   environmentId,
@@ -78,59 +75,40 @@ export function AntigravityAccounts({
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  // The account whose sign-in was just started here, and the flow that was started for it.
+  const [signingIn, setSigningIn] = useState<{
+    readonly id: string;
+    readonly flowId: string | null;
+  } | null>(null);
+  const authState = useEnvironmentQuery(
+    serverEnvironment.providerAuthState({
+      environmentId,
+      input: { instanceId: provider.instanceId },
+    }),
+    m,
+  ).data;
+  const flowActive =
+    authState?.phase === "starting" ||
+    authState?.phase === "waiting" ||
+    authState?.phase === "verifying";
   if (rows.length === 0) return null;
 
   const label = (row: AntigravityAccountRow) =>
     row.email === null ? t("Account {number}", { number: row.position }) : row.email;
-  // The badge already says which account is in use, so its line carries only quota.
-  const state = (row: AntigravityAccountRow) => {
-    const parts = [
-      ...(row.signInRequired ? [t("Sign-in needed")] : []),
-      ...row.exhausted.map(({ group, until }) => {
-        const time = formatAntigravityReset(until, locale);
-        return group === null
-          ? t("Out of quota until {time}", { time })
-          : t("{group} out of quota until {time}", {
-              group: antigravityQuotaGroupLabel(group, m),
-              time,
-            });
-      }),
-    ];
-    if (parts.length > 0) return parts.join(" · ");
-    return row.current ? null : t("Saved");
-  };
-  // What is left of the account's quota; a reading of an account not in use says how old it is.
-  const lowest = (row: AntigravityAccountRow) => {
-    // A sign-in that no longer works makes the last reading no promise of what is left.
-    if (row.signInRequired) return null;
-    const found = antigravityAccountLowest(row.usageLimits, now, row.exhausted);
-    if (found === null) return null;
-    const left =
-      found.group === undefined
-        ? t("{remaining}% left", { remaining: found.remaining })
-        : t("{group} {remaining}% left", {
-            group: antigravityQuotaGroupLabel(found.group, m),
-            remaining: found.remaining,
-          });
-    // The account in use is read live; only a reading that has stopped refreshing is dated.
-    return row.current && found.readAgoMs < STALE_LIVE_READING_MS
-      ? left
-      : `${left} · ${formatReadAgo(found.readAgoMs, m)}`;
-  };
-
   async function run(
     command: () => Promise<AtomCommandResult<unknown, unknown>>,
     onFailure?: () => void,
   ) {
-    if (pendingRef.current) return;
+    if (pendingRef.current) return undefined;
     pendingRef.current = true;
     setPending(true);
     setError(null);
+    let settled: AtomCommandResult<unknown, unknown> | undefined;
     try {
-      const result = await command();
-      if (result._tag !== "Success" && !isAtomCommandInterrupted(result)) {
+      settled = await command();
+      if (settled._tag !== "Success" && !isAtomCommandInterrupted(settled)) {
         onFailure?.();
-        const failure = squashAtomCommandFailure(result);
+        const failure = squashAtomCommandFailure(settled);
         setError(
           failure instanceof Error
             ? (thrownErrorMessage(failure, m) ?? failure.message)
@@ -143,7 +121,22 @@ export function AntigravityAccounts({
     }
     pendingRef.current = false;
     setPending(false);
+    return settled;
   }
+
+  // The browser button is in the sign-in section above, so the click would otherwise change
+  // nothing where the user is looking.
+  const signIn = async (row: AntigravityAccountRow) => {
+    const result = await run(() =>
+      signInAgain({ environmentId, input: { instanceId: provider.instanceId } }),
+    );
+    if (result?._tag !== "Success") return;
+    const started = result.value as { readonly flowId?: string | null };
+    setSigningIn({ id: row.id, flowId: started.flowId ?? null });
+    Array.from(document.querySelectorAll<HTMLElement>("[data-provider-sign-in]"))
+      .find((section) => section.dataset.providerSignIn === provider.instanceId)
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+  };
 
   const act = (row: AntigravityAccountRow, change: typeof select, question: string) => {
     void ensureLocalApi()
@@ -208,7 +201,7 @@ export function AntigravityAccounts({
             className="divide-y divide-border/60"
           >
             {rows.map((row, index) => {
-              const status = [state(row), lowest(row)].filter(Boolean).join(" · ");
+              const status = antigravityAccountStatusLine(row, now, { t, m, locale });
               return (
                 <AccountRow
                   key={row.id}
@@ -225,14 +218,7 @@ export function AntigravityAccounts({
                           size="sm"
                           variant="outline"
                           disabled={disabled}
-                          onClick={() =>
-                            void run(() =>
-                              signInAgain({
-                                environmentId,
-                                input: { instanceId: provider.instanceId },
-                              }),
-                            )
-                          }
+                          onClick={() => void signIn(row)}
                         >
                           {t("Sign in again")}
                         </Button>
@@ -286,6 +272,15 @@ export function AntigravityAccounts({
                     <PlanBadge plan={row.plan} />
                   </div>
                   {status ? <div className="text-xs text-muted-foreground">{status}</div> : null}
+                  {signingIn?.id === row.id &&
+                  flowActive &&
+                  (signingIn.flowId === null || authState?.flowId === signingIn.flowId) ? (
+                    <div role="status" className="text-xs text-foreground">
+                      {t("Finish signing in as {account} with the sign-in link above.", {
+                        account: label(row),
+                      })}
+                    </div>
+                  ) : null}
                 </AccountRow>
               );
             })}

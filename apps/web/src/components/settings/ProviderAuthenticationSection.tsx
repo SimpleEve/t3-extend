@@ -181,6 +181,7 @@ export function ProviderAuthenticationSection({
 
   return (
     <SettingsRow
+      data-provider-sign-in={instanceId} // fork:
       title={gt("Account")}
       description={
         signedIn && !active && provider.auth.email?.trim() ? (
