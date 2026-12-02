@@ -375,6 +375,7 @@ const runnerHarness = Effect.fn("AntigravityUsageReadTest.runnerHarness")(functi
       | "renew-then-garbage"
       | "sign-in"
       | "sign-in-stderr"
+      | "sign-in-then-offline"
       | "revoked"
       | "offline";
     /** The version the installation knows for the executable, as it does for a managed one. */

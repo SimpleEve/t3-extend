@@ -4,6 +4,7 @@ import type {
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts";
+import { ANTIGRAVITY_USAGE_MIN_VERSION } from "@t3tools/contracts"; // fork:
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import * as Clock from "effect/Clock";
@@ -40,8 +41,7 @@ import {
 // on a private copy of one account's sign-in and reads what agy prints. It sends no request to Google
 // of its own: the only requests are the ones the official agy makes.
 
-/** Older agy builds take `/usage` for a prompt and bill it. */
-export const ANTIGRAVITY_USAGE_MIN_VERSION = "1.1.11";
+export { ANTIGRAVITY_USAGE_MIN_VERSION };
 const READ_TIMEOUT = Duration.seconds(45);
 /**
  * One account is not read twice inside this, whether the read worked or not; only a refresh the user

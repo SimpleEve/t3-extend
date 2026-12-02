@@ -22,6 +22,9 @@ export type AntigravityUsageNoticeCode =
   | "antigravitySignedOut"
   | "antigravitySignInRequired";
 
+/** fork: the oldest agy that prints `/usage` instead of billing it as a prompt; servers check it, clients name it. */
+export const ANTIGRAVITY_USAGE_MIN_VERSION = "1.1.11";
+
 /** Stable per-provider ids let sparse updates merge with full probes. */
 export const ServerProviderUsageWindow = Schema.Struct({
   id: TrimmedNonEmptyString,

@@ -2,7 +2,7 @@
 export default {
   "Saved accounts": "已保存的账号",
   "Add account saves another Google account without switching to it, and the account in use runs new turns. Gemini and Claude & GPT have separate quotas: when one runs out, the next account in this list that still has it takes over. Drag to change the order.":
-    "添加账号会再保存一个 Google 账号，但不会切换过去，新的回合仍使用正在使用的账号。Gemini 与 Claude & GPT 的额度分开计算：其中一组用完时，按列表顺序换到下一个这一组还有额度的账号。拖动可以调整顺序。",
+    "添加账号会再保存一个 Google 账号，但不会切换过去，新的回合仍使用正在使用的账号。Gemini 和「Claude 与 GPT」两组的额度分开计算：其中一组用完时，按列表顺序换到下一个这一组还有额度的账号。拖动可以调整顺序。",
   "Add account": "添加账号",
   "Saved accounts, in the order they take over": "已保存的账号，按接替顺序排列",
   "Move {name} up": "上移 {name}",
@@ -23,7 +23,7 @@ export default {
   "Refresh all accounts": "刷新全部账号",
   "Refreshing…": "正在刷新…",
   "Could not refresh: {reason}": "无法刷新：{reason}",
-  "sign-in expired, sign in to this account again": "登录已过期，请重新登录这个账号",
+  "sign-in expired, sign in to this account again": "登录已失效，请重新登录这个账号",
   "timed out": "超时",
   "quota could not be read": "读取不到额度",
   "unexpected error": "出现意外错误",
