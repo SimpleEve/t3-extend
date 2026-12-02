@@ -65,6 +65,12 @@ export interface ProviderInstance {
    */
   readonly workspaceRescans?: Stream.Stream<string>;
   readonly refreshModels?: () => Effect.Effect<void, ProviderDriverError>;
+  /**
+   * fork: reads limits that are read only on demand, because reading starts a whole agent. `view`
+   * is the Usage page being opened and may answer from a recent reading; `refresh` reads again.
+   * Resolves once the reading is published.
+   */
+  readonly readUsageLimitsOnDemand?: (request: "view" | "refresh") => Effect.Effect<void>;
   readonly invalidateCaches?: Effect.Effect<void>;
   /** Moves a long-lived service onto a newly updated binary before its version is read back. */
   readonly afterUpdate?: Effect.Effect<void, ProviderDriverError>;

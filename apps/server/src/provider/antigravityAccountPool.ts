@@ -337,7 +337,10 @@ export interface AntigravityAccount {
   readonly exhaustedGroups: ReadonlyArray<AntigravityGroupMark>;
   /** The last quota reading taken while this account was in use; null before it ever was. */
   readonly usageLimits: ServerProviderUsageLimits | null;
-  /** How the background reads of this account went; see `AntigravityProbeStatus`. */
+  /**
+   * How the background reads of this account went; see `AntigravityProbeStatus`. The account in use
+   * is read live, so it only says that its sign-in needs to be made again.
+   */
   readonly probe: AntigravityProbeStatus;
   /** The tier agy named when a session last opened as this account; null before it ever did. */
   readonly plan: AntigravityRememberedPlan | null;
@@ -416,10 +419,12 @@ export interface AntigravityAccountPool {
     read: Effect.Effect<ServerProviderUsageLimits, E, R>,
   ) => Effect.Effect<ServerProviderUsageLimits, E, R>;
   /**
-   * Remembers the tier a session reported, beside the account in use when it was opened. A session
-   * that named no tier says nothing, so the account keeps the last one it was seen with.
+   * Remembers what a session that opened as this account showed: its sign-in works, and the tier it
+   * named, if it named one (a session without a tier keeps the account's last one). The account is
+   * the one the session was started as, which may no longer be in use; one that is no longer saved
+   * is left alone.
    */
-  readonly recordPlan: (plan: string) => Effect.Effect<void>;
+  readonly recordSession: (accountId: string, plan: string | undefined) => Effect.Effect<void>;
   /**
    * Lends the saved token of an account that is not in use, for a background read of its quota.
    * Undefined when it may not be read now: it is the current account, nothing is current, it is
@@ -595,7 +600,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     yield* writeAtomic(probePath(id), `${encodeProbeFile(status)}\n`).pipe(Effect.ignore);
   });
 
-  /** An account that runs again has a sign-in that works, so what went wrong before is moot. */
+  /** A sign-in that is known to work again makes what went wrong before moot. */
   const forgetProbe = Effect.fnUntraced(function* (id: string) {
     probeStatus.set(id, NEVER_PROBED);
     yield* fs.remove(probePath(id), { force: true }).pipe(Effect.ignore);
@@ -612,8 +617,12 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
   ) {
     const current = yield* currentIdentity;
     if (current === undefined) return { state, current: undefined };
+    // Only agy renewing the sign-in shows it works; one Google refused stays refused until then.
+    const refused =
+      (yield* probeStatusOf(current.id)).failure?.reason === "expired" &&
+      (yield* readText(slotPath(current.id))) === current.text;
     yield* writeAtomic(slotPath(current.id), current.text);
-    yield* forgetProbe(current.id);
+    if (!refused) yield* forgetProbe(current.id);
     return {
       state: {
         ...(yield* withCurrent(state, current.id)),
@@ -668,6 +677,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
       for (const id of ids) {
         const email = id === current?.id ? current.email : (yield* slotIdentity(id))?.email;
         const usageLimits = yield* usageOf(id);
+        const probed = yield* probeStatusOf(id);
         accounts.push({
           id,
           email: email ?? null,
@@ -675,8 +685,9 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
           exhaustedUntil: wholeUntil(state, id, now),
           exhaustedGroups: spentGroups(state, id, now),
           usageLimits,
-          // The account in use is read live and is never probed, so it carries no probe history.
-          probe: id === current?.id ? NEVER_PROBED : yield* probeStatusOf(id),
+          // The account in use is read live and is never probed; all its history can say is that
+          // its sign-in needs to be made again.
+          probe: id === current?.id && probed.failure?.reason !== "expired" ? NEVER_PROBED : probed,
           plan: yield* planOf(id),
         });
       }
@@ -885,14 +896,37 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
       }).pipe(Effect.orElseSucceed((): AntigravityRotationPlan => ({ _tag: "NoAccount" }))),
     );
 
-  const observeUsage = Effect.fn("AntigravityAccountPool.observeUsage")(function* <E, R>(
-    read: Effect.Effect<ServerProviderUsageLimits, E, R>,
-  ) {
+  /** Records that the account in use has to sign in again, as its live read said. */
+  const recordSignInRequired = Effect.fnUntraced(function* (id: string, at: number) {
+    const previous = yield* probeStatusOf(id);
+    // A reused reading is the same answer, not another failure.
+    if (previous.failure?.reason === "expired" && previous.failure.at === at) return;
+    yield* rememberProbe(id, {
+      lastAttemptAt: at,
+      failures: previous.failures + 1,
+      failure: { at, reason: "expired" },
+    });
+  });
+
+  const observeUsage = Effect.fn("AntigravityAccountPool.observeUsage")(function* <
+    L extends ServerProviderUsageLimits & { readonly signInRequired?: true },
+    E,
+    R,
+  >(read: Effect.Effect<L, E, R>) {
     const before = yield* currentIdentity.pipe(Effect.orElseSucceed(() => undefined));
     const startedAt = yield* Clock.currentTimeMillis;
     const limits = yield* read;
+    if (before !== undefined && limits.signInRequired === true) {
+      yield* synchronized(
+        Effect.gen(function* () {
+          if ((yield* currentIdentity)?.id !== before.id) return;
+          const readAt = Date.parse(limits.checkedAt);
+          yield* recordSignInRequired(before.id, readAt);
+        }),
+      ).pipe(Effect.ignore);
+    }
     if (before === undefined || limits.unavailable !== undefined || limits.windows.length === 0) {
-      return withoutPlan(limits);
+      return withoutPlan(limits) as L;
     }
     // The read takes seconds; a switch in between means it may describe the account left behind.
     yield* synchronized(
@@ -915,9 +949,10 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
         yield* writeAtomic(usagePath(before.id), `${encodeUsage(remembered)}\n`);
         readings.set(before.id, remembered);
         if (settled.state !== undefined) yield* writeState(settled.state);
+        if ((yield* probeStatusOf(before.id)).failure !== null) yield* forgetProbe(before.id);
       }),
     ).pipe(Effect.ignore);
-    return withoutPlan(limits);
+    return withoutPlan(limits) as L;
   });
 
   /** Whether `id` may be read in the background right now. Call under the lock. */
@@ -928,14 +963,25 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     return current !== undefined && current.id !== id && state.order.includes(id);
   });
 
-  const recordPlan: AntigravityAccountPool["recordPlan"] = (plan) =>
+  const recordSession: AntigravityAccountPool["recordSession"] = (accountId, plan) =>
     synchronized(
       Effect.gen(function* () {
+        if (!ACCOUNT_ID.test(accountId)) return;
         const current = yield* currentIdentity;
-        if (current === undefined) return;
+        if (
+          current?.id !== accountId &&
+          (!(yield* readState).order.includes(accountId) ||
+            (yield* slotIdentity(accountId))?.id !== accountId)
+        ) {
+          return;
+        }
+        if ((yield* probeStatusOf(accountId)).failure?.reason === "expired") {
+          yield* forgetProbe(accountId);
+        }
+        if (plan === undefined) return;
         const seen = { plan, checkedAt: yield* Clock.currentTimeMillis };
-        yield* writeAtomic(planPath(current.id), `${encodePlanFile(seen)}\n`);
-        plans.set(current.id, seen);
+        yield* writeAtomic(planPath(accountId), `${encodePlanFile(seen)}\n`);
+        plans.set(accountId, seen);
       }).pipe(Effect.ignore),
     );
 
@@ -1071,7 +1117,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
     remove,
     markExhausted,
     observeUsage,
-    recordPlan,
+    recordSession,
     beginProbe,
     cancelProbe,
     finishProbe,

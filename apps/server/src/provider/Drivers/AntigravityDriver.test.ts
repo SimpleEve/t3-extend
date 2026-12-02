@@ -46,6 +46,7 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import * as ModelManifest from "../ModelManifest.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderInstance } from "@t3tools/provider-core/server/driver"; // fork:
 import { knownProviderFailureMessage } from "@t3tools/provider-core/server/failure";
 import { resolveProviderCompatibility } from "../providerCompatibility.ts";
 import { makeAntigravityAccountPool } from "../antigravityAccountPool.ts"; // fork:
@@ -216,6 +217,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       readonly agentVersion?: string;
       // fork: an agent whose `session/new` answer names no tier.
       readonly withoutTier?: boolean;
+      readonly answersVersionCheck?: boolean;
     } = {},
   ) {
     const directory = path.join(root, name);
@@ -238,6 +240,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
         ...(options.initialMode === undefined
           ? []
           : [`export T3_ACP_INITIAL_MODE=${shellQuote(options.initialMode)}`]),
+        // fork: an agent that answers the version check, whose environment is an allow list.
+        ...(options.answersVersionCheck ? ["export T3_ACP_ANTIGRAVITY=1"] : []),
         // fork: print mode, as the usage read starts it: the answer comes from the private HOME's sign-in.
         'if [ "$1" = "--output-format" ]; then',
         '  [ -f "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" ] || exit 3',
@@ -308,8 +312,19 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
 
   const layerInstallation = Layer.mock(AntigravityInstallation.AntigravityInstallation)({
     managedDirectory: root,
-    rememberVersion: () => Effect.void, // fork:
-    externalUpdate: () => Effect.succeed(null), // fork:
+    // fork: only an agy T3 did not install, with update checks on, compares with the manifest.
+    checkForUpdate: Effect.void,
+    state: Effect.succeed({
+      driver: ProviderDriverKind.make("antigravity"),
+      operationId: null,
+      phase: "idle" as const,
+      downloadedBytes: 0,
+      totalBytes: null,
+      version: null,
+      installedVersion: null,
+      canRemove: false,
+      message: null,
+    }),
     compatibility: (version) =>
       Effect.succeed(
         resolveProviderCompatibility(
@@ -442,6 +457,10 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
         (launch) => launch.tempDirectory !== undefined && launch.args[0] !== "--output-format",
       ),
     createInstance, // fork:
+    // fork: the Usage page being opened, which is when limits are read.
+    viewUsage: (target: ProviderInstance = instance) =>
+      target.readUsageLimitsOnDemand?.("view") ??
+      Effect.die("Antigravity does not read limits on demand."),
     instance,
     refresh,
     makeExecutable,
@@ -911,13 +930,10 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           account: "signed-in",
           config: { loginSource: "cli", readUsageLimits: true },
         });
-        const unavailable = yield* Stream.toPull(
-          h.instance.snapshot.streamChanges.pipe(
-            Stream.filter((snapshot) => snapshot.usageLimits?.unavailable !== undefined),
-          ),
-        );
-        yield* h.instance.snapshot.refresh;
-        expect((yield* unavailable)[0]?.usageLimits?.unavailable?.message).toContain("agy CLI");
+        yield* h.viewUsage();
+        expect(
+          (yield* h.instance.snapshot.getSnapshot).usageLimits?.unavailable?.message,
+        ).toContain("agy CLI");
       }),
   );
 
@@ -1003,13 +1019,12 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           account: "signed-in",
           config: { readUsageLimits: true },
         });
-        const signedIn = yield* Stream.toPull(
-          h.instance.snapshot.streamChanges.pipe(
-            Stream.filter((snapshot) => snapshot.auth.status === "authenticated"),
-          ),
-        );
-        yield* h.instance.snapshot.refresh;
-        expect((yield* signedIn)[0]).toMatchObject({ status: "ready", installed: true });
+        yield* h.viewUsage();
+        expect(yield* h.instance.snapshot.getSnapshot).toMatchObject({
+          status: "ready",
+          installed: true,
+          auth: { status: "authenticated" },
+        });
         // Only the limits were asked for, by agy's own /usage, and over no HTTP of T3's.
         expect(h.agentLaunches()).toEqual([]);
         expect(h.usageRuns()).toHaveLength(1);
@@ -1032,6 +1047,8 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           auth: { status: "unknown" },
         });
         expect((yield* h.instance.snapshot.getSnapshot).usageLimits).toBeUndefined();
+        // Nor is there anything the Usage page could ask for.
+        expect(h.instance.readUsageLimitsOnDemand).toBeUndefined();
         expect(h.usageRuns()).toEqual([]);
         expect(h.httpRequests).toEqual([]);
         expect(h.launches).toEqual([]);
@@ -1046,15 +1063,10 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           account: "quota-failed",
           config: { readUsageLimits: true },
         });
-        const failed = yield* Stream.toPull(
-          h.instance.snapshot.streamChanges.pipe(
-            Stream.filter(
-              (snapshot) => snapshot.usageLimits?.unavailable?.reason === "probeFailed",
-            ),
-          ),
+        yield* h.viewUsage();
+        expect((yield* h.instance.snapshot.getSnapshot).usageLimits?.unavailable?.reason).toBe(
+          "probeFailed",
         );
-        yield* h.instance.snapshot.refresh;
-        yield* failed;
         expect(yield* h.instance.snapshot.getSnapshot).toMatchObject({
           installed: true,
           status: "warning",
@@ -1349,16 +1361,6 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
    * Subscribes at once. Every later publish carries the latest limits, so a refresh after this call
    * delivers a reading even when it finished first.
    */
-  const published = (
-    instance: { readonly snapshot: { readonly streamChanges: Stream.Stream<ServerProvider> } },
-    predicate: (snapshot: ServerProvider) => boolean,
-  ) =>
-    instance.snapshot.streamChanges.pipe(
-      Stream.filter(predicate),
-      Stream.runHead,
-      Effect.map(Option.getOrUndefined),
-      Effect.forkChild({ startImmediately: true }),
-    );
 
   for (const readUsageLimits of [false, true]) {
     it.effect.skipIf(windowsHost)(
@@ -1371,16 +1373,8 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
             config: { readUsageLimits },
             environment: [{ name: "T3_ACP_ANTIGRAVITY_THOUGHT_LEVEL", value: "1" }],
           });
-          // The session's own quota read has to finish, or its requests would count after restart.
-          const firstRead = yield* published(
-            h.instance,
-            (snapshot) => (snapshot.usageLimits?.windows.length ?? 0) > 0,
-          );
           yield* h.refresh();
-          if (readUsageLimits) {
-            yield* h.instance.snapshot.refresh;
-            yield* Fiber.join(firstRead);
-          }
+          if (readUsageLimits) yield* h.viewUsage();
           const before = yield* h.instance.snapshot.getSnapshot;
           expect(before.models.length).toBeGreaterThan(0);
           expect(before.slashCommands.length).toBeGreaterThan(0);
@@ -1398,20 +1392,21 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           expect(first.slashCommands).toEqual(before.slashCommands);
           expect(first.auth.status).toBe("authenticated");
 
+          // A health check after the restart reads nothing.
+          yield* restarted.snapshot.refresh;
+          expect(h.usageRuns().length).toBe(usageRuns);
           if (readUsageLimits) {
             // agy's own /usage renews the stale sign-in, so the read lands rather than failing.
-            const read = yield* published(
-              restarted,
-              (snapshot) => (snapshot.usageLimits?.windows.length ?? 0) > 0,
-            );
-            yield* restarted.snapshot.refresh;
-            expect((yield* Fiber.join(read))?.usageLimits?.unavailable).toBeUndefined();
+            yield* h.viewUsage(restarted);
+            const read = yield* restarted.snapshot.getSnapshot;
+            expect(read.usageLimits?.windows.length).toBeGreaterThan(0);
+            expect(read.usageLimits?.unavailable).toBeUndefined();
           }
           const checked = yield* restarted.snapshot.refresh;
           expect(checked).toMatchObject({ status: "ready", auth: { status: "authenticated" } });
           expect(checked.message).toBeUndefined();
           expect(checked.models).toEqual(before.models);
-          // No session is started for this, and the limits cost one run of /usage, shared by both checks.
+          // No session is started for this, and the limits cost the one run the Usage page asked for.
           expect(h.agentLaunches().length).toBe(launches);
           expect(h.usageRuns().length).toBe(usageRuns + (readUsageLimits ? 1 : 0));
         }),
@@ -1429,12 +1424,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         yield* h.refresh();
         const restarted = yield* h.createInstance();
         expect((yield* restarted.snapshot.getSnapshot).auth.status).toBe("authenticated");
-        const failed = yield* published(
-          restarted,
-          (snapshot) => snapshot.usageLimits?.unavailable?.reason === "probeFailed",
-        );
-        yield* restarted.snapshot.refresh;
-        yield* Fiber.join(failed);
+        yield* h.viewUsage(restarted);
         const checked = yield* restarted.snapshot.refresh;
         // A session confirmed this sign-in; agy failing to print limits does not take it back.
         expect(checked).toMatchObject({ status: "ready", auth: { status: "authenticated" } });
@@ -1831,13 +1821,8 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           pooledAccounts: ["a@example.com"],
           config: { readUsageLimits: true },
         });
-        const firstRead = yield* published(
-          h.instance,
-          (snapshot) => (snapshot.usageLimits?.windows.length ?? 0) > 0,
-        );
         yield* h.refresh();
-        yield* h.instance.snapshot.refresh;
-        yield* Fiber.join(firstRead);
+        yield* h.viewUsage();
         const cachePath = h.path.join(h.profileDirectory, "registry-cache.json");
         yield* writeProviderStatusCache({
           filePath: cachePath,
@@ -1849,13 +1834,10 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
 
         const restarted = yield* h.createInstance();
         const boot = yield* restarted.snapshot.getSnapshot;
-        const read = yield* published(
-          restarted,
-          (snapshot) => (snapshot.usageLimits?.windows.length ?? 0) > 0,
-        );
         const checked = yield* restarted.snapshot.refresh;
-        const afterRead = yield* Fiber.join(read);
-        if (!afterRead) return yield* Effect.die("The quota read was not published.");
+        yield* h.viewUsage(restarted);
+        const afterRead = yield* restarted.snapshot.getSnapshot;
+        expect(afterRead.usageLimits?.windows.length).toBeGreaterThan(0);
         expect(afterRead).toMatchObject({ status: "ready", auth: { status: "authenticated" } });
 
         const registry = [boot, checked, afterRead].reduce(
@@ -1867,74 +1849,86 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       }),
   );
 
-  // fork: a quota read in flight is shared however long the check or session start takes, so
-  // nothing added to either can turn one read of Google into two.
-  const holdFirstQuotaRead = Effect.gen(function* () {
-    const gate = yield* Deferred.make<void>();
-    const h = yield* makeHarness({
-      account: "signed-out",
-      pooledAccounts: ["a@example.com"],
-      config: { readUsageLimits: true },
-      quotaGate: gate,
-    });
-    // A successful read ends by saving the account's reading.
-    const saved = yield* Deferred.make<void>();
-    h.controls.afterRename = (target) =>
-      target.endsWith("usage.json")
-        ? Deferred.succeed(saved, undefined).pipe(Effect.asVoid)
-        : Effect.void;
-    // The instance runs a check of its own at start, in no set order with one asked for. Two
-    // refreshes see it done, and all of them share the read that is being held.
-    yield* h.instance.snapshot.refresh;
-    yield* h.instance.snapshot.refresh;
-    const landed = { requests: 0 };
-    const letReadLand = Deferred.succeed(gate, undefined).pipe(
-      Effect.andThen(Deferred.await(saved)),
-      // The rest of the read runs without waiting on anything.
-      Effect.andThen(Effect.yieldNow),
-      Effect.andThen(h.instance.snapshot.getSnapshot),
-      Effect.map((snapshot) => {
-        expect(snapshot.usageLimits?.windows.length).toBeGreaterThan(0);
-        landed.requests = h.usageRuns().length;
-      }),
-      Effect.orDie,
-    );
-    return { h, letReadLand, landed };
-  });
-
+  // fork: reading limits starts a whole agy, so only the Usage page and a refresh may ask for it.
   it.effect.skipIf(windowsHost)(
-    "sends one quota read when it lands in the middle of a health check",
+    "never runs agy for limits from health checks or sessions, only for the Usage page and a refresh",
     () =>
       Effect.gen(function* () {
-        const { h, letReadLand, landed } = yield* holdFirstQuotaRead;
-        h.controls.beforeResolve = Effect.suspend(() => {
-          h.controls.beforeResolve = Effect.void;
-          return letReadLand;
+        const h = yield* makeHarness({
+          account: "signed-out",
+          pooledAccounts: ["a@example.com", "b@example.com"],
+          config: { readUsageLimits: true },
         });
-        const checked = yield* h.instance.snapshot.refresh;
-        expect(checked.usageLimits?.windows.length).toBeGreaterThan(0);
-        // A session right after, as when models are refreshed, has the reading too.
+        for (let check = 0; check < 3; check++) {
+          yield* h.instance.snapshot.refresh;
+          yield* TestClock.adjust("30 minutes");
+        }
+        // A session, as a model refresh opens one, and a check after it.
         yield* h.refresh();
-        expect(landed.requests).toBeGreaterThan(0);
-        expect(h.usageRuns().length).toBe(landed.requests);
+        yield* h.instance.snapshot.refresh;
+        yield* TestClock.adjust("48 hours");
+        expect(h.usageRuns()).toEqual([]);
+
+        yield* h.viewUsage();
+        expect(yield* h.usageAccounts).toEqual(["b@example.com"]);
+        // Opening the page again within ten minutes answers from that read; a refresh reads again.
+        yield* h.viewUsage();
+        yield* h.instance.snapshot.refresh;
+        expect(h.usageRuns()).toHaveLength(1);
+        yield* h.instance.readUsageLimitsOnDemand!("refresh");
+        expect(h.usageRuns()).toHaveLength(2);
+        yield* TestClock.adjust("10 minutes");
+        yield* h.viewUsage();
+        expect(h.usageRuns()).toHaveLength(3);
+        expect(h.httpRequests).toEqual([]);
+        yield* h.assertClosed;
       }),
   );
 
+  // fork: an agy without a version of its own is asked before the first read, whatever update
+  // checks say, so the first visit of the Usage page after a start does not report it unknown.
   it.effect.skipIf(windowsHost)(
-    "sends one quota read when it lands in the middle of a session start",
+    "reads limits on the first visit with an agy that has not said its version, update checks off",
     () =>
       Effect.gen(function* () {
-        const { h, letReadLand, landed } = yield* holdFirstQuotaRead;
-        // The session saves its models after it has seen no reading and before it asks for one.
-        let held = false;
-        h.controls.beforeRename = (target) => {
-          if (held || !target.endsWith("t3-catalog.json")) return Effect.void;
-          held = true;
-          return letReadLand;
+        const settings = yield* ServerSettings.ServerSettingsService;
+        yield* settings.updateSettings({ enableProviderUpdateChecks: false });
+        yield* Effect.addFinalizer(() =>
+          settings.updateSettings({ enableProviderUpdateChecks: true }).pipe(Effect.orDie),
+        );
+        const h = yield* makeHarness({
+          account: "signed-out",
+          pooledAccounts: ["a@example.com"],
+          config: { readUsageLimits: true },
+        });
+        const executable = yield* h.makeExecutable("custom agy", { answersVersionCheck: true });
+        h.controls.selected = {
+          ...executable,
+          source: "override",
+          version: null,
+          managedVersionDirectory: null,
         };
-        yield* h.refresh();
-        expect(landed.requests).toBeGreaterThan(0);
-        expect(h.usageRuns().length).toBe(landed.requests);
+        // A health check running beside the first visit must not leave the read without a version.
+        yield* Effect.all([h.instance.snapshot.refresh, h.viewUsage()], {
+          concurrency: "unbounded",
+        });
+        const snapshot = yield* h.instance.snapshot.getSnapshot;
+        expect(snapshot.usageLimits?.unavailable).toBeUndefined();
+        expect(snapshot.usageLimits?.windows.length).toBeGreaterThan(0);
+        // One handshake, in a throwaway home with the allow-listed environment, then the read.
+        const handshake = h.launches.find(
+          (launch) => launch.command === executable.executablePath && launch.args[0] === "acp",
+        )!;
+        expect(handshake.environment.HOME).toBe(handshake.environment.GEMINI_HOME);
+        expect(handshake.environment.T3_ACP_REQUEST_LOG_PATH).toBeUndefined();
+        expect(h.usageRuns()).toHaveLength(1);
+        yield* h.viewUsage();
+        yield* h.instance.readUsageLimitsOnDemand!("refresh");
+        expect(
+          h.launches.filter(
+            (launch) => launch.command === executable.executablePath && launch.args[0] === "acp",
+          ),
+        ).toHaveLength(1);
       }),
   );
 
@@ -2205,26 +2199,22 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         });
         const refreshAccounts = h.instance.auth?.refreshAccounts;
         if (!refreshAccounts) return yield* Effect.die("Antigravity does not refresh accounts.");
-        const read = yield* published(
-          h.instance,
-          (snapshot) => (snapshot.usageLimits?.windows.length ?? 0) > 0,
-        );
-        yield* h.instance.snapshot.refresh;
-        yield* Fiber.join(read);
-        // c is in use: opening the usage page (a check) read it, and nobody else.
+        yield* h.viewUsage();
+        // c is in use: opening the Usage page read it, and nobody else.
         expect(yield* h.usageAccounts).toEqual(["c@example.com"]);
 
         // Nothing reads the others on a timer, however long the server runs.
         yield* TestClock.adjust("48 hours");
         expect(yield* h.usageAccounts).toEqual(["c@example.com"]);
 
-        // Refresh all: the saved accounts one after another, and the one in use again, whatever it read.
+        // Refresh all: the one in use again, whatever it read, then the others one after another.
         yield* refreshAccounts();
-        const afterAll = yield* h.usageAccounts;
-        expect(afterAll.toSorted()).toEqual(
-          ["a@example.com", "b@example.com", "c@example.com", "c@example.com"].toSorted(),
-        );
-        expect(afterAll.indexOf("a@example.com")).toBeLessThan(afterAll.indexOf("b@example.com"));
+        expect(yield* h.usageAccounts).toEqual([
+          "c@example.com",
+          "c@example.com",
+          "a@example.com",
+          "b@example.com",
+        ]);
         const accounts = (yield* h.instance.snapshot.getSnapshot).auth.accounts ?? [];
         expect(
           accounts.map((account) => account.usageLimits !== undefined || account.current),
@@ -2272,21 +2262,9 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           config: { readUsageLimits: true },
           sessionTier: { id: "g1-ultra-tier", name: "Google AI Ultra" },
         });
-        const liveRead = (otherThan?: string) =>
-          Stream.toPull(
-            h.instance.snapshot.streamChanges.pipe(
-              Stream.filter(
-                (snapshot) =>
-                  (snapshot.usageLimits?.windows.length ?? 0) > 0 &&
-                  snapshot.usageLimits?.credentialFingerprint !== otherThan,
-              ),
-            ),
-          );
         // Opening a session is what names the tier.
         yield* h.refresh();
-        const first = yield* liveRead();
-        yield* h.instance.snapshot.refresh;
-        yield* first;
+        yield* h.viewUsage();
         const before = yield* h.instance.snapshot.getSnapshot;
         const idOf = (snapshot: ServerProvider, email: string) =>
           snapshot.auth.accounts?.find((account) => account.email === email)?.id ?? "";
@@ -2314,10 +2292,8 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         expect(JSON.stringify(afterSaved)).not.toContain("a@example.com");
 
         // The account in use: the next one takes over and is read for itself.
-        const next = yield* liveRead(before.usageLimits?.credentialFingerprint);
         yield* h.instance.auth!.removeMethod!(idOf(afterSaved, "c@example.com"));
-        yield* h.instance.snapshot.refresh;
-        yield* next;
+        yield* h.viewUsage();
         const afterCurrent = yield* h.instance.snapshot.getSnapshot;
         expect(afterCurrent.auth.accounts?.map((account) => account.email)).toEqual([
           "b@example.com",

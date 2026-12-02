@@ -325,9 +325,11 @@ describe("the accounts a snapshot lists", () => {
       expect(planOf(later, current!.id)).toBe("Pro");
       expect(planOf(later, other!.id)).toBe("Ultra");
 
-      // With quota reading off nothing read earlier is listed, the tier included.
+      // With quota reading off no reading is listed, and the tiers still are.
       const off = yield* antigravityServerAccounts(pool, { readUsageLimits: false });
-      expect(off.every((account) => account.plan === undefined)).toBe(true);
+      expect(off.every((account) => account.usageLimits === undefined)).toBe(true);
+      expect(planOf(off, current!.id)).toBe("Pro");
+      expect(planOf(off, other!.id)).toBe("Ultra");
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
@@ -389,17 +391,17 @@ describe("the accounts a snapshot lists", () => {
           planCheckedAt: "2026-11-28T10:00:00.000Z",
         }),
       );
-      yield* pool.recordPlan("Ultra");
+      yield* pool.recordSession(current!.id, "Ultra");
       const planOf = (listed: ReadonlyArray<ServerProviderAccount>, id: string) =>
         listed.find((account) => account.id === id)?.plan;
       const now = yield* antigravityServerAccounts(pool, { readUsageLimits: true });
       expect(planOf(now, current!.id)).toBe("Ultra");
       expect(planOf(now, other!.id)).toBeUndefined();
-      // Quota reading off lists no tier, as before.
+      // A session asks nothing of anyone for it, so quota reading off lists it too.
       const off = yield* antigravityServerAccounts(pool, { readUsageLimits: false });
-      expect(planOf(off, current!.id)).toBeUndefined();
+      expect(planOf(off, current!.id)).toBe("Ultra");
       yield* TestClock.adjust(8 * 24 * 60 * 60_000);
-      const later = yield* antigravityServerAccounts(pool, { readUsageLimits: true });
+      const later = yield* antigravityServerAccounts(pool, { readUsageLimits: false });
       expect(planOf(later, current!.id)).toBeUndefined();
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );

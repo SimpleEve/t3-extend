@@ -35,7 +35,7 @@ API keys are stored outside `settings.json`, and ambient `GEMINI_API_KEY` / Goog
 ## Models, planning, and goals
 
 - Models (including Claude and GPT when included in your plan) and thinking levels come from your Antigravity account.
-- The model list stays after a restart or update, with [Read quota from Google](#antigravity-quota-is-not-read-by-default) on or off, and so does a sign-in the instance keeps for itself, API keys and Agent Platform included. If that sign-in ended while T3 Code was not running, you may only find out when the next thread starts. If you cancel adding another account, the list and sign-in come back at the next status check. If you change the account in use and restart before any thread starts, the list may be empty until one does or you refresh models.
+- The model list stays after a restart or update, with [Read quota from agy](#antigravity-quota-is-not-read-by-default) on or off, and so does a sign-in the instance keeps for itself, API keys and Agent Platform included. If that sign-in ended while T3 Code was not running, you may only find out when the next thread starts. If you cancel adding another account, the list and sign-in come back at the next status check. If you change the account in use and restart before any thread starts, the list may be empty until one does or you refresh models.
 - Use `/plan` for planning, `/compact` to summarize (if supported by your runtime), or `/clear` for a fresh session.
 - **Edit from here** starts a fresh Antigravity session with the kept conversation history.
 - **Native goals**: Send `/goal <objective>` when supported by your runtime. Use **Stop** to interrupt, then tell Antigravity to stop pursuing it before starting new work (`pause`/`resume`/`clear` are not supported).
@@ -92,13 +92,16 @@ Before an agent starts, T3 also moves off an account only if the quota of the mo
 used up there. If every saved account has used that quota the turn fails once, says which quota it
 is and when the first account gets it back, and a single turn switches at most eight times. When
 neither the error nor the model says which quota ran out, T3 treats both as used up. The account
-list and **Usage > Limits** show each used-up quota with the time it returns. With the setting off, nothing changes. Switching works from the error the turn reports, not from a quota reading, so it needs no quota reading and works with **Read quota from Google** off too, taking the saved accounts in the order they are listed. Drag an account by its handle, or use the up and down buttons, to change that order; the account after the one in use takes over first, and the last one hands over to the first. Changing the order does not stop anything.
+list and **Usage > Limits** show each used-up quota with the time it returns. With the setting off, nothing changes. Switching works from the error the turn reports, not from a quota reading, so it needs no quota reading and works with **Read quota from agy** off too, taking the saved accounts in the order they are listed. Drag an account by its handle, or use the up and down buttons, to change that order; the account after the one in use takes over first, and the last one hands over to the first. Changing the order does not stop anything.
 
-With [Read quota from Google](#antigravity-quota-is-not-read-by-default) on, **Usage > Limits**
+With [Read quota from agy](#antigravity-quota-is-not-read-by-default) on, **Usage > Limits**
 shows the account in use live and every other saved account as its last
-reading, with how old it is. Each account also carries a small badge with the subscription plan
-Antigravity reports for it (for example **Free**, **Pro** or **Ultra**), here and in the account list.
-The plan comes from Antigravity itself when a chat session opens as that account, so T3 sends no
+reading, with how old it is. An account whose sign-in `agy` says no longer works shows **Sign-in
+needed** with a **Sign in again** button, until a session, a reading or a new sign-in shows it works.
+
+Each account carries a small badge with the subscription plan Antigravity reports for it (for
+example **Free**, **Pro** or **Ultra**), in the account list and in Usage, whether or not
+**Read quota from agy** is on. The plan comes from Antigravity itself when a chat session opens as that account (the account that session started as, even if another takes over a moment later), so T3 sends no
 request of its own for it; an account keeps the plan it was last seen with after you switch away, a
 plan not seen for a week is no longer shown, and an account for which Antigravity names no plan shows
 no badge. Instances that share the agy CLI sign-in show no badges.
@@ -107,8 +110,10 @@ A reading is whatever `agy` itself prints for its own `/usage` command: T3 start
 copy of the account's sign-in, asks it for `/usage`, and deletes the copy afterwards. It sends no
 request to Google of its own, starts no chat turn, and uses no quota. Each read takes `agy` about ten
 seconds and needs agy 1.1.11 or newer; an older one is not asked, because it would treat `/usage` as
-a prompt. The account in use is read when Usage is opened, and a reading is reused for ten minutes
-(five after a failed one). The refresh button next to it, or **All accounts**, reads again at once.
+a prompt. The account in use is read only when you open Usage or press a refresh button, never in the
+background, and a reading, failed or not, is reused for ten minutes. The refresh button next to it,
+or **All accounts**, reads again at once. If `agy` is one you supplied yourself, T3 may start it once
+just to ask which version it is, so it knows `/usage` is safe to send.
 The other saved accounts are read **only** when you press the refresh button next to one of them, or
 next to **All accounts**: one after another, and an account that was read or tried in the last ten
 minutes is left alone. Nothing reads them on a timer, so an account you have not refreshed shows its
@@ -159,7 +164,7 @@ Limits of sharing the CLI sign-in:
   to **Separate sign-in**.
 - **Usage > Limits** is empty for this instance. The sign-in sits in the system keyring, which T3
   does not read or copy. Choose **Separate sign-in** and turn on
-  [Read quota from Google](#antigravity-quota-is-not-read-by-default) to see Antigravity limits.
+  [Read quota from agy](#antigravity-quota-is-not-read-by-default) to see Antigravity limits.
 - Signing in from T3 while the CLI is signed out can also sign the CLI in, because both use one sign-in.
 
 ## Send Antigravity traffic through a proxy
@@ -168,7 +173,7 @@ Set **Network proxy** in the instance's settings to `http://`, `https://`, `sock
 `socks5h://` followed by a host and port, such as `http://127.0.0.1:7890`. Credentials can go in
 the URL, and are saved as plain settings. The one proxy covers everything the instance sends to
 Google: every `agy` T3 starts, including the one that reads **Usage > Limits** when
-[Read quota from Google](#antigravity-quota-is-not-read-by-default) is on. T3 itself sends no request
+[Read quota from agy](#antigravity-quota-is-not-read-by-default) is on. T3 itself sends no request
 to Google. Loopback addresses are never proxied. Leave it empty to use the machine's own network, including any proxy variables it already
 has. A proxy that does not parse is reported as a configuration problem. The proxy is per
 instance, not per account.
@@ -205,7 +210,7 @@ titles or commit messages for that instance. Choose another model for them.
 T3 Extend does not read your Google account's Antigravity allowances unless you ask it to. Upstream
 T3 Code stopped reading them because Google says calling its internal API with your sign-in can get an
 account flagged, and Google's terms do not allow using your sign-in outside the official runtime.
-T3 Extend no longer does that either. When you turn on **Read quota from Google** in the Antigravity
+T3 Extend no longer does that either. When you turn on **Read quota from agy** in the Antigravity
 instance's settings, T3 runs the official `agy` command's own `/usage` and shows what it prints; the
 request to Google is made by `agy` itself. It is still a switch that is off by default, because it
 starts `agy` and puts a copy of an account's sign-in in a private folder for a few seconds.
@@ -225,6 +230,6 @@ A CLIProxyAPI hub does not read Antigravity accounts' quota, whatever this setti
 
 ## Usage and troubleshooting
 
-- T3 Extend does not read your Google account's Antigravity allowances unless you turn on [Read quota from Google](#antigravity-quota-is-not-read-by-default); **Usage** shows tokens and cost from Antigravity's local history.
+- T3 Extend does not read your Google account's Antigravity allowances unless you turn on [Read quota from agy](#antigravity-quota-is-not-read-by-default); **Usage** shows tokens and cost from Antigravity's local history.
 - Use **Refresh provider status** (web/desktop) or **Refresh models** (mobile) to reload models and access.
 - For `SUBSCRIPTION_REQUIRED` or account restriction errors, see [Google's account plans](https://antigravity.google/docs/plans).

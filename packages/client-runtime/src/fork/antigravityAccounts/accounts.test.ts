@@ -36,6 +36,33 @@ it("lists the accounts in the order they take over in, the one in use marked whe
   ]);
 });
 
+it("marks an account whose sign-in agy refused, and no other", () => {
+  const rows = antigravityAccountRows({
+    driver: antigravity,
+    auth: {
+      status: "unknown",
+      accounts: [
+        {
+          id: "a",
+          email: "a@example.com",
+          current: true,
+          usageProbeFailure: { at: "2026-12-02T00:00:00.000Z", reason: "expired" },
+        },
+        {
+          id: "b",
+          email: "b@example.com",
+          current: false,
+          usageProbeFailure: { at: "2026-12-02T00:00:00.000Z", reason: "timeout" },
+        },
+        { id: "c", email: "c@example.com", current: false, plan: "Pro" },
+      ],
+    },
+  });
+  expect(rows.map((row) => row.signInRequired)).toEqual([true, false, false]);
+  // The tier is listed on the account whatever else the instance reads.
+  expect(rows.map((row) => row.plan)).toEqual([null, null, "Pro"]);
+});
+
 it("moves an account within the list and nowhere past its ends", () => {
   expect(moveAntigravityAccount(["a", "b", "c"], "a", 2)).toEqual(["b", "c", "a"]);
   expect(moveAntigravityAccount(["a", "b", "c"], "c", -1)).toEqual(["a", "c", "b"]);
@@ -107,6 +134,7 @@ describe("Antigravity account rows", () => {
         exhausted: [],
         usageLimits: null,
         plan: null,
+        signInRequired: false,
         position: 1,
       },
       {
@@ -117,6 +145,7 @@ describe("Antigravity account rows", () => {
         exhausted: [{ group: null, until: "2026-11-21T20:00:00.000Z" }],
         usageLimits: null,
         plan: null,
+        signInRequired: false,
         position: 2,
       },
     ]);

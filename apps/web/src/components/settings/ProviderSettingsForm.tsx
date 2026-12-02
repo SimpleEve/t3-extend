@@ -111,11 +111,11 @@ const ANTIGRAVITY_FORK_FIELD_TEXT: ReadonlyArray<readonly [string, string]> = [
   ],
   ["agy CLI login", msg("agy CLI login")],
   ["Separate sign-in", msg("Separate sign-in")],
-  ["Read quota from Google", msg("Read quota from Google")],
+  ["Read quota from agy", msg("Read quota from agy")],
   [
-    "Shows this instance's quota, and other saved accounts' quota, in Usage. T3 runs the agy CLI's own /usage command on a private copy of the account's sign-in and reads what it prints; it sends no request to Google itself. Needs agy 1.1.11 or newer. Other saved accounts are read only when you press Refresh. When off, T3 does not run it; switching accounts still works from the errors a turn reports.",
+    "Shows this instance's quota, and other saved accounts' quota, in Usage. T3 runs the agy CLI's own /usage command on a private copy of the account's sign-in and reads what it prints; it sends no request to Google itself. Needs agy 1.1.11 or newer. It runs only when you open Usage or press Refresh, never in the background, and other saved accounts only when you press Refresh. When off, T3 does not run it; switching accounts still works from the errors a turn reports.",
     msg(
-      "Shows this instance's quota, and other saved accounts' quota, in Usage. T3 runs the agy CLI's own /usage command on a private copy of the account's sign-in and reads what it prints; it sends no request to Google itself. Needs agy 1.1.11 or newer. Other saved accounts are read only when you press Refresh. When off, T3 does not run it; switching accounts still works from the errors a turn reports.",
+      "Shows this instance's quota, and other saved accounts' quota, in Usage. T3 runs the agy CLI's own /usage command on a private copy of the account's sign-in and reads what it prints; it sends no request to Google itself. Needs agy 1.1.11 or newer. It runs only when you open Usage or press Refresh, never in the background, and other saved accounts only when you press Refresh. When off, T3 does not run it; switching accounts still works from the errors a turn reports.",
     ),
   ],
   ["Switch accounts when quota runs out", msg("Switch accounts when quota runs out")],

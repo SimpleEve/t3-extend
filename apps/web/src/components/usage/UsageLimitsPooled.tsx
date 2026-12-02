@@ -46,6 +46,7 @@ import {
   collectLimitNotices,
   cursorUsageWindowDetails,
   formatReadAgo, // fork:
+  usageWindowLabel, // fork:
   formatDuration,
   formatResetsIn,
   resetCreditChoices,
@@ -644,7 +645,9 @@ function PoolWindowCard({
     >
       <div className="flex flex-col gap-1">
         {label !== null ? (
-          <span className="text-sm font-medium text-foreground">{label ?? pool.label}</span>
+          <span className="text-sm font-medium text-foreground">
+            {label ?? usageWindowLabel(pool.label, m) /* fork: */}
+          </span>
         ) : null}
         <span className="flex items-baseline gap-2">
           <span
@@ -817,7 +820,7 @@ export function UsageLimitsPooled({
                     key={window.id}
                     className="flex justify-between gap-3 text-sm text-muted-foreground"
                   >
-                    <span>{window.label}</span>
+                    <span>{usageWindowLabel(window.label, m) /* fork: */}</span>
                     <span>
                       {gt("{remaining}% left", { remaining: remainingPercent(window) })}
                       {reset ? ` · ${reset}` : ""}

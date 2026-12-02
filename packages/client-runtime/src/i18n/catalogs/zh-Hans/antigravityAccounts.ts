@@ -17,6 +17,8 @@ export default {
   "Remove {account}? Running threads on this instance stop. Sign in again to add it back.":
     "移除 {account}？这个实例上正在运行的对话会停止。需要时重新登录即可加回来。",
   "Could not change the account. Try again.": "无法更改账号，请重试。",
+  "Sign-in needed": "需要重新登录",
+  "Sign in again": "重新登录",
   "Refresh this account": "刷新这个账号",
   "Refresh all accounts": "刷新全部账号",
   "Refreshing…": "正在刷新…",

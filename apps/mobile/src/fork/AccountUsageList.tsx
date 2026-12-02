@@ -22,7 +22,7 @@ import {
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 import { antigravityQuotaGroupName } from "@t3tools/shared/fork/antigravityQuotaGroups";
-import { formatReadAgo } from "@t3tools/shared/usageLimitsCopy";
+import { formatReadAgo, usageWindowLabel } from "@t3tools/shared/usageLimitsCopy";
 import { useGT, useMessages } from "gt-react-native";
 import { type ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -426,7 +426,10 @@ export function AccountUsageList({
   readonly now: number;
   readonly environmentIds: readonly string[] | null;
 }) {
-  const { columns, windows, sections } = accountUsageRows(pool, now);
+  const { columns: sent, windows, sections } = accountUsageRows(pool, now);
+  const m = useMessages();
+  // The family headings, window names and screen reader labels all come from these.
+  const columns = sent.map((column) => ({ ...column, label: usageWindowLabel(column.label, m) }));
   const groups = accountUsageGroups(columns);
   const refresh = useAccountUsageRefresh();
   const { collapsed, toggle } = useUsageCollapse();

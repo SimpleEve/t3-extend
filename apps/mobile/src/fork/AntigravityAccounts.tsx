@@ -68,6 +68,7 @@ export function AntigravityAccounts({
   const options = { reportFailure: false, reportDefect: false };
   const select = useAtomCommand(serverEnvironment.selectProviderAuthMethod, options);
   const remove = useAtomCommand(serverEnvironment.removeProviderAuthMethod, options);
+  const signInAgain = useAtomCommand(serverEnvironment.startProviderAuth, options);
   const reorder = useAtomCommand(serverEnvironment.reorderProviderAuthMethods, options);
   const canManage = useAtomValue(
     serverEnvironment.selectProviderAuthMethod.permissionAtom(environmentId),
@@ -172,6 +173,7 @@ export function AntigravityAccounts({
                 ? rowHeight
                 : 0;
         const actions: MenuAction[] = [
+          ...(row.signInRequired ? [{ id: "signin", title: t("Sign in again") }] : []),
           ...(row.current ? [] : [{ id: "use", title: t("Use") }]),
           { id: "remove", title: t("Remove"), attributes: { destructive: true } },
         ];
@@ -191,8 +193,9 @@ export function AntigravityAccounts({
             ? remaining
             : `${remaining} · ${formatReadAgo(found.readAgoMs, m)}`;
         // The badge already says which account is in use, so its line carries only quota.
-        const state =
-          row.exhausted.length === 0
+        const state = row.signInRequired
+          ? t("Sign-in needed")
+          : row.exhausted.length === 0
             ? row.current
               ? null
               : t("Saved")
@@ -256,7 +259,11 @@ export function AntigravityAccounts({
                   title={label(row)}
                   actions={actions}
                   onPressAction={({ nativeEvent }) => {
-                    if (nativeEvent.event === "use") {
+                    if (nativeEvent.event === "signin") {
+                      void run(() =>
+                        signInAgain({ environmentId, input: { instanceId: provider.instanceId } }),
+                      );
+                    } else if (nativeEvent.event === "use") {
                       confirm(
                         row,
                         select,

@@ -71,6 +71,7 @@ export function AntigravityAccounts({
   const commands = { reportFailure: false, reportDefect: false };
   const select = useAtomCommand(serverEnvironment.selectProviderAuthMethod, commands);
   const remove = useAtomCommand(serverEnvironment.removeProviderAuthMethod, commands);
+  const signInAgain = useAtomCommand(serverEnvironment.startProviderAuth, commands);
   const reorder = useAtomCommand(serverEnvironment.reorderProviderAuthMethods, commands);
   const canManage = useAtomValue(
     serverEnvironment.selectProviderAuthMethod.permissionAtom(environmentId),
@@ -84,6 +85,7 @@ export function AntigravityAccounts({
     row.email === null ? t("Account {number}", { number: row.position }) : row.email;
   // The badge already says which account is in use, so its line carries only quota.
   const state = (row: AntigravityAccountRow) => {
+    if (row.signInRequired) return t("Sign-in needed");
     if (row.exhausted.length === 0) return row.current ? null : t("Saved");
     return row.exhausted
       .map(({ group, until }) => {
@@ -216,6 +218,23 @@ export function AntigravityAccounts({
                   onMove={(steps) => move(row.id, steps)}
                   actions={
                     <>
+                      {row.signInRequired ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={disabled}
+                          onClick={() =>
+                            void run(() =>
+                              signInAgain({
+                                environmentId,
+                                input: { instanceId: provider.instanceId },
+                              }),
+                            )
+                          }
+                        >
+                          {t("Sign in again")}
+                        </Button>
+                      ) : null}
                       {row.current ? null : (
                         <Button
                           size="sm"
