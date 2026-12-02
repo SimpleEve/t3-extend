@@ -42,7 +42,7 @@ import {
 
 /** Older agy builds take `/usage` for a prompt and bill it. */
 export const ANTIGRAVITY_USAGE_MIN_VERSION = "1.1.11";
-const READ_TIMEOUT = Duration.seconds(30);
+const READ_TIMEOUT = Duration.seconds(45);
 /**
  * One account is not read twice inside this, whether the read worked or not; only a refresh the user
  * asked for reads the account in use again sooner.
