@@ -1950,6 +1950,138 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
   ),
 );
 
+// fork: the Usage page's on-demand limits read (see readOnDemandUsageLimits).
+it.effect(
+  "a limits read starts only when asked, is forced only for a provider manager, and its result is in the reply",
+  () =>
+    Effect.gen(function* () {
+      const instanceId = ProviderInstanceId.make("antigravity");
+      const requested = Effect.fnUntraced(function* (
+        scopes: ReadonlyArray<AuthEnvironmentScope>,
+        limitsRead: "view" | "refresh" | undefined,
+      ) {
+        const reads: Array<string> = [];
+        let checkedAt = "2026-12-02T00:00:00.000Z";
+        const providerAt = (): ServerProvider => ({
+          instanceId,
+          driver: ProviderDriverKind.make("antigravity"),
+          enabled: true,
+          installed: true,
+          version: "1.0.0",
+          status: "ready",
+          auth: { status: "authenticated" },
+          checkedAt,
+          models: [],
+          slashCommands: [],
+          skills: [],
+        });
+        const responses = yield* Queue.unbounded<unknown>();
+        const services = Layer.mergeAll(
+          layerUnusedConfigRpcServices,
+          Layer.mock(ProviderRegistry.ProviderRegistry)({
+            getProviders: Effect.sync(() => [providerAt()]),
+            refresh: () => Effect.sync(() => [providerAt()]),
+          }),
+          Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+            listInstances: Effect.succeed([
+              {
+                instanceId,
+                enabled: true,
+                // Publishes after a yield: a reply that does not wait for it carries the old time.
+                readUsageLimitsOnDemand: (request: "view" | "refresh") =>
+                  Effect.yieldNow.pipe(
+                    Effect.andThen(
+                      Effect.sync(() => {
+                        reads.push(request);
+                        checkedAt = "2026-12-02T00:05:00.000Z";
+                      }),
+                    ),
+                  ),
+              } as never,
+            ]),
+          }),
+          Layer.mock(UsageLimitSources.UsageLimitSources)({ refresh: Effect.void }),
+          Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+          Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
+          Layer.mock(DirectEndpoints.DirectEndpoints)({}),
+          Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+            scratchRoot: Effect.succeedNone,
+            namedProjectsRoot: process.cwd(),
+          }),
+          Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
+          Layer.mock(ServerEnvironment.ServerEnvironment)({}),
+          Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
+        );
+        const server = yield* RpcServer.makeNoSerialization(
+          RpcGroup.make(WsServerRefreshProvidersRpc),
+          {
+            ...WS_RPC_SERVER_OPTIONS,
+            onFromServer: (response) =>
+              response._tag === "Exit" && response.exit._tag === "Success"
+                ? Queue.offer(responses, response.exit.value)
+                : Effect.void,
+          },
+        ).pipe(
+          Effect.provide(
+            layerWsRpc(
+              {
+                sessionId: AuthSessionId.make("limits-read-test"),
+                subject: "limits-read-test",
+                method: "browser-session-cookie",
+                scopes: [...scopes],
+              },
+              {},
+              yield* ServerBrowser.ServerBrowser,
+              () => Effect.void,
+              { secretReferences: true },
+            ).pipe(Layer.provide(services), Layer.merge(RpcAuthorization.layer(scopes))),
+          ),
+        );
+        yield* server.write(0, {
+          _tag: "Request",
+          id: RpcMessage.RequestId("limits"),
+          tag: WS_METHODS.serverRefreshProviders,
+          payload: limitsRead === undefined ? {} : { limitsRead },
+          headers: Headers.empty,
+        });
+        const reply = (yield* Queue.take(responses)) as {
+          readonly providers: ReadonlyArray<ServerProvider>;
+        };
+        return { reads, checkedAt: reply.providers[0]?.checkedAt };
+      });
+
+      const readOnly = [AuthOrchestrationReadScope];
+      const manager = [AuthOrchestrationReadScope, AuthProvidersManageScope];
+      const published = "2026-12-02T00:05:00.000Z";
+
+      assert.deepEqual(yield* requested(readOnly, undefined), {
+        reads: [],
+        checkedAt: "2026-12-02T00:00:00.000Z",
+      });
+      assert.deepEqual(yield* requested(readOnly, "view"), {
+        reads: ["view"],
+        checkedAt: published,
+      });
+      // A client that cannot manage providers may look; it cannot force a new read.
+      assert.deepEqual(yield* requested(readOnly, "refresh"), {
+        reads: ["view"],
+        checkedAt: published,
+      });
+      assert.deepEqual(yield* requested(manager, "refresh"), {
+        reads: ["refresh"],
+        checkedAt: published,
+      });
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.fresh(layerConfigSources),
+          Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
+          Layer.mock(ServerBrowser.ServerBrowser)({}),
+        ),
+      ),
+    ),
+);
+
 it.effect(
   "worktree requests run a project's layout commands only for a session that may run commands",
   () =>

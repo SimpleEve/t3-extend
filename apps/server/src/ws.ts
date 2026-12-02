@@ -2643,12 +2643,19 @@ export const layerWsRpc = (
             }
             // fork: limits read only on demand start here, beside the other refreshes, so a read
             // that takes seconds does not hold up the rest.
+            // A client that cannot manage providers may look, not force: a forced read skips the
+            // ten-minute cache and starts the provider's CLI.
+            const limitsRead =
+              input.limitsRead === "refresh" &&
+              !currentSession.scopes.includes(AuthProvidersManageScope)
+                ? "view"
+                : input.limitsRead;
             const onDemandLimits =
-              input.limitsRead === undefined
+              limitsRead === undefined
                 ? undefined
                 : yield* readOnDemandUsageLimits(
                     yield* providerInstances.listInstances,
-                    input.limitsRead,
+                    limitsRead,
                     input.instanceId,
                   ).pipe(Effect.forkChild({ startImmediately: true }));
             // Await refresh; RPC scope closure would interrupt a fork before the hub answered.
