@@ -290,10 +290,10 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const usesCredentials =
     options.auth?.type === "gemini-api-key" || options.auth?.type === "agent-platform";
   const signInMessage = usesCredentials
-    ? `Connect with ${options.auth.label} to use Antigravity and load models.`
+    ? antigravityNotice("providerConnectWith", { label: options.auth.label }).message
     : SIGN_IN_MESSAGE;
   const authUncheckedMessage = usesCredentials
-    ? `Antigravity is installed. Connect with ${options.auth.label} to load models.`
+    ? antigravityNotice("providerAuthUncheckedConnectWith", { label: options.auth.label }).message
     : AUTH_UNCHECKED_MESSAGE;
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   const signedInAuth = {
@@ -602,7 +602,9 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
             ? antigravityNotice("providerNotInstalled").message
             : failure
               ? HEALTH_CHECK_FAILED_MESSAGE
-              : `Antigravity did not respond to its local health check within ${timeoutMs / 1_000} seconds.`;
+              : antigravityNotice("providerHealthCheckTimeout", {
+                  seconds: String(timeoutMs / 1_000),
+                }).message;
     const supportsTextGeneration =
       initialized !== undefined ? yield* options.supportsTextGeneration : false;
     // fork: reading the token file spawns nothing, so the check can tell "signed out" from "unchecked".

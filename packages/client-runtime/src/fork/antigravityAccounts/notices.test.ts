@@ -30,6 +30,8 @@ const params = {
   resetAt: "2026-12-03T05:30:00.000Z",
   signal: "SIGILL",
   code: "3",
+  seconds: "90",
+  label: "Gemini API key",
 };
 const codes = [
   ...ANTIGRAVITY_TURN_NOTICE_CODES,
@@ -90,6 +92,9 @@ describe("a server sentence with a code", () => {
       { code: "allAccountsExhausted", params: { group: "gemini" } },
       { code: "authExitedSignal" },
       { code: "authExitedCode", params: {} },
+      { code: "providerHealthCheckTimeout" },
+      { code: "providerConnectWith", params: {} },
+      { code: "providerAuthUncheckedConnectWith" },
     ] satisfies LocalizedNotice[]) {
       expect(antigravityNoticeText(notice, english, { resolve: zh })).toBe(english);
     }

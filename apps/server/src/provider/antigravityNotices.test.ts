@@ -43,10 +43,22 @@ describe("Antigravity notices", () => {
       code: "authStartFailed",
     });
     expect(antigravityNoticeForEnglish("Something a runtime said.")).toBeUndefined();
-    // A sentence with a param in it is not matched by its template.
+    // A sentence with a param in it is not matched by its template without one.
     expect(antigravityNoticeForEnglish("Antigravity exited unexpectedly after signal .")).toBe(
       undefined,
     );
+  });
+
+  it("reads the params back out of a sentence that carries them", () => {
+    for (const [code, given] of [
+      ["providerHealthCheckTimeout", { seconds: "30" }],
+      ["providerConnectWith", { label: "Gemini API key" }],
+      ["providerAuthUncheckedConnectWith", { label: "Agent Platform" }],
+      ["authExitedSignal", { signal: "SIGKILL" }],
+    ] as const) {
+      const sent = antigravityNotice(code, given);
+      expect(antigravityNoticeForEnglish(sent.message)).toEqual(sent.i18n);
+    }
   });
 
   // The clients' wording and the server's English are two copies of one sentence.
@@ -56,6 +68,8 @@ describe("Antigravity notices", () => {
     resetAt: "2026-12-03T05:30:00.000Z",
     signal: "SIGILL",
     code: "3",
+    seconds: "30",
+    label: "Gemini API key",
   };
   const codes = [
     ...ANTIGRAVITY_TURN_NOTICE_CODES,

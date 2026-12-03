@@ -69,6 +69,9 @@ export const ANTIGRAVITY_PROVIDER_NOTICE_CODES = [
   "providerAuthUnchecked",
   "providerNotInstalled",
   "providerHealthCheckFailed",
+  "providerHealthCheckTimeout",
+  "providerConnectWith",
+  "providerAuthUncheckedConnectWith",
 ] as const;
 
 export type AntigravityTurnNoticeCode = (typeof ANTIGRAVITY_TURN_NOTICE_CODES)[number];

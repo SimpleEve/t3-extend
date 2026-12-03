@@ -146,6 +146,22 @@ const COPY: Readonly<Record<string, Copy>> = {
   providerNotInstalled: () =>
     msg("Antigravity ACP runtime is not installed or its executable could not be found."),
   providerHealthCheckFailed: () => msg("Antigravity could not complete its local health check."),
+  providerHealthCheckTimeout: ({ params }) =>
+    params.seconds === undefined
+      ? undefined
+      : msg("Antigravity did not respond to its local health check within {seconds} seconds.", {
+          seconds: params.seconds,
+        }),
+  providerConnectWith: ({ params }) =>
+    params.label === undefined
+      ? undefined
+      : msg("Connect with {label} to use Antigravity and load models.", { label: params.label }),
+  providerAuthUncheckedConnectWith: ({ params }) =>
+    params.label === undefined
+      ? undefined
+      : msg("Antigravity is installed. Connect with {label} to load models.", {
+          label: params.label,
+        }),
   authSignedOut: () => msg("Signed out of Google."),
   authSignOutFailed: () => msg("Antigravity sign-out failed. Try again."),
 };
