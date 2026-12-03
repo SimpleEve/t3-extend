@@ -131,7 +131,7 @@ const NO_PARAM_ENGLISH: ReadonlyArray<readonly [string, string]> = [
     .filter((code) => !code.startsWith("authExited") || code === "authExited")
     .map((code) => [AUTH_ENGLISH[code]({}), code] as const),
   ...(Object.keys(PROVIDER_ENGLISH) as AntigravityProviderNoticeCode[]).map(
-    (code) => [PROVIDER_ENGLISH[code]({}), code] as const,
+    (code) => [PROVIDER_ENGLISH[code](), code] as const,
   ),
 ];
 const CODE_BY_ENGLISH = new Map(NO_PARAM_ENGLISH);
