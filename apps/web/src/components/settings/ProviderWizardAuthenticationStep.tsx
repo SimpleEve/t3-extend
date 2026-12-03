@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
+import { serverNoticeText } from "@t3tools/client-runtime/fork/antigravityAccounts/notices"; // fork:
 import { T, useGT, useMessages } from "gt-react";
 
 import { useEnvironmentQuery } from "../../state/query";
@@ -25,11 +26,15 @@ export function ProviderWizardAuthenticationStep({
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
   const provider = providers.find((candidate) => candidate.instanceId === instanceId);
+  const resolveMessage = useMessages();
   const query = useEnvironmentQuery(
     serverEnvironment.providerAuthState({ environmentId, input: { instanceId } }),
-    useMessages(),
+    resolveMessage,
   );
   const auth = query.data;
+  // fork: the sign-in sentence the server coded, in the UI language.
+  const authMessage =
+    auth?.message == null ? null : serverNoticeText(auth.i18n, auth.message, resolveMessage);
   const active =
     auth?.phase === "starting" || auth?.phase === "waiting" || auth?.phase === "verifying";
   const signedIn =
@@ -64,7 +69,7 @@ export function ProviderWizardAuthenticationStep({
                 isDiscovering
                   ? gt("Discovering sign-in methods…")
                   : (query.error ??
-                    auth?.message ??
+                    authMessage ??
                     gt("No in-app sign-in advertised. Follow the provider's docs to finish setup."))
               }
               control={

@@ -1,4 +1,5 @@
 import { ANTIGRAVITY_AUTH_NOTICE_CODES, ANTIGRAVITY_TURN_NOTICE_CODES } from "@t3tools/contracts";
+import { antigravityNoticeText } from "@t3tools/shared/fork/antigravityNoticeCopy";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -38,5 +39,31 @@ describe("Antigravity notices", () => {
     expect(antigravityNoticeForEnglish("Antigravity exited unexpectedly after signal .")).toBe(
       undefined,
     );
+  });
+
+  // The clients' wording and the server's English are two copies of one sentence.
+  const params = {
+    from: "a•••@example.com",
+    to: "b•••@example.com",
+    resetAt: "2026-12-03T05:30:00.000Z",
+    signal: "SIGILL",
+    code: "3",
+  };
+  const codes = [...ANTIGRAVITY_TURN_NOTICE_CODES, ...ANTIGRAVITY_AUTH_NOTICE_CODES];
+
+  it.each(codes)("reads %s the same in English from the client copy and the server", (code) => {
+    for (const group of [undefined, "gemini", "3p"]) {
+      const sent = antigravityNotice(code, {
+        ...params,
+        ...(group === undefined ? {} : { group }),
+      });
+      expect(antigravityNoticeText(sent.i18n, "FALLBACK", { locale: "en" })).toBe(sent.message);
+    }
+  });
+
+  it("says another account when the server had no email to show", () => {
+    const sent = antigravityNotice("accountSwitched", { resetAt: params.resetAt });
+    expect(sent.message).toContain("another account used its Antigravity quota");
+    expect(antigravityNoticeText(sent.i18n, "FALLBACK", { locale: "en" })).toBe(sent.message);
   });
 });

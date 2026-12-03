@@ -1,5 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { antigravityAccountRows } from "@t3tools/client-runtime/fork/antigravityAccounts/accounts"; // fork:
+import { serverNoticeText } from "@t3tools/client-runtime/fork/antigravityAccounts/notices"; // fork:
 import { m } from "~/i18n/messages";
 import {
   isAtomCommandInterrupted,
@@ -46,6 +47,7 @@ export function ProviderAuthenticationSection({
   readonly readOnly: boolean;
 }) {
   const gt = useGT();
+  const resolveMessage = useMessages(); // fork:
   const target = { environmentId, input: { instanceId } };
   const query = useEnvironmentQuery(serverEnvironment.providerAuthState(target), useMessages());
   const commands = { reportFailure: false, reportDefect: false };
@@ -62,6 +64,9 @@ export function ProviderAuthenticationSection({
   const terminalQueue = useRef<ProviderAuthRespondInput[]>([]);
   const terminalSending = useRef(false);
   const auth = query.data;
+  // fork: the sign-in sentence the server coded, in the UI language.
+  const authMessage =
+    auth?.message == null ? null : serverNoticeText(auth.i18n, auth.message, resolveMessage);
   const interaction = auth?.interaction;
   const active =
     auth?.phase === "starting" || auth?.phase === "waiting" || auth?.phase === "verifying";
@@ -84,7 +89,7 @@ export function ProviderAuthenticationSection({
     (provider.auth.type === "gemini-api-key" || provider.auth.type === "agent-platform");
   const accountDescription = active
     ? auth?.phase === "starting"
-      ? (auth.message ?? (usesCredentials ? gt("Connecting…") : gt("Starting sign-in…")))
+      ? (authMessage ?? (usesCredentials ? gt("Connecting…") : gt("Starting sign-in…")))
       : auth?.phase === "verifying"
         ? usesCredentials
           ? gt("Checking credentials and loading models…")
@@ -103,7 +108,7 @@ export function ProviderAuthenticationSection({
           : usesCredentials
             ? gt("Connect on {environment} to load models.", { environment: environmentLabel })
             : gt("Sign in on {environment}.", { environment: environmentLabel });
-  const statusMessage = auth?.phase === "failed" ? auth.message : null;
+  const statusMessage = auth?.phase === "failed" ? authMessage : null;
   const disabled = readOnly || pending || query.error !== null || isDiscovering;
   const draftId = `${auth?.flowId ?? ""}:${interaction?.id ?? ""}`;
   const values = draft.id === draftId ? draft.values : {};

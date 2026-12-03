@@ -206,6 +206,48 @@ describe("V2 session presentation", () => {
     ).toMatchObject({ label: "Provider error after 10/10 retries" });
   });
 
+  // fork: an Antigravity account switch rides as a retry item whose failure carries a notice code.
+  it("shows a provider notice from its code in the UI language, and the server's English without one", () => {
+    const now = DateTime.makeUnsafe("2026-04-01T00:00:00.000Z");
+    const notice = {
+      id: TurnItemId.make("item-switch"),
+      threadId: ThreadId.make("thread-switch"),
+      runId: RunId.make("run-switch"),
+      nodeId: null,
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: 1,
+      status: "completed" as const,
+      title: "Provider retry",
+      startedAt: now,
+      completedAt: now,
+      updatedAt: now,
+      type: "error" as const,
+      failure: {
+        class: "usage_limit" as const,
+        message: "a•••@example.com used its Antigravity quota. Switched to b•••@example.com.",
+        code: null,
+        retryable: true,
+        i18n: { code: "authCancelled" },
+      },
+      retry: { attempt: 1, maxAttempts: null, retryDelayMs: null },
+    } satisfies Extract<OrchestrationV2TurnItem, { readonly type: "error" }>;
+    // English, as the unit tests resolve it, reads the code's own English.
+    expect(providerErrorPresentation(notice).detail).toBe("Google sign-in was cancelled.");
+    const { i18n: _code, ...plain } = notice.failure;
+    expect(providerErrorPresentation({ ...notice, failure: plain }).detail).toBe(
+      notice.failure.message,
+    );
+    expect(
+      providerErrorPresentation({
+        ...notice,
+        failure: { ...notice.failure, i18n: { code: "aCodeFromANewerServer" } },
+      }).detail,
+    ).toBe(notice.failure.message);
+  });
+
   it("assigns run rollback to the turn-start message instead of a later steer", () => {
     const runId = RunId.make("run-steered");
     const turnStartMessageId = MessageId.make("message-turn-start");

@@ -1,5 +1,6 @@
 import type { ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
 import { msg } from "gt-react";
+import { serverNoticeText } from "@t3tools/client-runtime/fork/antigravityAccounts/notices"; // fork:
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import {
   type AssetResource,
@@ -348,7 +349,7 @@ export function providerErrorPresentation(
         item.failure.class === "usage_limit"
           ? resolve(msg("Usage limit reached"))
           : item.title?.trim() || resolve(msg("Provider error")),
-      detail: item.failure.message,
+      detail: serverNoticeText(item.failure.i18n, item.failure.message, resolve), // fork:
     };
   }
   const progress =
@@ -393,7 +394,7 @@ export function providerErrorPresentation(
       : "";
   return {
     label,
-    detail: `${item.failure.message}${retryDelay}`,
+    detail: `${serverNoticeText(item.failure.i18n, item.failure.message, resolve)}${retryDelay}`, // fork:
   };
 }
 

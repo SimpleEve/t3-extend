@@ -3,6 +3,7 @@ import type {
   ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import { translateForkNotice } from "@t3tools/client-runtime/work-log/phrase"; // fork
+import { serverNoticeText } from "@t3tools/client-runtime/fork/antigravityAccounts/notices"; // fork:
 import { linkRequestTargetName } from "@t3tools/client-runtime/link-request";
 import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
@@ -769,7 +770,7 @@ function itemPreview(item: OrchestrationV2TurnItem, resolve: MessageResolver): s
     case "system_notice":
       return item.message || null;
     case "error":
-      return item.failure.message;
+      return serverNoticeText(item.failure.i18n, item.failure.message, resolve); // fork:
     case "compaction":
     case "handoff":
       return item.summary ?? null;

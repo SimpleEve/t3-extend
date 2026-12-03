@@ -56,6 +56,8 @@ export function threadErrorSummary(
     lastError: sessionError ?? failure?.message ?? null,
     lastErrorClass: currentFailure?.class ?? null,
     lastErrorCode: currentFailure?.code ?? null,
+    // fork: the code a client translates `lastError` by; absent when the failure sent none.
+    ...(currentFailure?.i18n === undefined ? {} : { lastErrorI18n: currentFailure.i18n }),
   };
 }
 
