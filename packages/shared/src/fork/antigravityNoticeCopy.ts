@@ -138,6 +138,14 @@ const COPY: Readonly<Record<string, Copy>> = {
   authSignInFailed: () => msg("Google sign-in failed. Start sign-in again."),
   authCouldNotAuthenticate: () =>
     msg("Antigravity could not authenticate with the configured credentials."),
+  providerChecking: () => msg("Checking Antigravity availability."),
+  providerDisabled: () => msg("Antigravity is disabled in T3 Extend settings."),
+  providerSignIn: () => msg("Sign in with Google to use Antigravity."),
+  providerAuthUnchecked: () =>
+    msg("Antigravity is installed. Google account access is not checked yet."),
+  providerNotInstalled: () =>
+    msg("Antigravity ACP runtime is not installed or its executable could not be found."),
+  providerHealthCheckFailed: () => msg("Antigravity could not complete its local health check."),
   authSignedOut: () => msg("Signed out of Google."),
   authSignOutFailed: () => msg("Antigravity sign-out failed. Try again."),
 };

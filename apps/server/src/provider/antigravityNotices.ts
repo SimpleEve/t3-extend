@@ -1,8 +1,10 @@
 import type {
   AntigravityAuthNoticeCode,
+  AntigravityProviderNoticeCode,
   AntigravityTurnNoticeCode,
   LocalizedNotice,
 } from "@t3tools/contracts";
+import { FORK } from "@t3tools/shared/forkIdentity";
 import { antigravityQuotaGroupName } from "@t3tools/shared/fork/antigravityQuotaGroups";
 
 // fork: the English of every Antigravity sentence a client can show in its own language. The server
@@ -93,14 +95,26 @@ const AUTH_ENGLISH = {
   authSignOutFailed: () => "Antigravity sign-out failed. Try again.",
 } as const satisfies Record<AntigravityAuthNoticeCode, (params: NoticeParams) => string>;
 
+const PROVIDER_ENGLISH = {
+  providerChecking: () => "Checking Antigravity availability.",
+  providerDisabled: () => `Antigravity is disabled in ${FORK.appBaseName} settings.`,
+  providerSignIn: () => "Sign in with Google to use Antigravity.",
+  providerAuthUnchecked: () =>
+    "Antigravity is installed. Google account access is not checked yet.",
+  providerNotInstalled: () =>
+    "Antigravity ACP runtime is not installed or its executable could not be found.",
+  providerHealthCheckFailed: () => "Antigravity could not complete its local health check.",
+} as const satisfies Record<AntigravityProviderNoticeCode, (params: NoticeParams) => string>;
+
 const ENGLISH: Readonly<Record<string, (params: NoticeParams) => string>> = {
   ...TURN_ENGLISH,
   ...AUTH_ENGLISH,
+  ...PROVIDER_ENGLISH,
 };
 
 /** The English `message` and the notice a client translates, for one code. */
 export function antigravityNotice(
-  code: AntigravityTurnNoticeCode | AntigravityAuthNoticeCode,
+  code: AntigravityTurnNoticeCode | AntigravityAuthNoticeCode | AntigravityProviderNoticeCode,
   params?: NoticeParams,
 ): { readonly message: string; readonly i18n: LocalizedNotice } {
   const present = Object.fromEntries(
@@ -112,12 +126,15 @@ export function antigravityNotice(
   };
 }
 
-const NO_PARAM_CODES = (Object.keys(AUTH_ENGLISH) as AntigravityAuthNoticeCode[]).filter(
-  (code) => !code.startsWith("authExited") || code === "authExited",
-);
-const CODE_BY_ENGLISH = new Map(
-  NO_PARAM_CODES.map((code) => [AUTH_ENGLISH[code]({}), code] as const),
-);
+const NO_PARAM_ENGLISH: ReadonlyArray<readonly [string, string]> = [
+  ...(Object.keys(AUTH_ENGLISH) as AntigravityAuthNoticeCode[])
+    .filter((code) => !code.startsWith("authExited") || code === "authExited")
+    .map((code) => [AUTH_ENGLISH[code]({}), code] as const),
+  ...(Object.keys(PROVIDER_ENGLISH) as AntigravityProviderNoticeCode[]).map(
+    (code) => [PROVIDER_ENGLISH[code]({}), code] as const,
+  ),
+];
+const CODE_BY_ENGLISH = new Map(NO_PARAM_ENGLISH);
 
 /** The notice for a sentence this file wrote earlier, such as a setup error's detail. */
 export function antigravityNoticeForEnglish(text: string): LocalizedNotice | undefined {

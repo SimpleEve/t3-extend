@@ -1,3 +1,4 @@
+import { serverNoticeText } from "@t3tools/client-runtime/fork/antigravityAccounts/notices"; // fork:
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { serverUpdateFailureText } from "@t3tools/client-runtime/state/server";
 import { T, useGT, useMessages, Var } from "gt-react-native";
@@ -415,7 +416,10 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                           ) : null}
                           {provider.unavailableReason || provider.message ? (
                             <Text selectable className="text-sm text-foreground-muted">
-                              {provider.unavailableReason ?? provider.message}
+                              {provider.unavailableReason ??
+                                (provider.message === undefined
+                                  ? undefined
+                                  : serverNoticeText(provider.i18n, provider.message, messages))}
                             </Text>
                           ) : null}
                           {provider.versionAdvisory?.status === "behind_latest" &&

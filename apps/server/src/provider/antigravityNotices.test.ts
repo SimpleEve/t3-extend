@@ -1,4 +1,8 @@
-import { ANTIGRAVITY_AUTH_NOTICE_CODES, ANTIGRAVITY_TURN_NOTICE_CODES } from "@t3tools/contracts";
+import {
+  ANTIGRAVITY_AUTH_NOTICE_CODES,
+  ANTIGRAVITY_PROVIDER_NOTICE_CODES,
+  ANTIGRAVITY_TURN_NOTICE_CODES,
+} from "@t3tools/contracts";
 import { antigravityNoticeText } from "@t3tools/shared/fork/antigravityNoticeCopy";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -10,7 +14,11 @@ import {
 
 describe("Antigravity notices", () => {
   it("has English for every code the contract lists", () => {
-    for (const code of [...ANTIGRAVITY_TURN_NOTICE_CODES, ...ANTIGRAVITY_AUTH_NOTICE_CODES]) {
+    for (const code of [
+      ...ANTIGRAVITY_TURN_NOTICE_CODES,
+      ...ANTIGRAVITY_AUTH_NOTICE_CODES,
+      ...ANTIGRAVITY_PROVIDER_NOTICE_CODES,
+    ]) {
       expect(ANTIGRAVITY_NOTICE_ENGLISH[code], code).toBeTypeOf("function");
     }
   });
@@ -49,7 +57,11 @@ describe("Antigravity notices", () => {
     signal: "SIGILL",
     code: "3",
   };
-  const codes = [...ANTIGRAVITY_TURN_NOTICE_CODES, ...ANTIGRAVITY_AUTH_NOTICE_CODES];
+  const codes = [
+    ...ANTIGRAVITY_TURN_NOTICE_CODES,
+    ...ANTIGRAVITY_AUTH_NOTICE_CODES,
+    ...ANTIGRAVITY_PROVIDER_NOTICE_CODES,
+  ];
 
   it.each(codes)("reads %s the same in English from the client copy and the server", (code) => {
     for (const group of [undefined, "gemini", "3p"]) {

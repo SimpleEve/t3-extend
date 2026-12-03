@@ -61,5 +61,16 @@ export const ANTIGRAVITY_AUTH_NOTICE_CODES = [
   "authSignOutFailed",
 ] as const;
 
+/** What the provider status line says about Antigravity itself, by the English the server sends. */
+export const ANTIGRAVITY_PROVIDER_NOTICE_CODES = [
+  "providerChecking",
+  "providerDisabled",
+  "providerSignIn",
+  "providerAuthUnchecked",
+  "providerNotInstalled",
+  "providerHealthCheckFailed",
+] as const;
+
 export type AntigravityTurnNoticeCode = (typeof ANTIGRAVITY_TURN_NOTICE_CODES)[number];
 export type AntigravityAuthNoticeCode = (typeof ANTIGRAVITY_AUTH_NOTICE_CODES)[number];
+export type AntigravityProviderNoticeCode = (typeof ANTIGRAVITY_PROVIDER_NOTICE_CODES)[number];

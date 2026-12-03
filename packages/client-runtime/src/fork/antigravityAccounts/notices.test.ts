@@ -1,5 +1,6 @@
 import {
   ANTIGRAVITY_AUTH_NOTICE_CODES,
+  ANTIGRAVITY_PROVIDER_NOTICE_CODES,
   ANTIGRAVITY_TURN_NOTICE_CODES,
   type LocalizedNotice,
 } from "@t3tools/contracts";
@@ -30,7 +31,11 @@ const params = {
   signal: "SIGILL",
   code: "3",
 };
-const codes = [...ANTIGRAVITY_TURN_NOTICE_CODES, ...ANTIGRAVITY_AUTH_NOTICE_CODES];
+const codes = [
+  ...ANTIGRAVITY_TURN_NOTICE_CODES,
+  ...ANTIGRAVITY_AUTH_NOTICE_CODES,
+  ...ANTIGRAVITY_PROVIDER_NOTICE_CODES,
+];
 
 afterEach(async () => {
   await setUiLocale("en");

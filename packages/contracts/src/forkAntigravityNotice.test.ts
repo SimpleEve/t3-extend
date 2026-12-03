@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 
 import {
   ANTIGRAVITY_AUTH_NOTICE_CODES,
+  ANTIGRAVITY_PROVIDER_NOTICE_CODES,
   ANTIGRAVITY_TURN_NOTICE_CODES,
   LocalizedNotice,
 } from "./forkAntigravityNotice.ts";
@@ -62,7 +63,11 @@ describe("localized notices on the wire", () => {
   });
 
   it("keeps every code unique and short enough to decode", () => {
-    const codes = [...ANTIGRAVITY_TURN_NOTICE_CODES, ...ANTIGRAVITY_AUTH_NOTICE_CODES];
+    const codes = [
+      ...ANTIGRAVITY_TURN_NOTICE_CODES,
+      ...ANTIGRAVITY_AUTH_NOTICE_CODES,
+      ...ANTIGRAVITY_PROVIDER_NOTICE_CODES,
+    ];
     expect(new Set(codes).size).toBe(codes.length);
     for (const code of codes) expect(decodeNotice({ code }).code).toBe(code);
   });

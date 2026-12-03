@@ -492,6 +492,27 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
     }),
   );
 
+  // fork: the status sentence travels with a code, so a client can say it in its own language.
+  it.effect("sends a code with the status sentences it wrote, and none with other text", () =>
+    Effect.gen(function* () {
+      const disabled = yield* makeHarness({ enabled: false });
+      expect(yield* disabled.provider.snapshot.refresh).toMatchObject({
+        message: "Antigravity is disabled in T3 Extend settings.",
+        i18n: { code: "providerDisabled" },
+      });
+      const harness = yield* makeHarness();
+      expect(yield* harness.provider.snapshot.getSnapshot).toMatchObject({
+        message: "Checking Antigravity availability.",
+        i18n: { code: "providerChecking" },
+      });
+      yield* harness.initialize;
+      expect(yield* harness.provider.snapshot.getSnapshot).toMatchObject({
+        message: "Antigravity is installed. Google account access is not checked yet.",
+        i18n: { code: "providerAuthUnchecked" },
+      });
+    }),
+  );
+
   // fork: an agy the user installed is never updated by T3, so a newer release is only announced.
   it.effect.each([
     {
