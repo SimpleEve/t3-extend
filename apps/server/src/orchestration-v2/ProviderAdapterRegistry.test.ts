@@ -14,12 +14,17 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import * as Schema from "effect/Schema";
+
+import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import type { AnyProviderDriver } from "@t3tools/provider-core/server/driver";
 
 import * as ProviderAuthFlow from "@t3tools/provider-core/server/providerAuthFlow";
 import type { ProviderAuthController } from "../provider/ProviderAuthService.ts";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as ModelManifest from "../provider/ModelManifest.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import { makeProviderInstanceRegistry } from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
@@ -239,4 +244,60 @@ it.effect("interrupts admitted session startup when a shared peer signs out", ()
     yield* Deferred.await(stopped);
     assert.isTrue(Exit.isFailure(yield* Fiber.await(startup)));
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.effect("waits for an instance that is being rebuilt instead of reporting it unregistered", () =>
+  Effect.gen(function* () {
+    const creating = yield* Deferred.make<void>();
+    const finishCreate = yield* Deferred.make<void>();
+    let created = 0;
+    const fakeDriver: AnyProviderDriver = {
+      driverKind: driver,
+      metadata: { displayName: "Fake" },
+      configSchema: Schema.Unknown,
+      defaultConfig: () => ({}),
+      create: (input) =>
+        Effect.gen(function* () {
+          created += 1;
+          // Only the rebuild blocks, so the window between closing and creating is observable.
+          if (created > 1) {
+            yield* Deferred.succeed(creating, undefined);
+            yield* Deferred.await(finishCreate);
+          }
+          return makeInstance(input.instanceId, makeAdapter(input.instanceId));
+        }),
+    };
+    const resolver = Layer.succeed(SecretResolver.SecretResolver, {
+      label: (provider) => Effect.succeed(provider),
+      read: (references) => Effect.succeed(references.map(() => undefined)),
+      invalidate: () => Effect.void,
+    });
+    const { registry, mutator } = yield* makeProviderInstanceRegistry({
+      drivers: [fakeDriver],
+      configMap: { [personalId]: { driver, config: { flag: false } } },
+    }).pipe(Effect.provide(resolver));
+    const adapters = yield* Effect.service(ProviderAdapterRegistry.ProviderAdapterRegistryV2).pipe(
+      Effect.provide(
+        layerRegistry.pipe(
+          Layer.provide(Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, registry)),
+        ),
+      ),
+    );
+    const before = yield* adapters.generation!(personalId);
+
+    const reconcile = yield* mutator
+      .reconcile({ [personalId]: { driver, config: { flag: true } } })
+      .pipe(Effect.forkChild);
+    yield* Deferred.await(creating);
+    // The old instance is closed and the new one not yet built.
+    assert.isUndefined(yield* registry.getInstance(personalId));
+    const lookup = yield* adapters
+      .get(personalId)
+      .pipe(Effect.forkChild({ startImmediately: true }));
+    yield* Deferred.succeed(finishCreate, undefined);
+    yield* Fiber.join(reconcile);
+
+    assert.strictEqual((yield* Fiber.join(lookup)).instanceId, personalId);
+    assert.notStrictEqual(yield* adapters.generation!(personalId), before);
+  }),
 );
