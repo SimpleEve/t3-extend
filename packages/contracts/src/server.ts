@@ -347,7 +347,7 @@ export const ServerProvider = Schema.Struct({
   auth: ServerProviderAuth,
   checkedAt: IsoDateTime,
   message: Schema.optional(TrimmedNonEmptyString),
-  i18n: Schema.optional(LocalizedNotice), // fork: `message` for clients that translate it
+  i18n: Schema.optional(LocalizedNotice), // fork: `message` for clients that translate it; see `LocalizedNotice`
   availability: Schema.optional(ServerProviderAvailability),
   unavailableReason: Schema.optional(TrimmedNonEmptyString),
   models: Schema.Array(ServerProviderModel),

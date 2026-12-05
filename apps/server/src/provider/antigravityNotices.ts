@@ -333,11 +333,6 @@ export function antigravityNoticeForEnglish(text: string): LocalizedNotice | und
   return undefined;
 }
 
-/** The notice for a sentence this file wrote in an install state message, matched the same way as setup errors. */
-export function antigravityNoticeForInstall(message: string): LocalizedNotice | undefined {
-  return antigravityNoticeForEnglish(message);
-}
-
 export const ANTIGRAVITY_NOTICE_ENGLISH = ENGLISH;
 
 const isSetupError = Schema.is(ProviderSetupError);

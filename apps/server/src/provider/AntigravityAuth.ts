@@ -335,9 +335,10 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
             if (activeFlow !== flow || operation !== "auth") return;
             if (flow.pending) {
               if (flow.pending.authorizationUrl === authorization.authorizationUrl) return;
+              const detail = antigravityNotice("authMultipleRequests").message; // fork:
               return yield* new AcpErrors.AcpTransportError({
-                detail: "Antigravity started more than one Google sign-in request.",
-                cause: undefined,
+                detail,
+                cause: setupError("start", detail), // fork: so safeAuthFailure keeps the coded notice
               });
             }
             flow.pending = authorization;

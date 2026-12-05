@@ -417,6 +417,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
 
       const failed = yield* phase(harness.auth, "failed");
       assert.isNull(failed.authorizationUrl);
+      assert.equal(failed.message, "Antigravity started more than one Google sign-in request.");
+      assert.equal(failed.i18n?.code, "authMultipleRequests");
       assert.deepEqual(harness.catalog(), ["previous-account-model"]);
     }),
   );

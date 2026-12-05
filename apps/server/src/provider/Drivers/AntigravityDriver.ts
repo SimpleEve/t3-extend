@@ -623,7 +623,8 @@ export const AntigravityDriver: ProviderDriver<
                     new ProviderSetupError({
                       instanceId,
                       operation: "start",
-                      detail: "Could not prepare Antigravity sign-in.",
+                      detail: antigravityNotice("authPrepareFailed").message, // fork:
+                      i18n: antigravityNotice("authPrepareFailed").i18n, // fork:
                       cause,
                     }),
                 ),
@@ -646,7 +647,18 @@ export const AntigravityDriver: ProviderDriver<
             shell: false,
           }),
         )
-        .pipe(Effect.mapError((cause) => failed("Could not start Antigravity sign-in.", cause)));
+        .pipe(
+          Effect.mapError((cause) => {
+            const notice = antigravityNotice("authStartFailed"); // fork:
+            return new ProviderSetupError({
+              instanceId,
+              operation: "start",
+              detail: notice.message,
+              i18n: notice.i18n,
+              cause,
+            }); // fork:
+          }),
+        );
       const code = yield* Deferred.make<string>();
       yield* Stream.fromEffect(Deferred.await(code)).pipe(
         Stream.map((response) => `${response}\n`),

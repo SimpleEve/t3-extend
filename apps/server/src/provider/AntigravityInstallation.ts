@@ -1,5 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - Effect has no incremental digest or free-space query.
-import { antigravityNotice, antigravityNoticeForInstall } from "./antigravityNotices.ts"; // fork:
+import { antigravityNotice, antigravityNoticeForEnglish } from "./antigravityNotices.ts"; // fork:
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ModelManifest from "./ModelManifest.ts";
 import { cliArchiveTarCommand } from "@t3tools/shared/cliRelease";
@@ -840,13 +840,10 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       // fork: the message travels with its code, so a client shows it in its own language.
       const report = (phase: ProviderInstallState["phase"], message: string | null) =>
         SubscriptionRef.update(state, (current) => {
-          const i18n = message === null ? undefined : antigravityNoticeForInstall(message);
-          return {
-            ...current,
-            phase,
-            message,
-            ...(i18n === undefined ? {} : { i18n }),
-          };
+          const i18n = message === null ? undefined : antigravityNoticeForEnglish(message);
+          // An earlier step's code must not outlive its message.
+          const { i18n: _earlier, ...rest } = current;
+          return { ...rest, phase, message, ...(i18n === undefined ? {} : { i18n }) };
         });
       yield* ensureRealManagedRoot("install");
       yield* fs.makeDirectory(versionsDirectory, { recursive: true });
@@ -1340,7 +1337,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
                     : Option.isSome(error)
                       ? {
                           message: error.value.detail,
-                          i18n: antigravityNoticeForInstall(error.value.detail),
+                          i18n: antigravityNoticeForEnglish(error.value.detail),
                         }
                       : antigravityNotice("installFinishFailed");
                   return {
@@ -1503,7 +1500,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
                 // fork: only a coded sentence keeps an i18n, so the state never carries a stale code.
                 ...((cause) => {
                   const coded = isInstallationError(cause)
-                    ? antigravityNoticeForInstall(cause.detail)
+                    ? antigravityNoticeForEnglish(cause.detail)
                     : antigravityNotice("installIncomplete").i18n;
                   return coded === undefined ? {} : { i18n: coded };
                 })(cause),
