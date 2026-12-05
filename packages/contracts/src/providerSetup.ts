@@ -195,6 +195,8 @@ export const ProviderInstallState = Schema.Struct({
   source: Schema.optionalKey(Schema.NullOr(Schema.Literals(["managed", "local"]))),
   canRemove: Schema.Boolean,
   message: Schema.NullOr(Schema.String),
+  // fork: `message` for clients that translate it; see `LocalizedNotice`.
+  i18n: Schema.optionalKey(LocalizedNotice),
 });
 export type ProviderInstallState = typeof ProviderInstallState.Type;
 

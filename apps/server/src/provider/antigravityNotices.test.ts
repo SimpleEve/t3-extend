@@ -1,5 +1,6 @@
 import {
   ANTIGRAVITY_AUTH_NOTICE_CODES,
+  ANTIGRAVITY_INSTALL_NOTICE_CODES,
   ANTIGRAVITY_PROVIDER_NOTICE_CODES,
   ANTIGRAVITY_SETUP_NOTICE_CODES,
   ANTIGRAVITY_TURN_NOTICE_CODES,
@@ -28,6 +29,7 @@ describe("Antigravity notices", () => {
     for (const code of [
       ...ANTIGRAVITY_TURN_NOTICE_CODES,
       ...ANTIGRAVITY_AUTH_NOTICE_CODES,
+      ...ANTIGRAVITY_INSTALL_NOTICE_CODES,
       ...ANTIGRAVITY_PROVIDER_NOTICE_CODES,
       ...ANTIGRAVITY_SETUP_NOTICE_CODES,
     ]) {
@@ -85,10 +87,13 @@ describe("Antigravity notices", () => {
     version: "1.5.12",
     release: "1.5.16",
     path: "/opt/agy/agy",
+    MiB: "500",
+    platformArch: "linux-arm64",
   };
   const codes = [
     ...ANTIGRAVITY_TURN_NOTICE_CODES,
     ...ANTIGRAVITY_AUTH_NOTICE_CODES,
+    ...ANTIGRAVITY_INSTALL_NOTICE_CODES,
     ...ANTIGRAVITY_PROVIDER_NOTICE_CODES,
     ...ANTIGRAVITY_SETUP_NOTICE_CODES,
   ];

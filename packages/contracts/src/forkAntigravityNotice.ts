@@ -74,6 +74,49 @@ export const ANTIGRAVITY_PROVIDER_NOTICE_CODES = [
   "providerAuthUncheckedConnectWith",
 ] as const;
 
+/** What the server may say while installing, verifying or removing the Antigravity runtime. */
+export const ANTIGRAVITY_INSTALL_NOTICE_CODES = [
+  "installDownloading",
+  "installChecking",
+  "installExtracting",
+  "installVerifyingDownload",
+  "installCancelled",
+  "installFinishFailed",
+  "installStartFailed",
+  "installVerifyFailed",
+  "installIncompatible",
+  "installNeedsIpv6",
+  "installLargePageKernel",
+  "installCouldNotStart",
+  "installActivateFailed",
+  "installWrongVersion",
+  "installDiskSpaceCheckFailed",
+  "installNeedsSpace",
+  "installDownloadTooLarge",
+  "installDownloadFailed",
+  "installChecksumFailed",
+  "installArchiveNeedsExecutable",
+  "installExecutableTooLarge",
+  "installExtractFailed",
+  "installPublishFailed",
+  "installOtherRelease",
+  "installSessionsRunning",
+  "installDamagedBusy",
+  "installDamagedRestored",
+  "installDamagedUnrestorable",
+  "installRepairedActivateFailed",
+  "installRepairedUnrestorable",
+  "installAllFailed",
+  "installNoNativeRelease",
+  "installReleaseNotFound",
+  "installNoLongerCurrent",
+  "installRemoveSessionsRunning",
+  "installRemoveFailed",
+  "installIncomplete",
+  "installNodeRequired",
+] as const;
+export type AntigravityInstallNoticeCode = (typeof ANTIGRAVITY_INSTALL_NOTICE_CODES)[number];
+
 /** What the server may say when a sign-in, account or setup request fails. */
 export const ANTIGRAVITY_SETUP_NOTICE_CODES = [
   "setupNotActive",

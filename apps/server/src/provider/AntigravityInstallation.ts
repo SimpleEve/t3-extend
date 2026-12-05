@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - Effect has no incremental digest or free-space query.
+import { antigravityNotice, antigravityNoticeForInstall } from "./antigravityNotices.ts"; // fork:
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ModelManifest from "./ModelManifest.ts";
 import { cliArchiveTarCommand } from "@t3tools/shared/cliRelease";
@@ -61,8 +62,6 @@ const UPDATE_CHECK_INTERVAL = 60 * 60 * 1000;
 const FREE_SPACE_MARGIN = 256 * 1024 * 1024;
 const RECORD_MAX_BYTES = 8 * 1024;
 const RELEASE_RECORD = ".install-complete.json";
-const LARGE_PAGE_KERNEL_MESSAGE =
-  "Google's linux-arm64 Antigravity runtime needs a kernel with 4 KiB memory pages, and this kernel uses larger pages (as on Asahi Linux or Raspberry Pi 5). Use a remote environment or a custom Antigravity executable.";
 
 const ReleaseId = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u));
 const ActiveRelease = Schema.Struct({ releaseId: ReleaseId });
@@ -795,7 +794,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         ) {
           return yield* installationError(
             "verify",
-            "The downloaded runtime did not identify as the expected Google Antigravity release.",
+            antigravityNotice("installIncompatible").message,
           );
         }
       },
@@ -807,10 +806,10 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         if (isInstallationError(cause)) return cause;
         const stderr = isAcpProcessExitedError(cause) ? (cause.stderr ?? "") : "";
         const detail = /\b(?:AF_INET6|enforce_kernel_ipv6_support)\b/.test(stderr)
-          ? "Antigravity requires IPv6 socket support. Enable IPv6 in this environment. On WSL, remove ipv6.disable=1 from .wslconfig and run wsl --shutdown."
+          ? antigravityNotice("installNeedsIpv6").message
           : /page-size\.cc|Compile-time page size does not match/.test(stderr)
-            ? LARGE_PAGE_KERNEL_MESSAGE
-            : "The downloaded Antigravity runtime could not start in this environment.";
+            ? antigravityNotice("installLargePageKernel").message
+            : antigravityNotice("installCouldNotStart").message;
         return installationError("verify", detail, cause);
       }),
     );
@@ -850,8 +849,17 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
           installationError("verify", nodeRuntimeUnavailableMessage("Antigravity"), cause),
         ),
       );
+      // fork: the message travels with its code, so a client shows it in its own language.
       const report = (phase: ProviderInstallState["phase"], message: string | null) =>
-        SubscriptionRef.update(state, (current) => ({ ...current, phase, message }));
+        SubscriptionRef.update(state, (current) => {
+          const i18n = message === null ? undefined : antigravityNoticeForInstall(message);
+          return {
+            ...current,
+            phase,
+            message,
+            ...(i18n === undefined ? {} : { i18n }),
+          };
+        });
       yield* ensureRealManagedRoot("install");
       yield* fs.makeDirectory(versionsDirectory, { recursive: true });
       yield* ensureRealManagedRoot("install");
@@ -866,7 +874,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         if (inspected._tag !== "valid" || inspected.executable.version !== asset.version) {
           return yield* installationError(
             "activate",
-            "Could not activate Antigravity. The previous runtime is unchanged. Check for locked files and try again.",
+            antigravityNotice("installActivateFailed").message,
           );
         }
         yield* lockReleaseDirectory(destination, inspected.executable.executablePath, true);
@@ -903,10 +911,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         },
         Effect.scoped,
         Effect.mapError(
-          wrapFailure(
-            "activate",
-            "Could not activate Antigravity. The previous runtime is unchanged. Check for locked files and try again.",
-          ),
+          wrapFailure("activate", antigravityNotice("installActivateFailed").message),
         ),
       );
 
@@ -916,10 +921,10 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
           if (existing.executable.version !== asset.version) {
             return yield* installationError(
               "verify",
-              "The existing managed release has the wrong version. Remove it before reinstalling.",
+              antigravityNotice("installWrongVersion").message,
             );
           }
-          yield* report("verifying", "Checking the installed runtime.");
+          yield* report("verifying", antigravityNotice("installChecking").message);
           yield* validate(existing.executable, asset.version).pipe(
             Effect.scoped,
             withValidationTimeout,
@@ -931,7 +936,12 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
 
       const available = yield* Effect.tryPromise({
         try: () => NodeFSP.statfs(versionsDirectory, { bigint: true }),
-        catch: (cause) => installationError("download", "Could not check free disk space.", cause),
+        catch: (cause) =>
+          installationError(
+            "download",
+            antigravityNotice("installDiskSpaceCheckFailed").message,
+            cause,
+          ),
       }).pipe(Effect.option);
       const required = MAX_DOWNLOAD_BYTES + MAX_EXECUTABLE_BYTES + FREE_SPACE_MARGIN;
       if (
@@ -940,7 +950,8 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       ) {
         return yield* installationError(
           "download",
-          `Antigravity needs at least ${Math.ceil(required / 1024 / 1024)} MiB of free space to install.`,
+          antigravityNotice("installNeedsSpace", { MiB: String(Math.ceil(required / 1024 / 1024)) })
+            .message,
         );
       }
       const staging = yield* fs.makeTempDirectoryScoped({
@@ -965,7 +976,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
               if (downloadedBytes > MAX_DOWNLOAD_BYTES) {
                 return yield* installationError(
                   "download",
-                  "The Antigravity download exceeded its allowed size.",
+                  antigravityNotice("installDownloadTooLarge").message,
                 );
               }
               hash.update(chunk);
@@ -987,7 +998,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
           HttpClientError.isHttpClientError(cause) || Cause.isTimeoutError(cause)
             ? installationError(
                 "download",
-                "Could not download Antigravity from Google. Check the network connection and any proxy settings, then try again.",
+                antigravityNotice("installDownloadFailed").message,
                 cause,
               )
             : cause,
@@ -996,11 +1007,11 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       if (hash.digest("hex") !== asset.sha512) {
         return yield* installationError(
           "download",
-          "The Antigravity download failed its size or checksum check. Nothing was installed.",
+          antigravityNotice("installChecksumFailed").message,
         );
       }
 
-      yield* report("extracting", "Extracting the verified runtime.");
+      yield* report("extracting", antigravityNotice("installExtracting").message);
       const executablePath = path.join(pairDirectory, asset.executable.name);
       if (asset.format === "executable") {
         yield* fs.copyFile(archivePath, executablePath);
@@ -1015,7 +1026,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         ) {
           return yield* installationError(
             "extract",
-            "The Antigravity archive must contain one regular executable.",
+            antigravityNotice("installArchiveNeedsExecutable").message,
           );
         }
         yield* Effect.gen(function* () {
@@ -1033,7 +1044,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
                 if (extractedBytes > MAX_EXECUTABLE_BYTES)
                   return yield* installationError(
                     "extract",
-                    "The Antigravity executable exceeded its size limit.",
+                    antigravityNotice("installExecutableTooLarge").message,
                   );
               }),
             ),
@@ -1042,13 +1053,13 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
           if ((yield* child.exitCode) !== 0 || extractedBytes === 0)
             return yield* installationError(
               "extract",
-              "Could not extract the Antigravity executable.",
+              antigravityNotice("installExtractFailed").message,
             );
         }).pipe(Effect.scoped);
       }
       yield* fs.remove(archivePath);
       if (platform !== "win32") yield* fs.chmod(executablePath, 0o755);
-      yield* report("verifying", "Checking the downloaded runtime.");
+      yield* report("verifying", antigravityNotice("installVerifyingDownload").message);
       yield* validate(
         {
           executablePath,
@@ -1110,7 +1121,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
                   if (!(yield* fs.exists(destination)) && !(yield* isSymlink(destination))) {
                     return yield* installationError(
                       "activate",
-                      "Could not publish the Antigravity runtime. The previous release is unchanged. Try again.",
+                      antigravityNotice("installPublishFailed").message,
                       renameError,
                     );
                   }
@@ -1120,7 +1131,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
                   if (inspected.executable.version !== asset.version) {
                     return yield* installationError(
                       "activate",
-                      "Another installation published a different Antigravity release.",
+                      antigravityNotice("installOtherRelease").message,
                     );
                   }
                   return { _tag: "existing" as const, executable: inspected.executable };
@@ -1129,7 +1140,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
                 if (leases.has(destination)) {
                   return yield* installationError(
                     "activate",
-                    "Stop Antigravity sessions and sign-in flows before reinstalling its managed runtime.",
+                    antigravityNotice("installSessionsRunning").message,
                   );
                 }
                 // Move the damaged release aside into staging so failure can restore it.
@@ -1140,7 +1151,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
                   Effect.mapError((cause) =>
                     installationError(
                       "activate",
-                      "Could not replace the damaged Antigravity runtime. Check for open processes and try again.",
+                      antigravityNotice("installDamagedBusy").message,
                       cause,
                     ),
                   ),
@@ -1159,8 +1170,8 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
                   return yield* installationError(
                     "activate",
                     restored
-                      ? "Could not replace the damaged Antigravity runtime. The previous files were restored. Try again."
-                      : "Could not replace the damaged Antigravity runtime, and the damaged files could not be restored. Reinstall Antigravity.",
+                      ? antigravityNotice("installDamagedRestored").message
+                      : antigravityNotice("installDamagedUnrestorable").message,
                     publishError,
                   );
                 }
@@ -1179,8 +1190,8 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
                   return yield* installationError(
                     "activate",
                     rolledBack
-                      ? "Could not activate the repaired Antigravity runtime. The previous files were restored. Try again."
-                      : "Could not activate the repaired Antigravity runtime, and the damaged files could not be restored. Reinstall Antigravity.",
+                      ? antigravityNotice("installRepairedActivateFailed").message
+                      : antigravityNotice("installRepairedUnrestorable").message,
                     activateError,
                   );
                 }
@@ -1191,7 +1202,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
                     ? error
                     : installationError(
                         "activate",
-                        "Could not publish the Antigravity runtime. The previous release is unchanged. Try again.",
+                        antigravityNotice("installPublishFailed").message,
                         error,
                       ),
                 ),
@@ -1210,12 +1221,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       }
     },
     Effect.scoped,
-    Effect.mapError(
-      wrapFailure(
-        "install",
-        "Could not install Antigravity. Check free disk space and directory access, then try again.",
-      ),
-    ),
+    Effect.mapError(wrapFailure("install", antigravityNotice("installAllFailed").message)),
   );
 
   let lastUpdateCheck: number | undefined;
@@ -1275,7 +1281,8 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         if (!supported) {
           return yield* installationError(
             "start",
-            `Google does not publish an Antigravity runtime for ${platform}-${arch}. Use a supported remote environment or a custom executable.`,
+            antigravityNotice("installNoNativeRelease", { platformArch: `${platform}-${arch}` })
+              .message,
           );
         }
         const asset =
@@ -1292,7 +1299,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         if (asset === null && reuse === undefined)
           return yield* installationError(
             "start",
-            "Could not find a native Antigravity CLI release. Check the network connection and try again.",
+            antigravityNotice("installReleaseNotFound").message,
           );
         const operationId = yield* random.uuidV4();
         const next: ProviderInstallState = {
@@ -1306,8 +1313,13 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
           canRemove: current.canRemove,
           message:
             reuse === undefined
-              ? "Downloading Google's official Antigravity runtime."
-              : "Checking the installed runtime.",
+              ? antigravityNotice("installDownloading").message
+              : antigravityNotice("installChecking").message,
+          // fork:
+          i18n:
+            reuse === undefined
+              ? antigravityNotice("installDownloading").i18n
+              : antigravityNotice("installChecking").i18n,
         };
         yield* SubscriptionRef.set(state, next);
         const work = (
@@ -1327,9 +1339,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
                 ),
               )
         ).pipe(
-          Effect.mapError(
-            wrapFailure("verify", "Could not verify the installed Antigravity runtime."),
-          ),
+          Effect.mapError(wrapFailure("verify", antigravityNotice("installVerifyFailed").message)),
           Effect.onExit((exit) =>
             Exit.isFailure(exit)
               ? SubscriptionRef.update(state, (value) => {
@@ -1337,14 +1347,19 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
                     return value;
                   const error = Cause.findErrorOption(exit.cause);
                   const cancelled = Cause.hasInterruptsOnly(exit.cause);
+                  const msg = cancelled
+                    ? antigravityNotice("installCancelled")
+                    : Option.isSome(error)
+                      ? {
+                          message: error.value.detail,
+                          i18n: antigravityNoticeForInstall(error.value.detail),
+                        }
+                      : antigravityNotice("installFinishFailed");
                   return {
                     ...value,
                     phase: cancelled ? "cancelled" : "failed",
-                    message: cancelled
-                      ? "Installation cancelled. The previous runtime is unchanged."
-                      : Option.isSome(error)
-                        ? error.value.detail
-                        : "Could not finish the Antigravity installation. Check disk space and directory access.",
+                    message: msg.message,
+                    ...(msg.i18n === undefined ? {} : { i18n: msg.i18n }), // fork:
                   } satisfies ProviderInstallState;
                 })
               : Effect.void,
@@ -1361,7 +1376,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         return next;
       }).pipe(Effect.uninterruptible),
     );
-  }).pipe(Effect.mapError(wrapFailure("start", "Could not start the Antigravity installation.")));
+  }).pipe(Effect.mapError(wrapFailure("start", antigravityNotice("installStartFailed").message)));
 
   const cancel = Effect.fn("AntigravityInstallation.cancel")(function* (operationId: string) {
     return yield* gate.withPermit(
@@ -1370,7 +1385,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         if (current.operationId !== operationId) {
           return yield* installationError(
             "cancel",
-            "This installation is no longer current. Refresh its status before cancelling.",
+            antigravityNotice("installNoLongerCurrent").message,
           );
         }
         if (running?.operationId === operationId && isRunning(current)) {
@@ -1388,7 +1403,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
           if (isRunning(yield* SubscriptionRef.get(state)) || leases.size > 0) {
             return yield* installationError(
               "remove",
-              "Stop Antigravity sessions and sign-in flows before removing its managed runtime.",
+              antigravityNotice("installRemoveSessionsRunning").message,
             );
           }
           if ((yield* fs.exists(managedDirectory)) || (yield* isSymlink(managedDirectory))) {
@@ -1447,12 +1462,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         }).pipe(Effect.uninterruptible),
       );
     },
-    Effect.mapError(
-      wrapFailure(
-        "remove",
-        "Could not remove the managed Antigravity runtime. Check for open processes and try again.",
-      ),
-    ),
+    Effect.mapError(wrapFailure("remove", antigravityNotice("installRemoveFailed").message)),
   );
 
   yield* Effect.gen(function* () {
@@ -1501,7 +1511,14 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
                 phase: "failed",
                 message: isInstallationError(cause)
                   ? cause.detail
-                  : "The managed Antigravity runtime is incomplete. Remove it and reinstall.",
+                  : antigravityNotice("installIncomplete").message,
+                // fork: only a coded sentence keeps an i18n, so the state never carries a stale code.
+                ...((cause) => {
+                  const coded = isInstallationError(cause)
+                    ? antigravityNoticeForInstall(cause.detail)
+                    : antigravityNotice("installIncomplete").i18n;
+                  return coded === undefined ? {} : { i18n: coded };
+                })(cause),
               }) satisfies ProviderInstallState,
           ),
     ),

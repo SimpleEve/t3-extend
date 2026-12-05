@@ -219,6 +219,101 @@ const COPY: Readonly<Record<string, Copy>> = {
     msg(
       "The Antigravity network proxy must look like http://host:port, https://host:port, socks5://host:port or socks5h://host:port.",
     ),
+  installDownloading: () => msg("Downloading Google's official Antigravity runtime."),
+  installChecking: () => msg("Checking the installed runtime."),
+  installExtracting: () => msg("Extracting the verified runtime."),
+  installVerifyingDownload: () => msg("Checking the downloaded runtime."),
+  installCancelled: () => msg("Installation cancelled. The previous runtime is unchanged."),
+  installFinishFailed: () =>
+    msg("Could not finish the Antigravity installation. Check disk space and directory access."),
+  installStartFailed: () => msg("Could not start the Antigravity installation."),
+  installVerifyFailed: () => msg("Could not verify the installed Antigravity runtime."),
+  installIncompatible: () =>
+    msg("The downloaded runtime did not identify as the expected Google Antigravity release."),
+  installLargePageKernel: () =>
+    msg(
+      "Google's linux-arm64 Antigravity runtime needs a kernel with 4 KiB memory pages, and this kernel uses larger pages (as on Asahi Linux or Raspberry Pi 5). Use a remote environment or a custom Antigravity executable.",
+    ),
+  installNeedsIpv6: () =>
+    msg(
+      "Antigravity requires IPv6 socket support. Enable IPv6 in this environment. On WSL, remove ipv6.disable=1 from .wslconfig and run wsl --shutdown.",
+    ),
+  installCouldNotStart: () =>
+    msg("The downloaded Antigravity runtime could not start in this environment."),
+  installActivateFailed: () =>
+    msg(
+      "Could not activate Antigravity. The previous runtime is unchanged. Check for locked files and try again.",
+    ),
+  installWrongVersion: () =>
+    msg("The existing managed release has the wrong version. Remove it before reinstalling."),
+  installDiskSpaceCheckFailed: () => msg("Could not check free disk space."),
+  installNeedsSpace: ({ params }) =>
+    params.MiB === undefined
+      ? undefined
+      : msg("Antigravity needs at least {MiB} MiB of free space to install.", { MiB: params.MiB }),
+  installDownloadTooLarge: () => msg("The Antigravity download exceeded its allowed size."),
+  installDownloadFailed: () =>
+    msg(
+      "Could not download Antigravity from Google. Check the network connection and any proxy settings, then try again.",
+    ),
+  installChecksumFailed: () =>
+    msg("The Antigravity download failed its size or checksum check. Nothing was installed."),
+  installArchiveNeedsExecutable: () =>
+    msg("The Antigravity archive must contain one regular executable."),
+  installExecutableTooLarge: () => msg("The Antigravity executable exceeded its size limit."),
+  installExtractFailed: () => msg("Could not extract the Antigravity executable."),
+  installPublishFailed: () =>
+    msg("Could not publish the Antigravity runtime. The previous release is unchanged. Try again."),
+  installOtherRelease: () => msg("Another installation published a different Antigravity release."),
+  installSessionsRunning: () =>
+    msg("Stop Antigravity sessions and sign-in flows before reinstalling its managed runtime."),
+  installDamagedBusy: () =>
+    msg(
+      "Could not replace the damaged Antigravity runtime. Check for open processes and try again.",
+    ),
+  installDamagedRestored: () =>
+    msg(
+      "Could not replace the damaged Antigravity runtime. The previous files were restored. Try again.",
+    ),
+  installDamagedUnrestorable: () =>
+    msg(
+      "Could not replace the damaged Antigravity runtime, and the damaged files could not be restored. Reinstall Antigravity.",
+    ),
+  installRepairedActivateFailed: () =>
+    msg(
+      "Could not activate the repaired Antigravity runtime. The previous files were restored. Try again.",
+    ),
+  installRepairedUnrestorable: () =>
+    msg(
+      "Could not activate the repaired Antigravity runtime, and the damaged files could not be restored. Reinstall Antigravity.",
+    ),
+  installAllFailed: () =>
+    msg(
+      "Could not install Antigravity. Check free disk space and directory access, then try again.",
+    ),
+  installNoNativeRelease: ({ params }) =>
+    params.platformArch === undefined
+      ? undefined
+      : msg(
+          "Google does not publish an Antigravity runtime for {platformArch}. Use a supported remote environment or a custom executable.",
+          { platformArch: params.platformArch },
+        ),
+  installReleaseNotFound: () =>
+    msg(
+      "Could not find a native Antigravity CLI release. Check the network connection and try again.",
+    ),
+  installNoLongerCurrent: () =>
+    msg("This installation is no longer current. Refresh its status before cancelling."),
+  installRemoveSessionsRunning: () =>
+    msg("Stop Antigravity sessions and sign-in flows before removing its managed runtime."),
+  installRemoveFailed: () =>
+    msg(
+      "Could not remove the managed Antigravity runtime. Check for open processes and try again.",
+    ),
+  installIncomplete: () =>
+    msg("The managed Antigravity runtime is incomplete. Remove it and reinstall."),
+  installNodeRequired: () =>
+    msg("Antigravity requires Node.js. Install Node.js and make sure node is on PATH, then retry."),
   fieldLoginCode: () => msg("Code from the Antigravity page"),
   runtimeEditorsOnlyManaged: ({ params }) =>
     params.version === undefined || params.release === undefined

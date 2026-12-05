@@ -1,5 +1,6 @@
 import type {
   AntigravityAuthNoticeCode,
+  AntigravityInstallNoticeCode,
   AntigravityProviderNoticeCode,
   AntigravitySetupNoticeCode,
   AntigravityTurnNoticeCode,
@@ -116,6 +117,73 @@ const PROVIDER_ENGLISH = {
     `Antigravity is installed. Connect with ${p.label ?? ""} to load models.`,
 } as const satisfies Record<AntigravityProviderNoticeCode, (params: NoticeParams) => string>;
 
+const INSTALL_ENGLISH = {
+  installDownloading: () => "Downloading Google's official Antigravity runtime.",
+  installChecking: () => "Checking the installed runtime.",
+  installExtracting: () => "Extracting the verified runtime.",
+  installVerifyingDownload: () => "Checking the downloaded runtime.",
+  installCancelled: () => "Installation cancelled. The previous runtime is unchanged.",
+  installFinishFailed: () =>
+    "Could not finish the Antigravity installation. Check disk space and directory access.",
+  installStartFailed: () => "Could not start the Antigravity installation.",
+  installVerifyFailed: () => "Could not verify the installed Antigravity runtime.",
+  installIncompatible: () =>
+    "The downloaded runtime did not identify as the expected Google Antigravity release.",
+  installLargePageKernel: () =>
+    "Google's linux-arm64 Antigravity runtime needs a kernel with 4 KiB memory pages, and this kernel uses larger pages (as on Asahi Linux or Raspberry Pi 5). Use a remote environment or a custom Antigravity executable.",
+  installNeedsIpv6: () =>
+    "Antigravity requires IPv6 socket support. Enable IPv6 in this environment. On WSL, remove ipv6.disable=1 from .wslconfig and run wsl --shutdown.",
+  installCouldNotStart: () =>
+    "The downloaded Antigravity runtime could not start in this environment.",
+  installActivateFailed: () =>
+    "Could not activate Antigravity. The previous runtime is unchanged. Check for locked files and try again.",
+  installWrongVersion: () =>
+    "The existing managed release has the wrong version. Remove it before reinstalling.",
+  installDiskSpaceCheckFailed: () => "Could not check free disk space.",
+  installNeedsSpace: (p) =>
+    `Antigravity needs at least ${p.MiB ?? ""} MiB of free space to install.`,
+  installDownloadTooLarge: () => "The Antigravity download exceeded its allowed size.",
+  installDownloadFailed: () =>
+    "Could not download Antigravity from Google. Check the network connection and any proxy settings, then try again.",
+  installChecksumFailed: () =>
+    "The Antigravity download failed its size or checksum check. Nothing was installed.",
+  installArchiveNeedsExecutable: () =>
+    "The Antigravity archive must contain one regular executable.",
+  installExecutableTooLarge: () => "The Antigravity executable exceeded its size limit.",
+  installExtractFailed: () => "Could not extract the Antigravity executable.",
+  installPublishFailed: () =>
+    "Could not publish the Antigravity runtime. The previous release is unchanged. Try again.",
+  installOtherRelease: () => "Another installation published a different Antigravity release.",
+  installSessionsRunning: () =>
+    "Stop Antigravity sessions and sign-in flows before reinstalling its managed runtime.",
+  installDamagedBusy: () =>
+    "Could not replace the damaged Antigravity runtime. Check for open processes and try again.",
+  installDamagedRestored: () =>
+    "Could not replace the damaged Antigravity runtime. The previous files were restored. Try again.",
+  installDamagedUnrestorable: () =>
+    "Could not replace the damaged Antigravity runtime, and the damaged files could not be restored. Reinstall Antigravity.",
+  installRepairedActivateFailed: () =>
+    "Could not activate the repaired Antigravity runtime. The previous files were restored. Try again.",
+  installRepairedUnrestorable: () =>
+    "Could not activate the repaired Antigravity runtime, and the damaged files could not be restored. Reinstall Antigravity.",
+  installAllFailed: () =>
+    "Could not install Antigravity. Check free disk space and directory access, then try again.",
+  installNoNativeRelease: (p) =>
+    `Google does not publish an Antigravity runtime for ${p.platformArch ?? ""}. Use a supported remote environment or a custom executable.`,
+  installReleaseNotFound: () =>
+    "Could not find a native Antigravity CLI release. Check the network connection and try again.",
+  installNoLongerCurrent: () =>
+    "This installation is no longer current. Refresh its status before cancelling.",
+  installRemoveSessionsRunning: () =>
+    "Stop Antigravity sessions and sign-in flows before removing its managed runtime.",
+  installRemoveFailed: () =>
+    "Could not remove the managed Antigravity runtime. Check for open processes and try again.",
+  installIncomplete: () =>
+    "The managed Antigravity runtime is incomplete. Remove it and reinstall.",
+  installNodeRequired: () =>
+    "Antigravity requires Node.js. Install Node.js and make sure node is on PATH, then retry.",
+} as const satisfies Record<AntigravityInstallNoticeCode, (params: NoticeParams) => string>;
+
 const SETUP_ENGLISH = {
   setupNotActive: () => "This sign-in is no longer active in this client.",
   setupInProgress: () => "Antigravity setup is already in progress.",
@@ -173,6 +241,7 @@ const ENGLISH: Readonly<Record<string, (params: NoticeParams) => string>> = {
   ...TURN_ENGLISH,
   ...AUTH_ENGLISH,
   ...PROVIDER_ENGLISH,
+  ...INSTALL_ENGLISH,
   ...SETUP_ENGLISH,
 };
 
@@ -182,6 +251,7 @@ export function antigravityNotice(
     | AntigravityTurnNoticeCode
     | AntigravityAuthNoticeCode
     | AntigravityProviderNoticeCode
+    | AntigravityInstallNoticeCode
     | AntigravitySetupNoticeCode,
   params?: NoticeParams,
 ): { readonly message: string; readonly i18n: LocalizedNotice } {
@@ -207,6 +277,7 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&
 const READ_BACK_ENGLISH: ReadonlyArray<readonly [string, (params: NoticeParams) => string]> = [
   ...Object.entries(AUTH_ENGLISH),
   ...Object.entries(PROVIDER_ENGLISH),
+  ...Object.entries(INSTALL_ENGLISH),
   ...Object.entries(SETUP_ENGLISH),
 ];
 
@@ -242,6 +313,11 @@ export function antigravityNoticeForEnglish(text: string): LocalizedNotice | und
     return { code, params };
   }
   return undefined;
+}
+
+/** The notice for a sentence this file wrote in an install state message, matched the same way as setup errors. */
+export function antigravityNoticeForInstall(message: string): LocalizedNotice | undefined {
+  return antigravityNoticeForEnglish(message);
 }
 
 export const ANTIGRAVITY_NOTICE_ENGLISH = ENGLISH;

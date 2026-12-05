@@ -1,5 +1,6 @@
 import {
   ANTIGRAVITY_AUTH_NOTICE_CODES,
+  ANTIGRAVITY_INSTALL_NOTICE_CODES,
   ANTIGRAVITY_PROVIDER_NOTICE_CODES,
   ANTIGRAVITY_SETUP_NOTICE_CODES,
   ANTIGRAVITY_TURN_NOTICE_CODES,
@@ -36,10 +37,13 @@ const params = {
   version: "1.5.12",
   release: "1.5.16",
   path: "/opt/agy/agy",
+  MiB: "500",
+  platformArch: "linux-arm64",
 };
 const codes = [
   ...ANTIGRAVITY_TURN_NOTICE_CODES,
   ...ANTIGRAVITY_AUTH_NOTICE_CODES,
+  ...ANTIGRAVITY_INSTALL_NOTICE_CODES,
   ...ANTIGRAVITY_PROVIDER_NOTICE_CODES,
   ...ANTIGRAVITY_SETUP_NOTICE_CODES,
 ];
@@ -102,6 +106,8 @@ describe("a server sentence with a code", () => {
       { code: "providerAuthUncheckedConnectWith" },
       { code: "runtimeEditorsOnlyManaged", params: { version: "1.5" } },
       { code: "runtimeEditorsOnlyCustom", params: { version: "1.5", release: "1.5.16" } },
+      { code: "installNeedsSpace", params: {} },
+      { code: "installNoNativeRelease" },
     ] satisfies LocalizedNotice[]) {
       expect(antigravityNoticeText(notice, english, { resolve: zh })).toBe(english);
     }

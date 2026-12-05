@@ -3,16 +3,29 @@ import * as Schema from "effect/Schema";
 
 import {
   ANTIGRAVITY_AUTH_NOTICE_CODES,
+  ANTIGRAVITY_INSTALL_NOTICE_CODES,
   ANTIGRAVITY_PROVIDER_NOTICE_CODES,
   ANTIGRAVITY_SETUP_NOTICE_CODES,
   ANTIGRAVITY_TURN_NOTICE_CODES,
   LocalizedNotice,
 } from "./forkAntigravityNotice.ts";
 import { OrchestrationV2ProviderFailure } from "./orchestrationV2.ts";
-import { ProviderAuthState, ProviderSetupError } from "./providerSetup.ts";
+import { ProviderAuthState, ProviderInstallState, ProviderSetupError } from "./providerSetup.ts";
 
 const decodeFailure = Schema.decodeUnknownSync(OrchestrationV2ProviderFailure);
 const decodeState = Schema.decodeUnknownSync(ProviderAuthState);
+const decodeInstall = Schema.decodeUnknownSync(ProviderInstallState);
+const installState = {
+  driver: "antigravity",
+  operationId: null,
+  phase: "downloading",
+  downloadedBytes: 0,
+  totalBytes: null,
+  version: null,
+  installedVersion: null,
+  canRemove: false,
+  message: null,
+};
 const decodeNotice = Schema.decodeUnknownSync(LocalizedNotice);
 
 const failure = {
@@ -67,6 +80,7 @@ describe("localized notices on the wire", () => {
     const codes = [
       ...ANTIGRAVITY_TURN_NOTICE_CODES,
       ...ANTIGRAVITY_AUTH_NOTICE_CODES,
+      ...ANTIGRAVITY_INSTALL_NOTICE_CODES,
       ...ANTIGRAVITY_PROVIDER_NOTICE_CODES,
       ...ANTIGRAVITY_SETUP_NOTICE_CODES,
     ];
@@ -83,6 +97,17 @@ describe("localized notices on the wire", () => {
     });
     const decoded = Schema.decodeUnknownSync(before)({ ...failure, i18n: notice });
     expect(decoded).toEqual(failure);
+  });
+
+  it("decodes an install state with and without a notice", () => {
+    const wire = { ...installState, message: "Downloading Google's official Antigravity runtime." };
+    expect(decodeInstall(wire)).not.toHaveProperty("i18n");
+    expect(decodeInstall({ ...wire, i18n: { code: "installDownloading" } }).i18n).toEqual({
+      code: "installDownloading",
+    });
+    expect(decodeInstall({ ...wire, i18n: { code: "installDownloading" } }).message).toBe(
+      wire.message,
+    );
   });
 
   it("decodes a setup error with and without a notice, keeping its English as the message", () => {
