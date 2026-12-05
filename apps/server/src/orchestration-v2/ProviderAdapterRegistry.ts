@@ -18,6 +18,9 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 
 const isProviderSetupError = Schema.is(ProviderSetupError);
 
+// fork: how long a lookup waits for an instance that is being rebuilt.
+const REBUILD_WAIT = "30 seconds";
+
 export class ProviderAdapterRegistryLookupError extends Schema.TaggedError<ProviderAdapterRegistryLookupError>()(
   "ProviderAdapterRegistryLookupError",
   {
@@ -46,6 +49,12 @@ export interface ProviderAdapterRegistryV2Shape {
     instanceId: ProviderInstanceId,
   ) => Effect.Effect<ProviderAdapter.ProviderAdapterV2["Service"], ProviderAdapterRegistryV2Error>;
   readonly list: () => Effect.Effect<ReadonlyArray<ProviderInstanceId>>;
+  /**
+   * fork: names the live provider instance behind this id; it changes when the instance is rebuilt
+   * after a configuration change. A session opened on an earlier value belongs to a closed instance.
+   * Absent for registries whose adapters never change.
+   */
+  readonly generation?: (instanceId: ProviderInstanceId) => Effect.Effect<unknown>;
   readonly getMetadata?: (instanceId: ProviderInstanceId) => Effect.Effect<
     {
       readonly driver: ProviderAdapter.ProviderAdapterV2["Service"]["driver"];
@@ -71,9 +80,20 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
   Effect.gen(function* () {
     const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     const manifest = yield* ModelManifest.ModelManifest;
+    // fork: a changed instance is closed before its replacement exists. A lookup that lands in that
+    // window waits for the rebuild, instead of failing as if the instance had never been registered.
+    const lookup = Effect.fn("ProviderAdapterRegistryV2.lookup")(function* (
+      instanceId: ProviderInstanceId,
+    ) {
+      const instance = yield* instances.getInstance(instanceId);
+      if (instance !== undefined || instances.whenSettled === undefined) return instance;
+      // A rebuild stuck on a locked vault must not hold callers forever.
+      yield* instances.whenSettled(instanceId).pipe(Effect.timeoutOption(REBUILD_WAIT));
+      return yield* instances.getInstance(instanceId);
+    });
     return ProviderAdapterRegistryV2.of({
       get: Effect.fn("ProviderAdapterRegistryV2.get")(function (instanceId) {
-        return instances.getInstance(instanceId).pipe(
+        return lookup(instanceId).pipe(
           Effect.flatMap((instance) => {
             if (instance === undefined)
               return new ProviderAdapterRegistryLookupError({ instanceId });
@@ -150,13 +170,16 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
           }),
         );
       }),
+      generation: Effect.fn("ProviderAdapterRegistryV2.generation")(function* (instanceId) {
+        return (yield* lookup(instanceId))?.orchestrationAdapter; // fork:
+      }),
       list: Effect.fn("ProviderAdapterRegistryV2.list")(function () {
         return instances.listInstances.pipe(
           Effect.map((available) => available.map((instance) => instance.instanceId)),
         );
       }),
       getMetadata: Effect.fn("ProviderAdapterRegistry.getMetadata")(function* (instanceId) {
-        const instance = yield* instances.getInstance(instanceId);
+        const instance = yield* lookup(instanceId);
         if (instance === undefined) {
           return yield* new ProviderAdapterRegistryLookupError({ instanceId });
         }
