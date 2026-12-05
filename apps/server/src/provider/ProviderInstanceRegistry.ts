@@ -13,6 +13,7 @@ import {
   withSettingsSecrets,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
@@ -42,6 +43,13 @@ export class ProviderInstanceRegistry extends Context.Service<
     /** streamChanges subscribes on consumption; use subscribeChanges before forking to avoid missing the next publish. */
     readonly streamChanges: Stream.Stream<void>;
     readonly subscribeChanges: Effect.Effect<PubSub.Subscription<void>, never, Scope.Scope>;
+    /**
+     * fork: completes once a replacement for this instance has been built or has failed to build.
+     * While a changed instance is retired and rebuilt, `getInstance` has no answer; a caller that
+     * would otherwise treat that as "not registered" waits here first. Returns at once when the
+     * instance is not being rebuilt.
+     */
+    readonly whenSettled?: (instanceId: ProviderInstanceId) => Effect.Effect<void>;
   }
 >()("t3/provider/ProviderInstanceRegistry") {}
 
@@ -64,6 +72,8 @@ interface RegistryState {
   // Configs parked on an unreadable secret. A settings save that leaves one alone does not read
   // its vault again, so a locked vault is not prompted for on every unrelated save.
   readonly secretsUnreadable: Ref.Ref<ReadonlyMap<ProviderInstanceId, ProviderInstanceConfig>>;
+  // fork: instances retired by the reconcile in flight, until their replacements are built.
+  readonly rebuilding: Ref.Ref<ReadonlyMap<ProviderInstanceId, Deferred.Deferred<void>>>;
   readonly changes: PubSub.PubSub<void>;
 }
 
@@ -428,149 +438,186 @@ const makeReconcile = <R>(input: {
   carried?: ReadonlyMap<ProviderInstanceId, InstanceSecrets>,
 ) => Effect.Effect<void, never, R | SecretResolver.SecretResolver>) => {
   const { state, driversById, blockedReason, parentScope } = input;
+  const reconcileNow = Effect.fn("ProviderInstanceRegistry.reconcileNow")(function* (
+    configMap: ProviderInstanceConfigMap,
+    rebuild: ReadonlySet<ProviderInstanceId>,
+    deferSecrets: boolean,
+    carried: ReadonlyMap<ProviderInstanceId, InstanceSecrets>,
+  ) {
+    const previousEntries = yield* Ref.get(state.entries);
+    const previousUnavailable = yield* Ref.get(state.unavailable);
+    const previousSecretsUnreadable = yield* Ref.get(state.secretsUnreadable);
+    const nextRaw = Object.entries(configMap);
+    const nextKeys = new Set<ProviderInstanceId>(
+      nextRaw.map(([raw]) => ProviderInstanceId.make(raw)),
+    );
+
+    // Close changed/removed scopes before replacements to preserve one live scope per id.
+    const removedIds: Array<ProviderInstanceId> = [];
+    const replacedIds = new Set<ProviderInstanceId>();
+    for (const [instanceId, live] of previousEntries) {
+      if (!nextKeys.has(instanceId)) {
+        removedIds.push(instanceId);
+        continue;
+      }
+      const nextEntry = configMap[instanceId];
+      if (
+        rebuild.has(instanceId) ||
+        (nextEntry !== undefined && !runtimeEqual(live.entry, nextEntry))
+      ) {
+        replacedIds.add(instanceId);
+      }
+    }
+    const retiredIds = [...removedIds, ...replacedIds];
+    if (retiredIds.length > 0) {
+      const remaining = new Map(previousEntries);
+      for (const id of retiredIds) remaining.delete(id);
+      yield* Ref.set(state.entries, remaining);
+    }
+    for (const id of retiredIds) {
+      const live = previousEntries.get(id);
+      if (live) {
+        yield* Scope.close(live.scope, Exit.void).pipe(Effect.ignore);
+      }
+    }
+
+    const parkedSnapshot = (instanceId: ProviderInstanceId, entry: ProviderInstanceConfig) => {
+      const parked = previousSecretsUnreadable.get(instanceId);
+      return !rebuild.has(instanceId) && parked !== undefined && entryEqual(parked, entry)
+        ? previousUnavailable.get(instanceId)
+        : undefined;
+    };
+
+    // Read every secret the builds below need in one go, so a vault unlocks once.
+    const references = yield* Effect.forEach(nextRaw, ([rawInstanceId, entry]) =>
+      Effect.gen(function* () {
+        const instanceId = ProviderInstanceId.make(rawInstanceId);
+        const kept = previousEntries.has(instanceId) && !replacedIds.has(instanceId);
+        return kept ||
+          carried.has(instanceId) ||
+          parkedSnapshot(instanceId, entry) !== undefined ||
+          !(yield* isEntryEnabled(driversById, entry))
+          ? []
+          : secretReferencesOf(driversById, entry);
+      }),
+    ).pipe(Effect.map((perEntry) => perEntry.flat()));
+    if (references.length > 0 && !deferSecrets) {
+      yield* (yield* SecretResolver.SecretResolver).read(references);
+    }
+
+    const builtEntries = new Map<ProviderInstanceId, LiveEntry>();
+    const builtUnavailable = new Map<ProviderInstanceId, ServerProvider>();
+    const builtSecretsUnreadable = new Map<ProviderInstanceId, ProviderInstanceConfig>();
+    let orderChanged = false;
+    let presentationChanged = false;
+    const previousOrder = [...previousEntries.keys()];
+    const nextOrder: Array<ProviderInstanceId> = [];
+
+    for (const [rawInstanceId, entry] of nextRaw) {
+      const instanceId = ProviderInstanceId.make(rawInstanceId);
+      nextOrder.push(instanceId);
+
+      const existing = previousEntries.get(instanceId);
+      if (existing !== undefined && !replacedIds.has(instanceId)) {
+        if (entryEqual(existing.entry, entry)) {
+          builtEntries.set(instanceId, existing);
+        } else {
+          existing.setPresentation(entry);
+          builtEntries.set(instanceId, { ...existing, entry });
+          presentationChanged = true;
+        }
+        continue;
+      }
+      const parked = parkedSnapshot(instanceId, entry);
+      if (parked !== undefined) {
+        builtUnavailable.set(instanceId, parked);
+        builtSecretsUnreadable.set(instanceId, entry);
+        continue;
+      }
+
+      const result = yield* buildEntry({
+        driversById,
+        blockedReason,
+        parentScope,
+        instanceId,
+        rawInstanceId,
+        entry,
+        deferSecrets,
+        carriedSecrets: carried.get(instanceId),
+      });
+      if (result.kind === "live") {
+        builtEntries.set(instanceId, result.live);
+      } else {
+        builtUnavailable.set(instanceId, result.snapshot);
+        if (result.secretsUnreadable) builtSecretsUnreadable.set(instanceId, entry);
+      }
+    }
+
+    if (previousOrder.length === nextOrder.length) {
+      for (let i = 0; i < previousOrder.length; i++) {
+        if (previousOrder[i] !== nextOrder[i]) {
+          orderChanged = true;
+          break;
+        }
+      }
+    } else {
+      orderChanged = true;
+    }
+
+    const entriesChanged =
+      presentationChanged ||
+      orderChanged ||
+      removedIds.length > 0 ||
+      replacedIds.size > 0 ||
+      builtEntries.size !== previousEntries.size;
+    const unavailableChanged =
+      builtUnavailable.size !== previousUnavailable.size ||
+      [...builtUnavailable].some(([id, snapshot]) => {
+        const prev = previousUnavailable.get(id);
+        return prev === undefined || !Equal.equals(prev, snapshot);
+      }) ||
+      [...previousUnavailable].some(([id]) => !builtUnavailable.has(id));
+
+    yield* Ref.set(state.entries, builtEntries);
+    yield* Ref.set(state.unavailable, builtUnavailable);
+    yield* Ref.set(state.secretsUnreadable, builtSecretsUnreadable);
+
+    if (entriesChanged || unavailableChanged) {
+      yield* PubSub.publish(state.changes, undefined);
+    }
+  });
+  // fork: a changed instance is closed before its replacement is built, so for that long nothing
+  // answers `getInstance`. Callers that look an instance up in that window wait on `whenSettled`
+  // instead of failing as if it were not registered.
   return (configMap, rebuild = new Set(), deferSecrets = false, carried = new Map()) =>
     Effect.gen(function* () {
-      const previousEntries = yield* Ref.get(state.entries);
-      const previousUnavailable = yield* Ref.get(state.unavailable);
-      const previousSecretsUnreadable = yield* Ref.get(state.secretsUnreadable);
-      const nextRaw = Object.entries(configMap);
-      const nextKeys = new Set<ProviderInstanceId>(
-        nextRaw.map(([raw]) => ProviderInstanceId.make(raw)),
+      const retiring = [...(yield* Ref.get(state.entries))]
+        .filter(([instanceId, live]) => {
+          const nextEntry = configMap[instanceId];
+          return (
+            nextEntry !== undefined &&
+            (rebuild.has(instanceId) || !runtimeEqual(live.entry, nextEntry))
+          );
+        })
+        .map(([instanceId]) => instanceId);
+      if (retiring.length === 0) {
+        return yield* reconcileNow(configMap, rebuild, deferSecrets, carried);
+      }
+      const gate = yield* Deferred.make<void>();
+      yield* Ref.update(state.rebuilding, (current) => {
+        const next = new Map(current);
+        for (const instanceId of retiring) next.set(instanceId, gate);
+        return next;
+      });
+      return yield* reconcileNow(configMap, rebuild, deferSecrets, carried).pipe(
+        Effect.ensuring(
+          Ref.update(state.rebuilding, (current) => {
+            const next = new Map(current);
+            for (const [instanceId, held] of current) if (held === gate) next.delete(instanceId);
+            return next;
+          }).pipe(Effect.andThen(Deferred.succeed(gate, undefined))),
+        ),
       );
-
-      // Close changed/removed scopes before replacements to preserve one live scope per id.
-      const removedIds: Array<ProviderInstanceId> = [];
-      const replacedIds = new Set<ProviderInstanceId>();
-      for (const [instanceId, live] of previousEntries) {
-        if (!nextKeys.has(instanceId)) {
-          removedIds.push(instanceId);
-          continue;
-        }
-        const nextEntry = configMap[instanceId];
-        if (
-          rebuild.has(instanceId) ||
-          (nextEntry !== undefined && !runtimeEqual(live.entry, nextEntry))
-        ) {
-          replacedIds.add(instanceId);
-        }
-      }
-      const retiredIds = [...removedIds, ...replacedIds];
-      if (retiredIds.length > 0) {
-        const remaining = new Map(previousEntries);
-        for (const id of retiredIds) remaining.delete(id);
-        yield* Ref.set(state.entries, remaining);
-      }
-      for (const id of retiredIds) {
-        const live = previousEntries.get(id);
-        if (live) {
-          yield* Scope.close(live.scope, Exit.void).pipe(Effect.ignore);
-        }
-      }
-
-      const parkedSnapshot = (instanceId: ProviderInstanceId, entry: ProviderInstanceConfig) => {
-        const parked = previousSecretsUnreadable.get(instanceId);
-        return !rebuild.has(instanceId) && parked !== undefined && entryEqual(parked, entry)
-          ? previousUnavailable.get(instanceId)
-          : undefined;
-      };
-
-      // Read every secret the builds below need in one go, so a vault unlocks once.
-      const references = yield* Effect.forEach(nextRaw, ([rawInstanceId, entry]) =>
-        Effect.gen(function* () {
-          const instanceId = ProviderInstanceId.make(rawInstanceId);
-          const kept = previousEntries.has(instanceId) && !replacedIds.has(instanceId);
-          return kept ||
-            carried.has(instanceId) ||
-            parkedSnapshot(instanceId, entry) !== undefined ||
-            !(yield* isEntryEnabled(driversById, entry))
-            ? []
-            : secretReferencesOf(driversById, entry);
-        }),
-      ).pipe(Effect.map((perEntry) => perEntry.flat()));
-      if (references.length > 0 && !deferSecrets) {
-        yield* (yield* SecretResolver.SecretResolver).read(references);
-      }
-
-      const builtEntries = new Map<ProviderInstanceId, LiveEntry>();
-      const builtUnavailable = new Map<ProviderInstanceId, ServerProvider>();
-      const builtSecretsUnreadable = new Map<ProviderInstanceId, ProviderInstanceConfig>();
-      let orderChanged = false;
-      let presentationChanged = false;
-      const previousOrder = [...previousEntries.keys()];
-      const nextOrder: Array<ProviderInstanceId> = [];
-
-      for (const [rawInstanceId, entry] of nextRaw) {
-        const instanceId = ProviderInstanceId.make(rawInstanceId);
-        nextOrder.push(instanceId);
-
-        const existing = previousEntries.get(instanceId);
-        if (existing !== undefined && !replacedIds.has(instanceId)) {
-          if (entryEqual(existing.entry, entry)) {
-            builtEntries.set(instanceId, existing);
-          } else {
-            existing.setPresentation(entry);
-            builtEntries.set(instanceId, { ...existing, entry });
-            presentationChanged = true;
-          }
-          continue;
-        }
-        const parked = parkedSnapshot(instanceId, entry);
-        if (parked !== undefined) {
-          builtUnavailable.set(instanceId, parked);
-          builtSecretsUnreadable.set(instanceId, entry);
-          continue;
-        }
-
-        const result = yield* buildEntry({
-          driversById,
-          blockedReason,
-          parentScope,
-          instanceId,
-          rawInstanceId,
-          entry,
-          deferSecrets,
-          carriedSecrets: carried.get(instanceId),
-        });
-        if (result.kind === "live") {
-          builtEntries.set(instanceId, result.live);
-        } else {
-          builtUnavailable.set(instanceId, result.snapshot);
-          if (result.secretsUnreadable) builtSecretsUnreadable.set(instanceId, entry);
-        }
-      }
-
-      if (previousOrder.length === nextOrder.length) {
-        for (let i = 0; i < previousOrder.length; i++) {
-          if (previousOrder[i] !== nextOrder[i]) {
-            orderChanged = true;
-            break;
-          }
-        }
-      } else {
-        orderChanged = true;
-      }
-
-      const entriesChanged =
-        presentationChanged ||
-        orderChanged ||
-        removedIds.length > 0 ||
-        replacedIds.size > 0 ||
-        builtEntries.size !== previousEntries.size;
-      const unavailableChanged =
-        builtUnavailable.size !== previousUnavailable.size ||
-        [...builtUnavailable].some(([id, snapshot]) => {
-          const prev = previousUnavailable.get(id);
-          return prev === undefined || !Equal.equals(prev, snapshot);
-        }) ||
-        [...previousUnavailable].some(([id]) => !builtUnavailable.has(id));
-
-      yield* Ref.set(state.entries, builtEntries);
-      yield* Ref.set(state.unavailable, builtUnavailable);
-      yield* Ref.set(state.secretsUnreadable, builtSecretsUnreadable);
-
-      if (entriesChanged || unavailableChanged) {
-        yield* PubSub.publish(state.changes, undefined);
-      }
     });
 };
 
@@ -606,10 +653,13 @@ export const makeProviderInstanceRegistry = Effect.fn(
   const secretsUnreadable = yield* Ref.make<
     ReadonlyMap<ProviderInstanceId, ProviderInstanceConfig>
   >(new Map());
+  const rebuilding = yield* Ref.make<ReadonlyMap<ProviderInstanceId, Deferred.Deferred<void>>>(
+    new Map(),
+  );
   const changes = yield* PubSub.unbounded<void>();
   yield* Effect.addFinalizer(() => PubSub.shutdown(changes));
 
-  const state: RegistryState = { entries, unavailable, secretsUnreadable, changes };
+  const state: RegistryState = { entries, unavailable, secretsUnreadable, rebuilding, changes };
   const reconcileWithR = makeReconcile({
     state,
     driversById,
@@ -757,6 +807,13 @@ export const makeProviderInstanceRegistry = Effect.fn(
     listUnavailable: Ref.get(unavailable).pipe(
       Effect.map((map) => Array.from(map.values()) as ReadonlyArray<ServerProvider>),
     ),
+    whenSettled: (instanceId) =>
+      Ref.get(rebuilding).pipe(
+        Effect.flatMap((current) => {
+          const gate = current.get(instanceId);
+          return gate === undefined ? Effect.void : Deferred.await(gate);
+        }),
+      ), // fork:
     get streamChanges() {
       return Stream.fromPubSub(changes);
     },

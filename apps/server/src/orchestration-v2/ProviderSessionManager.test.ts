@@ -689,6 +689,8 @@ function layerTest(input: {
   readonly serverSettingsLayer?: ReturnType<typeof ServerSettings.layerTest>;
   readonly projectServiceLayer?: Layer.Layer<ProjectService.ProjectService>;
   readonly installationGateLayer?: Layer.Layer<ProviderInstallationGate.ProviderInstallationGate>;
+  /** fork: names the live provider instance; a new value stands for a rebuilt instance. */
+  readonly instanceGeneration?: Effect.Effect<unknown>;
 }) {
   const layerConfiguredEventSink =
     input.flakyReleaseWrites !== undefined
@@ -741,7 +743,24 @@ function layerTest(input: {
       ...(input.eventStreamsEnded === undefined
         ? {}
         : { eventStreamsEnded: input.eventStreamsEnded }),
-    }).pipe(Effect.map(ProviderAdapterRegistry.layerSingle)),
+    }).pipe(
+      Effect.map((adapter) =>
+        input.instanceGeneration === undefined
+          ? ProviderAdapterRegistry.layerSingle(adapter)
+          : Layer.effect(
+              ProviderAdapterRegistry.ProviderAdapterRegistryV2,
+              Effect.gen(function* () {
+                const base = yield* Effect.service(
+                  ProviderAdapterRegistry.ProviderAdapterRegistryV2,
+                ).pipe(Effect.provide(ProviderAdapterRegistry.layerSingle(adapter)));
+                return ProviderAdapterRegistry.ProviderAdapterRegistryV2.of({
+                  ...base,
+                  generation: () => input.instanceGeneration!,
+                });
+              }),
+            ),
+      ),
+    ),
   );
   const layerConfiguredMcpRegistry =
     input.pauseResolve === undefined
@@ -1199,6 +1218,54 @@ it.effect("ProviderSessionManagerV2 closes every live session for a provider ins
       ),
     );
   }),
+);
+
+it.effect(
+  "ProviderSessionManagerV2 opens a fresh runtime once its provider instance was rebuilt",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      const generation = yield* Ref.make(1);
+      const effect = Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const threadId = ThreadId.make("thread-provider-session-manager-instance-rebuilt");
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        yield* eventSink.write({
+          events: [
+            yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
+          ],
+        });
+        const open = manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+
+        const first = yield* open;
+        // Same instance: the live runtime is reused.
+        assert.strictEqual(yield* open, first);
+        assert.equal((yield* Ref.get(state)).openCount, 1);
+
+        // The instance was rebuilt after a settings change, so the old runtime is dead.
+        yield* Ref.set(generation, 2);
+        const second = yield* open;
+        assert.notStrictEqual(second, first);
+        assert.equal((yield* Ref.get(state)).openCount, 2);
+        assert.equal((yield* Ref.get(state)).closeCount, 1);
+        assert.strictEqual(yield* open, second);
+      });
+
+      yield* effect.pipe(
+        Effect.provide(
+          layerTest({
+            state,
+            idleTimeoutMs: 60_000,
+            instanceGeneration: Ref.get(generation),
+          }),
+        ),
+      );
+    }),
 );
 
 it.effect("ProviderSessionManagerV2 opens provider sessions inside the installation gate", () =>

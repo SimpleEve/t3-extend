@@ -325,6 +325,8 @@ export class ProviderSessionManagerV2 extends Context.Service<
 >()("t3/orchestration-v2/ProviderSessionManager/ProviderSessionManagerV2") {}
 
 interface LiveSessionEntry {
+  /** fork: the provider instance generation the session opened on; see `ProviderAdapterRegistryV2.generation`. */
+  readonly instanceGeneration: unknown;
   readonly attachedThreadIds: ReadonlySet<ThreadId>;
   readonly loadedProviderThreadKeyByThread: ReadonlyMap<ThreadId, string>;
   /** null marks an unknown catalog; undefined means MCP refresh is not configured. */
@@ -3251,6 +3253,36 @@ export const layerWithOptions = (
                 }
               }
               const key = sessionKey(input.providerSessionId);
+              // fork: a session opened on an instance that was since rebuilt (its configuration
+              // changed) talks to a closed runtime. Release it so this turn starts a fresh one.
+              const instanceGeneration =
+                registry.generation === undefined
+                  ? undefined
+                  : yield* registry.generation(input.modelSelection.instanceId);
+              const stale = (yield* Ref.get(sessions)).get(key);
+              if (
+                stale !== undefined &&
+                instanceGeneration !== undefined &&
+                stale.instanceGeneration !== undefined &&
+                stale.instanceGeneration !== instanceGeneration &&
+                // A turn still running finishes first; the next open after it replaces the session.
+                stale.busyTurns.size === 0
+              ) {
+                yield* releaseEntry({
+                  providerSessionId: input.providerSessionId,
+                  reason: "manual_shutdown",
+                  detail: `Provider instance ${stale.runtime.instanceId} was rebuilt after a configuration change.`,
+                }).pipe(
+                  Effect.mapError(
+                    (cause) =>
+                      new ProviderSessionOpenError({
+                        instanceId: input.modelSelection.instanceId,
+                        providerSessionId: input.providerSessionId,
+                        cause,
+                      }),
+                  ),
+                );
+              }
               const live = (yield* Ref.get(sessions)).get(key);
               if (live !== undefined) yield* releaseForLinkedEnvironments(live);
               const existing = (yield* Ref.get(sessions)).get(key);
@@ -3360,6 +3392,7 @@ export const layerWithOptions = (
               >(new Map());
               const exposedRuntime = decorateRuntime(runtime, eventSubscribers);
               const entry: LiveSessionEntry = {
+                instanceGeneration, // fork:
                 attachedThreadIds: new Set([input.threadId]),
                 loadedProviderThreadKeyByThread: new Map(),
                 openedWithLinkedEnvironments,
