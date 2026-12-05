@@ -2161,6 +2161,59 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       }),
   );
 
+  // fork: picking an account is the user's decision, so a mark from before does not undo it.
+  it.effect.skipIf(windowsHost)(
+    "keeps the account the user picked when agy starts again, though it had spent the model's quota",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({
+          account: "signed-out",
+          pooledAccounts: ["a@example.com", "b@example.com", "c@example.com"],
+          config: { accountRotation: true },
+        });
+        yield* h.refresh();
+        const before = yield* h.instance.snapshot.getSnapshot;
+        const idOf = (email: string) =>
+          before.auth.accounts?.find((account) => account.email === email)?.id ?? "";
+        const pool = yield* makeAntigravityAccountPool(h.profileDirectory);
+        let started = 0;
+        const startClaude = Effect.fn("AntigravityDriverTest.startClaude")(function* () {
+          const workspace = yield* h.fs.makeTempDirectoryScoped({ prefix: "t3-ag-chat-" });
+          const turn = (started += 1);
+          yield* h.instance.orchestrationAdapter
+            .openSession({
+              threadId: ThreadId.make(`thread-antigravity-picked-${turn}`),
+              providerSessionId: ProviderSessionId.make(`provider-session-picked-${turn}`),
+              modelSelection: { instanceId: h.instance.instanceId, model: "claude-opus-test" },
+              runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+                runtimeMode: "approval-required",
+                interactionMode: "default",
+                cwd: workspace,
+              }),
+            })
+            .pipe(Effect.scoped, Effect.ignore);
+          return yield* pool.currentId;
+        });
+        // c is in use and spends the Claude quota, then so does a: agy ends up on b.
+        yield* pool.markExhausted(undefined, undefined, "3p");
+        expect(yield* startClaude()).toBe(idOf("a@example.com"));
+        yield* pool.markExhausted(undefined, undefined, "3p");
+        expect(yield* startClaude()).toBe(idOf("b@example.com"));
+
+        yield* h.instance.auth!.selectMethod!(idOf("c@example.com"), Effect.void);
+        expect(yield* startClaude()).toBe(idOf("c@example.com"));
+        const picked = (yield* h.instance.snapshot.getSnapshot).auth.accounts?.find(
+          (account) => account.email === "c@example.com",
+        );
+        expect(picked).toMatchObject({ current: true });
+        expect(picked?.exhaustedGroups ?? []).toEqual([]);
+
+        // It really is out of quota: the next failure marks it again and the next start moves on.
+        yield* pool.markExhausted(undefined, undefined, "3p");
+        expect(yield* startClaude()).toBe(idOf("b@example.com"));
+      }),
+  );
+
   // fork: a session that names no tier says nothing, so the account keeps the one it was last seen with.
   it.effect.skipIf(windowsHost)(
     "keeps the tier of the account in use when a later session names none, and sends no request of its own",

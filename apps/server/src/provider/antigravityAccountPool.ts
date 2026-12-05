@@ -783,9 +783,12 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
         if (!captured.state.order.includes(id)) {
           return yield* poolError(antigravityNotice("accountUnknown").message);
         }
+        // The user chose this account, so no earlier failure moves off it: its marks go, for every
+        // group. If it really has no quota left, the next failure marks it again and moves on.
+        const { [id]: _picked, ...otherMarks } = captured.state.marks;
         yield* install(id);
-        yield* writeState(yield* withCurrent(captured.state, id));
-        // The user chose this account, so no earlier failure moves off it.
+        yield* writeState(yield* withCurrent({ ...captured.state, marks: otherMarks }, id));
+        for (const group of ANTIGRAVITY_QUOTA_GROUPS) markedAt.delete(`${id} ${group}`);
         handover = undefined;
       }),
     );
