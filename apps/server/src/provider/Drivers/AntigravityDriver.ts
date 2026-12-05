@@ -98,6 +98,7 @@ import {
 } from "../antigravityAccountPool.ts"; // fork:
 import { makeAntigravityAccountProber } from "../antigravityAccountRefresh.ts"; // fork:
 import { makeAntigravityExternalAgy } from "../antigravityExternalAgy.ts"; // fork:
+import { antigravityNotice, withSetupNotices } from "../antigravityNotices.ts"; // fork:
 import { antigravityServerAccounts } from "../antigravityAccountRotation.ts"; // fork:
 import { antigravityModelQuotaGroup } from "@t3tools/shared/fork/antigravityQuotaGroups"; // fork:
 import { makeAntigravityUsageLimitRecovery } from "../antigravityAccountRotation.ts"; // fork:
@@ -229,7 +230,7 @@ export const AntigravityDriver: ProviderDriver<
           new ProviderDriverError({
             driver: DRIVER,
             instanceId,
-            detail: "Could not resolve the Antigravity profile directory.",
+            detail: antigravityNotice("driverProfileDirectory").message,
             cause,
           }),
       ),
@@ -419,7 +420,7 @@ export const AntigravityDriver: ProviderDriver<
               new ProviderSetupError({
                 instanceId,
                 operation: "start",
-                detail: "Could not create an Antigravity runtime temp directory.",
+                detail: antigravityNotice("driverRuntimeTempDir").message,
                 cause,
               }),
           ),
@@ -495,7 +496,17 @@ export const AntigravityDriver: ProviderDriver<
               : new ProviderSetupError({
                   instanceId,
                   operation: "runtime",
-                  detail: `Antigravity ${version} only serves allowlisted editors, not T3 Code. ${action} to ${OPEN_MODEL_ACCESS_RELEASE.join(".")} or newer, then retry.`,
+                  detail:
+                    executable.source === "managed"
+                      ? antigravityNotice("runtimeEditorsOnlyManaged", {
+                          version,
+                          release: OPEN_MODEL_ACCESS_RELEASE.join("."),
+                        }).message
+                      : antigravityNotice("runtimeEditorsOnlyCustom", {
+                          version,
+                          path: executable.executablePath,
+                          release: OPEN_MODEL_ACCESS_RELEASE.join("."),
+                        }).message,
                 })));
         if (refused) {
           return yield* new AcpErrors.AcpTransportError({ detail: refused.detail, cause: refused });
@@ -540,7 +551,7 @@ export const AntigravityDriver: ProviderDriver<
               new ProviderSetupError({
                 instanceId,
                 operation: "start",
-                detail: "Could not create an Antigravity setup workspace.",
+                detail: antigravityNotice("driverSetupWorkspace").message,
               }),
           ),
         );
@@ -589,7 +600,7 @@ export const AntigravityDriver: ProviderDriver<
               new ProviderSetupError({
                 instanceId,
                 operation: "start",
-                detail: "Could not create an Antigravity setup workspace.",
+                detail: antigravityNotice("driverSetupWorkspace").message,
               }),
           ),
         );
@@ -953,7 +964,7 @@ export const AntigravityDriver: ProviderDriver<
           new ProviderDriverError({
             driver: DRIVER,
             instanceId,
-            detail: "Could not prepare the Antigravity provider status.",
+            detail: antigravityNotice("driverProviderStatus").message,
             cause,
           }),
       ),
@@ -1031,7 +1042,7 @@ export const AntigravityDriver: ProviderDriver<
             new ProviderDriverError({
               driver: DRIVER,
               instanceId,
-              detail: "Antigravity model refresh timed out. Try again or check Google sign-in.",
+              detail: antigravityNotice("driverModelRefreshTimedOut").message,
             }),
           ),
       }),
@@ -1147,7 +1158,7 @@ export const AntigravityDriver: ProviderDriver<
             ),
       orchestrationAdapter,
       textGeneration,
-      auth: authFlow.controller,
+      auth: withSetupNotices(authFlow.controller), // fork:
       refreshModels,
       // fork: the Usage page and its refresh button are the only things that read limits.
       ...(usage

@@ -164,6 +164,76 @@ const COPY: Readonly<Record<string, Copy>> = {
         }),
   authSignedOut: () => msg("Signed out of Google."),
   authSignOutFailed: () => msg("Antigravity sign-out failed. Try again."),
+  setupNotActive: () => msg("This sign-in is no longer active in this client."),
+  setupInProgress: () => msg("Antigravity setup is already in progress."),
+  setupAccountChangeTimedOut: () => msg("Changing the Antigravity account timed out."),
+  setupSignInStartFailed: () => msg("Could not start Google sign-in. Try again."),
+  setupResponseAlreadySent: () =>
+    msg("The sign-in response was already sent. Wait for Google to finish."),
+  setupWaitForLinkRedirect: () =>
+    msg("Wait for the Google sign-in link before you send a redirect URL."),
+  setupWaitForLinkCode: () => msg("Wait for the Google sign-in link before you send a code."),
+  setupPasteCode: () => msg("Paste the code from the Antigravity page, or that page's full URL."),
+  setupStopping: () => msg("Antigravity setup is already stopping."),
+  setupSignOutTimedOut: () => msg("Antigravity sign-out timed out."),
+  setupSignOutUnsupported: () =>
+    msg("This Antigravity version does not support sign-out. Update the provider."),
+  setupCliLoginSignOut: () =>
+    msg(
+      "This instance uses your agy CLI sign-in, so signing out here would also sign out agy in your terminal. Sign out with agy in a terminal, or set Login source to Separate sign-in.",
+    ),
+  callbackTooLong: () => msg("The sign-in response URL is too long."),
+  callbackPasteComplete: () => msg("Paste the complete redirect URL from the Google sign-in page."),
+  callbackNotCurrent: () => msg("This redirect URL does not belong to the current sign-in."),
+  callbackNeedsOne: () => msg("The redirect URL must contain one Google sign-in response."),
+  callbackNotGoogle: () => msg("The redirect URL is not a Google sign-in response."),
+  callbackTimedOut: () => msg("The sign-in response timed out. Start sign-in again."),
+  accountUnknown: () => msg("Unknown Antigravity account."),
+  accountNotSaved: () => msg("That Antigravity account is no longer saved. Add it again."),
+  accountSaveFailed: () => msg("Could not save the Antigravity account."),
+  accountInUseUnknown: () => msg("Could not tell which Antigravity account is in use."),
+  accountNoUsableSignIn: () =>
+    msg("Antigravity did not leave a usable sign-in. Start sign-in again."),
+  accountsChanged: () =>
+    msg("The saved Antigravity accounts changed. Reload the list and try again."),
+  accountRemoveFailed: () => msg("Could not remove the account."),
+  accountsRemoveFailed: () => msg("Could not remove the saved accounts."),
+  driverProfileDirectory: () => msg("Could not resolve the Antigravity profile directory."),
+  driverRuntimeTempDir: () => msg("Could not create an Antigravity runtime temp directory."),
+  driverSetupWorkspace: () => msg("Could not create an Antigravity setup workspace."),
+  driverProviderStatus: () => msg("Could not prepare the Antigravity provider status."),
+  driverModelRefreshTimedOut: () =>
+    msg("Antigravity model refresh timed out. Try again or check Google sign-in."),
+  driverNodeRequired: () =>
+    msg(
+      "Antigravity sign-in requires Node.js. Install Node.js and make sure node is on PATH, then retry.",
+    ),
+  configGeminiEnterprise: () =>
+    msg("Gemini Enterprise needs a GCP project and location in the Antigravity provider settings."),
+  configGeminiKey: () => msg("Enter a Gemini API key in the Antigravity provider settings."),
+  configAgentPlatform: () =>
+    msg(
+      "Agent Platform needs an API key, or a GCP project and location, in the Antigravity provider settings.",
+    ),
+  configProxy: () =>
+    msg(
+      "The Antigravity network proxy must look like http://host:port, https://host:port, socks5://host:port or socks5h://host:port.",
+    ),
+  fieldLoginCode: () => msg("Code from the Antigravity page"),
+  runtimeEditorsOnlyManaged: ({ params }) =>
+    params.version === undefined || params.release === undefined
+      ? undefined
+      : msg(
+          "Antigravity {version} only serves allowlisted editors, not T3 Extend. Update it in Antigravity setup to {release} or newer, then retry.",
+          { version: params.version, release: params.release },
+        ),
+  runtimeEditorsOnlyCustom: ({ params }) =>
+    params.version === undefined || params.path === undefined || params.release === undefined
+      ? undefined
+      : msg(
+          "Antigravity {version} only serves allowlisted editors, not T3 Extend. Update the Antigravity executable at {path} to {release} or newer, then retry.",
+          { version: params.version, path: params.path, release: params.release },
+        ),
 };
 
 /**

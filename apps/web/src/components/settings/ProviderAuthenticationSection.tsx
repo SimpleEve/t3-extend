@@ -458,7 +458,7 @@ export function ProviderAuthenticationSection({
             >
               {interaction.fields.map((field) => (
                 <label key={field.name} className="grid gap-1">
-                  {field.label}
+                  {serverNoticeText(field.labelI18n, field.label, resolveMessage) /* fork: */}
                   <Input
                     size="sm"
                     type={field.secret ? "password" : "text"}

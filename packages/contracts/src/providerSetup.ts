@@ -59,6 +59,7 @@ export const ProviderAuthInteraction = Schema.Union([
       Schema.Struct({
         name: SetupOperationId,
         label: TrimmedNonEmptyString,
+        labelI18n: Schema.optionalKey(LocalizedNotice), // fork: `label` for clients that translate it
         secret: Schema.Boolean,
       }),
     ).check(Schema.isMaxLength(16)),
@@ -210,6 +211,8 @@ export class ProviderSetupError extends Schema.TaggedError<ProviderSetupError>()
     instanceId: ProviderInstanceId,
     operation: Schema.String,
     detail: Schema.String,
+    // fork: `detail` for clients that translate it; see `LocalizedNotice`.
+    i18n: Schema.optional(LocalizedNotice),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {

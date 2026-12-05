@@ -4,11 +4,12 @@ import * as Schema from "effect/Schema";
 import {
   ANTIGRAVITY_AUTH_NOTICE_CODES,
   ANTIGRAVITY_PROVIDER_NOTICE_CODES,
+  ANTIGRAVITY_SETUP_NOTICE_CODES,
   ANTIGRAVITY_TURN_NOTICE_CODES,
   LocalizedNotice,
 } from "./forkAntigravityNotice.ts";
 import { OrchestrationV2ProviderFailure } from "./orchestrationV2.ts";
-import { ProviderAuthState } from "./providerSetup.ts";
+import { ProviderAuthState, ProviderSetupError } from "./providerSetup.ts";
 
 const decodeFailure = Schema.decodeUnknownSync(OrchestrationV2ProviderFailure);
 const decodeState = Schema.decodeUnknownSync(ProviderAuthState);
@@ -67,6 +68,7 @@ describe("localized notices on the wire", () => {
       ...ANTIGRAVITY_TURN_NOTICE_CODES,
       ...ANTIGRAVITY_AUTH_NOTICE_CODES,
       ...ANTIGRAVITY_PROVIDER_NOTICE_CODES,
+      ...ANTIGRAVITY_SETUP_NOTICE_CODES,
     ];
     expect(new Set(codes).size).toBe(codes.length);
     for (const code of codes) expect(decodeNotice({ code }).code).toBe(code);
@@ -81,5 +83,20 @@ describe("localized notices on the wire", () => {
     });
     const decoded = Schema.decodeUnknownSync(before)({ ...failure, i18n: notice });
     expect(decoded).toEqual(failure);
+  });
+
+  it("decodes a setup error with and without a notice, keeping its English as the message", () => {
+    const wire = {
+      _tag: "ProviderSetupError",
+      instanceId: "antigravity",
+      operation: "respond",
+      detail: "Paste the code.",
+    };
+    const decodeError = Schema.decodeUnknownSync(ProviderSetupError);
+    expect(decodeError(wire)).not.toHaveProperty("i18n");
+    expect(decodeError({ ...wire, i18n: { code: "setupPasteCode" } }).i18n).toEqual({
+      code: "setupPasteCode",
+    });
+    expect(decodeError({ ...wire, i18n: { code: "setupPasteCode" } }).message).toBe(wire.detail);
   });
 });

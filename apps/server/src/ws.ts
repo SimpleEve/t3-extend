@@ -202,6 +202,7 @@ import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRe
 import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
 import * as ProviderAuthService from "./provider/ProviderAuthService.ts";
+import { withSetupNotice } from "./provider/antigravityNotices.ts"; // fork:
 import * as ProviderInstallation from "./provider/providerInstallation.ts";
 import * as ServerSelfUpdate from "./cloud/selfUpdate.ts";
 import * as NpmRelease from "./cloud/npmRelease.ts";
@@ -2689,13 +2690,15 @@ export const layerWsRpc = (
                 )
                   continue;
                 yield* instance.refreshModels().pipe(
-                  Effect.mapError(
-                    (error) =>
+                  Effect.mapError((error) =>
+                    withSetupNotice(
+                      // fork: an Antigravity sentence goes out with its code.
                       new ProviderSetupError({
                         instanceId: instance.instanceId,
                         operation: "refresh-models",
                         detail: error.detail,
                       }),
+                    ),
                   ),
                 );
                 providers = yield* providerRegistry.refreshInstance(instance.instanceId);

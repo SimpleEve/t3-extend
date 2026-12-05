@@ -1,9 +1,14 @@
 import type {
   AntigravityAuthNoticeCode,
   AntigravityProviderNoticeCode,
+  AntigravitySetupNoticeCode,
   AntigravityTurnNoticeCode,
   LocalizedNotice,
 } from "@t3tools/contracts";
+import { ProviderSetupError } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { ProviderAuthController } from "./ProviderAuthService.ts";
 import { FORK } from "@t3tools/shared/forkIdentity";
 import { antigravityQuotaGroupName } from "@t3tools/shared/fork/antigravityQuotaGroups";
 
@@ -111,15 +116,73 @@ const PROVIDER_ENGLISH = {
     `Antigravity is installed. Connect with ${p.label ?? ""} to load models.`,
 } as const satisfies Record<AntigravityProviderNoticeCode, (params: NoticeParams) => string>;
 
+const SETUP_ENGLISH = {
+  setupNotActive: () => "This sign-in is no longer active in this client.",
+  setupInProgress: () => "Antigravity setup is already in progress.",
+  setupAccountChangeTimedOut: () => "Changing the Antigravity account timed out.",
+  setupSignInStartFailed: () => "Could not start Google sign-in. Try again.",
+  setupResponseAlreadySent: () =>
+    "The sign-in response was already sent. Wait for Google to finish.",
+  setupWaitForLinkRedirect: () =>
+    "Wait for the Google sign-in link before you send a redirect URL.",
+  setupWaitForLinkCode: () => "Wait for the Google sign-in link before you send a code.",
+  setupPasteCode: () => "Paste the code from the Antigravity page, or that page's full URL.",
+  setupStopping: () => "Antigravity setup is already stopping.",
+  setupSignOutTimedOut: () => "Antigravity sign-out timed out.",
+  setupSignOutUnsupported: () =>
+    "This Antigravity version does not support sign-out. Update the provider.",
+  setupCliLoginSignOut: () =>
+    "This instance uses your agy CLI sign-in, so signing out here would also sign out agy in your terminal. Sign out with agy in a terminal, or set Login source to Separate sign-in.",
+  callbackTooLong: () => "The sign-in response URL is too long.",
+  callbackPasteComplete: () => "Paste the complete redirect URL from the Google sign-in page.",
+  callbackNotCurrent: () => "This redirect URL does not belong to the current sign-in.",
+  callbackNeedsOne: () => "The redirect URL must contain one Google sign-in response.",
+  callbackNotGoogle: () => "The redirect URL is not a Google sign-in response.",
+  callbackTimedOut: () => "The sign-in response timed out. Start sign-in again.",
+  accountUnknown: () => "Unknown Antigravity account.",
+  accountNotSaved: () => "That Antigravity account is no longer saved. Add it again.",
+  accountSaveFailed: () => "Could not save the Antigravity account.",
+  accountInUseUnknown: () => "Could not tell which Antigravity account is in use.",
+  accountNoUsableSignIn: () => "Antigravity did not leave a usable sign-in. Start sign-in again.",
+  accountsChanged: () => "The saved Antigravity accounts changed. Reload the list and try again.",
+  accountRemoveFailed: () => "Could not remove the account.",
+  accountsRemoveFailed: () => "Could not remove the saved accounts.",
+  driverProfileDirectory: () => "Could not resolve the Antigravity profile directory.",
+  driverRuntimeTempDir: () => "Could not create an Antigravity runtime temp directory.",
+  driverSetupWorkspace: () => "Could not create an Antigravity setup workspace.",
+  driverProviderStatus: () => "Could not prepare the Antigravity provider status.",
+  driverModelRefreshTimedOut: () =>
+    "Antigravity model refresh timed out. Try again or check Google sign-in.",
+  driverNodeRequired: () =>
+    "Antigravity sign-in requires Node.js. Install Node.js and make sure node is on PATH, then retry.",
+  configGeminiEnterprise: () =>
+    "Gemini Enterprise needs a GCP project and location in the Antigravity provider settings.",
+  configGeminiKey: () => "Enter a Gemini API key in the Antigravity provider settings.",
+  configAgentPlatform: () =>
+    "Agent Platform needs an API key, or a GCP project and location, in the Antigravity provider settings.",
+  configProxy: () =>
+    "The Antigravity network proxy must look like http://host:port, https://host:port, socks5://host:port or socks5h://host:port.",
+  fieldLoginCode: () => "Code from the Antigravity page",
+  runtimeEditorsOnlyManaged: (p) =>
+    `Antigravity ${p.version ?? ""} only serves allowlisted editors, not ${FORK.appBaseName}. Update it in Antigravity setup to ${p.release ?? ""} or newer, then retry.`,
+  runtimeEditorsOnlyCustom: (p) =>
+    `Antigravity ${p.version ?? ""} only serves allowlisted editors, not ${FORK.appBaseName}. Update the Antigravity executable at ${p.path ?? ""} to ${p.release ?? ""} or newer, then retry.`,
+} as const satisfies Record<AntigravitySetupNoticeCode, (params: NoticeParams) => string>;
+
 const ENGLISH: Readonly<Record<string, (params: NoticeParams) => string>> = {
   ...TURN_ENGLISH,
   ...AUTH_ENGLISH,
   ...PROVIDER_ENGLISH,
+  ...SETUP_ENGLISH,
 };
 
 /** The English `message` and the notice a client translates, for one code. */
 export function antigravityNotice(
-  code: AntigravityTurnNoticeCode | AntigravityAuthNoticeCode | AntigravityProviderNoticeCode,
+  code:
+    | AntigravityTurnNoticeCode
+    | AntigravityAuthNoticeCode
+    | AntigravityProviderNoticeCode
+    | AntigravitySetupNoticeCode,
   params?: NoticeParams,
 ): { readonly message: string; readonly i18n: LocalizedNotice } {
   const present = Object.fromEntries(
@@ -144,6 +207,7 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&
 const READ_BACK_ENGLISH: ReadonlyArray<readonly [string, (params: NoticeParams) => string]> = [
   ...Object.entries(AUTH_ENGLISH),
   ...Object.entries(PROVIDER_ENGLISH),
+  ...Object.entries(SETUP_ENGLISH),
 ];
 
 const EXACT_BY_ENGLISH = new Map<string, string>();
@@ -181,3 +245,50 @@ export function antigravityNoticeForEnglish(text: string): LocalizedNotice | und
 }
 
 export const ANTIGRAVITY_NOTICE_ENGLISH = ENGLISH;
+
+const isSetupError = Schema.is(ProviderSetupError);
+
+/** A setup error carrying the code of its sentence when this file wrote it; any other error as is. */
+export function withSetupNotice<E>(error: E): E {
+  if (!isSetupError(error) || error.i18n !== undefined) return error;
+  const i18n = antigravityNoticeForEnglish(error.detail);
+  return i18n === undefined
+    ? error
+    : (new ProviderSetupError({
+        instanceId: error.instanceId,
+        operation: error.operation,
+        detail: error.detail,
+        i18n,
+        ...(error.cause === undefined ? {} : { cause: error.cause }),
+      }) as E);
+}
+
+const coded = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.mapError(effect, withSetupNotice);
+
+/**
+ * The controller with every effect it returns failing with a coded setup error, so the one place
+ * that hands it to the sign-in service is the one place that adds codes.
+ */
+export function withSetupNotices(controller: ProviderAuthController): ProviderAuthController {
+  const { respond, selectMethod, removeMethod, reorderMethods, refreshAccounts } = controller;
+  return {
+    ...controller,
+    start: (...args) => coded(controller.start(...args)),
+    complete: (...args) => coded(controller.complete(...args)),
+    cancel: (...args) => coded(controller.cancel(...args)),
+    logout: (...args) => coded(controller.logout(...args)),
+    ...(respond === undefined ? {} : { respond: (...args) => coded(respond(...args)) }),
+    ...(selectMethod === undefined
+      ? {}
+      : { selectMethod: (...args) => coded(selectMethod(...args)) }),
+    ...(removeMethod === undefined
+      ? {}
+      : { removeMethod: (...args) => coded(removeMethod(...args)) }),
+    ...(reorderMethods === undefined
+      ? {}
+      : { reorderMethods: (...args) => coded(reorderMethods(...args)) }),
+    ...(refreshAccounts === undefined
+      ? {}
+      : { refreshAccounts: (...args) => coded(refreshAccounts(...args)) }),
+  };
+}

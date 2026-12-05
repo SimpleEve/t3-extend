@@ -20,6 +20,7 @@ import * as Stream from "effect/Stream";
 
 import * as CodexInstallation from "./CodexInstallation.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { withSetupNotice } from "./antigravityNotices.ts"; // fork:
 import * as AntigravityInstallation from "./AntigravityInstallation.ts";
 import { deriveProviderInstanceConfigMap } from "./ProviderInstanceRegistryHydration.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
@@ -132,7 +133,10 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
         | AntigravityInstallation.AntigravityInstallationError
         | CodexInstallation.CodexInstallationError,
     ) =>
-      new ProviderSetupError({ instanceId, operation: error.operation, detail: error.detail });
+      withSetupNotice(
+        // fork: an Antigravity sentence goes out with its code.
+        new ProviderSetupError({ instanceId, operation: error.operation, detail: error.detail }),
+      );
 
   // Every instance without a custom executable runs the one managed runtime, so an install
   // replaces the runtime behind all of their model lists, not only the instance that asked.

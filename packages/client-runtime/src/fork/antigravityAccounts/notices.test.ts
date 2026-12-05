@@ -1,6 +1,7 @@
 import {
   ANTIGRAVITY_AUTH_NOTICE_CODES,
   ANTIGRAVITY_PROVIDER_NOTICE_CODES,
+  ANTIGRAVITY_SETUP_NOTICE_CODES,
   ANTIGRAVITY_TURN_NOTICE_CODES,
   type LocalizedNotice,
 } from "@t3tools/contracts";
@@ -32,11 +33,15 @@ const params = {
   code: "3",
   seconds: "90",
   label: "Gemini API key",
+  version: "1.5.12",
+  release: "1.5.16",
+  path: "/opt/agy/agy",
 };
 const codes = [
   ...ANTIGRAVITY_TURN_NOTICE_CODES,
   ...ANTIGRAVITY_AUTH_NOTICE_CODES,
   ...ANTIGRAVITY_PROVIDER_NOTICE_CODES,
+  ...ANTIGRAVITY_SETUP_NOTICE_CODES,
 ];
 
 afterEach(async () => {
@@ -95,6 +100,8 @@ describe("a server sentence with a code", () => {
       { code: "providerHealthCheckTimeout" },
       { code: "providerConnectWith", params: {} },
       { code: "providerAuthUncheckedConnectWith" },
+      { code: "runtimeEditorsOnlyManaged", params: { version: "1.5" } },
+      { code: "runtimeEditorsOnlyCustom", params: { version: "1.5", release: "1.5.16" } },
     ] satisfies LocalizedNotice[]) {
       expect(antigravityNoticeText(notice, english, { resolve: zh })).toBe(english);
     }

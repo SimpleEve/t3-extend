@@ -74,6 +74,50 @@ export const ANTIGRAVITY_PROVIDER_NOTICE_CODES = [
   "providerAuthUncheckedConnectWith",
 ] as const;
 
+/** What the server may say when a sign-in, account or setup request fails. */
+export const ANTIGRAVITY_SETUP_NOTICE_CODES = [
+  "setupNotActive",
+  "setupInProgress",
+  "setupAccountChangeTimedOut",
+  "setupSignInStartFailed",
+  "setupResponseAlreadySent",
+  "setupWaitForLinkRedirect",
+  "setupWaitForLinkCode",
+  "setupPasteCode",
+  "setupStopping",
+  "setupSignOutTimedOut",
+  "setupSignOutUnsupported",
+  "setupCliLoginSignOut",
+  "callbackTooLong",
+  "callbackPasteComplete",
+  "callbackNotCurrent",
+  "callbackNeedsOne",
+  "callbackNotGoogle",
+  "callbackTimedOut",
+  "accountUnknown",
+  "accountNotSaved",
+  "accountSaveFailed",
+  "accountInUseUnknown",
+  "accountNoUsableSignIn",
+  "accountsChanged",
+  "accountRemoveFailed",
+  "accountsRemoveFailed",
+  "driverProfileDirectory",
+  "driverRuntimeTempDir",
+  "driverSetupWorkspace",
+  "driverProviderStatus",
+  "driverModelRefreshTimedOut",
+  "driverNodeRequired",
+  "configGeminiEnterprise",
+  "configGeminiKey",
+  "configAgentPlatform",
+  "configProxy",
+  "runtimeEditorsOnlyManaged",
+  "runtimeEditorsOnlyCustom",
+  "fieldLoginCode",
+] as const;
+export type AntigravitySetupNoticeCode = (typeof ANTIGRAVITY_SETUP_NOTICE_CODES)[number];
+
 export type AntigravityTurnNoticeCode = (typeof ANTIGRAVITY_TURN_NOTICE_CODES)[number];
 export type AntigravityAuthNoticeCode = (typeof ANTIGRAVITY_AUTH_NOTICE_CODES)[number];
 export type AntigravityProviderNoticeCode = (typeof ANTIGRAVITY_PROVIDER_NOTICE_CODES)[number];

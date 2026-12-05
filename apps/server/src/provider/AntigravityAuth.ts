@@ -500,7 +500,7 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
   ) {
     const flow = activeFlow;
     if (!flow || flow.id !== flowId || flow.ownerSessionId !== ownerSessionId) {
-      return yield* setupError(name, "This sign-in is no longer active in this client.");
+      return yield* setupError(name, antigravityNotice("setupNotActive").message);
     }
     const now = yield* Clock.currentTimeMillis;
     if (now >= flow.expiresAtMillis) {
@@ -519,7 +519,7 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
         yield* lock.withPermits(1)(
           Effect.gen(function* () {
             if (operation !== "idle") {
-              return yield* setupError(name, "Antigravity setup is already in progress.");
+              return yield* setupError(name, antigravityNotice("setupInProgress").message);
             }
             // Held like a sign-out: no agy may start until the account is in place.
             operation = "logout";
@@ -532,7 +532,9 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
             Effect.timeoutOrElse({
               duration: "30 seconds",
               orElse: () =>
-                Effect.fail(setupError(name, "Changing the Antigravity account timed out.")),
+                Effect.fail(
+                  setupError(name, antigravityNotice("setupAccountChangeTimedOut").message),
+                ),
             }),
           ),
         ).pipe(Effect.exit);
@@ -555,13 +557,13 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
               return activeFlow.state;
             }
             if (operation !== "idle") {
-              return yield* setupError("start", "Antigravity setup is already in progress.");
+              return yield* setupError("start", antigravityNotice("setupInProgress").message);
             }
             const flowId = yield* random
               .uuidV4()
               .pipe(
                 Effect.mapError(() =>
-                  setupError("start", "Could not start Google sign-in. Try again."),
+                  setupError("start", antigravityNotice("setupSignInStartFailed").message),
                 ),
               );
             const expiresAtMillis = (yield* Clock.currentTimeMillis) + AUTH_TIMEOUT_MS;
@@ -607,8 +609,8 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
             return yield* setupError(
               "complete",
               flow.callbackSent
-                ? "The sign-in response was already sent. Wait for Google to finish."
-                : "Wait for the Google sign-in link before you send a redirect URL.",
+                ? antigravityNotice("setupResponseAlreadySent").message
+                : antigravityNotice("setupWaitForLinkRedirect").message,
             );
           }
           const callback = yield* validateAntigravityCallbackUrl(
@@ -654,8 +656,8 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
             return yield* setupError(
               "respond",
               flow.callbackSent
-                ? "The sign-in response was already sent. Wait for Google to finish."
-                : "Wait for the Google sign-in link before you send a code.",
+                ? antigravityNotice("setupResponseAlreadySent").message
+                : antigravityNotice("setupWaitForLinkCode").message,
             );
           }
           const response =
@@ -666,10 +668,7 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
                 )
               : undefined;
           if (response === undefined) {
-            return yield* setupError(
-              "respond",
-              "Paste the code from the Antigravity page, or that page's full URL.",
-            );
+            return yield* setupError("respond", antigravityNotice("setupPasteCode").message);
           }
           flow.callbackSent = true;
           yield* flow.submitCode(response);
@@ -716,7 +715,7 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
           const flow = yield* lock.withPermits(1)(
             Effect.gen(function* () {
               if (operation !== "idle" && operation !== "auth") {
-                return yield* setupError("logout", "Antigravity setup is already stopping.");
+                return yield* setupError("logout", antigravityNotice("setupStopping").message);
               }
               operation = "logout";
               const currentFlow = activeFlow;
@@ -747,7 +746,7 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
               if (!initialized.agentCapabilities?.auth?.logout) {
                 return yield* setupError(
                   "logout",
-                  "This Antigravity version does not support sign-out. Update the provider.",
+                  antigravityNotice("setupSignOutUnsupported").message,
                 );
               }
               yield* runtime.request("logout", {});
@@ -756,7 +755,10 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
               Effect.scoped,
               Effect.timeoutOrElse({
                 duration: "90 seconds",
-                orElse: () => Effect.fail(setupError("logout", "Antigravity sign-out timed out.")),
+                orElse: () =>
+                  Effect.fail(
+                    setupError("logout", antigravityNotice("setupSignOutTimedOut").message),
+                  ),
               }),
             ),
           ).pipe(Effect.exit);
@@ -803,7 +805,9 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
                       fields: [
                         {
                           name: LOGIN_CODE_FIELD,
-                          label: "Code from the Antigravity page",
+                          // fork: the label travels with its code, so a client shows it in its language.
+                          label: antigravityNotice("fieldLoginCode").message,
+                          labelI18n: antigravityNotice("fieldLoginCode").i18n,
                           secret: false,
                         },
                       ],

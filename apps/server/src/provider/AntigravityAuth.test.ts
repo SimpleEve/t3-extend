@@ -226,6 +226,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
       const waiting = yield* phase(harness.auth, "waiting");
       assert.equal(waiting.authorizationUrl, loginUrl);
       assert.equal(waiting.interaction?.type, "credentials");
+      // fork: the field's label travels with a code, so a client shows it in its own language.
+      assert.deepEqual(
+        waiting.interaction?.type === "credentials" ? waiting.interaction.fields : undefined,
+        [
+          {
+            name: "code",
+            label: "Code from the Antigravity page",
+            labelI18n: { code: "fieldLoginCode" },
+            secret: false,
+          },
+        ],
+      );
       const respond = (code: string) =>
         harness.auth.controller.respond!(owner, {
           instanceId,

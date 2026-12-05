@@ -1,14 +1,15 @@
 // fork: one proxy per Antigravity instance, in the environment of every agy T3 starts (sessions and
 // the `/usage` read alike). T3 sends no request to Google of its own. There is no per-account proxy.
 
+import { antigravityNotice } from "./antigravityNotices.ts"; // fork:
+
 const MAX_PROXY_LENGTH = 2_048;
 const SUPPORTED_PROTOCOLS = new Set(["http:", "https:", "socks5:", "socks5h:"]);
 // T3 reaches its MCP bridge over 127.0.0.1; it must never be sent to a proxy.
 const LOOPBACK_BYPASS = ["localhost", "127.0.0.1", "::1"];
 const PROXY_VARIABLES = new Set(["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"]);
 
-const ANTIGRAVITY_NETWORK_PROXY_ISSUE =
-  "The Antigravity network proxy must look like http://host:port, https://host:port, socks5://host:port or socks5h://host:port.";
+const ANTIGRAVITY_NETWORK_PROXY_ISSUE = antigravityNotice("configProxy").message;
 
 /** The proxy as a URL, or undefined when the setting is empty or not a usable proxy address. */
 export function parseAntigravityNetworkProxy(value: string): URL | undefined {

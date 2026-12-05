@@ -488,7 +488,13 @@ function ProviderAccount({
           {interaction?.type === "credentials" ? (
             <>
               {interaction.fields.map((entry) => (
-                <View key={entry.name}>{field(entry.name, entry.label, entry.secret)}</View>
+                <View key={entry.name}>
+                  {field(
+                    entry.name,
+                    serverNoticeText(entry.labelI18n, entry.label, resolveMessage), // fork:
+                    entry.secret,
+                  )}
+                </View>
               ))}
               <SettingsActionRow
                 icon="person.crop.circle"
