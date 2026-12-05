@@ -3264,7 +3264,9 @@ export const layerWithOptions = (
                 stale !== undefined &&
                 instanceGeneration !== undefined &&
                 stale.instanceGeneration !== undefined &&
-                stale.instanceGeneration !== instanceGeneration
+                stale.instanceGeneration !== instanceGeneration &&
+                // A turn still running finishes first; the next open after it replaces the session.
+                stale.busyTurns.size === 0
               ) {
                 yield* releaseEntry({
                   providerSessionId: input.providerSessionId,
