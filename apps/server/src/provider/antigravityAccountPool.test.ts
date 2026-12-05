@@ -1244,15 +1244,75 @@ describe("Antigravity account pool usage snapshots", () => {
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );
 
+    // c is in use; a spent every group and b spent `group`. The user then picks a.
+    const spentThenPicked = Effect.fn("AntigravityAccountPoolTest.spentThenPicked")(function* (
+      group: "gemini" | "3p",
+    ) {
+      const base = yield* accountsInUseFirst("a", "b", "c");
+      const { pool, ids } = base;
+      yield* pool.select(ids[0]!);
+      yield* pool.markExhausted(1_000_000 + 100 * HOUR);
+      yield* pool.select(ids[1]!);
+      yield* pool.markExhausted(1_000_000 + 100 * HOUR, undefined, group);
+      yield* pool.select(ids[2]!);
+      yield* pool.select(ids[0]!);
+      return base;
+    });
+
+    it.effect("does not move off the account the user picked, whatever it had spent", () =>
+      Effect.gen(function* () {
+        const { pool, inUse, spentGroups, currentPath, fs } = yield* spentThenPicked("3p");
+        expect(yield* spentGroups).toEqual([[], ["3p"], []]);
+        expect(yield* pool.ensureAvailable({ rotate: true, group: "3p" })).toEqual({
+          swapped: false,
+        });
+        expect(yield* pool.ensureAvailable({ rotate: true, group: "gemini" })).toEqual({
+          swapped: false,
+        });
+        expect(yield* pool.ensureAvailable({ rotate: true })).toEqual({ swapped: false });
+        expect(yield* inUse).toBe("a");
+        expect(yield* fs.readFileString(currentPath)).toContain("a@example.com");
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.effect("leaves the marks of the accounts the user did not pick", () =>
+      Effect.gen(function* () {
+        const { pool, spentGroups } = yield* spentThenPicked("gemini");
+        expect(yield* spentGroups).toEqual([[], ["gemini"], []]);
+        expect((yield* pool.list).map((account) => account.exhaustedUntil)).toEqual([
+          null,
+          null,
+          null,
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
+    it.effect("marks a picked account again and moves on when it really is out of quota", () =>
+      Effect.gen(function* () {
+        const { pool, inUse, spentGroups } = yield* spentThenPicked("3p");
+        yield* pool.ensureAvailable({ rotate: true, group: "3p" });
+        // The turn that follows fails: the limit is real, so the usual path takes over.
+        const plan = yield* pool.markExhausted(1_000_000 + 2 * HOUR, undefined, "3p");
+        expect(plan).toMatchObject({
+          _tag: "Rotate",
+          from: { email: "a@example.com" },
+          to: { email: "c@example.com" },
+        });
+        expect(yield* spentGroups).toEqual([["3p"], ["3p"], []]);
+        expect((yield* pool.ensureAvailable({ rotate: true, group: "3p" })).swapped).toBe(true);
+        expect(yield* inUse).toBe("c");
+      }).pipe(Effect.scoped, Effect.provide(layer)),
+    );
+
     it.effect("moves an account only for the group the next turn uses", () =>
       Effect.gen(function* () {
-        const { pool, ids, inUse } = yield* accountsInUseFirst("a", "b");
+        const { pool, inUse, path, acp } = yield* accountsInUseFirst("a", "b");
         yield* pool.markExhausted(1_000_000 + 100 * HOUR, undefined, "3p");
-        // A later spawn, long after the failed turn: only the model decides.
-        yield* pool.select(ids[0]!);
+        // A later spawn after a restart, long after the failed turn: only the model decides.
+        const later = yield* makeAntigravityAccountPool(path.dirname(acp));
         // A turn whose model is not known only leaves an account with nothing left.
-        expect((yield* pool.ensureAvailable({ rotate: true })).swapped).toBe(false);
-        expect((yield* pool.ensureAvailable({ rotate: true, group: "3p" })).swapped).toBe(true);
+        expect((yield* later.ensureAvailable({ rotate: true })).swapped).toBe(false);
+        expect((yield* later.ensureAvailable({ rotate: true, group: "3p" })).swapped).toBe(true);
         expect(yield* inUse).toBe("b");
       }).pipe(Effect.scoped, Effect.provide(layer)),
     );
