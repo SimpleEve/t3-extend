@@ -32,6 +32,7 @@ import {
   type EnvironmentMachineKind,
 } from "@t3tools/contracts";
 import { toServerClock } from "@t3tools/client-runtime/clock";
+import { serverNoticeText } from "@t3tools/client-runtime/fork/antigravityAccounts/notices"; // fork:
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
@@ -1529,7 +1530,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             )}
             numberOfLines={1}
           >
-            {thread.runtime.lastError}
+            {serverNoticeText(thread.runtime.lastErrorI18n, thread.runtime.lastError, m)}
           </Text>
         ) : props.environmentLabel ? (
           <View className="min-w-0 flex-1 flex-row items-center gap-1">

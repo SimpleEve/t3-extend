@@ -5,37 +5,39 @@ import type {
 } from "@t3tools/contracts";
 import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
-import {
-  antigravityModelQuotaGroup,
-  antigravityQuotaGroupName,
-} from "@t3tools/shared/fork/antigravityQuotaGroups";
+import { antigravityModelQuotaGroup } from "@t3tools/shared/fork/antigravityQuotaGroups";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { withoutPlan, type AntigravityAccountPool } from "./antigravityAccountPool.ts";
+import { antigravityNotice } from "./antigravityNotices.ts";
 import { PLAN_SHOWN_FOR_MS } from "./antigravityPlan.ts";
 
 // fork: what a thread says when a usage limit moves it to another saved account.
 
 /** `someone@example.com` as `s•••@example.com`: enough to tell accounts apart in a shared thread. */
 export function maskAntigravityEmail(email: string | null): string {
-  if (email === null) return "another account";
-  const at = email.lastIndexOf("@");
-  if (at < 1) return "another account";
-  return `${email.slice(0, 1)}•••${email.slice(at)}`;
+  return maskedAntigravityEmail(email) ?? "another account";
 }
 
-function resetLabel(epochMillis: number): string {
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZoneName: "short",
-  }).format(epochMillis);
-}
+/** The masked email, or undefined when there is none to show; a client then says "another account" itself. */
+const maskedAntigravityEmail = (email: string | null): string | undefined => {
+  if (email === null) return undefined;
+  const at = email.lastIndexOf("@");
+  return at < 1 ? undefined : `${email.slice(0, 1)}•••${email.slice(at)}`;
+};
+
+/** What the agent adapter shows in the thread when a turn goes on under another account. */
+const turnNotice = (...input: Parameters<typeof antigravityNotice>) => {
+  const { message, i18n } = antigravityNotice(...input);
+  return { notice: message, i18n };
+};
+
+const accountParams = (key: "from" | "to", email: string | null) => {
+  const masked = maskedAntigravityEmail(email);
+  return masked === undefined ? {} : { [key]: masked };
+};
 
 const isoOf = (epochMillis: number) => DateTime.formatIso(DateTime.makeUnsafe(epochMillis));
 
@@ -157,27 +159,35 @@ export const makeAntigravityUsageLimitRecovery =
         turn?.promptSentAt ?? undefined,
         group,
       );
-      const quota = group === undefined ? "" : `${antigravityQuotaGroupName(group)} `;
+      const groupParam = group === undefined ? {} : { group };
       if (plan._tag === "Moved") {
-        return {
-          notice: `This Antigravity instance had already switched to ${maskAntigravityEmail(plan.to.email)} after a usage limit. Continued this turn on it.`,
-        };
+        return turnNotice("accountAlreadySwitched", accountParams("to", plan.to.email));
       }
       if (plan._tag === "Rotate") {
-        return {
-          notice: `${maskAntigravityEmail(plan.from.email)} used its Antigravity ${quota}quota (resets ${resetLabel(plan.from.resetAt)}). Switched to ${maskAntigravityEmail(plan.to.email)} and continued this turn.`,
-        };
+        return turnNotice("accountSwitched", {
+          ...accountParams("from", plan.from.email),
+          ...accountParams("to", plan.to.email),
+          ...groupParam,
+          resetAt: isoOf(plan.from.resetAt),
+        });
       }
       // With one account there is nobody to switch to, so the plain usage-limit failure stands.
       if (plan._tag === "AllExhausted" && (yield* pool.list).length > 1) {
+        const { message, i18n } = antigravityNotice("allAccountsExhausted", {
+          ...groupParam,
+          resetAt: isoOf(plan.earliestResetAt),
+        });
         return {
-          failure: makeProviderFailure({
-            class: "usage_limit",
-            message: `Every saved Antigravity account has used its ${quota}quota. The first one resets ${resetLabel(plan.earliestResetAt)}.`,
-            code: failure.code,
-            retryable: true,
-            resetAt: isoOf(plan.earliestResetAt),
-          }),
+          failure: {
+            ...makeProviderFailure({
+              class: "usage_limit",
+              message,
+              code: failure.code,
+              retryable: true,
+              resetAt: isoOf(plan.earliestResetAt),
+            }),
+            i18n, // fork:
+          },
         };
       }
       return undefined;

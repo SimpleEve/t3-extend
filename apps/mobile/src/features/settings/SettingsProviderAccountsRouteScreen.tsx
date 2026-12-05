@@ -1,5 +1,6 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { T, useGT, Var } from "gt-react-native";
+import { serverNoticeText } from "@t3tools/client-runtime/fork/antigravityAccounts/notices"; // fork:
+import { T, useGT, useMessages, Var } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import {
   isAtomCommandInterrupted,
@@ -154,6 +155,7 @@ function ProviderAccount({
   readonly divider: boolean;
 }) {
   const gt = useGT();
+  const resolveMessage = useMessages(); // fork:
   const environmentId = environment.environmentId;
   const instanceId = provider.instanceId;
   const target = { environmentId, input: { instanceId } };
@@ -264,7 +266,9 @@ function ProviderAccount({
     (provider.auth.type === "gemini-api-key" || provider.auth.type === "agent-platform");
   const status =
     active || state?.phase === "failed" || state?.phase === "cancelled"
-      ? state.message
+      ? state.message === null
+        ? null
+        : serverNoticeText(state.i18n, state.message, resolveMessage) // fork: the server's coded sentence
       : !provider.enabled
         ? gt("Turned off")
         : signedIn
@@ -484,7 +488,13 @@ function ProviderAccount({
           {interaction?.type === "credentials" ? (
             <>
               {interaction.fields.map((entry) => (
-                <View key={entry.name}>{field(entry.name, entry.label, entry.secret)}</View>
+                <View key={entry.name}>
+                  {field(
+                    entry.name,
+                    serverNoticeText(entry.labelI18n, entry.label, resolveMessage), // fork:
+                    entry.secret,
+                  )}
+                </View>
               ))}
               <SettingsActionRow
                 icon="person.crop.circle"

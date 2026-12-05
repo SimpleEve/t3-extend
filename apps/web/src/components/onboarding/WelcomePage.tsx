@@ -1,3 +1,4 @@
+import { serverNoticeText } from "@t3tools/client-runtime/fork/antigravityAccounts/notices"; // fork:
 import { useAuth } from "@clerk/react";
 import { useAtomValue } from "@effect/atom-react";
 import type {
@@ -1221,7 +1222,9 @@ function AgentRow({
         : state === "attention"
           ? (provider.unavailableReason ??
             brokenMessage ??
-            provider.message ??
+            (provider.message === undefined
+              ? undefined
+              : serverNoticeText(provider.i18n, provider.message, messages)) ?? // fork:
             getProviderSummary(provider, messages).headline)
           : (brokenMessage ?? getProviderSummary(provider, messages).headline);
   return (

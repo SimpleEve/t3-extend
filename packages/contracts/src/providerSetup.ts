@@ -7,6 +7,7 @@ import {
   IsoDateTime,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { LocalizedNotice } from "./forkAntigravityNotice.ts"; // fork:
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
 export const ProviderSetupInput = Schema.Struct({
@@ -58,6 +59,7 @@ export const ProviderAuthInteraction = Schema.Union([
       Schema.Struct({
         name: SetupOperationId,
         label: TrimmedNonEmptyString,
+        labelI18n: Schema.optionalKey(LocalizedNotice), // fork: `label` for clients that translate it
         secret: Schema.Boolean,
       }),
     ).check(Schema.isMaxLength(16)),
@@ -147,6 +149,8 @@ export const ProviderAuthState = Schema.Struct({
   authorizationUrl: Schema.NullOr(SignInUrl),
   expiresAt: Schema.NullOr(IsoDateTime),
   message: Schema.NullOr(Schema.String),
+  // fork: `message` for clients that translate it; see `LocalizedNotice`.
+  i18n: Schema.optional(LocalizedNotice),
   // Drop unknown auth methods rather than rejecting the entire state.
   methods: Schema.optionalKey(
     ForwardCompatibleArray(ProviderAuthMethod).check(Schema.isMaxLength(32)),
@@ -191,6 +195,8 @@ export const ProviderInstallState = Schema.Struct({
   source: Schema.optionalKey(Schema.NullOr(Schema.Literals(["managed", "local"]))),
   canRemove: Schema.Boolean,
   message: Schema.NullOr(Schema.String),
+  // fork: `message` for clients that translate it; see `LocalizedNotice`.
+  i18n: Schema.optionalKey(LocalizedNotice),
 });
 export type ProviderInstallState = typeof ProviderInstallState.Type;
 
@@ -207,6 +213,8 @@ export class ProviderSetupError extends Schema.TaggedError<ProviderSetupError>()
     instanceId: ProviderInstanceId,
     operation: Schema.String,
     detail: Schema.String,
+    // fork: `detail` for clients that translate it; see `LocalizedNotice`.
+    i18n: Schema.optional(LocalizedNotice),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {

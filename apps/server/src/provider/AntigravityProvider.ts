@@ -51,6 +51,7 @@ import { resolveUsageLimitsAfterProbe } from "@t3tools/provider-core/server/usag
 import { antigravityThinkingConfig } from "./acp/AntigravityAcpSupport.ts";
 import type { AntigravityExternalUpdate } from "./antigravityExternalAgy.ts"; // fork:
 import { withoutLiveReadingCopy } from "./antigravityAccountRotation.ts"; // fork:
+import { antigravityNotice, antigravityNoticeForEnglish } from "./antigravityNotices.ts"; // fork:
 import type { AntigravityRememberedCatalog } from "./antigravityRememberedCatalog.ts"; // fork:
 import {
   type AntigravityUsageReading,
@@ -65,9 +66,10 @@ const HEALTH_CHECK_TIMEOUT_MS = 90_000;
 // be. 30 minutes costs one short agent start per instance per half hour, and a session or a manual
 // refresh confirms sooner.
 export const SHARED_SIGN_IN_TTL_MS = 30 * 60_000;
-const SIGN_IN_MESSAGE = "Sign in with Google to use Antigravity.";
-const AUTH_UNCHECKED_MESSAGE =
-  "Antigravity is installed. Google account access is not checked yet.";
+// fork: the English of these lives with its code, in `antigravityNotices.ts`.
+const SIGN_IN_MESSAGE = antigravityNotice("providerSignIn").message;
+const AUTH_UNCHECKED_MESSAGE = antigravityNotice("providerAuthUnchecked").message;
+const HEALTH_CHECK_FAILED_MESSAGE = antigravityNotice("providerHealthCheckFailed").message;
 type SessionSetupResult = Pick<
   AcpSessionRuntime.AcpSessionRuntimeStartResult["sessionSetupResult"],
   "configOptions" | "models"
@@ -273,6 +275,14 @@ function antigravityRuntimeModes(
     : RUNTIME_MODES_WITHOUT_AUTO;
 }
 
+// fork: the code a client translates the status line by. Derived from the English at the one place
+// every snapshot leaves, so a message the state kept from an earlier check never keeps a stale code.
+const withNoticeCode = (draft: ServerProviderDraft): ServerProviderDraft => {
+  const { i18n: _previous, ...rest } = draft;
+  const i18n = draft.message === undefined ? undefined : antigravityNoticeForEnglish(draft.message);
+  return i18n === undefined ? rest : { ...rest, i18n };
+};
+
 export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(function* (
   settings: AntigravitySettings,
   options: AntigravityProviderOptions,
@@ -280,10 +290,10 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const usesCredentials =
     options.auth?.type === "gemini-api-key" || options.auth?.type === "agent-platform";
   const signInMessage = usesCredentials
-    ? `Connect with ${options.auth.label} to use Antigravity and load models.`
+    ? antigravityNotice("providerConnectWith", { label: options.auth.label }).message
     : SIGN_IN_MESSAGE;
   const authUncheckedMessage = usesCredentials
-    ? `Antigravity is installed. Connect with ${options.auth.label} to load models.`
+    ? antigravityNotice("providerAuthUncheckedConnectWith", { label: options.auth.label }).message
     : AUTH_UNCHECKED_MESSAGE;
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   const signedInAuth = {
@@ -327,8 +337,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           ? signedInAuth // fork:
           : { status: "unknown", ...(options.auth ? { type: options.auth.type } : {}) },
         message: settings.enabled
-          ? "Checking Antigravity availability."
-          : "Antigravity is disabled in T3 Code settings.",
+          ? antigravityNotice("providerChecking").message
+          : antigravityNotice("providerDisabled").message,
       },
     }),
     setup: { canAuthenticate: true, canInstall: true },
@@ -374,7 +384,9 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       Effect.map((accounts) => withoutLiveReadingCopy(accounts, draft.usageLimits)),
       Effect.flatMap((accounts) =>
         options.stampIdentity(
-          accounts.length === 0 ? draft : { ...draft, auth: { ...draft.auth, accounts } },
+          withNoticeCode(
+            accounts.length === 0 ? draft : { ...draft, auth: { ...draft.auth, accounts } },
+          ),
         ),
       ),
     );
@@ -585,12 +597,14 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       initialized !== undefined
         ? undefined
         : failure?._tag === "ProviderSetupError"
-          ? failure.detail.trim() || "Antigravity could not complete its local health check."
+          ? failure.detail.trim() || HEALTH_CHECK_FAILED_MESSAGE
           : missingInstallation
-            ? "Antigravity ACP runtime is not installed or its executable could not be found."
+            ? antigravityNotice("providerNotInstalled").message
             : failure
-              ? "Antigravity could not complete its local health check."
-              : `Antigravity did not respond to its local health check within ${timeoutMs / 1_000} seconds.`;
+              ? HEALTH_CHECK_FAILED_MESSAGE
+              : antigravityNotice("providerHealthCheckTimeout", {
+                  seconds: String(timeoutMs / 1_000),
+                }).message;
     const supportsTextGeneration =
       initialized !== undefined ? yield* options.supportsTextGeneration : false;
     // fork: reading the token file spawns nothing, so the check can tell "signed out" from "unchecked".

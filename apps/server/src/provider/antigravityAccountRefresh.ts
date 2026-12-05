@@ -14,6 +14,7 @@ import type {
   AntigravityProbeOutcome,
 } from "./antigravityAccountPool.ts";
 import { ANTIGRAVITY_USAGE_REUSE_MS } from "./antigravityUsageRead.ts";
+import { antigravityNotice } from "./antigravityNotices.ts"; // fork:
 
 // fork: the other saved accounts of an Antigravity instance are not read live. They are read when the
 // user presses Refresh, one at a time, each on a private copy of its sign-in (see antigravityUsageRead.ts).
@@ -121,7 +122,7 @@ export const makeAntigravityAccountProber = Effect.fn("makeAntigravityAccountPro
         return yield* new ProviderSetupError({
           instanceId: input.instanceId,
           operation: "refreshAccounts",
-          detail: "Unknown Antigravity account.",
+          detail: antigravityNotice("accountUnknown").message,
         });
       }
       const sweep = Effect.forEach(

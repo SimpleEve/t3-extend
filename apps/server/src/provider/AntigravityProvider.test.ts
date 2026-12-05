@@ -492,6 +492,56 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
     }),
   );
 
+  // fork: the status sentence travels with a code, so a client can say it in its own language.
+  it.effect("sends a code with the status sentences it wrote, and none with other text", () =>
+    Effect.gen(function* () {
+      const disabled = yield* makeHarness({ enabled: false });
+      expect(yield* disabled.provider.snapshot.refresh).toMatchObject({
+        message: "Antigravity is disabled in T3 Extend settings.",
+        i18n: { code: "providerDisabled" },
+      });
+      const harness = yield* makeHarness();
+      expect(yield* harness.provider.snapshot.getSnapshot).toMatchObject({
+        message: "Checking Antigravity availability.",
+        i18n: { code: "providerChecking" },
+      });
+      yield* harness.initialize;
+      expect(yield* harness.provider.snapshot.getSnapshot).toMatchObject({
+        message: "Antigravity is installed. Google account access is not checked yet.",
+        i18n: { code: "providerAuthUnchecked" },
+      });
+    }),
+  );
+
+  // fork: the sentences that carry a value say which one in params.
+  it.effect("sends the label of a key or cloud sign-in, and the seconds of a silent probe", () =>
+    Effect.gen(function* () {
+      const keyed = yield* makeHarness({
+        auth: { type: "gemini-api-key", label: "Gemini API key" },
+      });
+      const timedOut = yield* keyed.provider.snapshot.refresh.pipe(Effect.forkChild);
+      // The check the provider started on its own waits for the same probe first.
+      yield* Effect.yieldNow;
+      yield* TestClock.adjust("90 seconds");
+      yield* Effect.yieldNow;
+      yield* TestClock.adjust("90 seconds");
+      expect(yield* Fiber.join(timedOut)).toMatchObject({
+        message: "Antigravity did not respond to its local health check within 90 seconds.",
+        i18n: { code: "providerHealthCheckTimeout", params: { seconds: "90" } },
+      });
+      yield* Deferred.succeed(keyed.initialProbe, initializeResult);
+      expect(yield* keyed.provider.snapshot.refresh).toMatchObject({
+        message: "Antigravity is installed. Connect with Gemini API key to load models.",
+        i18n: { code: "providerAuthUncheckedConnectWith", params: { label: "Gemini API key" } },
+      });
+      yield* keyed.provider.onSignedOut;
+      expect(yield* keyed.provider.snapshot.getSnapshot).toMatchObject({
+        message: "Connect with Gemini API key to use Antigravity and load models.",
+        i18n: { code: "providerConnectWith", params: { label: "Gemini API key" } },
+      });
+    }),
+  );
+
   // fork: an agy the user installed is never updated by T3, so a newer release is only announced.
   it.effect.each([
     {

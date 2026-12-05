@@ -53,6 +53,7 @@ export * from "./forkThemeLook.ts"; // fork: theme look
 export * from "./forkThreadBookmarks.ts"; // fork: message bookmarks
 export * from "./forkPreviewInstall.ts"; // fork: headless browser install progress
 export * from "./forkUiLanguage.ts"; // fork: legacy interface language
+export * from "./forkAntigravityNotice.ts"; // fork: server sentences a client can translate
 export * from "./threadMetadataMcp.ts";
 export * from "./threadPullRequest.ts";
 export * from "./threadSearch.ts";

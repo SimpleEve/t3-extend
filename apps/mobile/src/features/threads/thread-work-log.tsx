@@ -17,6 +17,7 @@ import {
   hasQuestionAnswer,
 } from "@t3tools/client-runtime/work-log/user-input";
 import * as Haptics from "expo-haptics";
+import { serverNoticeText } from "@t3tools/client-runtime/fork/antigravityAccounts/notices"; // fork:
 import { T, useGT, useMessages } from "gt-react-native";
 import { Image } from "expo-image";
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
@@ -944,7 +945,11 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             ? label
             : gt("{summary}: {message}", {
                 summary: row.summary,
-                message: failureItem.failure.message,
+                message: serverNoticeText(
+                  failureItem.failure.i18n,
+                  failureItem.failure.message,
+                  messages,
+                ), // fork:
               })
         }
         accessibilityHint={gt("Long press to copy.")}
@@ -987,7 +992,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
           </View>
           {!warning ? (
             <Text selectable className="ml-7 text-sm text-foreground">
-              {failureItem.failure.message}
+              {serverNoticeText(failureItem.failure.i18n, failureItem.failure.message, messages)}
             </Text>
           ) : null}
           {failureItem.failure.code === ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE &&

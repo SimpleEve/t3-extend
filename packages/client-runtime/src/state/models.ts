@@ -1,6 +1,7 @@
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestsOf } from "../threadPullRequests.ts";
 import type {
+  LocalizedNotice, // fork:
   ThreadLinkedPullRequest,
   EnvironmentId,
   MessageId,
@@ -120,6 +121,7 @@ export interface ThreadRuntimeSummary {
   readonly lastError: string | null;
   readonly lastErrorClass?: OrchestrationV2ProviderFailureClass | null;
   readonly lastErrorCode?: string | null;
+  readonly lastErrorI18n?: LocalizedNotice | undefined; // fork: `lastError` for a client that translates it
   /** The record `lastError` came from, with its change time so a repeated failure differs. */
   readonly lastErrorSource?: string | null;
   readonly usageLimitResetAt?: string | null;
@@ -263,6 +265,7 @@ function shellRuntime(thread: OrchestrationV2ThreadShell): ThreadRuntimeSummary 
     lastError: thread.lastError ?? null,
     lastErrorClass: thread.lastErrorClass ?? null,
     lastErrorCode: thread.lastErrorCode ?? null,
+    ...(thread.lastErrorI18n === undefined ? {} : { lastErrorI18n: thread.lastErrorI18n }), // fork:
     usageLimitResetAt: thread.usageLimitResetAt ?? null,
     updatedAt: iso(thread.updatedAt),
   };

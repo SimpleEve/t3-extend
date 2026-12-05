@@ -98,6 +98,7 @@ import {
 } from "../antigravityAccountPool.ts"; // fork:
 import { makeAntigravityAccountProber } from "../antigravityAccountRefresh.ts"; // fork:
 import { makeAntigravityExternalAgy } from "../antigravityExternalAgy.ts"; // fork:
+import { antigravityNotice, withSetupNotice, withSetupNotices } from "../antigravityNotices.ts"; // fork:
 import { antigravityServerAccounts } from "../antigravityAccountRotation.ts"; // fork:
 import { antigravityModelQuotaGroup } from "@t3tools/shared/fork/antigravityQuotaGroups"; // fork:
 import { makeAntigravityUsageLimitRecovery } from "../antigravityAccountRotation.ts"; // fork:
@@ -229,7 +230,7 @@ export const AntigravityDriver: ProviderDriver<
           new ProviderDriverError({
             driver: DRIVER,
             instanceId,
-            detail: "Could not resolve the Antigravity profile directory.",
+            detail: antigravityNotice("driverProfileDirectory").message,
             cause,
           }),
       ),
@@ -419,7 +420,7 @@ export const AntigravityDriver: ProviderDriver<
               new ProviderSetupError({
                 instanceId,
                 operation: "start",
-                detail: "Could not create an Antigravity runtime temp directory.",
+                detail: antigravityNotice("driverRuntimeTempDir").message,
                 cause,
               }),
           ),
@@ -495,7 +496,17 @@ export const AntigravityDriver: ProviderDriver<
               : new ProviderSetupError({
                   instanceId,
                   operation: "runtime",
-                  detail: `Antigravity ${version} only serves allowlisted editors, not T3 Code. ${action} to ${OPEN_MODEL_ACCESS_RELEASE.join(".")} or newer, then retry.`,
+                  detail:
+                    executable.source === "managed"
+                      ? antigravityNotice("runtimeEditorsOnlyManaged", {
+                          version,
+                          release: OPEN_MODEL_ACCESS_RELEASE.join("."),
+                        }).message
+                      : antigravityNotice("runtimeEditorsOnlyCustom", {
+                          version,
+                          path: executable.executablePath,
+                          release: OPEN_MODEL_ACCESS_RELEASE.join("."),
+                        }).message,
                 })));
         if (refused) {
           return yield* new AcpErrors.AcpTransportError({ detail: refused.detail, cause: refused });
@@ -540,7 +551,7 @@ export const AntigravityDriver: ProviderDriver<
               new ProviderSetupError({
                 instanceId,
                 operation: "start",
-                detail: "Could not create an Antigravity setup workspace.",
+                detail: antigravityNotice("driverSetupWorkspace").message,
               }),
           ),
         );
@@ -589,7 +600,7 @@ export const AntigravityDriver: ProviderDriver<
               new ProviderSetupError({
                 instanceId,
                 operation: "start",
-                detail: "Could not create an Antigravity setup workspace.",
+                detail: antigravityNotice("driverSetupWorkspace").message,
               }),
           ),
         );
@@ -612,7 +623,8 @@ export const AntigravityDriver: ProviderDriver<
                     new ProviderSetupError({
                       instanceId,
                       operation: "start",
-                      detail: "Could not prepare Antigravity sign-in.",
+                      detail: antigravityNotice("authPrepareFailed").message, // fork:
+                      i18n: antigravityNotice("authPrepareFailed").i18n, // fork:
                       cause,
                     }),
                 ),
@@ -635,7 +647,18 @@ export const AntigravityDriver: ProviderDriver<
             shell: false,
           }),
         )
-        .pipe(Effect.mapError((cause) => failed("Could not start Antigravity sign-in.", cause)));
+        .pipe(
+          Effect.mapError((cause) => {
+            const notice = antigravityNotice("authStartFailed"); // fork:
+            return new ProviderSetupError({
+              instanceId,
+              operation: "start",
+              detail: notice.message,
+              i18n: notice.i18n,
+              cause,
+            }); // fork:
+          }),
+        );
       const code = yield* Deferred.make<string>();
       yield* Stream.fromEffect(Deferred.await(code)).pipe(
         Stream.map((response) => `${response}\n`),
@@ -815,14 +838,16 @@ export const AntigravityDriver: ProviderDriver<
         });
       }
       const executable = yield* installation.resolve(settings.binaryPath, processEnvironment).pipe(
-        Effect.mapError(
-          (cause) =>
+        Effect.mapError((cause) =>
+          withSetupNotice(
+            // fork: attaches i18n code for the install resolution error
             new ProviderSetupError({
               instanceId,
               operation: "resolve",
               detail: cause.detail,
               cause,
             }),
+          ),
         ),
       );
       return {
@@ -953,7 +978,7 @@ export const AntigravityDriver: ProviderDriver<
           new ProviderDriverError({
             driver: DRIVER,
             instanceId,
-            detail: "Could not prepare the Antigravity provider status.",
+            detail: antigravityNotice("driverProviderStatus").message,
             cause,
           }),
       ),
@@ -1031,7 +1056,7 @@ export const AntigravityDriver: ProviderDriver<
             new ProviderDriverError({
               driver: DRIVER,
               instanceId,
-              detail: "Antigravity model refresh timed out. Try again or check Google sign-in.",
+              detail: antigravityNotice("driverModelRefreshTimedOut").message,
             }),
           ),
       }),
@@ -1147,7 +1172,7 @@ export const AntigravityDriver: ProviderDriver<
             ),
       orchestrationAdapter,
       textGeneration,
-      auth: authFlow.controller,
+      auth: withSetupNotices(authFlow.controller), // fork:
       refreshModels,
       // fork: the Usage page and its refresh button are the only things that read limits.
       ...(usage

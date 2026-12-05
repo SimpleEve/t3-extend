@@ -1,3 +1,4 @@
+import { serverNoticeText } from "@t3tools/client-runtime/fork/antigravityAccounts/notices"; // fork:
 import { Toolbar } from "@base-ui/react/toolbar";
 import { type ProviderInstanceId } from "@t3tools/contracts";
 import { memo, useLayoutEffect, useRef, useState } from "react";
@@ -25,7 +26,9 @@ function describeUnavailableInstance(
   if (entry.status === "ready" && entry.isAvailable) {
     return label;
   }
-  const message = entry.snapshot.message?.trim();
+  const trimmed = entry.snapshot.message?.trim();
+  // fork: the server's status sentence in the UI language when it came with a code.
+  const message = trimmed ? serverNoticeText(entry.snapshot.i18n, trimmed, resolve) : trimmed;
   if (message) {
     return resolve(
       entry.status === "error"

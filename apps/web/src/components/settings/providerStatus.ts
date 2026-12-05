@@ -1,3 +1,4 @@
+import { serverNoticeText } from "@t3tools/client-runtime/fork/antigravityAccounts/notices"; // fork:
 import type {
   ServerProvider,
   ServerProviderVersionAdvisory,
@@ -68,18 +69,23 @@ export function getProviderSummary(
       ),
     };
   }
+  // fork: the server's status sentence in the UI language when it came with a code.
+  const message =
+    provider.message === undefined
+      ? undefined
+      : serverNoticeText(provider.i18n, provider.message, resolve);
   if (!provider.enabled || provider.status === "disabled") {
     return {
       headline: resolve(msg("Disabled", { $context: "provider status" })),
       detail:
-        provider.message ??
+        message ??
         resolve(msg("This provider is installed but disabled for new sessions in T3 Extend.")),
     };
   }
   if (!provider.installed) {
     return {
       headline: resolve(msg("Not found", { $context: "provider status, CLI is missing" })),
-      detail: provider.message ?? resolve(msg("CLI not detected on PATH.")),
+      detail: message ?? resolve(msg("CLI not detected on PATH.")),
     };
   }
   if (provider.auth.status === "unauthenticated") {
@@ -88,27 +94,27 @@ export function getProviderSummary(
       headline: authLabel
         ? resolve(msg("Not authenticated · {method}", { method: authLabel }))
         : resolve(msg("Not authenticated")),
-      detail: provider.message ?? null,
+      detail: message ?? null,
     };
   }
   if (isAntigravitySignInUnchecked(provider)) {
     return {
       headline: resolve(msg("Installed · Sign-in not checked")),
-      detail: provider.message ?? null,
+      detail: message ?? null,
     };
   }
   if (provider.status === "warning") {
     return {
       headline: resolve(msg("Needs attention")),
       detail:
-        provider.message ??
+        message ??
         resolve(msg("The provider is installed, but the server could not fully verify it.")),
     };
   }
   if (provider.status === "error") {
     return {
       headline: resolve(msg("Unavailable", { $context: "provider status" })),
-      detail: provider.message ?? resolve(msg("The provider failed its startup checks.")),
+      detail: message ?? resolve(msg("The provider failed its startup checks.")),
     };
   }
   if (provider.auth.status === "authenticated") {
@@ -117,12 +123,12 @@ export function getProviderSummary(
       headline: authLabel
         ? resolve(msg("Authenticated · {method}", { method: authLabel }))
         : resolve(msg("Authenticated")),
-      detail: provider.message ?? null,
+      detail: message ?? null,
     };
   }
   return {
     headline: resolve(msg("Available", { $context: "provider status" })),
-    detail: provider.message ?? null,
+    detail: message ?? null,
   };
 }
 

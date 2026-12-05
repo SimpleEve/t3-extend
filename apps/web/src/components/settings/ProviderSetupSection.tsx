@@ -1,5 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
+import { serverNoticeText } from "@t3tools/client-runtime/fork/antigravityAccounts/notices"; // fork:
 import {
   isAtomCommandInterrupted,
   settlePromise,
@@ -137,6 +138,7 @@ function ProviderSetupActions({
     installation?.phase === "downloading" ||
     installation?.phase === "extracting" ||
     installation?.phase === "verifying";
+  const resolveMessage = useMessages(); // fork:
   const usesCustomBinary = Boolean(binaryPath?.trim());
   const installed =
     provider.installed || (!usesCustomBinary && installation?.installedVersion != null);
@@ -264,7 +266,13 @@ function ProviderSetupActions({
             installation?.message &&
             installation.message !== installationStatusMessage ? (
               <p className="text-muted-foreground [overflow-wrap:anywhere]">
-                {installation.message}
+                {
+                  serverNoticeText(
+                    installation.i18n,
+                    installation.message,
+                    resolveMessage,
+                  ) /* fork: */
+                }
               </p>
             ) : null}
             <div className="grid min-h-7 grid-cols-[1.75rem_minmax(0,1fr)] gap-2">

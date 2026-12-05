@@ -15,6 +15,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import { antigravityNotice } from "./antigravityNotices.ts"; // fork:
 
 // fork: several Google accounts inside one Antigravity instance's own profile. agy only ever reads
 // and writes `antigravity-oauth-token`; the pool keeps one copy per account beside it and swaps the
@@ -532,7 +533,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
         .rename(temporary, file)
         .pipe(Effect.tapError(() => fs.remove(temporary, { force: true }).pipe(Effect.ignore)));
     },
-    Effect.mapError((cause) => poolError("Could not save the Antigravity account.", cause)),
+    Effect.mapError((cause) => poolError(antigravityNotice("accountSaveFailed").message, cause)),
   );
 
   const readState = Effect.gen(function* () {
@@ -635,7 +636,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
   const install = Effect.fn("AntigravityAccountPool.install")(function* (id: string) {
     const text = yield* readText(slotPath(id));
     if (text === undefined || (yield* identify(text)) === undefined) {
-      return yield* poolError("That Antigravity account is no longer saved. Add it again.");
+      return yield* poolError(antigravityNotice("accountNotSaved").message);
     }
     yield* writeAtomic(currentPath, text);
   });
@@ -706,14 +707,14 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
       if (text === undefined) return null;
       const identity = yield* identify(text);
       if (identity === undefined) {
-        return yield* poolError("Could not tell which Antigravity account is in use.");
+        return yield* poolError(antigravityNotice("accountInUseUnknown").message);
       }
       return identity.id;
     }).pipe(
       Effect.mapError((cause) =>
         cause._tag === "AntigravityAccountPoolError"
           ? cause
-          : poolError("Could not tell which Antigravity account is in use.", cause),
+          : poolError(antigravityNotice("accountInUseUnknown").message, cause),
       ),
     ),
   );
@@ -733,9 +734,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
       Effect.gen(function* () {
         const added = yield* identify(token);
         if (added === undefined) {
-          return yield* poolError(
-            "Antigravity did not leave a usable sign-in. Start sign-in again.",
-          );
+          return yield* poolError(antigravityNotice("accountNoUsableSignIn").message);
         }
         const captured = yield* captureCurrent(yield* readState);
         const order = captured.state.order.includes(added.id)
@@ -769,9 +768,7 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
           new Set(ids).size !== ids.length ||
           !ids.every((id) => saved.includes(id))
         ) {
-          return yield* poolError(
-            "The saved Antigravity accounts changed. Reload the list and try again.",
-          );
+          return yield* poolError(antigravityNotice("accountsChanged").message);
         }
         yield* writeState({ ...captured.state, order: [...ids] });
       }),
@@ -780,10 +777,11 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
   const select: AntigravityAccountPool["select"] = (id) =>
     synchronized(
       Effect.gen(function* () {
-        if (!ACCOUNT_ID.test(id)) return yield* poolError("Unknown Antigravity account.");
+        if (!ACCOUNT_ID.test(id))
+          return yield* poolError(antigravityNotice("accountUnknown").message);
         const captured = yield* captureCurrent(yield* readState);
         if (!captured.state.order.includes(id)) {
-          return yield* poolError("Unknown Antigravity account.");
+          return yield* poolError(antigravityNotice("accountUnknown").message);
         }
         yield* install(id);
         yield* writeState(yield* withCurrent(captured.state, id));
@@ -795,11 +793,13 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
   const remove: AntigravityAccountPool["remove"] = (id) =>
     synchronized(
       Effect.gen(function* () {
-        if (!ACCOUNT_ID.test(id)) return yield* poolError("Unknown Antigravity account.");
+        if (!ACCOUNT_ID.test(id))
+          return yield* poolError(antigravityNotice("accountUnknown").message);
         const now = yield* Clock.currentTimeMillis;
         const captured = yield* captureCurrent(yield* readState);
         const state = captured.state;
-        if (!state.order.includes(id)) return yield* poolError("Unknown Antigravity account.");
+        if (!state.order.includes(id))
+          return yield* poolError(antigravityNotice("accountUnknown").message);
         const remaining = state.order.filter((entry) => entry !== id);
         const base = pruned({ ...state, order: remaining }, now);
         if (captured.current?.id === id) {
@@ -812,7 +812,11 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
           if (next === undefined) {
             yield* fs
               .remove(currentPath, { force: true })
-              .pipe(Effect.mapError((cause) => poolError("Could not remove the account.", cause)));
+              .pipe(
+                Effect.mapError((cause) =>
+                  poolError(antigravityNotice("accountRemoveFailed").message, cause),
+                ),
+              );
             yield* writeState(yield* withCurrent(base, null));
           } else {
             yield* install(next);
@@ -826,7 +830,11 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
         probeStatus.delete(id);
         yield* fs
           .remove(slotDirectory(id), { recursive: true, force: true })
-          .pipe(Effect.mapError((cause) => poolError("Could not remove the account.", cause)));
+          .pipe(
+            Effect.mapError((cause) =>
+              poolError(antigravityNotice("accountRemoveFailed").message, cause),
+            ),
+          );
       }),
     );
 
@@ -1065,7 +1073,11 @@ export const makeAntigravityAccountPool = Effect.fn("makeAntigravityAccountPool"
       handover = undefined;
       yield* fs.remove(accountsDirectory, { recursive: true, force: true });
       yield* fs.remove(currentPath, { force: true });
-    }).pipe(Effect.mapError((cause) => poolError("Could not remove the saved accounts.", cause))),
+    }).pipe(
+      Effect.mapError((cause) =>
+        poolError(antigravityNotice("accountsRemoveFailed").message, cause),
+      ),
+    ),
   );
 
   const ensureAvailable: AntigravityAccountPool["ensureAvailable"] = ({ rotate, group }) =>

@@ -1,6 +1,9 @@
+import { LocalizedNotice } from "@t3tools/contracts"; // fork:
 import { decodeMsg, decodeOptions, mFallback } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 import * as Schema from "effect/Schema";
+
+import { serverNoticeText } from "../fork/antigravityAccounts/notices.ts"; // fork:
 
 /**
  * One or more `msg()` sentences shown together, joined by a space. Errors carry it beside
@@ -45,6 +48,16 @@ export function errorI18nMessage(error: unknown): MarkedText | undefined {
     : undefined;
 }
 
+const isNotice = Schema.is(LocalizedNotice);
+
+// fork: a server error that came with a code (`ProviderSetupError.i18n`) reads in the UI language;
+// one without, from an older server or another provider, keeps the English it carries.
+function codedMessage(error: object, resolve: MFunctionType): string | undefined {
+  if (!("i18n" in error) || !isNotice(error.i18n)) return undefined;
+  const english = "message" in error && typeof error.message === "string" ? error.message : "";
+  return english.trim().length === 0 ? undefined : serverNoticeText(error.i18n, english, resolve);
+}
+
 /**
  * What to show for an error: its marked text in the active language when it has one,
  * otherwise its non-empty `message`, otherwise null.
@@ -55,6 +68,10 @@ export function errorDisplayMessage(
 ): string | null {
   const text = errorI18nMessage(error);
   if (text !== undefined) return resolveMarkedText(text, resolve);
+  if (typeof error === "object" && error !== null) {
+    const coded = codedMessage(error, resolve); // fork:
+    if (coded !== undefined) return coded;
+  }
   if (typeof error !== "object" || error === null || !("message" in error)) return null;
   return typeof error.message === "string" && error.message.trim().length > 0
     ? error.message
@@ -71,7 +88,9 @@ export function thrownErrorMessage(
 ): string | null {
   if (!(error instanceof Error)) return null;
   const text = errorI18nMessage(error);
-  return text === undefined ? error.message : resolveMarkedText(text, resolve);
+  return text === undefined
+    ? (codedMessage(error, resolve) ?? error.message) // fork:
+    : resolveMarkedText(text, resolve);
 }
 
 /** Carries another error's message, and its marked text when it has one, into `detail`. */

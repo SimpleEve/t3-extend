@@ -226,6 +226,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
       const waiting = yield* phase(harness.auth, "waiting");
       assert.equal(waiting.authorizationUrl, loginUrl);
       assert.equal(waiting.interaction?.type, "credentials");
+      // fork: the field's label travels with a code, so a client shows it in its own language.
+      assert.deepEqual(
+        waiting.interaction?.type === "credentials" ? waiting.interaction.fields : undefined,
+        [
+          {
+            name: "code",
+            label: "Code from the Antigravity page",
+            labelI18n: { code: "fieldLoginCode" },
+            secret: false,
+          },
+        ],
+      );
       const respond = (code: string) =>
         harness.auth.controller.respond!(owner, {
           instanceId,
@@ -298,7 +310,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
         interactionId: state.flowId!,
         response: { type: "credentials", values: { code: "4/0Ab-code" } },
       });
-      assert.equal((yield* phase(harness.auth, "succeeded")).message, "Account added.");
+      const added = yield* phase(harness.auth, "succeeded");
+      assert.equal(added.message, "Account added.");
+      assert.deepEqual(added.i18n, { code: "authAccountAdded" }); // fork:
     }),
   );
 
@@ -403,6 +417,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
 
       const failed = yield* phase(harness.auth, "failed");
       assert.isNull(failed.authorizationUrl);
+      assert.equal(failed.message, "Antigravity started more than one Google sign-in request.");
+      assert.equal(failed.i18n?.code, "authMultipleRequests");
       assert.deepEqual(harness.catalog(), ["previous-account-model"]);
     }),
   );
@@ -505,6 +521,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
       assert.include(failed.message ?? "", "SIGILL");
       assert.notInclude(failed.message ?? "", "Google sign-in failed");
       assert.notInclude(failed.message ?? "", "runtime crashed");
+      // fork: a client says it in its language from the code and the signal name alone.
+      assert.deepEqual(failed.i18n, { code: "authExitedSignal", params: { signal: "SIGILL" } });
     }),
   );
 
@@ -521,7 +539,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
           cause: new ProviderSetupError({ instanceId, operation: "runtime", detail }),
         }),
       );
-      assert.equal((yield* phase(harness.auth, "failed")).message, detail);
+      const failed = yield* phase(harness.auth, "failed");
+      assert.equal(failed.message, detail);
+      // fork: a sentence this build did not write has no code, so every client shows it as it is.
+      assert.isUndefined(failed.i18n);
     }),
   );
 
@@ -623,6 +644,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
       yield* TestClock.adjust("300 seconds");
       const failed = yield* phase(harness.auth, "failed");
       assert.equal(failed.message, "Google sign-in expired. Start sign-in again.");
+      assert.deepEqual(failed.i18n, { code: "authExpired" }); // fork:
     }),
   );
 
@@ -701,6 +723,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
       assert.isTrue(Exit.isFailure(wrongOwner));
       const cancelled = yield* harness.auth.controller.cancel(owner, state.flowId!);
       assert.equal(cancelled.phase, "cancelled");
+      assert.equal(cancelled.message, "Google sign-in was cancelled.");
+      assert.deepEqual(cancelled.i18n, { code: "authCancelled" }); // fork:
       assert.isNull(cancelled.authorizationUrl);
       assert.equal(harness.forwarded(), 0);
       yield* Deferred.await(harness.closed);

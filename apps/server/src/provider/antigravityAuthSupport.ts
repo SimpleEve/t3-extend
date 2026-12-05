@@ -32,6 +32,7 @@ import {
   withAntigravityNetworkProxy,
 } from "./antigravityNetworkProxy.ts"; // fork:
 import { syncAntigravityGlobalMcp } from "./antigravityGlobalMcp.ts"; // fork:
+import { antigravityNotice } from "./antigravityNotices.ts"; // fork:
 
 export const ANTIGRAVITY_AUTH_STDOUT_PREFIX =
   "Open the following link to authenticate the ACP server: ";
@@ -191,7 +192,7 @@ export const markAntigravityProfileLogin = Effect.fn("markAntigravityProfileLogi
 );
 
 export const ANTIGRAVITY_CLI_LOGIN_SIGN_OUT_MESSAGE =
-  "This instance uses your agy CLI sign-in, so signing out here would also sign out agy in your terminal. Sign out with agy in a terminal, or set Login source to Separate sign-in.";
+  antigravityNotice("setupCliLoginSignOut").message;
 
 export function antigravityAuthLabel(authMethod: AntigravityAuthMethod): string {
   switch (authMethod) {
@@ -215,13 +216,13 @@ export function antigravityAuthConfigIssue(auth: AntigravityAuthConfig): string 
     case "oauth-business":
       return auth.gcpProject && auth.gcpLocation
         ? null
-        : "Gemini Enterprise needs a GCP project and location in the Antigravity provider settings.";
+        : antigravityNotice("configGeminiEnterprise").message;
     case "gemini-api-key":
-      return auth.apiKey ? null : "Enter a Gemini API key in the Antigravity provider settings.";
+      return auth.apiKey ? null : antigravityNotice("configGeminiKey").message;
     case "agent-platform":
       return auth.apiKey || (auth.gcpProject && auth.gcpLocation)
         ? null
-        : "Agent Platform needs an API key, or a GCP project and location, in the Antigravity provider settings.";
+        : antigravityNotice("configAgentPlatform").message;
   }
 }
 
