@@ -122,6 +122,8 @@ export const ANTIGRAVITY_INSTALL_NOTICE_CODES = [
   "installRecordInvalid",
   "installWithdrawn",
   "installNodeRequired",
+  "installCustomExecutableMissing",
+  "installOutdatedVersion",
 ] as const;
 export type AntigravityInstallNoticeCode = (typeof ANTIGRAVITY_INSTALL_NOTICE_CODES)[number];
 

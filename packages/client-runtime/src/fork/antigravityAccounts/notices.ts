@@ -19,6 +19,6 @@ export function serverNoticeText(
 ): string {
   return antigravityNoticeText(notice ?? undefined, fallback, {
     resolve,
-    locale: getUiLocale() === "zh-Hans" ? "zh-Hans" : undefined,
+    locale: getUiLocale()?.startsWith("zh") ? "zh-Hans" : undefined, // fork: "zh" and "zh-Hans" both translate
   });
 }

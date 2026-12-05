@@ -98,7 +98,7 @@ import {
 } from "../antigravityAccountPool.ts"; // fork:
 import { makeAntigravityAccountProber } from "../antigravityAccountRefresh.ts"; // fork:
 import { makeAntigravityExternalAgy } from "../antigravityExternalAgy.ts"; // fork:
-import { antigravityNotice, withSetupNotices } from "../antigravityNotices.ts"; // fork:
+import { antigravityNotice, withSetupNotice, withSetupNotices } from "../antigravityNotices.ts"; // fork:
 import { antigravityServerAccounts } from "../antigravityAccountRotation.ts"; // fork:
 import { antigravityModelQuotaGroup } from "@t3tools/shared/fork/antigravityQuotaGroups"; // fork:
 import { makeAntigravityUsageLimitRecovery } from "../antigravityAccountRotation.ts"; // fork:
@@ -826,14 +826,16 @@ export const AntigravityDriver: ProviderDriver<
         });
       }
       const executable = yield* installation.resolve(settings.binaryPath, processEnvironment).pipe(
-        Effect.mapError(
-          (cause) =>
+        Effect.mapError((cause) =>
+          withSetupNotice(
+            // fork: attaches i18n code for the install resolution error
             new ProviderSetupError({
               instanceId,
               operation: "resolve",
               detail: cause.detail,
               cause,
             }),
+          ),
         ),
       );
       return {

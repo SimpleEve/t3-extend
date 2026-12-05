@@ -633,7 +633,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       }
       return yield* installationError(
         "resolve",
-        "The custom Antigravity executable is missing or not executable, or it is not the agy CLI.",
+        antigravityNotice("installCustomExecutableMissing").message,
       );
     }
     if (yield* fs.exists(activePath)) {
@@ -643,7 +643,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       if (yield* isWithdrawn(installed.version))
         return yield* installationError(
           "resolve",
-          `Antigravity ${installed.version} no longer works with this T3 Code release. Update it in Antigravity setup.`,
+          antigravityNotice("installOutdatedVersion", { version: installed.version }).message,
         );
       return installed;
     }

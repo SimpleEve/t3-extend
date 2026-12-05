@@ -195,6 +195,11 @@ const INSTALL_ENGLISH = {
     "The managed Antigravity runtime is incomplete. Remove it and reinstall.",
   installNodeRequired: () =>
     "Antigravity requires Node.js. Install Node.js and make sure node is on PATH, then retry.",
+  // fork: custom executable path resolution errors
+  installCustomExecutableMissing: () =>
+    "The custom Antigravity executable is missing or not executable, or it is not the agy CLI.",
+  installOutdatedVersion: (p) =>
+    `Antigravity ${p.version ?? ""} no longer works with this T3 Extend release. Update it in Antigravity setup.`,
 } as const satisfies Record<AntigravityInstallNoticeCode, (params: NoticeParams) => string>;
 
 const SETUP_ENGLISH = {

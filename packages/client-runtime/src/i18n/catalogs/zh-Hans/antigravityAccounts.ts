@@ -1,5 +1,10 @@
 // fork: Settings → Antigravity → saved Google accounts, on web and mobile.
 export default {
+  // fork: install and resolve notices shown in the provider status line
+  "The custom Antigravity executable is missing or not executable, or it is not the agy CLI.":
+    "找不到自定义 Antigravity 可执行文件，或该文件无执行权限，或不是 agy CLI。",
+  "Antigravity {version} no longer works with this T3 Extend release. Update it in Antigravity setup.":
+    "Antigravity {version} 与当前 T3 Extend 版本不兼容。请在 Antigravity 设置中更新。",
   "Saved accounts": "已保存的账号",
   "Add account saves another Google account without switching to it, and the account in use runs new turns. Gemini and Claude & GPT have separate quotas: when one runs out, the next account in this list that still has it takes over. Drag to change the order.":
     "添加账号会再保存一个 Google 账号，但不会切换过去，新的回合仍使用正在使用的账号。Gemini 和「Claude 与 GPT」两组的额度分开计算：其中一组用完时，按列表顺序换到下一个这一组还有额度的账号。拖动可以调整顺序。",

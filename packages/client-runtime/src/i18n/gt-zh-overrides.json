@@ -55,6 +55,8 @@
     "Antigravity rejected the configured credentials. Check the provider settings.": "Antigravity 拒绝了已配置的凭据，请检查 provider 设置。",
     "Antigravity requires IPv6 socket support. Enable IPv6 in this environment. On WSL, remove ipv6.disable=1 from .wslconfig and run wsl --shutdown.": "Antigravity 需要 IPv6 套接字支持。请在此环境启用 IPv6；WSL 下请从 .wslconfig 移除 ipv6.disable=1 并运行 wsl --shutdown。",
     "Antigravity requires Node.js. Install Node.js and make sure node is on PATH, then retry.": "Antigravity 需要 Node.js。请安装 Node.js 并确保 node 在 PATH 中，然后重试。",
+    "Antigravity {version} no longer works with this T3 Extend release. Update it in Antigravity setup.": "Antigravity {version} 与当前 T3 Extend 版本不兼容。请在 Antigravity 设置中更新。",
+    "The custom Antigravity executable is missing or not executable, or it is not the agy CLI.": "找不到自定义 Antigravity 可执行文件，或该文件无执行权限，或不是 agy CLI。",
     "Antigravity returned an invalid Google sign-in link.": "Antigravity 返回了无效的 Google 登录链接。",
     "Antigravity setup is already in progress.": "Antigravity 的设置已在进行中。",
     "Antigravity setup is already stopping.": "Antigravity 的设置正在停止。",

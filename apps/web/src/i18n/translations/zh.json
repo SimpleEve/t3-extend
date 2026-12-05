@@ -1503,6 +1503,8 @@
   "5f7ec3130fd119b8": "The managed Antigravity runtime changed on disk. Reinstall it in Antigravity setup.",
   "0ab01eb907882944": "The managed Antigravity runtime is incomplete. Remove it and reinstall.",
   "62baadc4cf06b215": "Antigravity requires Node.js. Install Node.js and make sure node is on PATH, then retry.",
+  "274cc6469edaac0d": "找不到自定义 Antigravity 可执行文件，或该文件无执行权限，或不是 agy CLI。",
+  "e000f8fd58f448b7": "Antigravity {version} 与当前 T3 Extend 版本不兼容。请在 Antigravity 设置中更新。",
   "9fe24be24da021a7": "Code from the Antigravity page",
   "e6efdfca8f313184": "Antigravity {version} only serves allowlisted editors, not T3 Extend. Update it in Antigravity setup to {release} or newer, then retry.",
   "e13e811e036fa5c8": "Antigravity {version} only serves allowlisted editors, not T3 Extend. Update the Antigravity executable at {path} to {release} or newer, then retry.",

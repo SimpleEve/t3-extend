@@ -328,6 +328,17 @@ const COPY: Readonly<Record<string, Copy>> = {
     msg("The managed Antigravity runtime is incomplete. Remove it and reinstall."),
   installNodeRequired: () =>
     msg("Antigravity requires Node.js. Install Node.js and make sure node is on PATH, then retry."),
+  installCustomExecutableMissing: () =>
+    msg(
+      "The custom Antigravity executable is missing or not executable, or it is not the agy CLI.",
+    ),
+  installOutdatedVersion: ({ params }) =>
+    params.version === undefined
+      ? undefined
+      : msg(
+          "Antigravity {version} no longer works with this T3 Extend release. Update it in Antigravity setup.",
+          { version: params.version },
+        ),
   fieldLoginCode: () => msg("Code from the Antigravity page"),
   runtimeEditorsOnlyManaged: ({ params }) =>
     params.version === undefined || params.release === undefined
