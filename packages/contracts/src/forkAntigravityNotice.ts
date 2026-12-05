@@ -113,6 +113,14 @@ export const ANTIGRAVITY_INSTALL_NOTICE_CODES = [
   "installRemoveSessionsRunning",
   "installRemoveFailed",
   "installIncomplete",
+  "installChangedOnDisk",
+  "installIncompleteReinstall",
+  "installLockFailed",
+  "installAlreadyInProgress",
+  "installSymlinkInRuntime",
+  "installSymlinkRoot",
+  "installRecordInvalid",
+  "installWithdrawn",
   "installNodeRequired",
 ] as const;
 export type AntigravityInstallNoticeCode = (typeof ANTIGRAVITY_INSTALL_NOTICE_CODES)[number];

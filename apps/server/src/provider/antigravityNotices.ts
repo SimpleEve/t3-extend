@@ -178,6 +178,19 @@ const INSTALL_ENGLISH = {
     "Stop Antigravity sessions and sign-in flows before removing its managed runtime.",
   installRemoveFailed: () =>
     "Could not remove the managed Antigravity runtime. Check for open processes and try again.",
+  installWithdrawn: () =>
+    "This Antigravity release was withdrawn. Check for updates and try again.",
+  installRecordInvalid: () => "The managed runtime record is invalid. Reinstall Antigravity.",
+  installSymlinkRoot: () =>
+    "The managed Antigravity directory is a symbolic link. Remove it and reinstall.",
+  installSymlinkInRuntime: () =>
+    "The managed Antigravity runtime contains an unexpected symbolic link. Reinstall it.",
+  installAlreadyInProgress: () =>
+    "Another Antigravity installation is already in progress. Try again.",
+  installLockFailed: () => "Could not lock the managed Antigravity directory. Try again.",
+  installIncompleteReinstall: () => "The managed Antigravity runtime is incomplete. Reinstall it.",
+  installChangedOnDisk: () =>
+    "The managed Antigravity runtime changed on disk. Reinstall it in Antigravity setup.",
   installIncomplete: () =>
     "The managed Antigravity runtime is incomplete. Remove it and reinstall.",
   installNodeRequired: () =>

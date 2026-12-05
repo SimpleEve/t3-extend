@@ -310,6 +310,20 @@ const COPY: Readonly<Record<string, Copy>> = {
     msg(
       "Could not remove the managed Antigravity runtime. Check for open processes and try again.",
     ),
+  installWithdrawn: () =>
+    msg("This Antigravity release was withdrawn. Check for updates and try again."),
+  installRecordInvalid: () => msg("The managed runtime record is invalid. Reinstall Antigravity."),
+  installSymlinkRoot: () =>
+    msg("The managed Antigravity directory is a symbolic link. Remove it and reinstall."),
+  installSymlinkInRuntime: () =>
+    msg("The managed Antigravity runtime contains an unexpected symbolic link. Reinstall it."),
+  installAlreadyInProgress: () =>
+    msg("Another Antigravity installation is already in progress. Try again."),
+  installLockFailed: () => msg("Could not lock the managed Antigravity directory. Try again."),
+  installIncompleteReinstall: () =>
+    msg("The managed Antigravity runtime is incomplete. Reinstall it."),
+  installChangedOnDisk: () =>
+    msg("The managed Antigravity runtime changed on disk. Reinstall it in Antigravity setup."),
   installIncomplete: () =>
     msg("The managed Antigravity runtime is incomplete. Remove it and reinstall."),
   installNodeRequired: () =>

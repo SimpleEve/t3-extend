@@ -242,10 +242,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
     version: string,
   ) {
     if (yield* isWithdrawn(version))
-      return yield* installationError(
-        "verify",
-        "This Antigravity release was withdrawn. Check for updates and try again.",
-      );
+      return yield* installationError("verify", antigravityNotice("installWithdrawn").message);
   });
 
   const readRecord = Effect.fn("AntigravityInstallation.readRecord")(function* <A>(
@@ -254,10 +251,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
   ) {
     const info = yield* fs.stat(filePath);
     if (info.type !== "File" || Number(info.size) > RECORD_MAX_BYTES) {
-      return yield* installationError(
-        "resolve",
-        "The managed runtime record is invalid. Reinstall Antigravity.",
-      );
+      return yield* installationError("resolve", antigravityNotice("installRecordInvalid").message);
     }
     const contents = yield* fs.readFileString(filePath);
     return yield* Schema.decodeEffect(Schema.fromJsonString(schema))(contents);
@@ -303,10 +297,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
   const ensureRealManagedRoot = Effect.fn("AntigravityInstallation.ensureRealManagedRoot")(
     function* (operation: "install" | "activate" | "resolve") {
       if (yield* hasSymlinkedManagedRoot) {
-        return yield* installationError(
-          operation,
-          "The managed Antigravity directory is a symbolic link. Remove it and reinstall.",
-        );
+        return yield* installationError(operation, antigravityNotice("installSymlinkRoot").message);
       }
     },
   );
@@ -337,7 +328,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       ) {
         return yield* installationError(
           "activate",
-          "The managed Antigravity runtime contains an unexpected symbolic link. Reinstall it.",
+          antigravityNotice("installSymlinkInRuntime").message,
         );
       }
       yield* fs.chmod(executablePath, 0o555);
@@ -410,8 +401,8 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
               Predicate.isObject(cause) &&
                 Predicate.hasProperty(cause, "code") &&
                 cause.code === "ELOCKED"
-                ? "Another Antigravity installation is already in progress. Try again."
-                : "Could not lock the managed Antigravity directory. Try again.",
+                ? antigravityNotice("installAlreadyInProgress").message
+                : antigravityNotice("installLockFailed").message,
               cause,
             ),
         }),
@@ -448,7 +439,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         _tag: "repairable",
         error: installationError(
           "resolve",
-          "The managed Antigravity runtime is incomplete. Reinstall it.",
+          antigravityNotice("installIncompleteReinstall").message,
         ),
       }) as const;
     const invalidRecord = (cause?: unknown) =>
@@ -456,7 +447,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
         _tag: "repairable",
         error: installationError(
           "resolve",
-          "The managed runtime record is invalid. Reinstall Antigravity.",
+          antigravityNotice("installRecordInvalid").message,
           cause,
         ),
       }) as const;
@@ -521,10 +512,7 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
     if (executableStatus === "changed") {
       return {
         _tag: "repairable" as const,
-        error: installationError(
-          "resolve",
-          "The managed Antigravity runtime changed on disk. Reinstall it in Antigravity setup.",
-        ),
+        error: installationError("resolve", antigravityNotice("installChangedOnDisk").message),
       };
     }
     return {
