@@ -10,8 +10,8 @@ The fork's design details, identity table, and merge rules are in [FORK.md](../.
 
 | Item                             | Value                                                                                                                              |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Latest upstream commit merged    | `bc0f04da94f64b5e487c598761a43b4cf06b2ac9` (2026-11-26, upstream release `v0.1.13`)                                                |
-| Position in upstream             | Release tag `v0.1.13`                                                                                                              |
+| Latest upstream commit merged    | `c0eed7328db2609e5a535be704e90638aef1c111` (2026-12-05, upstream release `v0.1.14`)                                                |
+| Position in upstream             | Release tag `v0.1.14`                                                                                                              |
 | T3 Extend desktop app and server | 0.1.12-1.9                                                                                                                         |
 | T3 Extend Android app (APK)      | 2.3.0-1.9                                                                                                                          |
 | iOS                              | Not published. Build it yourself with Xcode and your own Apple account; see [install.md](../user/install.md#ios-build-it-yourself) |
@@ -33,6 +33,7 @@ This table lists only syncs you can verify in git history. The merge commit is o
 | 2026-11-24 | `a7a6126a7d`    | 2026-11-24           | `01fb5bc1de` | 834     |
 | 2026-11-25 | `ca81b7b97a`    | 2026-11-24           | `d35fbebd8c` | 209     |
 | 2026-11-27 | `bc0f04da94`    | 2026-11-26           | `4e14f0f93f` | 401     |
+| 2026-12-06 | `c0eed7328d`    | 2026-12-05           | `f3c8c50d00` | 2681    |
 
 Upstream was also merged in before 2026-11-04, but those merges did not leave an upstream commit ID we can verify, so they are not listed. The conflicts and trade-offs of each sync are recorded in the [Syncing upstream](../../FORK.md#同步上游) section of FORK.md.
 

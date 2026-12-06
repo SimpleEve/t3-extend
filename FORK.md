@@ -138,7 +138,7 @@ export T3_NATIVE_CLIENT_CACHE=off   # 不连 pinglabs 的共享缓存
 
 fork 自己的 `t()`（`packages/client-runtime/src/i18n/`，web 和 mobile 的 hook 是 `hooks/useT.ts`）只给 fork 独有的功能和 fork 改过的文案用，目录在 `catalogs/zh-Hans/`，只有简体中文。它不再有自己的语言设置：GT 切换语言时（web 和 mobile 的 `i18n/messages.ts` 的 `setActiveLocale`、桌面主进程的 `applyLanguage`）顺带调 `setUiLocale(uiLocaleForLanguage(locale))`，`zh` 对应 fork 的 `zh-Hans`，其他语言下 fork 文案显示英文。web 在加载 GT 目录时一起加载 fork 目录（`i18n/runtime.ts`），首屏不闪英文。
 
-写新文案：在上游文件里优先用 GT 的写法（`gt("…")`、`msg()` + `m()`、`<T>`），这样各语言都有机会翻译；fork 独有的组件里用 `t()`，并在 `catalogs/zh-Hans/` 补中文。不要再把上游文件里的 GT 调用改成 `t()`。上游的组件（`SettingsSection` 的 `title`、`SettingsRow` 等）不会替你翻译传进来的字符串，fork 文件里要写 `title={t("…")}`，不能写 `title="…"`；fork 在上游文件里加的条目（如设置搜索的标题）用 `msg()`，脚本会从 fork 目录里补上中文。lint 的 `t3code/no-untranslated-copy` 会抓到漏写的地方。
+写新文案：在上游文件里优先用 GT 12 的写法（标签模板 ``gt`…` ``、`msg` + `m()`、`<T>`；变量写 `${{ name }}`，复数用 `plural`/`part`，上下文写 ``gt({ context: "…" })`…` ``，细则见 `docs/internals/14_i18n.md`；旧的 `gt("…", { … })`、`msg("…", { $context })`、`decodeMsg`、`MFunctionType` 已不存在），这样各语言都有机会翻译；fork 独有的组件里用 `t()`，并在 `catalogs/zh-Hans/` 补中文。不要再把上游文件里的 GT 调用改成 `t()`。上游的组件（`SettingsSection` 的 `title`、`SettingsRow` 等）不会替你翻译传进来的字符串，fork 文件里要写 `title={t("…")}`，不能写 `title="…"`；fork 在上游文件里加的条目（如设置搜索的标题）用 `msg()`，脚本会从 fork 目录里补上中文。lint 的 `t3code/no-untranslated-copy` 会抓到漏写的地方。
 
 **旧的语言设置迁移**：fork 以前存的是 `uiLanguage`（`system`/`en`/`zh-Hans`）。读取设置时一次性改写成 `language`（`zh-Hans` → `zh`，已有 `language` 时以它为准）：web 在 `clientPersistenceStorage.ts`，桌面在 `DesktopClientSettings.ts`，共用 `packages/contracts/src/forkUiLanguage.ts`；mobile 在 `mobile-preferences.ts` 的解析里。各有一条测试。
 
@@ -151,7 +151,7 @@ vp run fork:i18n-sync   # 重新生成 en.json，把各语言旧 key 的译文�
 node scripts/i18n-check.ts       # 上游的 CI 检查，目录与源码一致
 ```
 
-同步上游时，`apps/*/src/i18n/translations/*.json` 的冲突一律取上游，再跑 `vp run fork:i18n-sync`；加 `-- --check` 只检查不写。脚本把找不到中文的 key 列出来（多数是单位、占位符这类本来就是英文的）。
+同步上游时，`apps/*/src/i18n/translations/*.json` 的冲突一律取上游，再跑 `vp run fork:i18n-sync -- --seed-from=<合并前的 main>`：`--seed-from` 让脚本也从那个 git ref 的目录里找译文（fork 自己的句子在上游目录里没有），GT 12 的消息树和 ICU 文本互相转换，同一句英文有几个 key 时优先取已翻译的那个；加 `-- --check` 只检查不写。先把目录还原成合并后的样子再跑 seed，否则上一次不带 seed 的运行写进去的英文会盖住译文。`gt-zh-overrides.json` 的 `keepEnglish` 列出本来就留英文的名字和术语（字体名、provider），不算「没有中文」。脚本把找不到中文的 key 列出来（多数是单位、占位符这类本来就是英文的）。
 
 **中文覆盖层**：`packages/client-runtime/src/i18n/gt-zh-overrides.json`，fork 的术语表（`GLOSSARY.md`）在 GT 的 zh 上胜出。`terms` 是整个 zh.json 里的词替换（会话→对话、智能体→Agent、提供方→provider、工作树→worktree、侧聊→侧边对话、暂缓→稍后处理、收尾→标为已处理、审查导览→审查导读、线路→路由、用量限制→用量上限；替换成拉丁词时自动补空格）；`messages` 是整句覆盖，只剩两类：settle、snooze 的句子（术语落在动词上，词替换读不通），和上游 zh 本身没有中文的句子；`keepTermFor` 指定某个词在哪些英文原文里不替换（含 session 的句子保留“会话”，其他术语照换）。除上面这些术语，译文都跟上游；fork 的 `catalogs/zh-Hans/` 里和上游同一句英文的译文也照上游的写，同一句英文在 fork 文件和上游文件里显示一样。上游 zh 里 GT 没翻译的 key，优先用 fork 目录里同一句英文的译文。覆盖层是 fork 自己的文件，同步不会冲掉；要改译法就改这个文件再跑脚本，不要手改 zh.json。
 
@@ -851,6 +851,18 @@ GitHub Actions 在这个仓库里是开着的，但上游的 27 个 workflow 都
 上游改动都带 `// fork:` 标记，守住 `devices.*` 只给 `desktop-bootstrap` 主体的边界，不要为了方便放宽到有 `access:write` 的会话。
 
 隧道的 frpc 由 server 托管（`DeviceTunnel.ts`）：加入之后写配置和 ticket（`<state>/fork-tunnel/frpc.toml`，目录 0700、文件 0600，ticket 不在命令行也不在环境里）、启动 frpc、读它的四句拒绝日志（整句匹配，含登录通过后 `NewProxy` 被拒的 `[t3x] start error:`）并只对精确的 `reason` 动作，写进状态和日志的文字先抹掉形如令牌的片段、1→60 秒退避、每 12 小时换 ticket、离开或被移除时停止；`device-public-url.json` 跟着成员身份写和删（`status.json` 与它都是临时文件加 rename 写入；server 每 60 秒重写 `status.json`，`tunnel status` 只信 3 分钟内的文件）。macOS / Linux 上 frpc 在自己的进程组里，由持有 fd 3 的看守兜底：server 被 `kill -9` 也会带走 frpc；Windows 没有这个保证（已知限制）。frpc 只在两处找：`T3X_FRPC_PATH`（桌面版的后端和 `t3x` 启动脚本都指向 app 资源里的 `bin/frpc`），然后 `<T3 home>/bin/frpc`；**不查 PATH**，找到的必须属于当前用户或 root、自己和所在目录 group/other 不可写（Windows 不查），并且 `frpc -v` 输出正好 `0.71.1`（版本表在 `packages/shared/src/forkFrp.ts`，同时是 compose 里 frps 镜像标签的来源，有测试守着）。无头机器用 `t3x devices tunnel install` 下载（`T3X_FRP_BASE_URL` 可换镜像，SHA-256 照样核对，只解出 `frpc` 这一个成员），`t3x devices tunnel status` 看状态。测试专用的环境变量：`T3X_TUNNEL_CA_FILE`（写进 `transport.tls.trustedCaFile`）和 `T3X_TEST_TICKET_LIFETIME_SECONDS`（缩短 ticket 寿命），生产不设。
+
+- 12-06 同步（`v0.1.14`，`c0eed7328d`，2681 个上游提交；第一次用脚本解冲突合坏了，丢弃重做，这一次每个冲突都读过两边再手工解）的取舍：
+  - 上游把 GT 升到 12（`gt-i18n` 2.0.0-samsara.15）并把 5549 处 `gt("…")` 改成标签模板。fork 自己的 gt/msg 调用（约 210 处）用一次性转换脚本改成同样写法，含 ICU 复数改 `plural`/`part`；`MFunctionType`→`M`，表里的值改成 `string | Msg`；测试里的假翻译函数不能再靠 `decodeOptions`，改成 `mFallback`/消息树。`fork-i18n-sync` 要认 GT 12 消息树（见多语言一节）。
+  - 侧边栏状态以上游 `client-runtime/state/threadStatus.ts` 为准，fork 的 `threadGrouping.ts` 只留分组和文件夹圆点；软链读取以上游 `readOnly` 为准，fork 的 `outsideWorkspace` 照样由 server 设；用量刷新同时带 `limitsOnly`（上游）和 `limitsRead`（fork），`ws.ts` 里 `limitsOnly` 分支也走 fork 的 `startOnDemandLimits`；右侧面板 store 版本 18。
+  - provider 会话：上游的 `retired` 和 fork 的 `instanceGeneration` 并存，`ProviderSessionManager` 测试夹具两者都支持。
+  - Antigravity：上游用 `waitForAntigravityProfileMcpServers`（等 agy 自己加载 config）取代 fork 按名注入 profile MCP，取上游；读额度保持 fork 结构（默认关、只在 Usage 页和手动刷新时读），命令改为 agy 1.5.22 起 `agy usage --json`，更老的 agy 或新版报 `unexpected argument "usage"` 时退回 `--output-format json -p /usage`；解析沿用 fork 的（标签和分组口径不同），上游的 `makeAntigravityUsageProbe` 不接线。退出登录时先清账号池再重置状态（上游新增的重发检查会把池里的 token 放回来）。
+  - registry `setLabel`：取上游（校验、拒绝 relay、重装 entry）；设备同步重命名后该环境会重连一次，profile 标签不再改。
+  - `apps/mobile-nitro` 整个取上游，fork 不改；它自己有一个 `ComposerCommandMenu.tsx` 的类型错误，在 `v0.1.14` 上同样有。mobile 的 Legal 页、`ThemeEditorPanel` 照旧不要。
+  - 上游删掉 455 个文件，多数是测试；fork 在里面加过用例的 8 个里，保留 fork 的用例：中文字号、汉字徽标首字、MiddleTruncate 尾部、预览隧道时钟偏差、主题 `look` 拒绝、设置错误码翻译。
+  - 品牌：上游新文案里的 "T3 Code" 直接写成 "T3 Extend"，官方身份字面量换成 `FORK`（`releaseRepository`、`gitNamespace`、`schemeDev`）；`fork:guard` 的白名单改了两处（`mobileTheme.ts` 搬到 `packages/shared`；Android 存图的 "Movies/T3 Code" 文件夹在原生模块里，toast 照实写）。
+  - 发布流程：上游 `release-desktop.yml` 这次的两处改动（jsign 的 `--retry-all-errors`、WSL 用的 `download-artifact` `github-token`）fork 的 `fork-release.yml` 没有对应步骤（不签名、Windows 包不带 WSL 运行时），不需要搬；新增的 `mobile-nitro-cd.yml` 等工作流照取上游。
+  - 排查工具：`vp run typecheck` 的输出格式和直接跑不同、会漏报，要在包目录里直接跑 `node_modules/.bin/effect-tsgo tsrs --noEmit`（根目录的 `node_modules/.bin`）；`oxlint` 不查语法错误，knip 遇到语法错误会静默丢文件，表现为「没用的文件/导出」，合并后先用 oxc-parser 把所有 ts/tsx 扫一遍语法。
 
 ## 主题工作室
 

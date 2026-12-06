@@ -1,0 +1,53 @@
+import { describe, expect, it } from "@effect/vitest";
+import { EnvironmentId } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import { HttpClient, HttpClientResponse } from "effect/http";
+import { Atom, AtomRegistry } from "effect/reactivity";
+
+import { BearerConnectionTarget, type PreparedConnection } from "../connection/model.ts";
+import { createPreviewTunnelUrlReader } from "./previewTunnel.ts";
+
+const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
+const PREPARED: PreparedConnection = {
+  environmentId: ENVIRONMENT_ID,
+  label: "Remote environment",
+  httpBaseUrl: "https://remote.example.test",
+  socketUrl: "wss://remote.example.test/ws",
+  httpAuthorization: { _tag: "Bearer", token: "token" },
+  target: new BearerConnectionTarget({
+    environmentId: ENVIRONMENT_ID,
+    label: "Remote environment",
+    connectionId: "connection-1",
+  }),
+};
+
+describe("preview tunnel url", () => {
+  // fork: clock skew. The environment's clock is behind this device's, so its expiry is already past here.
+  it.live("reuses a fresh ticket whose expiry the environment's slow clock puts in the past", () =>
+    Effect.gen(function* () {
+      let minted = 0;
+      const client = HttpClient.make((request) =>
+        Effect.sync(() => {
+          minted += 1;
+          return HttpClientResponse.fromWeb(
+            request,
+            Response.json({ ticket: `ticket-${minted}`, expiresAt: "2000-01-01T00:00:00.000Z" }),
+          );
+        }),
+      );
+      const registry = AtomRegistry.make();
+      yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
+      const read = createPreviewTunnelUrlReader({
+        runtime: Atom.runtime(Layer.succeed(HttpClient.HttpClient, client)),
+        registry,
+        preparedConnectionAtom: () => Atom.make(Option.some(PREPARED)),
+      });
+      yield* Effect.promise(() => read(ENVIRONMENT_ID));
+      const second = yield* Effect.promise(() => read(ENVIRONMENT_ID));
+      expect(second).toBe("wss://remote.example.test/api/preview/tunnel?wsTicket=ticket-1");
+      expect(minted).toBe(1);
+    }),
+  );
+});
