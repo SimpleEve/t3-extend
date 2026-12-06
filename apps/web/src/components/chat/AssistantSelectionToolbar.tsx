@@ -211,9 +211,7 @@ export function AssistantSelectionToolbar({
         size="xs"
         variant="glass"
         disabled={tooLong || selection.bookmarkOnly} // fork: message bookmarks
-        aria-label={
-          tooLong ? gt("Selection is too long to cite") : gt("Cite selection in composer")
-        }
+        aria-label={tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`}
         className={selection.bookmarkOnly ? "hidden" : undefined} // fork: message bookmarks
         onPointerDown={(event) => event.preventDefault()}
         onClick={cite}
@@ -227,8 +225,8 @@ export function AssistantSelectionToolbar({
       >
         <QuoteIcon aria-hidden="true" className="size-3.5" />
         {tooLong
-          ? gt("Shorten selection")
-          : gt("Cite", { $context: "verb, button that quotes the selected text" })}
+          ? gt`Shorten selection`
+          : gt({ context: "verb, button that quotes the selected text" })`Cite`}
       </Button>
       <SelectionBookmarkButton
         threadRef={threadRef}

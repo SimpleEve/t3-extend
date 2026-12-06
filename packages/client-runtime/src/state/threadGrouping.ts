@@ -2,11 +2,12 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 
 import type { EnvironmentThreadShell } from "./models.ts";
-import { mFallback } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
-import { THREAD_STATUS_TEXT } from "./threadActivityAnnouncement.ts";
-import { hasUnseenRunFailure } from "./threadSettled.ts";
 import { sortWorkingThreadsBySend } from "./threadInbox.ts";
+import {
+  hasUnseenCompletion,
+  resolveThreadListRowStatus,
+  type ThreadListRowStatusInput,
+} from "./threadStatus.ts";
 
 /** "status" is the upstream Inbox; "project" folds active threads by project, then worktree. */
 export type SidebarViewMode = "status" | "project";
@@ -296,120 +297,17 @@ export function flattenProjectViewFolders<G, T>(
   return rows;
 }
 
-export type SidebarThreadStatus =
-  | "approval"
-  | "input"
-  | "request"
-  | "preparing"
-  | "working"
-  | "waiting"
-  | "failed"
-  | "limited"
-  | "ready";
-
-type SidebarThreadStatusInput = Pick<
-  EnvironmentThreadShell,
-  | "hasPendingApprovals"
-  | "hasPendingUserInput"
-  | "pendingSubagentRequest"
-  | "pendingGuestMessageCount"
-  | "runtime"
-  | "blockedOnThreadWait"
->;
-
-export function resolveSidebarThreadStatus(thread: SidebarThreadStatusInput): SidebarThreadStatus {
-  if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
-    return "approval";
-  }
-  if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
-    return "input";
-  }
-  // A guest is waiting on the owner; the agent's own requests come first.
-  if ((thread.pendingGuestMessageCount ?? 0) > 0) {
-    return "request";
-  }
-  if (thread.runtime?.status === "running" && thread.blockedOnThreadWait === true) {
-    return "waiting";
-  }
-  if (thread.runtime?.status === "preparing") {
-    return "preparing";
-  }
-  if (
-    thread.runtime !== null &&
-    ["queued", "starting", "running", "waiting"].includes(thread.runtime.status)
-  ) {
-    return "working";
-  }
-  if (thread.runtime?.status === "idle") {
-    return "waiting";
-  }
-  if (thread.runtime?.status === "failed") {
-    return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
-  }
-  return "ready";
-}
-
-type UnseenCompletionInput = Pick<EnvironmentThreadShell, "latestRun"> & {
-  readonly lastVisitedAt?: string | null | undefined;
-};
-
-export function hasUnseenCompletion(thread: UnseenCompletionInput): boolean {
-  if (!thread.latestRun?.completedAt) return false;
-  // Upstream 40dcbc5f6a: a stopped run is not a finished one the user has yet to see.
-  if (thread.latestRun.status === "interrupted" || thread.latestRun.status === "cancelled") {
-    return false;
-  }
-  const completedAt = Date.parse(thread.latestRun.completedAt);
-  if (Number.isNaN(completedAt)) return false;
-  if (!thread.lastVisitedAt) return false;
-
-  const lastVisitedAt = Date.parse(thread.lastVisitedAt);
-  if (Number.isNaN(lastVisitedAt)) return true;
-  return completedAt > lastVisitedAt;
-}
-
-/** Sidebar row status: a failure the user has already opened settles to ready, like Done. */
-export function resolveSidebarRowStatus(
-  thread: UnseenCompletionInput & SidebarThreadStatusInput,
-): SidebarThreadStatus {
-  const status = resolveSidebarThreadStatus(thread);
-  // A runtime failure without a failed run has nothing to date it, so it stays.
-  if (status !== "failed" || thread.latestRun?.status !== "failed") return status;
-  return hasUnseenRunFailure(thread) ? status : "ready";
-}
-
-/** What the window title says the open thread is doing, in the words its announcer uses. */
-export function resolveWindowTitleThreadStatus(
-  thread: SidebarThreadStatusInput,
-  resolve: MFunctionType = mFallback,
-): string | null {
-  // A guest waiting doesn't hide that the agent is still working.
-  switch (resolveSidebarThreadStatus({ ...thread, pendingGuestMessageCount: 0 })) {
-    case "approval":
-      return resolve(THREAD_STATUS_TEXT.approval);
-    case "input":
-      return resolve(THREAD_STATUS_TEXT.input);
-    case "preparing":
-    case "working":
-      return resolve(THREAD_STATUS_TEXT.working);
-    case "waiting":
-      // Waiting on a child thread is still this turn, so it must not read as finished.
-      return thread.runtime?.status === "running" ? resolve(THREAD_STATUS_TEXT.working) : null;
-    default:
-      return null;
-  }
-}
-
 export type SidebarFolderDot = "attention" | "failed" | "unread" | "working";
 
 /**
  * The dot on a closed folder or worktree header: the most urgent state among its
- * threads. Waiting threads stay quiet, like their rows.
+ * threads. Waiting threads stay quiet, like their rows. The statuses are upstream's
+ * (`threadStatus.ts`); only this fold is shared by web and mobile.
  */
 export function resolveSidebarFolderDot(
-  threads: ReadonlyArray<UnseenCompletionInput & SidebarThreadStatusInput>,
+  threads: ReadonlyArray<ThreadListRowStatusInput>,
 ): SidebarFolderDot | null {
-  const statuses = new Set(threads.map(resolveSidebarRowStatus));
+  const statuses = new Set(threads.map(resolveThreadListRowStatus));
   if (
     statuses.has("input") ||
     statuses.has("approval") ||
@@ -421,7 +319,7 @@ export function resolveSidebarFolderDot(
   if (statuses.has("failed")) return "failed";
   // Rows show Done only for ready threads, so the dot follows the same rule.
   const hasUnread = threads.some(
-    (thread) => resolveSidebarRowStatus(thread) === "ready" && hasUnseenCompletion(thread),
+    (thread) => resolveThreadListRowStatus(thread) === "ready" && hasUnseenCompletion(thread),
   );
   if (hasUnread) return "unread";
   if (statuses.has("working") || statuses.has("preparing")) return "working";

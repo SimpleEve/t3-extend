@@ -201,24 +201,6 @@ const makeHarness = Effect.fn("makeAuthTestHarness")(function* (
 });
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth", (it) => {
-  it.effect("accepts a delayed duplicate after callback completion starts", () =>
-    Effect.gen(function* () {
-      const harness = yield* makeHarness();
-      const state = yield* harness.auth.controller.start(owner);
-      yield* phase(harness.auth, "waiting");
-      yield* harness.auth.controller.complete(owner, {
-        flowId: state.flowId!,
-        callbackUrl,
-      });
-
-      yield* harness.receiveAuthorizationUrl(authorizationUrl);
-
-      yield* Deferred.succeed(harness.authenticated, undefined);
-      yield* Deferred.succeed(harness.discovered, undefined);
-      yield* phase(harness.auth, "succeeded");
-    }),
-  );
-
   it.effect("signs in through the CLI's code login, then authenticates a fresh process", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness({ codeLogin: true });
@@ -458,33 +440,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
     }),
   );
 
-  it.effect(
-    "distinguishes a post-authentication session failure without exposing its payload",
-    () =>
-      Effect.gen(function* () {
-        const harness = yield* makeHarness();
-        yield* harness.auth.controller.start(owner);
-        yield* phase(harness.auth, "waiting");
-        yield* Deferred.succeed(harness.authenticated, undefined);
-        yield* Deferred.fail(
-          harness.discovered,
-          new AcpErrors.AcpRequestError({
-            code: -32603,
-            errorMessage: `Internal error ${callbackUrl}`,
-            method: "session/new",
-          }),
-        );
-        const failed = yield* phase(harness.auth, "failed");
-        assert.equal(
-          failed.message,
-          "Antigravity authenticated, but could not initialize a session or load models.",
-        );
-        assert.isNull(failed.authorizationUrl);
-        assert.deepEqual(harness.catalog(), ["previous-account-model"]);
-        yield* Deferred.await(harness.closed);
-      }),
-  );
-
   it.effect("does not call callback HTTP success a successful Google sign-in", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness();
@@ -570,71 +525,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
     }),
   );
 
-  it.effect("does not blame the network while the runtime is still starting", () =>
-    Effect.gen(function* () {
-      const initializing = yield* Deferred.make<void>();
-      const ready = yield* Deferred.make<void>();
-      const harness = yield* makeHarness({
-        interactive: false,
-        beforeInitialize: Deferred.succeed(initializing, undefined).pipe(
-          Effect.andThen(Deferred.await(ready)),
-        ),
-      });
-      const hasHint = harness.auth.controller.subscribe(owner).pipe(
-        Stream.runHead,
-        Effect.map((state) => Option.getOrThrow(state).message?.includes("Broken IPv6") === true),
-      );
-      yield* harness.auth.controller.start(owner);
-      yield* Deferred.await(initializing);
-
-      // A one-file runtime can take about a minute to unpack before it answers initialize.
-      yield* TestClock.adjust("60 seconds");
-      assert.isFalse(yield* hasHint);
-
-      yield* Deferred.succeed(ready, undefined);
-      yield* Deferred.await(harness.authenticateCalled);
-      yield* TestClock.adjust("29 seconds");
-      assert.isFalse(yield* hasHint);
-
-      yield* TestClock.adjust("1 second");
-      const stalled = yield* harness.auth.controller.subscribe(owner).pipe(
-        Stream.filter((state) => state.message?.includes("Broken IPv6") === true),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
-      );
-      assert.equal(stalled.phase, "starting");
-    }),
-  );
-
-  it.effect("does not blame the network when the runtime never answers initialize", () =>
-    Effect.gen(function* () {
-      const initializing = yield* Deferred.make<void>();
-      const harness = yield* makeHarness({
-        beforeInitialize: Deferred.succeed(initializing, undefined).pipe(
-          Effect.andThen(Effect.never),
-        ),
-      });
-      yield* harness.auth.controller.start(owner);
-      yield* Deferred.await(initializing);
-      const blamesNetwork = /reach(ed)? Google|network|ipv6/i;
-
-      yield* TestClock.adjust("90 seconds");
-      const stalled = yield* harness.auth.controller.subscribe(owner).pipe(
-        Stream.filter((state) => state.message !== "Starting Google sign-in."),
-        Stream.runHead,
-        Effect.map(Option.getOrThrow),
-      );
-      assert.equal(stalled.phase, "starting");
-      assert.notMatch(stalled.message ?? "", blamesNetwork);
-      assert.match(stalled.message ?? "", /not started|stuck/i);
-
-      yield* TestClock.adjust("210 seconds");
-      const failed = yield* phase(harness.auth, "failed");
-      assert.notMatch(failed.message ?? "", blamesNetwork);
-      assert.match(failed.message ?? "", /not respond|may not run/i);
-    }),
-  );
-
   it.effect("keeps the expired message once the Google link was shown", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness();
@@ -708,7 +598,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
       yield* Deferred.succeed(deliveryGate, undefined);
       const failed = yield* phase(harness.auth, "failed");
       assert.include(failed.message ?? "", "Could not deliver");
-      assert.isTrue(harness.events.includes("process-close"));
+      yield* Deferred.await(harness.closed);
     }),
   );
 

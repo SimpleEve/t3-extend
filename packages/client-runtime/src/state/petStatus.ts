@@ -12,7 +12,7 @@ import {
 } from "@t3tools/shared/petStatus";
 
 import type { EnvironmentThreadShell } from "./models.ts";
-import { hasUnseenCompletion, resolveSidebarRowStatus } from "./threadGrouping.ts";
+import { hasUnseenCompletion, resolveThreadListRowStatus } from "./threadStatus.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 
 export type PetThreadInput = Pick<
@@ -64,7 +64,7 @@ export function petCategoryOf(thread: PetThreadInput, now: string): PetCategory 
   if (thread.archivedAt != null || thread.deletedAt != null) return null;
   if (thread.settledOverride === "settled") return null;
   if (effectiveSnoozed(thread, { now })) return null;
-  const status = resolveSidebarRowStatus(thread);
+  const status = resolveThreadListRowStatus(thread);
   switch (status) {
     case "approval":
     case "input":

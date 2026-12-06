@@ -120,6 +120,7 @@ export function shouldPublishAgentAwarenessEvent(
     case "thread.active-reordered":
     case "thread.tags-updated":
     case "thread.bookmark-changed": // fork: message bookmarks
+    case "thread.tool-overrides-updated":
     case "thread.visited":
     case "thread.visit-recorded":
     case "thread.marked-unread":

@@ -49,8 +49,7 @@ function antigravityIsolatedBaseEnvironment(environment: NodeJS.ProcessEnv): Nod
 }
 
 /**
- * The environment T3 gives every agy (auth, browser suppression, no self-update, temp directory,
- * proxy), built on the allow list above, with `home` as the only home agy can see.
+ * The environment T3 gives every agy (auth, browser suppression, no self-update, proxy), built on the allow list above, with `home` as the only home agy can see.
  */
 export function buildAntigravityIsolatedSpawnInput(input: {
   readonly executablePath: string;
@@ -58,7 +57,6 @@ export function buildAntigravityIsolatedSpawnInput(input: {
   readonly profile: AntigravityProfile;
   readonly baseEnv: NodeJS.ProcessEnv;
   readonly auth: AntigravityAuthConfig;
-  readonly runtimeTempDirectory?: string;
 }): AcpSessionRuntime.AcpSpawnInput {
   const spawn = buildAntigravityAcpSpawnInput({
     installation: { executablePath: input.executablePath },
@@ -66,9 +64,6 @@ export function buildAntigravityIsolatedSpawnInput(input: {
     cwd: input.home,
     baseEnv: antigravityIsolatedBaseEnvironment(input.baseEnv),
     auth: input.auth,
-    ...(input.runtimeTempDirectory === undefined
-      ? {}
-      : { runtimeTempDirectory: input.runtimeTempDirectory }),
   });
   return {
     ...spawn,

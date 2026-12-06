@@ -30,6 +30,7 @@ export * from "./server.ts";
 export * from "./settings.ts";
 export * from "./t3CodeImport.ts"; // fork: import from the official app
 export * from "./managedPolicy.ts";
+export * from "./agentTools.ts";
 export * from "./git.ts";
 export * from "./vcs.ts";
 export * from "./sourceControl.ts";

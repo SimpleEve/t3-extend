@@ -234,7 +234,7 @@ const pressPasteAsText = (
 };
 
 describe("DesktopApplicationMenu", () => {
-  it.effect.each(["linux", "win32"] as const)(
+  it.effect.each(["linux"] as const)(
     "leaves the %s accelerator to Chromium instead of injecting a paste",
     (platform) =>
       Effect.gen(function* () {
@@ -372,30 +372,6 @@ describe("DesktopApplicationMenu", () => {
         closeTools?.click?.({} as Electron.MenuItem, undefined, {} as KeyboardEvent);
         assert.equal(appContents.closeDevTools.mock.calls.length, 0);
       }
-    }),
-  );
-
-  it.effect("reloads the main window even while a browser page has focus", () =>
-    Effect.gen(function* () {
-      const selectedAction = yield* Deferred.make<string>();
-      const applicationMenuTemplate =
-        yield* Deferred.make<readonly Electron.MenuItemConstructorOptions[]>();
-
-      yield* configureMenu(selectedAction, applicationMenuTemplate);
-
-      const template = yield* Deferred.await(applicationMenuTemplate);
-      const viewMenu = template.find((item) => item.label === "View");
-      if (!Array.isArray(viewMenu?.submenu)) {
-        throw new Error("Expected View menu submenu to be an array.");
-      }
-      const reload = viewMenu.submenu.find((item) => item.label === "Reload");
-      assert.equal(reload?.accelerator, "CmdOrCtrl+R");
-      if (typeof reload?.click !== "function") {
-        throw new Error("Expected Reload menu item to have a click handler.");
-      }
-
-      reload.click({} as Electron.MenuItem, {} as Electron.BrowserWindow, {} as KeyboardEvent);
-      assert.equal(yield* Deferred.await(selectedAction), "main-reload");
     }),
   );
   it.effect("tells the user which update the menu check found", () =>

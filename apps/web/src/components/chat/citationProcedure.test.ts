@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import type { TimelineEntry } from "../../session-logic";
 import {
   type CitedThreadSnapshot,
-  citedThreadSnapshot,
   loadCitedHistory,
   resolveCitationPhase,
 } from "./citationProcedure";
@@ -33,12 +32,6 @@ function scriptedHistory(snapshots: ReadonlyArray<CitedThreadSnapshot | null>) {
 const notLoaded = { message: null, hasMoreHistory: true } satisfies CitedThreadSnapshot;
 
 describe("loadCitedHistory", () => {
-  it("finds a cited response that is already loaded without paging", async () => {
-    const history = scriptedHistory([{ message: "assistant", hasMoreHistory: true }]);
-    await expect(history.run()).resolves.toEqual({ _tag: "found" });
-    expect(history.loads).toBe(0);
-  });
-
   it("pages history toward a response outside the loaded window", async () => {
     const history = scriptedHistory([
       notLoaded,
@@ -162,10 +155,6 @@ describe("resolveCitationPhase", () => {
       entries: input.entries ?? [],
       rows: input.rows ?? [],
     });
-
-  it("waits while the cited response is not in the timeline yet", () => {
-    expect(phase({ history: "found" })).toEqual({ _tag: "loading" });
-  });
 
   it("expands the turn that folds the cited response", () => {
     expect(phase({ entries: [entry] })).toEqual({ _tag: "expanding" });

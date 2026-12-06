@@ -9,7 +9,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 /** The server T3 injects into every session; agy starts a named server from its config entry, so a global entry would replace it. */
-export const T3_MCP_SERVER_NAME = "t3-code";
+const T3_MCP_SERVER_NAME = "t3-code";
 const COPY_RECORD = ".t3-global-mcp.json";
 const CONFIG_KEY = "config/mcp_config.json";
 const CONFIG_SEGMENTS = [".gemini", "config", "mcp_config.json"] as const;

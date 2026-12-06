@@ -85,7 +85,8 @@ of the app, choose **Pick from the app**. Settings hides for a moment so you can
 that part and Settings comes back with **All colors** open at the role it uses, and where the app
 uses that color is highlighted. **Esc** cancels. **My schemes** lists your
 schemes: use, rename, duplicate, export as JSON or delete one, or **Import** a T3 Code or VS Code theme.
-Importing a theme happens here, not in Appearance.
+Importing a theme happens here, not in Appearance. An imported VS Code theme also colors code with
+its syntax colors.
 **Duplicate** on a theme card makes an independent copy to edit.
 
 ### Fonts and layout

@@ -1,26 +1,27 @@
 import { LocalizedNotice } from "@t3tools/contracts"; // fork:
-import { decodeMsg, decodeOptions, mFallback } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { isMsg, mFallback, type M, type Msg } from "gt-i18n";
 import * as Schema from "effect/Schema";
 
 import { serverNoticeText } from "../fork/antigravityAccounts/notices.ts"; // fork:
+
+/** What `msg()` returns: plain text, or an object that carries the text's values or context. */
+export type Marked = string | Msg;
+export const Marked = Schema.Union([Schema.String, Schema.declare(isMsg)]);
+export const isMarked = Schema.is(Marked);
 
 /**
  * One or more `msg()` sentences shown together, joined by a space. Errors carry it beside
  * their English `message` so logs and English comparisons keep working.
  */
-export type MarkedText = ReadonlyArray<string>;
-export const MarkedText = Schema.Array(Schema.String);
-
-function englishSentence(marked: string): string {
-  return typeof decodeOptions(marked)?.$_source === "string" ? decodeMsg(marked) : marked;
-}
+export type MarkedText = ReadonlyArray<Marked>;
+export const MarkedText = Schema.Array(Marked);
+const isMarkedText = Schema.is(MarkedText);
 
 export function markedTextEnglish(text: MarkedText): string {
-  return text.map(englishSentence).join(" ");
+  return resolveMarkedText(text);
 }
 
-export function resolveMarkedText(text: MarkedText, resolve: MFunctionType = mFallback): string {
+export function resolveMarkedText(text: MarkedText, resolve: M = mFallback): string {
   return text.map((sentence) => resolve(sentence)).join(" ");
 }
 
@@ -43,16 +44,14 @@ export function translatableMessage(...text: MarkedText): {
 export function errorI18nMessage(error: unknown): MarkedText | undefined {
   if (typeof error !== "object" || error === null || !("i18nMessage" in error)) return undefined;
   const text = error.i18nMessage;
-  return Array.isArray(text) && text.every((sentence) => typeof sentence === "string")
-    ? text
-    : undefined;
+  return isMarkedText(text) ? text : undefined;
 }
 
 const isNotice = Schema.is(LocalizedNotice);
 
 // fork: a server error that came with a code (`ProviderSetupError.i18n`) reads in the UI language;
 // one without, from an older server or another provider, keeps the English it carries.
-function codedMessage(error: object, resolve: MFunctionType): string | undefined {
+function codedMessage(error: object, resolve: M): string | undefined {
   if (!("i18n" in error) || !isNotice(error.i18n)) return undefined;
   const english = "message" in error && typeof error.message === "string" ? error.message : "";
   return english.trim().length === 0 ? undefined : serverNoticeText(error.i18n, english, resolve);
@@ -62,10 +61,7 @@ function codedMessage(error: object, resolve: MFunctionType): string | undefined
  * What to show for an error: its marked text in the active language when it has one,
  * otherwise its non-empty `message`, otherwise null.
  */
-export function errorDisplayMessage(
-  error: unknown,
-  resolve: MFunctionType = mFallback,
-): string | null {
+export function errorDisplayMessage(error: unknown, resolve: M = mFallback): string | null {
   const text = errorI18nMessage(error);
   if (text !== undefined) return resolveMarkedText(text, resolve);
   if (typeof error === "object" && error !== null) {
@@ -82,10 +78,7 @@ export function errorDisplayMessage(
  * A thrown `Error`'s text in the active language, its plain `message` (even empty) when it has no
  * marked text, and null for anything that is not an `Error`.
  */
-export function thrownErrorMessage(
-  error: unknown,
-  resolve: MFunctionType = mFallback,
-): string | null {
+export function thrownErrorMessage(error: unknown, resolve: M = mFallback): string | null {
   if (!(error instanceof Error)) return null;
   const text = errorI18nMessage(error);
   return text === undefined

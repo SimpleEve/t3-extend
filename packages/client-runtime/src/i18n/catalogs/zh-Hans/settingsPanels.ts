@@ -358,6 +358,8 @@ export default {
     "T3 Code 中符合条件的用量会计入你的 ChatGPT 套餐。请在 ChatGPT 中管理共享用量和额度设置。",
   "Could not read your PATH, so it was left unchanged.": "无法读取你的 PATH，所以没有改动它。",
   "Could not update your PATH.": "无法更新你的 PATH。",
+  "Could not record {command} on your PATH, so it was left unchanged.":
+    "无法把 {command} 记录到你的 PATH，所以没有改动。",
   "Could not set up the {command} launcher at {path}.": "无法在 {path} 设置 {command} 启动器。",
   "The {command} command needs an installed app.": "{command} 命令需要已安装的应用。",
   "Added {command} to your PATH but could not record it.":

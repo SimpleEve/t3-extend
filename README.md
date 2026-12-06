@@ -10,7 +10,7 @@ T3 Extend is an unofficial, independent fork of [T3 Code](https://github.com/pin
 
 ## Based on T3 Code
 
-T3 Extend is built on upstream T3 Code release **v0.1.13**. Every upstream release is merged in, and fork changes to upstream files stay small and marked, so upstream features and fixes keep arriving.
+T3 Extend is built on upstream T3 Code release **v0.1.14**. Every upstream release is merged in, and fork changes to upstream files stay small and marked, so upstream features and fixes keep arriving.
 
 A release is named after the upstream release it is built on, then the fork's own number: in `0.1.13-1.10`, `0.1.13` is upstream and `1.10` is T3 Extend. The Android app uses upstream's mobile version with the same suffix. What changed in each release is in the [changelog](./docs/fork/changelog/), and the full feature list, trade-offs and sync history are in [Upstream version and fork features](./docs/fork/upstream.md).
 

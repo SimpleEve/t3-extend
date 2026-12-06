@@ -45,9 +45,7 @@ export function managedSettingReason(
   resolve: MessageResolver = m,
 ): string | undefined {
   const organization = managedSettingOrganization(targets, ...paths); // fork: shared with the translated screen
-  return organization === undefined
-    ? undefined
-    : resolve(msg("Managed by {organization}.", { organization }));
+  return organization === undefined ? undefined : resolve(msg`Managed by ${{ organization }}.`);
 }
 
 export function resolveMobileSettingsTargets(

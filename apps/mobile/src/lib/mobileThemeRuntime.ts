@@ -1,5 +1,10 @@
 import type { UiLocale } from "@t3tools/client-runtime/i18n"; // fork: Chinese text sizes
 import { resolveTextScaleVariables } from "./appearancePreferences";
+import {
+  resolveFontFamilyVariables,
+  type MobileFontId,
+  type MobileMonoFontId,
+} from "./fontFamilies";
 import { BUILT_IN_THEME_IDS, type BuiltInThemeId } from "@t3tools/shared/themePalettes";
 import {
   DEFAULT_MOBILE_THEME_ID,
@@ -16,6 +21,8 @@ export interface MobileThemeRuntimeState {
   readonly baseFontSize: number;
   /** fork: Chinese text sizes. Text variables follow the loaded language. */
   readonly uiLocale: UiLocale;
+  readonly fontId: MobileFontId;
+  readonly monoFontId: MobileMonoFontId;
   readonly themeAppearance: MobileThemeAppearance;
   readonly themeMode: MobileThemeMode;
 }
@@ -24,7 +31,7 @@ export type MobileThemeRuntimeOperation =
   | {
       readonly kind: "update-text-variables";
       readonly themeName: "light" | "dark" | MobileUniwindThemeName;
-      readonly variables: Readonly<Record<string, number>>;
+      readonly variables: Readonly<Record<string, string | number>>;
     }
   | {
       readonly kind: "set-appearance-mode";
@@ -59,9 +66,14 @@ export function createMobileThemeRuntimeOperations(
   if (
     previous === null ||
     previous.baseFontSize !== next.baseFontSize ||
+    previous.fontId !== next.fontId ||
+    previous.monoFontId !== next.monoFontId ||
     previous.uiLocale !== next.uiLocale // fork: Chinese text sizes
   ) {
-    const variables = resolveTextScaleVariables(next.baseFontSize, next.uiLocale);
+    const variables = {
+      ...resolveTextScaleVariables(next.baseFontSize, next.uiLocale), // fork: Chinese text sizes
+      ...resolveFontFamilyVariables(next.fontId, next.monoFontId),
+    };
     for (const themeName of UNIWIND_THEME_NAMES) {
       operations.push({ kind: "update-text-variables", themeName, variables });
     }

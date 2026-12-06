@@ -13,6 +13,7 @@ import {
   MessageSquareIcon,
   MessageSquarePlusIcon,
   NetworkIcon, // fork: thread graph
+  MonitorUpIcon,
   PinIcon,
   PinOffIcon,
   RefreshCwIcon,
@@ -42,6 +43,7 @@ const ICONS: Record<string, LucideIcon> = {
   "message-square": MessageSquareIcon,
   "message-square-plus": MessageSquarePlusIcon,
   network: NetworkIcon, // fork: thread graph
+  "monitor-up": MonitorUpIcon,
   pin: PinIcon,
   "pin-off": PinOffIcon,
   "refresh-cw": RefreshCwIcon,

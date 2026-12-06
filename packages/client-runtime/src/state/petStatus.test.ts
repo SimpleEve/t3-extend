@@ -9,7 +9,8 @@ import {
   PetChangeTracker,
   type PetThreadInput,
 } from "./petStatus.ts";
-import { resolveSidebarFolderDot, resolveSidebarRowStatus } from "./threadGrouping.ts";
+import { resolveSidebarFolderDot } from "./threadGrouping.ts";
+import { resolveThreadListRowStatus } from "./threadStatus.ts";
 
 const NOW = "2026-11-28T12:00:00.000Z";
 const laptop = EnvironmentId.make("laptop");
@@ -187,7 +188,7 @@ describe("aggregatePetStatus priority", () => {
 describe("aggregatePetStatus matches the sidebar", () => {
   it("clears a failure the user has already opened, like the sidebar row", () => {
     const opened = failed("a", { lastVisitedAt: "2026-11-28T11:30:00.000Z" });
-    expect(resolveSidebarRowStatus(opened)).toBe("ready");
+    expect(resolveThreadListRowStatus(opened)).toBe("ready");
     expect(status([opened]).resident).toBe("idle");
   });
 
