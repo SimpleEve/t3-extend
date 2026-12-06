@@ -29,9 +29,9 @@ import {
 import type { AntigravityInstallationError } from "./AntigravityInstallation.ts";
 
 /** The first release with `agy usage`. */
-const ANTIGRAVITY_USAGE_MIN_VERSION = "1.5.22";
+export const ANTIGRAVITY_USAGE_SUBCOMMAND_MIN_VERSION = "1.5.22";
 
-const UPDATE_MESSAGE = `Update Antigravity to ${ANTIGRAVITY_USAGE_MIN_VERSION} or newer to see limits.`;
+const UPDATE_MESSAGE = `Update Antigravity to ${ANTIGRAVITY_USAGE_SUBCOMMAND_MIN_VERSION} or newer to see limits.`;
 const SIGN_IN_MESSAGE = "Sign in with Google to see Antigravity limits.";
 const FAILED_MESSAGE = "Could not read Antigravity limits. Refresh provider status to retry.";
 
@@ -155,7 +155,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     const executable = yield* input.executable;
     if (
       executable.version !== null &&
-      compareSemverVersions(executable.version, ANTIGRAVITY_USAGE_MIN_VERSION) < 0
+      compareSemverVersions(executable.version, ANTIGRAVITY_USAGE_SUBCOMMAND_MIN_VERSION) < 0
     ) {
       return makeUnavailableUsageLimits({
         checkedAt,

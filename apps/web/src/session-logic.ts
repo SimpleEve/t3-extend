@@ -364,7 +364,7 @@ function projectedWorkEntryTone(item: OrchestrationV2TurnItem): WorkLogEntry["to
   }
 }
 
-function providerErrorPresentation(
+export function providerErrorPresentation(
   item: Extract<OrchestrationV2TurnItem, { readonly type: "error" }>,
   resolve: MessageResolver = m,
 ): { readonly label: string; readonly detail: string } {

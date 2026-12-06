@@ -280,6 +280,7 @@ export default function FileBrowserPanel({
     directoryPaths,
     expandableDirectoryPaths,
   } = buildTreeEntries(directoryEntries, pathSearch.entries, pathSearch.isPending, query);
+  const entryKindsRef = useRef(entryKinds);
   const openableFilesRef = useRef(openableFiles);
   const symlinksRef = useRef(symlinks);
   const previousTreePathsRef = useRef<readonly string[] | null>(null);
@@ -467,12 +468,13 @@ export default function FileBrowserPanel({
   }, [loadingDirectories, model]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- makes the Pierre tree model re-render row decorations and keeps the click handlers' link state current when listings change
   useEffect(() => {
+    entryKindsRef.current = entryKinds;
     openableFilesRef.current = openableFiles;
     // Every listing builds a new map; the tree only needs redrawing when a link in it changed.
     if (haveSameSymlinks(symlinksRef.current, symlinks)) return;
     symlinksRef.current = symlinks;
     model.setComposition(model.getComposition());
-  }, [model, openableFiles, symlinks]);
+  }, [entryKinds, model, openableFiles, symlinks]);
   const search = useFileTreeSearch(model);
   // Pierre restores the unfiltered tree when a search has no matches.
   const hasNoSearchMatches = search.value.trim().length > 0 && search.matchingPaths.length === 0;

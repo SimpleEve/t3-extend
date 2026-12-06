@@ -217,7 +217,10 @@ describe("searchSettings", () => {
     for (const query of ["language", "语言", "中文"]) {
       expect(searchSettings(query)[0]?.id, query).toBe("language");
     }
-    const t = (source: string) => (source === "Chat width" ? "聊天宽度" : source);
+    const t = (message: string | Msg) => {
+      const source = mFallback(message);
+      return source === "Chat width" ? "聊天宽度" : source;
+    };
     expect(searchSettings("聊天宽度", SETTINGS_SEARCH_ITEMS, t)[0]?.id).toBe("chat-width");
     expect(searchSettings("聊天宽度")).toEqual([]);
   });
@@ -237,7 +240,10 @@ describe("searchSettings", () => {
   // fork: the desktop app finds the background service switch by its English or Chinese title
   it("finds the background service switch from either language", () => {
     const item = SETTINGS_SEARCH_ITEMS.find((entry) => entry.id === "keep-running-in-background")!;
-    const t = (source: string) => (source === item.title ? "在后台保持运行" : source);
+    const t = (message: string | Msg) => {
+      const source = mFallback(message);
+      return source === mFallback(item.title) ? "在后台保持运行" : source;
+    };
     for (const query of ["background service", "keep running"]) {
       expect(searchSettings(query, [{ ...item, desktopOnly: false }], t)[0]?.id, query).toBe(
         item.id,

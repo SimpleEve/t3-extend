@@ -1,5 +1,5 @@
 import { antigravityQuotaGroupLabel, formatReadAgo } from "@t3tools/shared/usageLimitsCopy";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import type { Translator } from "../../i18n/index.ts";
 import {
@@ -24,7 +24,7 @@ export function antigravityAccountStatusLine(
   copy: {
     readonly t: Translator;
     /** Resolves `msg()` strings in the UI language. */
-    readonly m: MFunctionType;
+    readonly m: M;
     readonly locale: string | undefined;
   },
 ): string | null {

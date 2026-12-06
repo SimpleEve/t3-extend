@@ -8,6 +8,7 @@ import { presentConnectionDiagnosis } from "./diagnosis.ts";
 import { mapManagedRelayError } from "./errors.ts";
 import {
   AVAILABLE_CONNECTION_STATE,
+  ConnectionTransientError,
   type ConnectionAttemptError,
   type SupervisorConnectionState,
 } from "./model.ts";

@@ -27,7 +27,7 @@ export function BookmarkMessageButton({
   const actions = useThreadBookmarkActions(threadRef);
   if (!canOperate) return null;
   const bookmarked = kind === "message";
-  const label = bookmarked ? gt("Remove bookmark") : gt("Bookmark this message");
+  const label = bookmarked ? gt`Remove bookmark` : gt`Bookmark this message`;
   return (
     <Tooltip>
       <TooltipTrigger

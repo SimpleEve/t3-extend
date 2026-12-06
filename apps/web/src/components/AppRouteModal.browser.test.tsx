@@ -4,7 +4,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
-import { render } from "../../test/render";
+import { act, render } from "../../test/render";
 import { useCommitOnBlur } from "../hooks/useCommitOnBlur";
 import { useAppModalPeek } from "../fork/appModalPeek"; // fork: peek behind the modal
 import { AppRouteModal } from "./AppRouteModal";

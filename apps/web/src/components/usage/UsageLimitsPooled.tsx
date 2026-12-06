@@ -192,7 +192,7 @@ function SegmentPopover({
           </span>
           {account.current ? ( // fork:
             <Badge size="sm" variant="secondary">
-              {gt("Current", { $context: "the account in use" })}
+              {gt({ context: "the account in use" })`Current`}
             </Badge>
           ) : null}
         </span>
@@ -715,9 +715,7 @@ function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: nu
           {label}
           {listed ? (
             <span className="text-xs font-normal text-muted-foreground tabular-nums">
-              {gt("{count, plural, one {{count} account} other {{count} accounts}}", {
-                count: pool.accounts.length,
-              })}
+              {gt`${plural({ count: pool.accounts.length }, { one: part`${{ count: pool.accounts.length }} account`, other: part`${{ count: pool.accounts.length }} accounts` })}`}
             </span>
           ) : null}
         </button>
@@ -726,7 +724,7 @@ function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: nu
             <AccountChip email={pool.accounts[0].email} />
             <span className="truncate">{pool.accounts[0].email}</span>
             <Badge size="sm" variant="secondary">
-              {gt("Current", { $context: "the account in use" })}
+              {gt({ context: "the account in use" })`Current`}
             </Badge>
             {pool.accounts[0].snapshot ? (
               <span className="shrink-0 tabular-nums">

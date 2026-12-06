@@ -39,7 +39,7 @@ export function FoldSummary({ summary }: { readonly summary: UsageSummary | null
           TONE_CLASS[usageTone(summary.remaining)],
         )}
       >
-        {gt("{remaining}% left", { remaining: summary.remaining })}
+        {gt`${{ remaining: summary.remaining }}% left`}
       </Text>
     </View>
   );

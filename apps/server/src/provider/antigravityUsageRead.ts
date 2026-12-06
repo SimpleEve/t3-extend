@@ -34,8 +34,10 @@ import type { AntigravityProbeFailureReason } from "./antigravityAccountPool.ts"
 import { prepareAntigravityProfile, type AntigravityAuthConfig } from "./antigravityAuthSupport.ts";
 import {
   ANTIGRAVITY_USAGE_ARGS,
+  ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS,
   buildAntigravityIsolatedSpawnInput,
 } from "./antigravityIsolatedEnvironment.ts";
+import { ANTIGRAVITY_USAGE_SUBCOMMAND_MIN_VERSION } from "./antigravityUsageLimits.ts";
 
 // fork: Antigravity's limits come from the agy CLI itself. T3 runs `agy --output-format json -p /usage`
 // on a private copy of one account's sign-in and reads what agy prints. It sends no request to Google
@@ -52,6 +54,8 @@ export const ANTIGRAVITY_USAGE_REUSE_MS = 10 * 60_000;
 const MAX_OUTPUT_CHARS = 1024 * 1024;
 
 const SIGN_IN_FILE = "antigravity-oauth-token";
+// What an agy that lacks the `usage` subcommand says to it.
+const UNKNOWN_USAGE_SUBCOMMAND = /unexpected argument "usage"/;
 const WINDOW_MINS = new Map([
   ["5h", 5 * 60],
   ["weekly", 7 * 24 * 60],
@@ -74,7 +78,7 @@ const NOTICES = {
 // again and waits 60 seconds, so T3 stops it as soon as it says so. Read from the binary's own
 // messages; a revoked sign-in has not been reproduced with a real account.
 const SIGN_IN_PROMPT =
-  /Authentication required\. Please visit|Waiting for authentication \(|You are not logged into Antigravity|Please sign in to view available models|__T3_ANTIGRAVITY_AUTH_URL__/;
+  /Authentication required\. Please visit|Waiting for authentication \(|You are not logged into Antigravity|Please sign in to view available models|please sign in|__T3_ANTIGRAVITY_AUTH_URL__/i;
 const SIGN_IN_PROMPT_GRACE = Duration.millis(500);
 // Google's answer to a revoked or expired refresh token: nothing but a new sign-in helps.
 const REVOKED_SIGN_IN = /\binvalid_grant\b/;
@@ -248,6 +252,12 @@ export function parseAntigravityUsage(
   return [...windows.values()];
 }
 
+/** Whether this agy has the `usage` subcommand; `/usage` in print mode is the way for older ones. */
+function antigravityUsageSubcommandSupported(version: string | null | undefined): boolean {
+  if (!version || parseSemver(version) === null) return false;
+  return compareSemverVersions(version, ANTIGRAVITY_USAGE_SUBCOMMAND_MIN_VERSION) >= 0;
+}
+
 /** Whether this agy answers `/usage` without starting a turn. `null` is an agy that has not said. */
 export function antigravityUsageVersionSupported(version: string | null | undefined): boolean {
   if (!version || parseSemver(version) === null) return false;
@@ -382,80 +392,89 @@ export const makeAntigravityUsageRunner = Effect.fn("makeAntigravityUsageRunner"
           auth: input.auth,
           // Nothing of the user's own `~/.gemini` is linked in.
           userHome: home,
-          tempDirectory: path.join(home, "tmp"),
         }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
-        const runtimeTemp = yield* fs.makeTempDirectory({
-          directory: profile.tempDirectory,
-          prefix: "run-",
-        });
         const spawn = buildAntigravityIsolatedSpawnInput({
           executablePath: executable.value.executablePath,
           home,
           profile,
           baseEnv: input.baseEnv,
           auth: input.auth,
-          runtimeTempDirectory: runtimeTemp,
         });
         const requestedAt = yield* Clock.currentTimeMillis;
         // What agy printed, kept in memory only and never logged: it can name the account.
         const printed = { stdout: "", stderr: "" };
         // Leaving this scope stops agy, whether it answered or the read was cut short.
-        const output = yield* Effect.gen(function* () {
-          const scope = yield* Effect.scope;
-          const child = yield* spawner.spawn(
-            ChildProcess.make(spawn.command, [...ANTIGRAVITY_USAGE_ARGS], {
-              cwd: spawn.cwd,
-              env: spawn.env,
-              extendEnv: false,
-              stdin: "ignore",
-              killSignal: "SIGKILL",
-            }),
-          );
-          // Stop the whole tree while the launcher still names it; Windows cannot find the
-          // language server agy started once the launcher has exited.
-          if (platform === "win32") {
-            yield* Scope.addFinalizer(
-              scope,
-              child.kill({ forceKillAfter: "1 second" }).pipe(Effect.ignore),
-            );
-          }
-          const asked = yield* Deferred.make<void>();
-          let promptSeen = false;
-          const collect = (stream: typeof child.stdout, kind: keyof typeof printed) =>
-            stream.pipe(
-              Stream.decodeText(),
-              Stream.runForEach((chunk) => {
-                if (printed[kind].length < MAX_OUTPUT_CHARS) {
-                  printed[kind] = (printed[kind] + chunk).slice(0, MAX_OUTPUT_CHARS);
-                }
-                const seen = `${printed.stdout}\n${printed.stderr}`;
-                if (
-                  promptSeen ||
-                  !SIGN_IN_PROMPT.test(seen) ||
-                  !antigravityOutputNeedsSignIn(seen)
-                ) {
-                  return Effect.void;
-                }
-                promptSeen = true;
-                // The network error that explains the prompt may still be on its way on the other
-                // stream; the verdict below judges both once it has had a moment to arrive.
-                return Effect.sleep(SIGN_IN_PROMPT_GRACE).pipe(
-                  Effect.andThen(Deferred.succeed(asked, undefined)),
-                  Effect.forkIn(scope),
-                  Effect.asVoid,
-                );
+        const runAgy = Effect.fn("AntigravityUsageRunner.runAgy")(
+          function* (args: ReadonlyArray<string>) {
+            printed.stdout = "";
+            printed.stderr = "";
+            const scope = yield* Effect.scope;
+            const child = yield* spawner.spawn(
+              ChildProcess.make(spawn.command, [...args], {
+                cwd: spawn.cwd,
+                env: spawn.env,
+                extendEnv: false,
+                stdin: "ignore",
+                killSignal: "SIGKILL",
               }),
             );
-          const finished = Effect.all(
-            [collect(child.stdout, "stdout"), collect(child.stderr, "stderr")],
-            { concurrency: 2, discard: true },
-          ).pipe(Effect.andThen(child.exitCode));
-          // A prompt to sign in ends the read at once instead of after agy's own minute of waiting.
-          return yield* Effect.raceFirst(
-            finished.pipe(Effect.map((exitCode) => Option.some(Number(exitCode)))),
-            Deferred.await(asked).pipe(Effect.as(Option.none<number>())),
-          );
-        }).pipe(Effect.scoped, Effect.timeoutOption(readTimeout));
+            // Stop the whole tree while the launcher still names it; Windows cannot find the
+            // language server agy started once the launcher has exited.
+            if (platform === "win32") {
+              yield* Scope.addFinalizer(
+                scope,
+                child.kill({ forceKillAfter: "1 second" }).pipe(Effect.ignore),
+              );
+            }
+            const asked = yield* Deferred.make<void>();
+            let promptSeen = false;
+            const collect = (stream: typeof child.stdout, kind: keyof typeof printed) =>
+              stream.pipe(
+                Stream.decodeText(),
+                Stream.runForEach((chunk) => {
+                  if (printed[kind].length < MAX_OUTPUT_CHARS) {
+                    printed[kind] = (printed[kind] + chunk).slice(0, MAX_OUTPUT_CHARS);
+                  }
+                  const seen = `${printed.stdout}\n${printed.stderr}`;
+                  if (
+                    promptSeen ||
+                    !SIGN_IN_PROMPT.test(seen) ||
+                    !antigravityOutputNeedsSignIn(seen)
+                  ) {
+                    return Effect.void;
+                  }
+                  promptSeen = true;
+                  // The network error that explains the prompt may still be on its way on the other
+                  // stream; the verdict below judges both once it has had a moment to arrive.
+                  return Effect.sleep(SIGN_IN_PROMPT_GRACE).pipe(
+                    Effect.andThen(Deferred.succeed(asked, undefined)),
+                    Effect.forkIn(scope),
+                    Effect.asVoid,
+                  );
+                }),
+              );
+            const finished = Effect.all(
+              [collect(child.stdout, "stdout"), collect(child.stderr, "stderr")],
+              { concurrency: 2, discard: true },
+            ).pipe(Effect.andThen(child.exitCode));
+            // A prompt to sign in ends the read at once instead of after agy's own minute of waiting.
+            return yield* Effect.raceFirst(
+              finished.pipe(Effect.map((exitCode) => Option.some(Number(exitCode)))),
+              Deferred.await(asked).pipe(Effect.as(Option.none<number>())),
+            );
+          },
+          Effect.scoped,
+          Effect.timeoutOption(readTimeout),
+        );
+        // agy 1.5.22 answers `agy usage --json`; older ones only `/usage` in print mode. An
+        // executable whose version was not known to be new enough says so by rejecting the word.
+        const subcommand = antigravityUsageSubcommandSupported(version);
+        let output = yield* runAgy(
+          subcommand ? ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS : ANTIGRAVITY_USAGE_ARGS,
+        );
+        if (subcommand && UNKNOWN_USAGE_SUBCOMMAND.test(printed.stderr)) {
+          output = yield* runAgy(ANTIGRAVITY_USAGE_ARGS);
+        }
         const exitCode = Option.flatten(output);
         const renewed = yield* fs
           .readFileString(signInPath)

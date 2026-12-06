@@ -1,13 +1,11 @@
 import type { ServerProviderUsageLimits } from "@t3tools/contracts";
-import type { MFunctionType } from "gt-i18n/types";
+import { mFallback, type M, type Msg } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 
 import { antigravityQuotaGroupLabel, limitsNotice, usageWindowLabel } from "./usageLimitsCopy.ts";
 
-// Marks every message it is asked to translate, so a test sees which text went through it. A message
-// with a context carries it after a colon, which a real resolver reads and this one drops.
-const marked = ((message: string) =>
-  `«${message.replace(/:ey[\w=-]+$/u, "")}»`) as unknown as MFunctionType;
+// Marks every message it is asked to translate, so a test sees which text went through it.
+const marked = ((message: string | Msg) => `«${mFallback(message)}»`) as unknown as M;
 
 const limits = (unavailable: ServerProviderUsageLimits["unavailable"]) =>
   ({

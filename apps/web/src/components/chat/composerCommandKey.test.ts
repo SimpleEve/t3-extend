@@ -28,6 +28,7 @@ function setup(prompt: string, composerRichTextEnabled: boolean) {
     readPromptHistory: () => ({ entries: [], earlier: null }),
     canRecallPromptHistory: () => false,
     pendingPromptHistoryRef: { current: null },
+    promptShortcutPickedRef: { current: false }, // fork: prompt shortcuts
     promptHistoryPositionRef: { current: null },
     composerDraftTarget: DraftId.make("draft"),
     promptRef: { current: prompt },

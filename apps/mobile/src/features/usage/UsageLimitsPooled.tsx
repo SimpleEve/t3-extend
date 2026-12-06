@@ -544,9 +544,7 @@ export function UsageLimitsSection({
                   <Text className="text-base font-t3-medium text-foreground">{providerLabel}</Text>
                   {listsAccountUsage(pool) ? (
                     <Text className="text-xs tabular-nums text-foreground-muted">
-                      {gt("{count, plural, one {{count} account} other {{count} accounts}}", {
-                        count: pool.accounts.length,
-                      })}
+                      {gt`${plural({ count: pool.accounts.length }, { one: part`${{ count: pool.accounts.length }} account`, other: part`${{ count: pool.accounts.length }} accounts` })}`}
                     </Text>
                   ) : null}
                 </Pressable>
@@ -563,7 +561,7 @@ export function UsageLimitsSection({
                     </Text>
                     <View className="rounded bg-subtle-strong px-1.5 py-0.5">
                       <Text className="text-xs font-t3-medium text-foreground">
-                        {gt("Current", { $context: "the account in use" })}
+                        {gt({ context: "the account in use" })`Current`}
                       </Text>
                     </View>
                     {pool.accounts[0].snapshot ? (
@@ -736,14 +734,14 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
               {account.current ? ( // fork:
                 <View className="self-start rounded bg-subtle-strong px-1.5 py-0.5">
                   <Text className="text-xs font-t3-medium text-foreground">
-                    {gt("Current", { $context: "the account in use" })}
+                    {gt({ context: "the account in use" })`Current`}
                   </Text>
                 </View>
               ) : null}
               {account.snapshot ? (
                 <Text className="text-sm text-foreground-muted">
                   {formatReadAgo(Math.max(0, now - Date.parse(account.limits.checkedAt)), m)}
-                  {paceIsMeaningful(account, now) ? "" : ` · ${gt("may be out of date")}`}
+                  {paceIsMeaningful(account, now) ? "" : ` · ${gt`may be out of date`}`}
                 </Text>
               ) : null}
             </View>

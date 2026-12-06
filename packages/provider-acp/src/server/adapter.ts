@@ -11591,6 +11591,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     const released = context.foregroundIdle;
                     context.foregroundIdle = yield* Deferred.make<void>();
                     context.promptWireSettled = yield* Deferred.make<void, never>();
+                    context.promptDispatched = dispatched; // fork: the resent prompt is the one the watchdog follows
                     context.promptSettled = false;
                     context.promptSettledStatus = null;
                     context.backgroundFinalizeGeneration += 1;
@@ -11602,11 +11603,12 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       yield* Fiber.interrupt(watchdog).pipe(Effect.forkDetach, Effect.asVoid);
                     }
                     if (promptInactivityTimeoutMillis !== undefined) {
+                      context.inactivityOutcomeCheck = checkPromptOutcome;
                       context.inactivityWatchdog = yield* watchPromptInactivity(
                         context,
                         generation,
                         promptInactivityTimeoutMillis,
-                        checkPromptOutcome,
+                        dispatched,
                       ).pipe(Effect.forkIn(sessionScope));
                     }
                     const releasedForResend = context.foregroundIdle;

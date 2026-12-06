@@ -17,6 +17,7 @@ import {
   insertRoute,
   entryWithRoutes,
   mergeLearnedRoutes,
+  removedWithRelay,
   routeKeepsItsHost,
   routesAfterRemoving,
   sendsTokenInClear,

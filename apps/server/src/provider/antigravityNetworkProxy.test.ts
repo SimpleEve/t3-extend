@@ -140,7 +140,6 @@ describe("Antigravity proxy environment", () => {
           geminiHome: "/private/home/.gemini",
           acpDirectory: "/private/home/.gemini/antigravity-acp",
           tokenPath: "/private/home/.gemini/antigravity-acp/acp_token.json",
-          tempDirectory: "/private/home/tmp",
           browserCommand: "helper",
         },
         baseEnv: { PATH: "/usr/bin", ...machine },

@@ -1,6 +1,6 @@
 import { NATIVE_WORKSPACE_COLUMNS_SUPPORTED } from "../native/NativeWorkspaceColumns";
 import Constants from "expo-constants";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { useState } from "react";
 import { Platform, View } from "react-native";
 
@@ -14,10 +14,10 @@ import { FORK } from "@t3tools/shared/forkIdentity"; // fork: brand
 const BRAND_MAX_FONT_SCALE = 1.4;
 const WORDMARK_SUFFIX = FORK.wordmarkSuffix; // fork: brand
 // fork: upstream draws the stage badge in English in every language; BrandMark's labels are translated.
-const STAGE_LABEL_MESSAGES: Record<MobileStageLabel, string> = {
-  Beta: msg("Beta", { $context: "app release stage badge" }),
-  Dev: msg("Dev", { $context: "app release stage badge" }),
-  Nightly: msg("Preview", { $context: "app release stage badge" }),
+const STAGE_LABEL_MESSAGES: Record<MobileStageLabel, string | Msg> = {
+  Beta: msg({ context: "app release stage badge" })`Beta`,
+  Dev: msg({ context: "app release stage badge" })`Dev`,
+  Nightly: msg({ context: "app release stage badge" })`Preview`,
 };
 
 export function brandTitleOffset(): number {

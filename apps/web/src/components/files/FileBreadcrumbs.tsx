@@ -204,12 +204,14 @@ function BreadcrumbMenuContent(props: {
                       />
                     }
                     label={
-                      <TooltipPath>
-                        {entry.path}
-                        {symlinkTitle ? (
+                      symlinkTitle ? (
+                        <>
+                          <TooltipPath>{entry.path}</TooltipPath>
                           <span className="block text-muted-foreground">{symlinkTitle}</span>
-                        ) : null}
-                      </TooltipPath>
+                        </>
+                      ) : (
+                        <TooltipPath>{entry.path}</TooltipPath>
+                      )
                     }
                     side="right"
                   >
@@ -226,7 +228,16 @@ function BreadcrumbMenuContent(props: {
                   <SharedTooltipTrigger
                     key={entry.path}
                     render={<div />}
-                    label={symlinkTitle ?? entry.path}
+                    label={
+                      symlinkTitle ? (
+                        <>
+                          <TooltipPath>{entry.path}</TooltipPath>
+                          <span className="block text-muted-foreground">{symlinkTitle}</span>
+                        </>
+                      ) : (
+                        <TooltipPath>{entry.path}</TooltipPath>
+                      )
+                    }
                     side="right"
                   >
                     <MenuItem disabled>{row}</MenuItem>

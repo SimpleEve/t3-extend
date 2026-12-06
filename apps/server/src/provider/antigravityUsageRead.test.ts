@@ -324,6 +324,10 @@ if (mode === "sign-in" || mode === "sign-in-stderr") {
     process.stderr.write("Post https://example.invalid/token: dial tcp: lookup example.invalid: no such host\\n");
     process.exit(1);
   }, 150);
+} else if (mode === "no-usage-subcommand" && process.argv[2] === "usage") {
+  // What an agy without the usage subcommand says to it.
+  process.stderr.write('error: unexpected argument "usage" found\\n');
+  process.exit(2);
 } else if (mode === "hang") {
   setInterval(() => {}, 1000);
 } else if (mode === "fail") {
@@ -377,7 +381,8 @@ const runnerHarness = Effect.fn("AntigravityUsageReadTest.runnerHarness")(functi
       | "sign-in-stderr"
       | "sign-in-then-offline"
       | "revoked"
-      | "offline";
+      | "offline"
+      | "no-usage-subcommand";
     /** The version the installation knows for the executable, as it does for a managed one. */
     readonly version?: string | null;
     /** What an executable that has no version of its own says when it is asked. */
@@ -502,6 +507,42 @@ describe("running agy for /usage", () => {
         expect(renewed.limits.credentialFingerprint).toBe(first.limits.credentialFingerprint);
         expect(other.limits.credentialFingerprint).not.toBe(first.limits.credentialFingerprint);
       }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.live("asks agy 1.5.22 and newer with `agy usage --json`, and older ones in print mode", () =>
+    Effect.gen(function* () {
+      const newer = yield* runnerHarness({ version: "1.5.22" });
+      const older = yield* runnerHarness({ version: "1.5.21" });
+      const fromNewer = yield* newer.run(tokenOf("a@example.com"));
+      const fromOlder = yield* older.run(tokenOf("a@example.com"));
+      expect((yield* newer.runs).map((entry) => entry.argv)).toEqual([["usage", "--json"]]);
+      expect((yield* older.runs).map((entry) => entry.argv)).toEqual([
+        ["--output-format", "json", "-p", "/usage"],
+      ]);
+      // The same answer reads to the same windows either way.
+      if (fromNewer._tag !== "Read" || fromOlder._tag !== "Read") {
+        return expect.fail("both runs read");
+      }
+      expect(fromNewer.limits.windows).toHaveLength(4);
+      expect(fromNewer.limits.windows).toEqual(fromOlder.limits.windows);
+      // The private home is the same either way.
+      expect(yield* newer.leftovers).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.live("falls back to print mode when an agy of a newer version has no `usage` subcommand", () =>
+    Effect.gen(function* () {
+      const { run, runs } = yield* runnerHarness({
+        version: "1.5.22",
+        mode: "no-usage-subcommand",
+      });
+      const result = yield* run(tokenOf("a@example.com"));
+      expect(result._tag).toBe("Read");
+      expect((yield* runs).map((entry) => entry.argv)).toEqual([
+        ["usage", "--json"],
+        ["--output-format", "json", "-p", "/usage"],
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
   );
 
   it.live("puts the instance's proxy in agy's environment", () =>

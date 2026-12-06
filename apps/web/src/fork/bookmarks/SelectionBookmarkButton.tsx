@@ -43,9 +43,7 @@ export function SelectionBookmarkButton({
       size="xs"
       variant="glass"
       disabled={draft === null}
-      aria-label={
-        draft === null ? gt("Selection is too long to bookmark") : gt("Bookmark selection")
-      }
+      aria-label={draft === null ? gt`Selection is too long to bookmark` : gt`Bookmark selection`}
       onClick={() => {
         if (draft === null) return;
         window.getSelection()?.removeAllRanges();
@@ -61,7 +59,7 @@ export function SelectionBookmarkButton({
       }}
     >
       <BookmarkIcon aria-hidden="true" className="size-3.5" />
-      {gt("Bookmark")}
+      {gt`Bookmark`}
     </Button>
   );
 }

@@ -1,7 +1,7 @@
 import type { LocalizedNotice } from "@t3tools/contracts";
 import { antigravityNoticeText } from "@t3tools/shared/fork/antigravityNoticeCopy";
 import { mFallback } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import { getUiLocale } from "../../i18n/store.ts";
 
@@ -15,7 +15,7 @@ import { getUiLocale } from "../../i18n/store.ts";
 export function serverNoticeText(
   notice: LocalizedNotice | null | undefined,
   fallback: string,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   return antigravityNoticeText(notice ?? undefined, fallback, {
     resolve,

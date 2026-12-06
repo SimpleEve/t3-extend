@@ -28,7 +28,7 @@ import {
   formatResetsIn,
   usageWindowLabel,
 } from "@t3tools/shared/usageLimitsCopy";
-import { useGT, useMessages } from "gt-react";
+import { part, plural, useGT, useMessages } from "gt-react";
 import { TicketIcon } from "lucide-react";
 import { type ReactNode, use, useId } from "react";
 
@@ -145,17 +145,11 @@ function AccountCell({
     paceMeaningful: row.paceMeaningful,
   };
   const ariaLabel = [
-    gt("{name}: {remaining}% left", {
-      name: `${account.email ?? account.driver} ${label}`,
-      remaining,
-    }),
+    gt`${{ name: `${account.email ?? account.driver} ${label}` }}: ${{ remaining }}% left`,
     resetsIn,
-    timeLeft === null ? null : gt("{timeLeft}% of the window left", { timeLeft }),
+    timeLeft === null ? null : gt`${{ timeLeft }}% of the window left`,
     credits
-      ? gt(
-          "{count, plural, one {{count} reset credit banked} other {{count} reset credits banked}}",
-          { count: credits },
-        )
+      ? gt`${plural({ count: credits }, { one: part`${{ count: credits }} reset credit banked`, other: part`${{ count: credits }} reset credits banked` })}`
       : null,
   ]
     .filter(Boolean)
@@ -225,7 +219,7 @@ function RedeemableCell({
       />
       {redeem.busy || redeem.status ? (
         <span role="status" className="text-2xs text-muted-foreground">
-          {redeem.busy ? gt("Using reset credit…") : redeem.status}
+          {redeem.busy ? gt`Using reset credit…` : redeem.status}
         </span>
       ) : null}
     </>
@@ -279,14 +273,14 @@ function PooledRow({
       <div className="flex min-w-0 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <span className="text-sm font-medium text-foreground">
-            {gt("All accounts", { $context: "usage pooled over every saved account" })}
+            {gt({ context: "usage pooled over every saved account" })`All accounts`}
           </span>
           <span className="shrink-0">
             <RefreshAllAccountsButton accounts={accounts} controller={refresh} />
           </span>
         </div>
         <span className="text-2xs text-muted-foreground tabular-nums">
-          {gt("{count, plural, one {{count} account} other {{count} accounts}}", { count })}
+          {gt`${plural({ count }, { one: part`${{ count }} account`, other: part`${{ count }} accounts` })}`}
         </span>
         {refresh.failed ? (
           <span role="status" className="text-2xs text-destructive">
@@ -357,7 +351,7 @@ function AccountUsageRowItem({
   const spent = row.exhaustedUntil !== null;
   const dimmed = spent || row.readAgoMs !== null;
   const note = row.unread
-    ? gt("No reading yet")
+    ? gt`No reading yet`
     : row.readAgoMs === null
       ? null
       : formatReadAgo(row.readAgoMs, m);
@@ -391,7 +385,7 @@ function AccountUsageRowItem({
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {row.current ? (
               <Badge size="sm" variant="secondary">
-                {gt("Current", { $context: "the account in use" })}
+                {gt({ context: "the account in use" })`Current`}
               </Badge>
             ) : null}
             <PlanBadge plan={account.tier} />
@@ -490,7 +484,7 @@ function MachineSection({
             <span className="shrink-0 text-2xs font-normal text-muted-foreground tabular-nums">
               {section.shared
                 ? t("On {count} machines", { count: section.machineCount })
-                : gt("{count, plural, one {{count} account} other {{count} accounts}}", { count })}
+                : gt`${plural({ count }, { one: part`${{ count }} account`, other: part`${{ count }} accounts` })}`}
             </span>
             {collapsed ? <FoldSummary summary={accountRowsUsageSummary(section.rows)} /> : null}
           </button>

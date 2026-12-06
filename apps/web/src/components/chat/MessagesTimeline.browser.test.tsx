@@ -48,6 +48,7 @@ import { collectThreadFindRanges } from "./threadFindHighlights";
 import { __setClientSettingsForTests } from "../../hooks/useSettings";
 import { rememberTimelinePosition } from "./timelineScrollAnchoring";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import { toastManager } from "../ui/toast";
 
 const environmentQuery = vi.hoisted(() => ({
   error: "Pull request not found" as string | null,

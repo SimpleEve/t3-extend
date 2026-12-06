@@ -405,15 +405,15 @@ export function RightPanelSplitHost(props: RightPanelSplitHostProps) {
 
   const focusedSurface = tabs.surfaces.find((surface) => surface.id === tabs.activeSurfaceId);
   const workspaceLabel = focusedSurface
-    ? gt("Workspace panel: {title}", {
+    ? gt`Workspace panel: ${{
         title: surfaceTitle(
           focusedSurface,
           tabs.previewSessions,
           tabs.terminalLabelsById,
           messages,
         ),
-      })
-    : gt("Workspace panel");
+      }}`
+    : gt`Workspace panel`;
 
   const divider = (
     key: string,

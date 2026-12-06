@@ -12,7 +12,7 @@ export function PlanBadge({ plan }: { readonly plan: string | null | undefined }
       size="sm"
       variant="outline"
       className="max-w-24 min-w-0 justify-start overflow-hidden"
-      title={gt("Subscription plan: {plan}", { plan })}
+      title={gt`Subscription plan: ${{ plan }}`}
     >
       <span className="truncate">{plan}</span>
     </Badge>

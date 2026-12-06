@@ -1,6 +1,6 @@
 import type { LocalizedNotice } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M, Msg } from "gt-i18n";
 
 import { antigravityQuotaGroupLabel } from "../usageLimitsCopy.ts";
 
@@ -10,7 +10,7 @@ import { antigravityQuotaGroupLabel } from "../usageLimitsCopy.ts";
 
 type Params = Readonly<Record<string, string>>;
 type Context = {
-  readonly resolve: MFunctionType;
+  readonly resolve: M;
   readonly locale: string | undefined;
   readonly params: Params;
 };
@@ -38,7 +38,7 @@ const group = ({ params, resolve }: Context) =>
     : undefined;
 
 /** A sentence, or undefined when a part it needs is missing, so the caller shows the English. */
-type Copy = (context: Context) => string | undefined;
+type Copy = (context: Context) => string | Msg | undefined;
 
 const COPY: Readonly<Record<string, Copy>> = {
   accountSwitched: (context) => {
@@ -48,32 +48,18 @@ const COPY: Readonly<Record<string, Copy>> = {
     const to = account(context.params.to, context);
     const named = group(context);
     return named === undefined
-      ? msg(
-          "{from} used its Antigravity quota (resets {reset}). Switched to {to} and continued this turn.",
-          { from, to, reset },
-        )
-      : msg(
-          "{from} used its Antigravity {group} quota (resets {reset}). Switched to {to} and continued this turn.",
-          { from, to, reset, group: named },
-        );
+      ? msg`${{ from }} used its Antigravity quota (resets ${{ reset }}). Switched to ${{ to }} and continued this turn.`
+      : msg`${{ from }} used its Antigravity ${{ group: named }} quota (resets ${{ reset }}). Switched to ${{ to }} and continued this turn.`;
   },
   accountAlreadySwitched: (context) =>
-    msg(
-      "This Antigravity instance had already switched to {to} after a usage limit. Continued this turn on it.",
-      { to: account(context.params.to, context) },
-    ),
+    msg`This Antigravity instance had already switched to ${{ to: account(context.params.to, context) }} after a usage limit. Continued this turn on it.`,
   allAccountsExhausted: (context) => {
     const reset = resetLabel(context.params.resetAt, context.locale);
     if (reset === undefined) return undefined;
     const named = group(context);
     return named === undefined
-      ? msg("Every saved Antigravity account has used its quota. The first one resets {reset}.", {
-          reset,
-        })
-      : msg(
-          "Every saved Antigravity account has used its {group} quota. The first one resets {reset}.",
-          { group: named, reset },
-        );
+      ? msg`Every saved Antigravity account has used its quota. The first one resets ${{ reset }}.`
+      : msg`Every saved Antigravity account has used its ${{ group: named }} quota. The first one resets ${{ reset }}.`;
   },
   authBusyElsewhere: () => msg("Sign-in is in progress in another client."),
   authProcessBusy: () =>
@@ -119,15 +105,11 @@ const COPY: Readonly<Record<string, Copy>> = {
   authExitedSignal: ({ params }) =>
     params.signal === undefined
       ? undefined
-      : msg("Antigravity exited unexpectedly after signal {signal}. Start sign-in again.", {
-          signal: params.signal,
-        }),
+      : msg`Antigravity exited unexpectedly after signal ${{ signal: params.signal }}. Start sign-in again.`,
   authExitedCode: ({ params }) =>
     params.code === undefined
       ? undefined
-      : msg("Antigravity exited unexpectedly with code {code}. Start sign-in again.", {
-          code: params.code,
-        }),
+      : msg`Antigravity exited unexpectedly with code ${{ code: params.code }}. Start sign-in again.`,
   authSubscriptionRequired: () =>
     msg("Google requires an eligible Antigravity subscription for this account."),
   authNotApproved: () => msg("Google sign-in was not approved. Start sign-in again."),
@@ -149,19 +131,15 @@ const COPY: Readonly<Record<string, Copy>> = {
   providerHealthCheckTimeout: ({ params }) =>
     params.seconds === undefined
       ? undefined
-      : msg("Antigravity did not respond to its local health check within {seconds} seconds.", {
-          seconds: params.seconds,
-        }),
+      : msg`Antigravity did not respond to its local health check within ${{ seconds: params.seconds }} seconds.`,
   providerConnectWith: ({ params }) =>
     params.label === undefined
       ? undefined
-      : msg("Connect with {label} to use Antigravity and load models.", { label: params.label }),
+      : msg`Connect with ${{ label: params.label }} to use Antigravity and load models.`,
   providerAuthUncheckedConnectWith: ({ params }) =>
     params.label === undefined
       ? undefined
-      : msg("Antigravity is installed. Connect with {label} to load models.", {
-          label: params.label,
-        }),
+      : msg`Antigravity is installed. Connect with ${{ label: params.label }} to load models.`,
   authSignedOut: () => msg("Signed out of Google."),
   authSignOutFailed: () => msg("Antigravity sign-out failed. Try again."),
   setupNotActive: () => msg("This sign-in is no longer active in this client."),
@@ -250,7 +228,7 @@ const COPY: Readonly<Record<string, Copy>> = {
   installNeedsSpace: ({ params }) =>
     params.MiB === undefined
       ? undefined
-      : msg("Antigravity needs at least {MiB} MiB of free space to install.", { MiB: params.MiB }),
+      : msg`Antigravity needs at least ${{ MiB: params.MiB }} MiB of free space to install.`,
   installDownloadTooLarge: () => msg("The Antigravity download exceeded its allowed size."),
   installDownloadFailed: () =>
     msg(
@@ -294,10 +272,7 @@ const COPY: Readonly<Record<string, Copy>> = {
   installNoNativeRelease: ({ params }) =>
     params.platformArch === undefined
       ? undefined
-      : msg(
-          "Google does not publish an Antigravity runtime for {platformArch}. Use a supported remote environment or a custom executable.",
-          { platformArch: params.platformArch },
-        ),
+      : msg`Google does not publish an Antigravity runtime for ${{ platformArch: params.platformArch }}. Use a supported remote environment or a custom executable.`,
   installReleaseNotFound: () =>
     msg(
       "Could not find a native Antigravity CLI release. Check the network connection and try again.",
@@ -335,25 +310,16 @@ const COPY: Readonly<Record<string, Copy>> = {
   installOutdatedVersion: ({ params }) =>
     params.version === undefined
       ? undefined
-      : msg(
-          "Antigravity {version} no longer works with this T3 Extend release. Update it in Antigravity setup.",
-          { version: params.version },
-        ),
+      : msg`Antigravity ${{ version: params.version }} no longer works with this T3 Extend release. Update it in Antigravity setup.`,
   fieldLoginCode: () => msg("Code from the Antigravity page"),
   runtimeEditorsOnlyManaged: ({ params }) =>
     params.version === undefined || params.release === undefined
       ? undefined
-      : msg(
-          "Antigravity {version} only serves allowlisted editors, not T3 Extend. Update it in Antigravity setup to {release} or newer, then retry.",
-          { version: params.version, release: params.release },
-        ),
+      : msg`Antigravity ${{ version: params.version }} only serves allowlisted editors, not T3 Extend. Update it in Antigravity setup to ${{ release: params.release }} or newer, then retry.`,
   runtimeEditorsOnlyCustom: ({ params }) =>
     params.version === undefined || params.path === undefined || params.release === undefined
       ? undefined
-      : msg(
-          "Antigravity {version} only serves allowlisted editors, not T3 Extend. Update the Antigravity executable at {path} to {release} or newer, then retry.",
-          { version: params.version, path: params.path, release: params.release },
-        ),
+      : msg`Antigravity ${{ version: params.version }} only serves allowlisted editors, not T3 Extend. Update the Antigravity executable at ${{ path: params.path }} to ${{ release: params.release }} or newer, then retry.`,
 };
 
 /**
@@ -363,7 +329,7 @@ const COPY: Readonly<Record<string, Copy>> = {
 export function antigravityNoticeText(
   notice: LocalizedNotice | undefined,
   fallback: string,
-  options: { readonly resolve?: MFunctionType; readonly locale?: string | undefined } = {},
+  options: { readonly resolve?: M; readonly locale?: string | undefined } = {},
 ): string {
   if (notice === undefined || !Object.hasOwn(COPY, notice.code)) return fallback;
   const resolve = options.resolve ?? mFallback;

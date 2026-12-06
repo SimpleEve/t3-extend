@@ -572,12 +572,17 @@ export const make = Effect.gen(function* () {
     // fork: no catalog yet is `available` when encryption works; without encryption nothing can be saved, so it is `unavailable` even on first run.
     status: Effect.gen(function* () {
       if (!(yield* encryptionAvailable)) return "unavailable" as const;
-      const document = yield* readDocument(fileSystem, catalogPath);
-      if (Option.isNone(document)) return "available" as const;
-      return yield* decryptDocument(document.value).pipe(
+      const snapshot = yield* readDocument(fileSystem, catalogPath);
+      if (Option.isNone(snapshot)) return "available" as const;
+      // Not `decryptDocument`: reporting the state must not set an unreadable catalog aside.
+      const encryptedCatalog = yield* decodeSecretBytes(
+        catalogPath,
+        snapshot.value.document.encryptedCatalog,
+      );
+      return yield* safeStorage.decryptString(encryptedCatalog).pipe(
         Effect.as("available" as const),
         Effect.catchTags({
-          DesktopConnectionCatalogStoreProtectionError: () => Effect.succeed("unreadable" as const),
+          ElectronSafeStorageDecryptError: () => Effect.succeed("unreadable" as const),
         }),
       );
     }).pipe(Effect.withSpan("desktop.connectionCatalogStore.status")), // fork: renderer notice

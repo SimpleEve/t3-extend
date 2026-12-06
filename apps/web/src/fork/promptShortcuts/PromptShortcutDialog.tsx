@@ -76,13 +76,11 @@ function PromptShortcutDialog({ target }: { target: PromptShortcutEditorTarget }
     );
   const nameMessage =
     nameProblem === "format"
-      ? gt("Use lowercase letters, numbers and hyphens only.")
+      ? gt`Use lowercase letters, numbers and hyphens only.`
       : nameProblem === "too-long"
-        ? gt("Use at most {max} characters.", { max: MAX_PROMPT_SHORTCUT_NAME_LENGTH })
+        ? gt`Use at most ${{ max: MAX_PROMPT_SHORTCUT_NAME_LENGTH }} characters.`
         : nameProblem === "duplicate"
-          ? gt("Another shortcut is already named ;{name}.", {
-              name: normalizePromptShortcutName(name),
-            })
+          ? gt`Another shortcut is already named ;${{ name: normalizePromptShortcutName(name) }}.`
           : null;
   const canSave =
     nameProblem === null &&
@@ -103,8 +101,8 @@ function PromptShortcutDialog({ target }: { target: PromptShortcutEditorTarget }
     if (shortcut === null) {
       toastManager.add({
         type: "success",
-        title: gt("Prompt shortcut saved"),
-        description: gt("Type ;{name} in the composer to use it.", { name: saved.name }),
+        title: gt`Prompt shortcut saved`,
+        description: gt`Type ;${{ name: saved.name }} in the composer to use it.`,
       });
     }
   };
@@ -168,7 +166,7 @@ function PromptShortcutDialog({ target }: { target: PromptShortcutEditorTarget }
               >
                 {name !== "" && nameMessage
                   ? nameMessage
-                  : gt("Lowercase letters, numbers and hyphens.")}
+                  : gt`Lowercase letters, numbers and hyphens.`}
               </p>
             </div>
             <div className="grid grid-cols-1 gap-1.5">
@@ -182,7 +180,7 @@ function PromptShortcutDialog({ target }: { target: PromptShortcutEditorTarget }
                 id="prompt-shortcut-title"
                 value={title}
                 maxLength={MAX_PROMPT_SHORTCUT_TITLE_LENGTH}
-                placeholder={gt("Review the current changes")}
+                placeholder={gt`Review the current changes`}
                 onChange={(event) => setTitle(event.target.value)}
               />
             </div>
@@ -196,18 +194,16 @@ function PromptShortcutDialog({ target }: { target: PromptShortcutEditorTarget }
                 value={content}
                 onChange={setContent}
                 onSubmit={() => void save()}
-                ariaLabel={gt("Prompt")}
+                ariaLabel={gt`Prompt`}
                 placeholder={
                   target.cwd === undefined
-                    ? gt("Write the prompt. Type $ for skills.")
-                    : gt("Write the prompt. Type $ for skills or @ for files.")
+                    ? gt`Write the prompt. Type $ for skills.`
+                    : gt`Write the prompt. Type $ for skills or @ for files.`
                 }
               />
               {contentTooLong ? (
                 <p className="text-xs text-destructive">
-                  {gt("The prompt is too long. Use at most {max} characters.", {
-                    max: new Intl.NumberFormat().format(MAX_PROMPT_SHORTCUT_CONTENT_LENGTH),
-                  })}
+                  {gt`The prompt is too long. Use at most ${{ max: new Intl.NumberFormat().format(MAX_PROMPT_SHORTCUT_CONTENT_LENGTH) }} characters.`}
                 </p>
               ) : null}
               {contentTooLargeForList ? (
@@ -220,9 +216,7 @@ function PromptShortcutDialog({ target }: { target: PromptShortcutEditorTarget }
               ) : null}
               {limitReached ? (
                 <p className="text-xs text-destructive">
-                  {gt("You can save up to {max} prompt shortcuts. Remove one to add another.", {
-                    max: MAX_PROMPT_SHORTCUTS,
-                  })}
+                  {gt`You can save up to ${{ max: MAX_PROMPT_SHORTCUTS }} prompt shortcuts. Remove one to add another.`}
                 </p>
               ) : null}
               {actions.canWrite ? null : (

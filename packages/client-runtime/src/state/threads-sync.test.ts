@@ -19,7 +19,7 @@ import {
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
-import { decodeOptions } from "gt-i18n";
+import { mFallback, type M, type Msg } from "gt-i18n";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -911,8 +911,9 @@ describe("EnvironmentThreads", () => {
         yield* TestClock.adjust("10 seconds");
         expect((yield* Fiber.join(loading))._tag).toBe("error");
         const { error } = (yield* SubscriptionRef.get(harness.threadState)).history;
-        // A message already in English could not follow a language switch.
-        expect(decodeOptions(error ?? "")?.$_source).toBeTypeOf("string");
+        // A message already in English could not follow a language switch: it must go through the resolver.
+        const marked = ((message: string | Msg) => `«${mFallback(message)}»`) as unknown as M;
+        expect(threadErrorText(error ?? "", marked)).toMatch(/^«.*timed out after \d+ms\.»$/);
         expect(threadErrorText(error ?? "")).toMatch(/timed out after \d+ms\.$/);
       }),
     );

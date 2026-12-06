@@ -18,7 +18,7 @@ export function SidebarThreadBookmarks({ thread }: { thread: EnvironmentThreadSh
   if (count === 0) return null;
   const previews = thread.source.bookmarkPreviews ?? [];
   const hidden = count - Math.min(previews.length, THREAD_BOOKMARK_PREVIEW_COUNT);
-  const title = gt("Bookmarks ({count})", { count });
+  const title = gt`Bookmarks (${{ count }})`;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -50,9 +50,7 @@ export function SidebarThreadBookmarks({ thread }: { thread: EnvironmentThreadSh
               <span className="min-w-0 truncate">{preview.label}</span>
             </div>
           ))}
-          {hidden > 0 ? (
-            <div className="ps-4.5">{gt("{count} more", { count: hidden })}</div>
-          ) : null}
+          {hidden > 0 ? <div className="ps-4.5">{gt`${{ count: hidden }} more`}</div> : null}
         </ThreadHoverCard>
       </ThreadHoverCardPopup>
     </Tooltip>

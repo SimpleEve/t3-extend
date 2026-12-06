@@ -1,6 +1,6 @@
 import type { ProjectEntry, ProjectEntrySymlink } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 type Entry = Pick<ProjectEntry, "kind" | "symlink">;
 
@@ -28,21 +28,18 @@ export function isOpenableEntry(entry: Entry): boolean {
 }
 
 /** Describes a link; `target` is the link's own text, a path, so it stays as is. */
-export function projectSymlinkTitle(
-  symlink: ProjectEntrySymlink,
-  resolve: MFunctionType = mFallback,
-): string {
+export function projectSymlinkTitle(symlink: ProjectEntrySymlink, resolve: M = mFallback): string {
   const { target } = symlink;
   // The server leaves the text off ignored links, and off the links of a folder that has too many.
   if (target === undefined) return resolve(msg("Symbolic link"));
   switch (projectSymlinkState(symlink)) {
     case "broken":
-      return resolve(msg("Broken symbolic link to {target}", { target }));
+      return resolve(msg`Broken symbolic link to ${{ target }}`);
     case "cycle":
-      return resolve(msg("Symbolic link to {target} (loops back to a parent folder)", { target }));
+      return resolve(msg`Symbolic link to ${{ target }} (loops back to a parent folder)`);
     case "unresolved":
-      return resolve(msg("Symbolic link to {target} (could not be resolved in time)", { target }));
+      return resolve(msg`Symbolic link to ${{ target }} (could not be resolved in time)`);
     case "link":
-      return resolve(msg("Symbolic link to {target}", { target }));
+      return resolve(msg`Symbolic link to ${{ target }}`);
   }
 }

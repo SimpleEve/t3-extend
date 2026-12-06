@@ -23,7 +23,7 @@ export function ThreadBookmarksPanel(props: {
   return (
     <ThreadDetailsSection
       headingId="thread-details-bookmarks-heading"
-      title={gt("Bookmarks ({count})", { count: bookmarks.length })}
+      title={gt`Bookmarks (${{ count: bookmarks.length }})`}
       data-thread-bookmarks-panel
     >
       <div className="max-h-[13.5rem] overflow-y-auto">

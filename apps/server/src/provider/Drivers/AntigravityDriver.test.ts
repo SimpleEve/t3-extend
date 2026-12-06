@@ -325,6 +325,9 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   };
   const acquisitions: Array<{ binaryPath: string | undefined; path: string | undefined }> = [];
   const releases: Array<string | null> = [];
+  // fork: agy started only to read limits, by the `usage` subcommand or print mode's `/usage`.
+  const isUsageRun = (launch: { readonly args: ReadonlyArray<string> }) =>
+    launch.args[0] === "--output-format" || launch.args[0] === "usage";
   const launches: Array<{
     command: string;
     args: ReadonlyArray<string>;
@@ -484,13 +487,10 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       Effect.map((text) => text.split("\n").filter(Boolean)),
       Effect.orElseSucceed((): ReadonlyArray<string> => []),
     ),
-    // fork: every `agy --output-format json -p /usage` that was started.
-    usageRuns: () => launches.filter((launch) => launch.args[0] === "--output-format"),
+    // fork: every `agy usage --json` or `agy --output-format json -p /usage` that was started.
+    usageRuns: () => launches.filter(isUsageRun),
     // fork: the agent processes of sessions and checks, not the usage reads.
-    agentLaunches: () =>
-      launches.filter(
-        (launch) => launch.tempDirectory !== undefined && launch.args[0] !== "--output-format",
-      ),
+    agentLaunches: () => launches.filter((launch) => launch.agent && !isUsageRun(launch)),
     createInstance, // fork:
     // fork: the Usage page being opened, which is when limits are read.
     viewUsage: (target: ProviderInstance = instance) =>
@@ -866,8 +866,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           status: "ready",
           auth: { status: "authenticated" },
         });
-        const agentLaunches = () =>
-          h.launches.filter((launch) => launch.tempDirectory !== undefined);
+        const agentLaunches = () => h.agentLaunches();
         expect(agentLaunches()).toHaveLength(1);
         expect(agentLaunches()[0]?.profileDirectory).toBe(h.profileDirectory);
         for (const launch of h.launches) expect(launch.forceFileStorage).toBeUndefined();
@@ -903,7 +902,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           auth: { status: "unauthenticated" },
         });
         yield* h.instance.snapshot.refresh;
-        expect(h.launches.filter((launch) => launch.tempDirectory !== undefined)).toHaveLength(1);
+        expect(h.agentLaunches()).toHaveLength(1);
         yield* h.assertClosed;
       }),
   );
@@ -1547,6 +1546,8 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         h.controls.selected = h.first;
         yield* afterRefusal.refreshModels!();
         expect(yield* h.fs.exists(catalogPath(h))).toBe(true);
+        // The agent removes its sign-in when it signs out; the republish that follows checks again.
+        yield* h.fs.remove(currentTokenPath(h), { force: true });
         yield* afterRefusal.auth!.logout!(Effect.void);
         expect(yield* h.fs.exists(catalogPath(h))).toBe(false);
         expect(yield* afterRefusal.snapshot.getSnapshot).toMatchObject({

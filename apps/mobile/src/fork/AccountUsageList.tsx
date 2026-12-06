@@ -26,7 +26,7 @@ import {
   formatReadAgo,
   usageWindowLabel,
 } from "@t3tools/shared/usageLimitsCopy";
-import { useGT, useMessages } from "gt-react-native";
+import { part, plural, useGT, useMessages } from "gt-react-native";
 import { type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
@@ -144,16 +144,13 @@ function AccountCell({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[
-        gt("{name}: {remaining}% left", {
-          name: `${account.email ?? account.driver} ${label}`,
-          remaining,
-        }),
+        gt`${{ name: `${account.email ?? account.driver} ${label}` }}: ${{ remaining }}% left`,
         resets?.full ?? null,
-        timeLeft === null ? null : gt("{timeLeft}% of the window left", { timeLeft }),
+        timeLeft === null ? null : gt`${{ timeLeft }}% of the window left`,
       ]
         .filter(Boolean)
         .join(", ")}
-      accessibilityHint={gt("Show account details")}
+      accessibilityHint={gt`Show account details`}
       onPress={onOpen}
       className="min-h-6 flex-row items-center gap-2 active:opacity-60"
     >
@@ -209,12 +206,12 @@ function PooledBlock({
       <View className="gap-0.5">
         <View className="flex-row items-center gap-1.5">
           <Text className="text-sm font-t3-medium text-foreground">
-            {gt("All accounts", { $context: "usage pooled over every saved account" })}
+            {gt({ context: "usage pooled over every saved account" })`All accounts`}
           </Text>
           <RefreshAllAccountsButton accounts={accounts} controller={refresh} />
         </View>
         <Text className="text-xs text-foreground-muted">
-          {gt("{count, plural, one {{count} account} other {{count} accounts}}", { count })}
+          {gt`${plural({ count }, { one: part`${{ count }} account`, other: part`${{ count }} accounts` })}`}
         </Text>
         {refresh.failed ? (
           <Text accessibilityRole="alert" className="text-xs text-danger-foreground">
@@ -294,7 +291,7 @@ function AccountBlock({
   const spent = row.exhaustedUntil !== null;
   const dimmed = spent || row.readAgoMs !== null;
   const note = row.unread
-    ? gt("No reading yet")
+    ? gt`No reading yet`
     : row.readAgoMs === null
       ? null
       : formatReadAgo(row.readAgoMs, m);
@@ -317,7 +314,7 @@ function AccountBlock({
           {row.current ? (
             <View className="rounded bg-subtle-strong px-1.5 py-0.5">
               <Text className="text-xs font-t3-medium text-foreground">
-                {gt("Current", { $context: "the account in use" })}
+                {gt({ context: "the account in use" })`Current`}
               </Text>
             </View>
           ) : null}
@@ -411,7 +408,7 @@ function MachineHeading({
       <Text numberOfLines={1} className="text-xs tabular-nums text-foreground-muted">
         {section.shared
           ? t("On {count} machines", { count: section.machineCount })
-          : gt("{count, plural, one {{count} account} other {{count} accounts}}", { count })}
+          : gt`${plural({ count }, { one: part`${{ count }} account`, other: part`${{ count }} accounts` })}`}
       </Text>
       {folded ? <FoldSummary summary={accountRowsUsageSummary(section.rows)} /> : null}
     </Pressable>

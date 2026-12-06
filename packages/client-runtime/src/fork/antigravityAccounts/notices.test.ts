@@ -7,8 +7,7 @@ import {
   type LocalizedNotice,
 } from "@t3tools/contracts";
 import { antigravityNoticeText } from "@t3tools/shared/fork/antigravityNoticeCopy";
-import { decodeOptions } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import { mFallback, type M, type Msg } from "gt-i18n";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import overrides from "../../i18n/gt-zh-overrides.json" with { type: "json" };
@@ -16,14 +15,19 @@ import { setUiLocale } from "../../i18n/store.ts";
 import { serverNoticeText } from "./notices.ts";
 
 // Resolves a `msg()` the way the apps do in Chinese: the fork's own zh sentences, variables filled in.
-const zh = ((message: string) => {
-  const options = decodeOptions(message) as Record<string, unknown> | undefined;
-  const source = typeof options?.$_source === "string" ? options.$_source : message;
-  const target = (overrides.messages as Record<string, string>)[source] ?? source;
+const sourceOf = (message: Msg) =>
+  (message.tree as ReadonlyArray<string | ReadonlyArray<unknown>>)
+    .map((part) => (typeof part === "string" ? part : `{${String(part[0])}}`))
+    .join("");
+const zh = ((message: string | Msg) => {
+  const source = typeof message === "string" ? message : sourceOf(message);
+  const values: Record<string, unknown> = typeof message === "string" ? {} : message.values;
+  const target = (overrides.messages as Record<string, string>)[source];
+  if (target === undefined) return mFallback(message);
   return target.replace(/\{(\w+)\}/gu, (match, name: string) =>
-    options !== undefined && name in options ? String(options[name]) : match,
+    name in values ? String(values[name]) : match,
   );
-}) as unknown as MFunctionType;
+}) as unknown as M;
 
 const params = {
   from: "a•••@example.com",

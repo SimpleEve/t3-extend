@@ -23,7 +23,7 @@ export function SaveMessageAsShortcutButton({
     serverEnvironment.updateSettings.permissionAtom(threadRef.environmentId),
   );
   if (!canWrite) return null;
-  const label = gt("Save as shortcut");
+  const label = gt`Save as shortcut`;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -72,7 +72,7 @@ export function SelectionShortcutButton({
       type="button"
       size="xs"
       variant="glass"
-      aria-label={gt("Save selection as shortcut")}
+      aria-label={gt`Save selection as shortcut`}
       onClick={() => {
         window.getSelection()?.removeAllRanges();
         onDone();
@@ -91,7 +91,7 @@ export function SelectionShortcutButton({
       }}
     >
       <ZapIcon aria-hidden="true" className="size-3.5" />
-      {gt("Shortcut", { $context: "button that saves the selected text as a prompt shortcut" })}
+      {gt({ context: "button that saves the selected text as a prompt shortcut" })`Shortcut`}
     </Button>
   );
 }

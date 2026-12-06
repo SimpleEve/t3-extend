@@ -2,7 +2,7 @@
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { ScopedThreadRef, ThreadRelationGraph } from "@t3tools/contracts";
 import { inferThreadRoles } from "@t3tools/shared/threadRoles";
-import { useGT } from "gt-react";
+import { part, plural, useGT } from "gt-react";
 import { useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -46,7 +46,7 @@ function ThreadGraphView(props: { graph: ThreadRelationGraph; threadRef: ScopedT
     <>
       <div className="flex h-9 shrink-0 items-center gap-2 border-b px-2 text-2xs text-muted-foreground">
         <ToggleGroup
-          aria-label={gt("Thread graph view")}
+          aria-label={gt`Thread graph view`}
           className="shrink-0"
           variant="segmented"
           value={[view]}
@@ -55,22 +55,18 @@ function ThreadGraphView(props: { graph: ThreadRelationGraph; threadRef: ScopedT
             if (next === "tree" || next === "comms") setView(next);
           }}
         >
-          <Toggle value="tree">{gt("Tree", { $context: "thread graph view" })}</Toggle>
-          <Toggle value="comms">{gt("Messages", { $context: "thread graph view" })}</Toggle>
+          <Toggle value="tree">{gt({ context: "thread graph view" })`Tree`}</Toggle>
+          <Toggle value="comms">{gt({ context: "thread graph view" })`Messages`}</Toggle>
         </ToggleGroup>
         <span className="ms-auto flex min-w-0 items-center gap-2 overflow-hidden pe-1 whitespace-nowrap">
           {attention > 0 ? (
             <span className="text-warning">
-              {gt("{count, plural, one {{count} needs you} other {{count} need you}}", {
-                count: attention,
-              })}
+              {gt`${plural({ count: attention }, { one: part`${{ count: attention }} needs you`, other: part`${{ count: attention }} need you` })}`}
             </span>
           ) : null}
-          {running > 0 ? <span>{gt("{count} running", { count: running })}</span> : null}
+          {running > 0 ? <span>{gt`${{ count: running }} running`}</span> : null}
           <span className="@max-[22rem]:hidden">
-            {gt("{count, plural, one {{count} thread} other {{count} threads}}", {
-              count: threadCount,
-            })}
+            {gt`${plural({ count: threadCount }, { one: part`${{ count: threadCount }} thread`, other: part`${{ count: threadCount }} threads` })}`}
           </span>
         </span>
       </div>
@@ -95,7 +91,7 @@ function ThreadGraphView(props: { graph: ThreadRelationGraph; threadRef: ScopedT
           />
           {graph.nodes.length === 1 ? (
             <p className="px-4 py-2 text-xs text-muted-foreground">
-              {gt("This thread has not launched other threads, and none launched it.")}
+              {gt`This thread has not launched other threads, and none launched it.`}
             </p>
           ) : null}
         </div>
@@ -105,14 +101,12 @@ function ThreadGraphView(props: { graph: ThreadRelationGraph; threadRef: ScopedT
           {hasInferred ? (
             <span className="flex items-center gap-1.5">
               <span aria-hidden className="w-4 border-t border-dashed border-muted-foreground/60" />
-              {gt("Dashed line: launcher guessed from the first message")}
+              {gt`Dashed line: launcher guessed from the first message`}
             </span>
           ) : null}
           {graph.truncated === true ? (
             <span>
-              {gt("This tree is too large to show in full. Showing {count} threads.", {
-                count: threadCount,
-              })}
+              {gt`This tree is too large to show in full. Showing ${{ count: threadCount }} threads.`}
             </span>
           ) : null}
         </div>
@@ -135,16 +129,16 @@ function ThreadGraphSubscription({ threadRef }: { threadRef: ScopedThreadRef }) 
       : query.failure?._tag !== "ThreadRelationGraphError"
         ? query.error
         : query.failure.reason === "not_found"
-          ? gt("This thread is no longer here.")
-          : gt("Could not load the thread graph.");
+          ? gt`This thread is no longer here.`
+          : gt`Could not load the thread graph.`;
   const retry = (
     <Button size="xs" variant="outline" onClick={query.refresh}>
-      {gt("Retry")}
+      {gt`Retry`}
     </Button>
   );
   if (query.data === null) {
     return errorText === null ? (
-      <Notice title={gt("Loading thread graph…")} />
+      <Notice title={gt`Loading thread graph…`} />
     ) : (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
         <p role="alert" className="text-xs text-muted-foreground">
@@ -177,8 +171,8 @@ export default function ThreadGraphPanel(props: { threadRef: ScopedThreadRef; vi
     <div className="@container flex h-full min-h-0 w-full flex-col bg-background" data-thread-graph>
       {serverConfig !== null && serverConfig.threadRelationGraph !== true ? (
         <Notice
-          title={gt("Thread graph is not available")}
-          description={gt("Update T3 Extend on this machine to see the thread graph.")}
+          title={gt`Thread graph is not available`}
+          description={gt`Update T3 Extend on this machine to see the thread graph.`}
         />
       ) : props.visible ? (
         // Unmounting ends the subscription: a hidden graph reads nothing.

@@ -476,10 +476,11 @@ it.effect(
         ),
       );
       // Effect's spawner types that throw.
-      yield* ManagedLimits.closeTailscaleServeTo(desktopAndLocal, {
-        host: "127.0.0.1",
-        port: 3773,
-      }).pipe(
+      yield* ManagedLimits.closeTailscaleServeTo(
+        desktopAndLocal,
+        { host: "127.0.0.1", port: 3773 },
+        FORK.tailscaleServePort,
+      ).pipe(
         Effect.provideService(
           ChildProcessSpawner.ChildProcessSpawner,
           ChildProcessSpawner.make(() =>

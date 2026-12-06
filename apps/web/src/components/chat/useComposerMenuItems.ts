@@ -310,7 +310,7 @@ export function useComposerMenuItems({
                 type: "slash-command",
                 command: "shortcut",
                 label: "/shortcut",
-                description: gt("Save this draft as a prompt shortcut"),
+                description: gt`Save this draft as a prompt shortcut`,
               },
             ] as const)
           : []),

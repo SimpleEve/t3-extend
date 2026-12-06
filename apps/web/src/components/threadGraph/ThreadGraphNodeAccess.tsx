@@ -87,15 +87,15 @@ function LocalNodeAccess({ panelRef, node, children }: AccessProps) {
   const machine = environment?.label ?? panelRef.environmentId;
   if (node.deleted === true) {
     return children({
-      title: gt("Deleted thread"),
+      title: gt`Deleted thread`,
       machine,
-      unreachable: gt("This thread was deleted."),
+      unreachable: gt`This thread was deleted.`,
       open: () => {},
       openMessage: () => {},
     });
   }
   return children({
-    title: node.title?.trim() || gt("Untitled thread"),
+    title: node.title?.trim() || gt`Untitled thread`,
     machine,
     unreachable: null,
     open: () => {
@@ -133,9 +133,9 @@ function RemoteNodeAccess({ panelRef, node, children }: AccessProps) {
   );
   const machine =
     environment?.label ?? links.get(node.environmentId) ?? node.environmentLabel ?? null;
-  const label = machine ?? gt("another machine");
+  const label = machine ?? gt`another machine`;
   const linked = links.has(node.environmentId);
-  const title = shell?.title.trim() || node.title?.trim() || gt("Thread on {label}", { label });
+  const title = shell?.title.trim() || node.title?.trim() || gt`Thread on ${{ label }}`;
   const open = () => {
     if (connected) {
       openGraphBeside(ref);
@@ -166,8 +166,8 @@ function RemoteNodeAccess({ panelRef, node, children }: AccessProps) {
       connected || linked
         ? null
         : environment === null
-          ? gt("This device is not connected to {label}.", { label })
-          : gt("{label} is offline.", { label }),
+          ? gt`This device is not connected to ${{ label }}.`
+          : gt`${{ label }} is offline.`,
     open,
     openMessage: (message) => {
       if (!connected) {

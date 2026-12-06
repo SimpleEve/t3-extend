@@ -922,7 +922,7 @@ function useChatMarkdownState(
         AsyncResult.failure<void, BrowserPreviewUnavailableError>(
           Cause.fail(
             new BrowserPreviewUnavailableError({
-              message: gt("Environment is not connected."),
+              message: gt`Environment is not connected.`,
             }),
           ),
         ),

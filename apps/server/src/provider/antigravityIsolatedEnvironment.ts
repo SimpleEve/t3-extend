@@ -83,3 +83,6 @@ export function buildAntigravityIsolatedSpawnInput(input: {
 
 /** `agy --output-format json -p /usage`; `-p` takes the prompt that follows it, so it goes last. */
 export const ANTIGRAVITY_USAGE_ARGS = ["--output-format", "json", "-p", "/usage"] as const;
+
+/** `agy usage --json`, the release that has it is `ANTIGRAVITY_USAGE_SUBCOMMAND_MIN_VERSION`. */
+export const ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS = ["usage", "--json"] as const;

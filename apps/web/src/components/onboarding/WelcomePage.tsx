@@ -376,10 +376,7 @@ function TelemetryNotice({ environmentId }: { readonly environmentId: Environmen
   return (
     <p className="mt-auto pt-12 text-2xs leading-relaxed text-muted-foreground/70">
       {telemetryOff ??
-        gt(
-          // fork: the server reports only when T3CODE_TELEMETRY_ENABLED=true
-          "T3 Extend does not collect usage data by default. To opt in, set T3CODE_TELEMETRY_ENABLED=true in the server's environment.",
-        )}
+        gt`T3 Extend does not collect usage data by default. To opt in, set T3CODE_TELEMETRY_ENABLED=true in the server's environment.`}
     </p>
   );
 }

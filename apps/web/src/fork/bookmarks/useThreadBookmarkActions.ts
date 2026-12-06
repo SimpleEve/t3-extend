@@ -58,7 +58,7 @@ export function useThreadBookmarkActions(threadRef: ScopedThreadRef) {
     });
     if (result._tag === "Success") return true;
     if (!isAtomCommandInterrupted(result)) {
-      reportFailure(gt("Could not add the bookmark"), squashAtomCommandFailure(result));
+      reportFailure(gt`Could not add the bookmark`, squashAtomCommandFailure(result));
     }
     return false;
   };
@@ -73,7 +73,7 @@ export function useThreadBookmarkActions(threadRef: ScopedThreadRef) {
     });
     if (result._tag === "Success") return true;
     if (!isAtomCommandInterrupted(result)) {
-      reportFailure(gt("Could not save the bookmark"), squashAtomCommandFailure(result));
+      reportFailure(gt`Could not save the bookmark`, squashAtomCommandFailure(result));
     }
     return false;
   };
@@ -113,7 +113,7 @@ export function useThreadBookmarkActions(threadRef: ScopedThreadRef) {
     });
     if (result._tag !== "Success") {
       if (!isAtomCommandInterrupted(result)) {
-        reportFailure(gt("Could not remove the bookmark"), squashAtomCommandFailure(result));
+        reportFailure(gt`Could not remove the bookmark`, squashAtomCommandFailure(result));
       }
       return false;
     }
@@ -121,10 +121,10 @@ export function useThreadBookmarkActions(threadRef: ScopedThreadRef) {
     const toastId = toastManager.add(
       stackedThreadToast({
         type: "info",
-        title: gt("Bookmark removed"),
+        title: gt`Bookmark removed`,
         timeout: 6000,
         actionProps: {
-          children: gt("Undo"),
+          children: gt`Undo`,
           onClick: () => {
             toastManager.close(toastId);
             void restore(bookmark);

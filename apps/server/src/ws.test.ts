@@ -1919,7 +1919,7 @@ it.effect(
             scratchRoot: Effect.succeedNone,
             namedProjectsRoot: process.cwd(),
           }),
-          Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
+          Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
           Layer.mock(ServerEnvironment.ServerEnvironment)({}),
           Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
         );

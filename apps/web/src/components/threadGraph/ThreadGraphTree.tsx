@@ -111,8 +111,8 @@ function ThreadRow(props: {
           onClick={props.onToggle}
           aria-label={
             row.expanded
-              ? gt("Collapse {title}", { title: access.title })
-              : gt("Expand {title}", { title: access.title })
+              ? gt`Collapse ${{ title: access.title }}`
+              : gt`Expand ${{ title: access.title }}`
           }
           className="flex h-6 w-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground"
         >
@@ -189,7 +189,7 @@ function ThreadRow(props: {
             )}
             {deleted || node.createdAt === null ? null : (
               <span className="text-muted-foreground">
-                {gt("Started {time}", {
+                {gt`Started ${{
                   time: formatDayAwareTimestamp(
                     DateTime.formatIso(node.createdAt),
                     props.timestampFormat,
@@ -197,17 +197,17 @@ function ThreadRow(props: {
                     undefined,
                     m,
                   ),
-                })}
+                }}`}
               </span>
             )}
             {deleted ? null : (
               <span className="text-muted-foreground">
-                {gt("Runs on {machine}", { machine: access.machine })}
+                {gt`Runs on ${{ machine: access.machine }}`}
               </span>
             )}
             {inferred ? (
               <span className="text-muted-foreground">
-                {gt("Launcher guessed from the first message.")}
+                {gt`Launcher guessed from the first message.`}
               </span>
             ) : null}
             {access.unreachable === null ? null : (
@@ -247,7 +247,7 @@ export function ThreadGraphTree(props: {
     endedOverrides,
   });
   return (
-    <ul role="tree" aria-label={gt("Thread tree")} className="flex flex-col px-1 py-1">
+    <ul role="tree" aria-label={gt`Thread tree`} className="flex flex-col px-1 py-1">
       {rows.map((row) => {
         if (row.type === "model") {
           return (
@@ -259,10 +259,7 @@ export function ThreadGraphTree(props: {
             >
               <Guides row={row} />
               <span className="truncate ps-5">
-                {gt("{count} threads, all on {model}", {
-                  count: row.count,
-                  model: modelName(row.node) ?? row.model,
-                })}
+                {gt`${{ count: row.count }} threads, all on ${{ model: modelName(row.node) ?? row.model }}`}
               </span>
             </li>
           );
@@ -285,11 +282,9 @@ export function ThreadGraphTree(props: {
                 className="flex h-6 cursor-pointer items-center gap-1 rounded text-2xs text-muted-foreground hover:text-foreground"
               >
                 <ChevronRightIcon className={cn("size-3 w-4", row.open && "rotate-90")} />
-                <span>{gt("{count} ended", { count: row.count })}</span>
+                <span>{gt`${{ count: row.count }} ended`}</span>
                 {row.failed > 0 ? (
-                  <span className="text-destructive">
-                    {gt("{count} failed", { count: row.failed })}
-                  </span>
+                  <span className="text-destructive">{gt`${{ count: row.failed }} failed`}</span>
                 ) : null}
               </button>
             </li>

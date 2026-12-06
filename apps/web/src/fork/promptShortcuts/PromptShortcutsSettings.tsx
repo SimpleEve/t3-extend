@@ -32,7 +32,7 @@ export function PromptShortcutsSettings() {
     return (
       <SettingsPageContainer>
         <p className="text-sm text-muted-foreground">
-          {gt("Connect an environment to manage its prompt shortcuts.")}
+          {gt`Connect an environment to manage its prompt shortcuts.`}
         </p>
       </SettingsPageContainer>
     );
@@ -116,8 +116,8 @@ function PromptShortcutList({ environmentId }: { environmentId: EnvironmentId })
               <Input
                 type="search"
                 value={query}
-                aria-label={gt("Search prompt shortcuts")}
-                placeholder={gt("Search")}
+                aria-label={gt`Search prompt shortcuts`}
+                placeholder={gt`Search`}
                 onChange={(event) => setQuery(event.target.value)}
               />
             </div>
@@ -157,14 +157,14 @@ function PromptShortcutList({ environmentId }: { environmentId: EnvironmentId })
                             size="icon-xs"
                             variant="ghost-muted"
                             disabled={!actions.canWrite}
-                            aria-label={gt("Edit ;{name}", { name: shortcut.name })}
+                            aria-label={gt`Edit ;${{ name: shortcut.name }}`}
                             onClick={() => openPromptShortcutEditor({ environmentId, shortcut })}
                           />
                         }
                       >
                         <PencilIcon className="size-3.5" />
                       </TooltipTrigger>
-                      <TooltipPopup side="top">{gt("Edit")}</TooltipPopup>
+                      <TooltipPopup side="top">{gt`Edit`}</TooltipPopup>
                     </Tooltip>
                     <Tooltip>
                       <TooltipTrigger
@@ -174,14 +174,14 @@ function PromptShortcutList({ environmentId }: { environmentId: EnvironmentId })
                             size="icon-xs"
                             variant="ghost-muted"
                             disabled={!actions.canWrite}
-                            aria-label={gt("Delete ;{name}", { name: shortcut.name })}
+                            aria-label={gt`Delete ;${{ name: shortcut.name }}`}
                             onClick={() => void actions.remove(shortcut)}
                           />
                         }
                       >
                         <TrashIcon className="size-3.5" />
                       </TooltipTrigger>
-                      <TooltipPopup side="top">{gt("Delete")}</TooltipPopup>
+                      <TooltipPopup side="top">{gt`Delete`}</TooltipPopup>
                     </Tooltip>
                   </div>
                 </div>

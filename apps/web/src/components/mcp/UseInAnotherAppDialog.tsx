@@ -501,7 +501,7 @@ function GateScreen({
           ) : (
             <div className="space-y-2 text-sm">
               {hostCli === null ? (
-                <p>{gt("Run the `connect link` command on {name}.", { name })}</p>
+                <p>{gt`Run the \`connect link\` command on ${{ name }}.`}</p>
               ) : (
                 <CommandBlock command={`${hostCli} connect link`} />
               )}

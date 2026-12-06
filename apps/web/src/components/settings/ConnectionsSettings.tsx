@@ -1755,12 +1755,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                 {tailscaleServePortIssue === "official" ? (
                   // fork: official T3 Code owns 443 on the same machine name
                   <p className="mt-2 text-xs text-destructive">
-                    {gt("{port} is used by official {officialApp}. {app} uses {forkPort}.", {
-                      port: OFFICIAL_TAILSCALE_SERVE_PORT,
-                      officialApp: OFFICIAL_APP_NAME,
-                      app: FORK.appBaseName,
-                      forkPort: FORK.tailscaleServePort,
-                    })}
+                    {gt`${{ port: OFFICIAL_TAILSCALE_SERVE_PORT }} is used by official ${{ officialApp: OFFICIAL_APP_NAME }}. ${{ app: FORK.appBaseName }} uses ${{ forkPort: FORK.tailscaleServePort }}.`}
                   </p>
                 ) : tailscaleServePortIssue === "invalid" ? (
                   <p className="mt-2 text-xs text-destructive">

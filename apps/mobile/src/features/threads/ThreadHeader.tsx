@@ -99,7 +99,7 @@ export function ThreadHeader(props: {
   // fork: message bookmarks
   if (props.bookmarks && bookmarkCount > 0) {
     actions.push({
-      accessibilityLabel: gt("Bookmarks, {count}", { count: bookmarkCount }),
+      accessibilityLabel: gt`Bookmarks, ${{ count: bookmarkCount }}`,
       icon: "bookmark",
       onPress: props.bookmarks.onOpen,
     });

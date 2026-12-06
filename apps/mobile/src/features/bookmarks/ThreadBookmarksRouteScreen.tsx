@@ -37,7 +37,7 @@ export function ThreadBookmarksRouteScreen(props: ThreadBookmarksRouteScreenProp
   return (
     <View className="flex-1">
       <AppBar
-        title={gt("Bookmarks")}
+        title={gt`Bookmarks`}
         onBack={() => {
           if (navigation.canGoBack()) navigation.goBack();
         }}
@@ -46,12 +46,12 @@ export function ThreadBookmarksRouteScreen(props: ThreadBookmarksRouteScreenProp
       <ScreenContent>
         {bookmarks.length === 0 ? (
           <EmptyState
-            title={gt("No bookmarks yet")}
-            detail={gt("Bookmarks you add on the web or desktop app show up here.")}
+            title={gt`No bookmarks yet`}
+            detail={gt`Bookmarks you add on the web or desktop app show up here.`}
           />
         ) : (
           <ScreenScrollView contentContainerClassName="gap-5 px-4 py-4">
-            <ListSection title={gt("Bookmarks · {count}", { count: bookmarks.length })}>
+            <ListSection title={gt`Bookmarks · ${{ count: bookmarks.length }}`}>
               {bookmarks.map((bookmark) => {
                 const missing = sources.get(bookmark.id) === "missing";
                 const expanded = expandedId === bookmark.id;
@@ -60,7 +60,7 @@ export function ThreadBookmarksRouteScreen(props: ThreadBookmarksRouteScreenProp
                     <View className="min-h-11 flex-row items-center gap-2">
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={expanded ? gt("Show less") : gt("Show the full text")}
+                        accessibilityLabel={expanded ? gt`Show less` : gt`Show the full text`}
                         accessibilityState={{ expanded }}
                         hitSlop={8}
                         onPress={() => setExpandedId(expanded ? null : bookmark.id)}
@@ -89,7 +89,7 @@ export function ThreadBookmarksRouteScreen(props: ThreadBookmarksRouteScreenProp
                         </Text>
                         {missing ? (
                           <Text textRole="label" className="text-foreground-muted">
-                            {gt("The original message is no longer in this thread")}
+                            {gt`The original message is no longer in this thread`}
                           </Text>
                         ) : null}
                       </Pressable>

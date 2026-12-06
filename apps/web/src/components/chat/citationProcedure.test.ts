@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { TimelineEntry } from "../../session-logic";
 import {
   type CitedThreadSnapshot,
+  citedThreadSnapshot,
   loadCitedHistory,
   resolveCitationPhase,
 } from "./citationProcedure";

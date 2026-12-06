@@ -66,14 +66,14 @@ export function collectExternalUsageLinks(
 
 // fork: the server builds window labels in English; clients show the parts it knows in the UI
 // language. Names it does not know (a model family, a provider's own wording) stay as sent.
-const USAGE_WINDOW_COPY: ReadonlyMap<string, string> = new Map([
-  ["5-hour", msg("5-hour", { $context: "usage limit window" })],
-  ["Weekly", msg("Weekly", { $context: "usage limit window" })],
-  ["Monthly", msg("Monthly", { $context: "usage limit window" })],
+const USAGE_WINDOW_COPY: ReadonlyMap<string, string | Msg> = new Map([
+  ["5-hour", msg({ context: "usage limit window" })`5-hour`],
+  ["Weekly", msg({ context: "usage limit window" })`Weekly`],
+  ["Monthly", msg({ context: "usage limit window" })`Monthly`],
   ["Monthly credit limit", msg("Monthly credit limit")],
   ["Monthly spend", msg("Monthly spend")],
-  ["Subscription", msg("Subscription", { $context: "usage limit window" })],
-  ["Quota", msg("Quota", { $context: "usage limit window" })],
+  ["Subscription", msg({ context: "usage limit window" })`Subscription`],
+  ["Quota", msg({ context: "usage limit window" })`Quota`],
   ["Claude & GPT (shared)", msg("Claude & GPT (shared)")],
 ]);
 
@@ -81,7 +81,7 @@ const USAGE_WINDOW_COPY: ReadonlyMap<string, string> = new Map([
  * fork: a window label, or a "Family · Window" part of one, in the UI language.
  * @public
  */
-export function usageWindowLabel(label: string, resolve: MFunctionType = mFallback): string {
+export function usageWindowLabel(label: string, resolve: M = mFallback): string {
   return label
     .split(" · ")
     .map((part) => {
@@ -98,24 +98,19 @@ export function usageWindowLabel(label: string, resolve: MFunctionType = mFallba
  */
 export function antigravityQuotaGroupLabel(
   group: AntigravityQuotaGroup,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   return group === "gemini" ? "Gemini" : resolve(msg("Claude & GPT"));
 }
 
 // fork: why Antigravity has no reading, by the `unavailable.code` the server sends with its English.
-const ANTIGRAVITY_NOTICE_COPY: Readonly<Record<AntigravityUsageNoticeCode, () => string>> = {
+const ANTIGRAVITY_NOTICE_COPY: Readonly<Record<AntigravityUsageNoticeCode, () => string | Msg>> = {
   antigravityReadFailed: () => msg("Could not read Antigravity limits. Refresh to try again."),
   antigravityNoQuota: () => msg("Antigravity did not return usable quota information."),
   antigravityNeedsNewerAgy: () =>
-    msg("Reading limits needs agy {version} or newer.", {
-      version: ANTIGRAVITY_USAGE_MIN_VERSION,
-    }),
+    msg`Reading limits needs agy ${{ version: ANTIGRAVITY_USAGE_MIN_VERSION }} or newer.`,
   antigravityVersionUnknown: () =>
-    msg(
-      "Could not confirm which version this agy is, and reading limits needs agy {version} or newer. Refresh to try again.",
-      { version: ANTIGRAVITY_USAGE_MIN_VERSION },
-    ),
+    msg`Could not confirm which version this agy is, and reading limits needs agy ${{ version: ANTIGRAVITY_USAGE_MIN_VERSION }} or newer. Refresh to try again.`,
   antigravityCliLoginUnreadable: () =>
     msg(
       "Limits are not available while Antigravity uses your agy CLI sign-in on this system. Set Login source to Separate sign-in to see them.",
@@ -125,7 +120,7 @@ const ANTIGRAVITY_NOTICE_COPY: Readonly<Record<AntigravityUsageNoticeCode, () =>
     msg("This Antigravity sign-in no longer works. Sign in to the account again."),
 };
 
-const unavailableMessage = (limits: ServerProviderUsageLimits, resolve: MFunctionType) => {
+const unavailableMessage = (limits: ServerProviderUsageLimits, resolve: M) => {
   const code = limits.unavailable?.code;
   return code !== undefined && Object.hasOwn(ANTIGRAVITY_NOTICE_COPY, code)
     ? resolve(ANTIGRAVITY_NOTICE_COPY[code as AntigravityUsageNoticeCode]())
@@ -293,13 +288,12 @@ export function resetCreditChoices(
  * fork: how old a remembered reading is, as "read 3h 5m ago".
  * @public
  */
-export function formatReadAgo(ms: number, resolve: MFunctionType = mFallback): string {
+export function formatReadAgo(ms: number, resolve: M = mFallback): string {
   if (ms < MINUTE) return resolve(msg("read just now"));
   return resolve(
-    msg("read {duration} ago", {
-      duration: formatDuration(ms, resolve),
-      $context: "how long ago a remembered usage reading was taken",
-    }),
+    msg({
+      context: "how long ago a remembered usage reading was taken",
+    })`read ${{ duration: formatDuration(ms, resolve) }} ago`,
   );
 }
 

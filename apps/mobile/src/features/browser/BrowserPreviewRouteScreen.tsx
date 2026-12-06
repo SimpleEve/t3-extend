@@ -181,7 +181,7 @@ function BrowserPreviewScreen({
               {composing ? null : (
                 <ControlPill
                   icon="plus"
-                  accessibilityLabel={gt("New tab")}
+                  accessibilityLabel={gt`New tab`}
                   onPress={browser.compose}
                 />
               )}

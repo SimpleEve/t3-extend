@@ -75,7 +75,7 @@ export function PromptShortcutContentEditor(props: {
           provider: driver as ProviderDriverKind,
           skill,
           label: formatProviderSkillDisplayName(skill),
-          description: skill.shortDescription ?? skill.description ?? gt("Run provider skill"),
+          description: skill.shortDescription ?? skill.description ?? gt`Run provider skill`,
         }))
       : activeTrigger?.kind === "path"
         ? workspaceEntries.entries.map((entry) => ({

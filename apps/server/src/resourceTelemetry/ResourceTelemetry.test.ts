@@ -1,14 +1,17 @@
 import type {
+  DesktopHostTelemetrySnapshot,
   ResourceMonitorProcessSample,
   ResourceMonitorSnapshotEvent,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as Duration from "effect/Duration";
@@ -106,6 +109,43 @@ function nativeGeneration(
   generation: number,
 ): NativeTelemetryClient.NativeTelemetrySnapshot {
   return { generation, snapshot };
+}
+
+function desktopSnapshot(sampledAtUnixMs: number): DesktopHostTelemetrySnapshot {
+  const sampledAt = DateTime.makeUnsafe(sampledAtUnixMs);
+  return {
+    version: 1,
+    type: "desktopTelemetry",
+    sequence: 1,
+    sampledAtUnixMs,
+    electronPid: ELECTRON_PID,
+    power: {
+      source: "electron-main",
+      idle: "false",
+      idleSeconds: 2,
+      locked: "false",
+      suspended: false,
+      onBattery: "true",
+      lowPowerMode: "unknown",
+      thermalState: "fair",
+      stale: false,
+      updatedAt: sampledAt,
+    },
+    speedLimitPercent: Option.some(90),
+    electronProcesses: [
+      {
+        pid: ELECTRON_PID,
+        creationTimeMs: 300,
+        type: "Browser",
+        name: "electron",
+        cpuPercent: 2,
+        cumulativeCpuSeconds: 0.02,
+        idleWakeupsPerSecond: 3,
+        workingSetBytes: 4_096,
+        peakWorkingSetBytes: 8_192,
+      },
+    ],
+  };
 }
 
 describe("ResourceTelemetry", () => {

@@ -31,7 +31,7 @@ export function FoldSummary({ summary }: { readonly summary: UsageSummary | null
   const gt = useGT();
   const m = useMessages();
   if (summary === null) return null;
-  const text = gt("{remaining}% left", { remaining: summary.remaining });
+  const text = gt`${{ remaining: summary.remaining }}% left`;
   return (
     <span className="ml-auto flex min-w-0 shrink-0 items-baseline gap-1.5 text-xs font-normal tabular-nums">
       <span className="hidden max-w-64 truncate text-2xs text-muted-foreground @sm/usage:inline">

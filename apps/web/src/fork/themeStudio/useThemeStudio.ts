@@ -205,6 +205,7 @@ export function useThemeStudio() {
     applyThemeColorPreview(
       schemeColors(previewing, appearance) ?? previewing.colors,
       appearance,
+      previewing.syntax,
       previewing.css,
       previewing.look,
       pendingSource,

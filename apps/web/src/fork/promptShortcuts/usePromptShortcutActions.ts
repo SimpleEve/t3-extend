@@ -82,8 +82,8 @@ export function usePromptShortcutActions(environmentId: EnvironmentId) {
     if (readShortcuts(environmentId).some((entry) => entry.name === shortcut.name)) {
       toastManager.add({
         type: "warning",
-        title: gt("Prompt shortcut not restored"),
-        description: gt("Another shortcut is already named ;{name}.", { name: shortcut.name }),
+        title: gt`Prompt shortcut not restored`,
+        description: gt`Another shortcut is already named ;${{ name: shortcut.name }}.`,
       });
       return false;
     }
@@ -97,10 +97,10 @@ export function usePromptShortcutActions(environmentId: EnvironmentId) {
     const toastId = toastManager.add(
       stackedThreadToast({
         type: "info",
-        title: gt("Prompt shortcut removed"),
+        title: gt`Prompt shortcut removed`,
         timeout: 6000,
         actionProps: {
-          children: gt("Undo"),
+          children: gt`Undo`,
           onClick: () => {
             toastManager.close(toastId);
             void restore(shortcut);

@@ -72,7 +72,7 @@ function ThreadBookmarksDialog({ threadRef }: { threadRef: ScopedThreadRef }) {
             </div>
           ) : bookmarks.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
-              {gt("No bookmarks in this thread")}
+              {gt`No bookmarks in this thread`}
             </p>
           ) : (
             <ThreadBookmarkList
@@ -89,7 +89,7 @@ function ThreadBookmarksDialog({ threadRef }: { threadRef: ScopedThreadRef }) {
               role="status"
               className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-accent/50 px-2.5 py-1.5 text-xs"
             >
-              <span>{gt("Bookmark removed")}</span>
+              <span>{gt`Bookmark removed`}</span>
               <Button
                 type="button"
                 size="xs"
@@ -100,7 +100,7 @@ function ThreadBookmarksDialog({ threadRef }: { threadRef: ScopedThreadRef }) {
                   });
                 }}
               >
-                {gt("Undo")}
+                {gt`Undo`}
               </Button>
             </div>
           )}

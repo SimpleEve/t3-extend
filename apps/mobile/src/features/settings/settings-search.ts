@@ -1,5 +1,5 @@
 import { foldSearchQuery, rankSearchItems, scoreSearchTerms } from "@t3tools/shared/paletteSearch";
-import { msg, type Msg } from "gt-react-native";
+import { mFallback, msg, type Msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 
@@ -237,7 +237,7 @@ export function filterSettingsSections<
               ...(section ? [section] : []),
               // fork: a term matches in English as well as in the interface language.
               ...(termsById.get(row.id) ?? []).flatMap((term) => {
-                const source = decodeMsg(term);
+                const source = mFallback(term);
                 const shown = resolve(term);
                 return shown === source ? [source] : [source, shown];
               }),

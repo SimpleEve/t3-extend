@@ -19,6 +19,7 @@ import { RefreshControl } from "../../components/ui/RefreshControl";
 import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { useMarkdownTypography } from "../../fork/useMarkdownTypography"; // fork: Chinese text sizes
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import {
   ThreadMarkdownImage,
   ThreadMarkdownImageView,

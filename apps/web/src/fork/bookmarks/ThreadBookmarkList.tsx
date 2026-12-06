@@ -76,7 +76,7 @@ export function ThreadBookmarkList({
                     size="icon-xs"
                     variant="ghost-muted"
                     aria-expanded={expanded}
-                    aria-label={expanded ? gt("Show less") : gt("Show the full text")}
+                    aria-label={expanded ? gt`Show less` : gt`Show the full text`}
                     onClick={() => setExpandedId(expanded ? null : bookmark.id)}
                   >
                     {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
@@ -104,7 +104,7 @@ export function ThreadBookmarkList({
                     )}
                     {missing ? (
                       <span className="block text-xs text-muted-foreground">
-                        {gt("The original message is no longer in this thread")}
+                        {gt`The original message is no longer in this thread`}
                       </span>
                     ) : null}
                   </button>
@@ -118,7 +118,7 @@ export function ThreadBookmarkList({
                               type="button"
                               size="icon-xs"
                               variant="ghost-muted"
-                              aria-label={gt("Edit bookmark")}
+                              aria-label={gt`Edit bookmark`}
                               onClick={() => {
                                 setExpandedId(bookmark.id);
                                 setEditingId(bookmark.id);
@@ -128,12 +128,12 @@ export function ThreadBookmarkList({
                         >
                           <PencilIcon />
                         </TooltipTrigger>
-                        <TooltipPopup>{gt("Edit")}</TooltipPopup>
+                        <TooltipPopup>{gt`Edit`}</TooltipPopup>
                       </Tooltip>
                     ) : null}
                     <MessageCopyButton
                       text={bookmark.excerpt}
-                      label={gt("Copy original text")}
+                      label={gt`Copy original text`}
                       size="icon-xs"
                       variant="ghost"
                     />
@@ -145,7 +145,7 @@ export function ThreadBookmarkList({
                               type="button"
                               size="icon-xs"
                               variant="ghost-muted"
-                              aria-label={gt("Delete bookmark")}
+                              aria-label={gt`Delete bookmark`}
                               onClick={() =>
                                 void actions
                                   .remove(
@@ -161,7 +161,7 @@ export function ThreadBookmarkList({
                         >
                           <Trash2Icon />
                         </TooltipTrigger>
-                        <TooltipPopup>{gt("Delete")}</TooltipPopup>
+                        <TooltipPopup>{gt`Delete`}</TooltipPopup>
                       </Tooltip>
                     ) : null}
                   </div>
@@ -223,24 +223,24 @@ function BookmarkEditor({
         autoFocus
         value={title}
         maxLength={THREAD_BOOKMARK_TITLE_MAX_LENGTH}
-        placeholder={gt("Title")}
-        aria-label={gt("Title")}
+        placeholder={gt`Title`}
+        aria-label={gt`Title`}
         onChange={(event) => setTitle(event.target.value.replace(/[\r\n]+/g, " "))}
       />
       <Textarea
         value={note}
         rows={3}
         maxLength={THREAD_BOOKMARK_NOTE_MAX_LENGTH}
-        placeholder={gt("Note", { $context: "a note attached to a bookmark" })}
-        aria-label={gt("Note", { $context: "a note attached to a bookmark" })}
+        placeholder={gt({ context: "a note attached to a bookmark" })`Note`}
+        aria-label={gt({ context: "a note attached to a bookmark" })`Note`}
         onChange={(event) => setNote(event.target.value)}
       />
       <div className="flex justify-end gap-1.5">
         <Button type="button" size="xs" variant="ghost" onClick={onCancel}>
-          {gt("Cancel")}
+          {gt`Cancel`}
         </Button>
         <Button type="submit" size="xs" disabled={saving}>
-          {gt("Save")}
+          {gt`Save`}
         </Button>
       </div>
     </form>

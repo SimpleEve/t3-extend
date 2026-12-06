@@ -9,11 +9,11 @@ import {
   hasMainCheckoutBadge,
   projectViewFolderThreadCount,
   resolveSidebarFolderDot,
-  resolveSidebarThreadStatus,
   type ProjectViewRow,
   sidebarGroupCollapseKey,
   threadWorktreeGroupKey,
 } from "./threadGrouping.ts";
+import { resolveThreadListRowStatus } from "./threadStatus.ts";
 
 const laptop = EnvironmentId.make("laptop");
 const server = EnvironmentId.make("server");
@@ -260,7 +260,7 @@ const completedRun = {
   completedAt: "2026-03-09T10:05:00.000Z",
 };
 
-describe("resolveSidebarThreadStatus", () => {
+describe("resolveThreadListRowStatus", () => {
   const runtime = {
     status: "running" as const,
     activeRunId: null,
@@ -270,11 +270,16 @@ describe("resolveSidebarThreadStatus", () => {
     updatedAt: "2026-03-09T10:00:00.000Z",
   };
 
-  const idle = { hasPendingApprovals: false, hasPendingUserInput: false, runtime: null };
+  const idle = {
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    runtime: null,
+    latestRun: null,
+  };
 
   it("prioritizes awaiting input over a running runtime, below approval", () => {
     expect(
-      resolveSidebarThreadStatus({
+      resolveThreadListRowStatus({
         ...idle,
         hasPendingUserInput: true,
         runtime,
@@ -282,7 +287,7 @@ describe("resolveSidebarThreadStatus", () => {
       }),
     ).toBe("input");
     expect(
-      resolveSidebarThreadStatus({
+      resolveThreadListRowStatus({
         ...idle,
         hasPendingApprovals: true,
         hasPendingUserInput: true,
@@ -293,11 +298,11 @@ describe("resolveSidebarThreadStatus", () => {
   });
 
   it("shows a waiting guest message as a Request, below the agent's own requests", () => {
-    expect(resolveSidebarThreadStatus({ ...idle, pendingGuestMessageCount: 1, runtime })).toBe(
+    expect(resolveThreadListRowStatus({ ...idle, pendingGuestMessageCount: 1, runtime })).toBe(
       "request",
     );
     expect(
-      resolveSidebarThreadStatus({
+      resolveThreadListRowStatus({
         ...idle,
         hasPendingUserInput: true,
         pendingGuestMessageCount: 1,
@@ -312,36 +317,36 @@ describe("resolveSidebarThreadStatus", () => {
       lastError: "Plan limit reached",
       lastErrorClass: "usage_limit" as const,
     };
-    expect(resolveSidebarThreadStatus({ ...idle, runtime: limited })).toBe("limited");
+    expect(resolveThreadListRowStatus({ ...idle, runtime: limited })).toBe("limited");
     expect(
-      resolveSidebarThreadStatus({ ...idle, runtime: { ...limited, status: "running" } }),
+      resolveThreadListRowStatus({ ...idle, runtime: { ...limited, status: "running" } }),
     ).toBe("working");
     expect(
-      resolveSidebarThreadStatus({ ...idle, runtime: { ...limited, status: "completed" } }),
+      resolveThreadListRowStatus({ ...idle, runtime: { ...limited, status: "completed" } }),
     ).toBe("ready");
   });
 
   it("reports worktree setup as preparing, and failed only while the latest run failed", () => {
     expect(
-      resolveSidebarThreadStatus({
+      resolveThreadListRowStatus({
         ...idle,
         runtime: { ...runtime, status: "preparing" as const },
       }),
     ).toBe("preparing");
     expect(
-      resolveSidebarThreadStatus({
+      resolveThreadListRowStatus({
         ...idle,
         runtime: { ...runtime, status: "failed" as const, lastError: "boom" },
       }),
     ).toBe("failed");
     expect(
-      resolveSidebarThreadStatus({
+      resolveThreadListRowStatus({
         ...idle,
         runtime: { ...runtime, status: "completed" as const, lastError: "persisted" },
       }),
     ).toBe("ready");
     expect(
-      resolveSidebarThreadStatus({
+      resolveThreadListRowStatus({
         ...idle,
         runtime: { ...runtime, status: "idle" as const, lastError: "persisted" },
       }),

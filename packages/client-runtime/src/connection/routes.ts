@@ -509,6 +509,7 @@ export function routesAfterRemoving(
       return removed.target._tag !== "RelayConnectionTarget";
     }
     // fork: learned device routes go only with the saved device route, never with relay or a bearer route.
+    const profile = Option.getOrNull(route.profile);
     if (profile?._tag === "BearerConnectionProfile" && profile.authorization === "t3x-device") {
       const removedProfile = Option.getOrNull(removed.profile);
       return !(

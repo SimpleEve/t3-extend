@@ -113,14 +113,14 @@ export const DESCRIPTOR_PRESETS_BY_KIND: Partial<
   [ProviderDriverKind.make("omp")]: [
     {
       id: "thinking",
-      label: msg("Thinking", { $context: "model option name" }),
+      label: msg({ context: "model option name" })`Thinking`,
       type: "select",
       choices: [
-        { id: "off", label: msg("Off", { $context: "reasoning level" }) },
-        { id: "low", label: msg("Low", { $context: "reasoning level" }) },
-        { id: "medium", label: msg("Medium", { $context: "reasoning level" }), isDefault: true },
-        { id: "high", label: msg("High", { $context: "reasoning level" }) },
-        { id: "max", label: msg("Max", { $context: "reasoning level" }) },
+        { id: "off", label: msg({ context: "reasoning level" })`Off` },
+        { id: "low", label: msg({ context: "reasoning level" })`Low` },
+        { id: "medium", label: msg({ context: "reasoning level" })`Medium`, isDefault: true },
+        { id: "high", label: msg({ context: "reasoning level" })`High` },
+        { id: "max", label: msg({ context: "reasoning level" })`Max` },
       ],
     },
   ],

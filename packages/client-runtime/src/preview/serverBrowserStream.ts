@@ -562,15 +562,12 @@ const decodeHostInstalling = (reason: string): PreviewStreamHostInstalling | nul
 /** fork: what a viewer shows while the host installs its browser. */
 export const previewStreamHostInstallingMessage = (
   progress: PreviewStreamHostInstalling,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ) =>
   progress.unpacking
     ? resolve(msg("Unpacking the browser…"))
     : resolve(
-        msg("Installing the browser: {downloaded} of {total} MB", {
-          downloaded: String(Math.round(progress.downloadedBytes / 1_000_000)),
-          total: String(Math.round(progress.totalBytes / 1_000_000)),
-        }),
+        msg`Installing the browser: ${{ downloaded: String(Math.round(progress.downloadedBytes / 1_000_000)) }} of ${{ total: String(Math.round(progress.totalBytes / 1_000_000)) }} MB`,
       );
 
 const decodeHostSetup = (reason: string): PreviewStreamHostSetup => {

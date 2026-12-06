@@ -902,11 +902,11 @@ export function ThemeLibrary({
         {/* fork: Appearance picks a theme; making and changing themes (and importing) is the studio's */}
         <Button size="xs" variant="outline" onClick={() => openThemeStudio()}>
           <PaletteIcon />
-          {gt("Edit in Theme Studio")}
+          {gt`Edit in Theme Studio`}
         </Button>
       </div>
       <p className="px-3 text-xs text-muted-foreground sm:px-4">
-        {gt("Choose which theme to use here. To make or change a theme, open Theme Studio.")}
+        {gt`Choose which theme to use here. To make or change a theme, open Theme Studio.`}
       </p>
       {renderPairGrid()}
       <ThemeImportDialog

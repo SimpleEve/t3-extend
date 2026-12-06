@@ -8,7 +8,7 @@ import type {
   TimestampFormat,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { useGT, useMessages } from "gt-react";
+import { part, plural, useGT, useMessages } from "gt-react";
 import { ArrowRightIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -74,7 +74,7 @@ function MessageList(props: MessageListProps) {
     );
   return (
     <section
-      aria-label={gt("Messages between {a} and {b}", { a: first.title, b: second.title })}
+      aria-label={gt`Messages between ${{ a: first.title }} and ${{ b: second.title }}`}
       className="flex max-h-1/2 min-h-0 shrink-0 flex-col border-t"
     >
       <div className="flex shrink-0 items-center gap-2 py-1 ps-3 pe-1.5">
@@ -84,7 +84,7 @@ function MessageList(props: MessageListProps) {
         <Button
           size="icon-xs"
           variant="ghost-muted"
-          aria-label={gt("Close message list")}
+          aria-label={gt`Close message list`}
           onClick={props.onClose}
         >
           <XIcon className="size-3.5" />
@@ -94,24 +94,22 @@ function MessageList(props: MessageListProps) {
         {query.error === null ? null : (
           <div className="flex items-center gap-2 px-2 py-1">
             <p role="alert" className="min-w-0 flex-1 text-2xs text-warning">
-              {gt("Could not load these messages.")}
+              {gt`Could not load these messages.`}
             </p>
             <Button size="xs" variant="outline" onClick={refresh}>
-              {gt("Retry")}
+              {gt`Retry`}
             </Button>
           </div>
         )}
         {query.data === null ? (
           query.error === null ? (
-            <p className="px-2 py-1 text-2xs text-muted-foreground">{gt("Loading messages…")}</p>
+            <p className="px-2 py-1 text-2xs text-muted-foreground">{gt`Loading messages…`}</p>
           ) : null
         ) : (
           <>
             {query.data.hasEarlier ? (
               <p className="px-2 py-1 text-2xs text-muted-foreground">
-                {gt("Only the latest {count} messages are shown.", {
-                  count: query.data.messages.length,
-                })}
+                {gt`Only the latest ${{ count: query.data.messages.length }} messages are shown.`}
               </p>
             ) : null}
             <ol>
@@ -135,12 +133,10 @@ function MessageList(props: MessageListProps) {
                     >
                       <span className="flex items-center gap-1 text-2xs text-muted-foreground">
                         <span className="min-w-0 truncate">{sender?.title}</span>
-                        <ArrowRightIcon aria-label={gt("to")} className="size-3 shrink-0" />
+                        <ArrowRightIcon aria-label={gt`to`} className="size-3 shrink-0" />
                         <span className="min-w-0 truncate">{recipient?.title}</span>
                         {isLaunch(message) ? (
-                          <span className="shrink-0 rounded border px-1">
-                            {gt("Launch message")}
-                          </span>
+                          <span className="shrink-0 rounded border px-1">{gt`Launch message`}</span>
                         ) : null}
                         <span className="ms-auto shrink-0 ps-1 tabular-nums">
                           {formatDayAwareTimestamp(
@@ -218,7 +214,7 @@ export function ThreadGraphComms(props: {
   if (pairs.length === 0) {
     return (
       <p className="px-4 py-6 text-center text-xs text-muted-foreground">
-        {gt("No messages between these threads yet.")}
+        {gt`No messages between these threads yet.`}
       </p>
     );
   }
@@ -228,7 +224,7 @@ export function ThreadGraphComms(props: {
   const selected = pairs.find((pair) => threadPairKey(pair) === selectedKey) ?? null;
   const toggle = (key: string) => setSelectedKey(key === selectedKey ? null : key);
   const plainTitle = (threadId: ThreadId) =>
-    nodes.get(threadId)?.title?.trim() || gt("Untitled thread");
+    nodes.get(threadId)?.title?.trim() || gt`Untitled thread`;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={measure} className="min-h-0 flex-1 overflow-auto">
@@ -323,14 +319,7 @@ export function ThreadGraphComms(props: {
                   key={key}
                   type="button"
                   aria-pressed={key === selectedKey}
-                  aria-label={gt(
-                    "{count, plural, one {{count} message between {a} and {b}} other {{count} messages between {a} and {b}}}",
-                    {
-                      count: line.pair.count,
-                      a: plainTitle(line.pair.a),
-                      b: plainTitle(line.pair.b),
-                    },
-                  )}
+                  aria-label={gt`${plural({ count: line.pair.count }, { one: part`${{ count: line.pair.count }} message between ${{ a: plainTitle(line.pair.a) }} and ${{ b: plainTitle(line.pair.b) }}`, other: part`${{ count: line.pair.count }} messages between ${{ a: plainTitle(line.pair.a) }} and ${{ b: plainTitle(line.pair.b) }}` })}`}
                   onClick={() => toggle(key)}
                   className={cn(
                     "absolute flex h-4 min-w-5 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border bg-background px-1 text-2xs tabular-nums",
@@ -349,7 +338,7 @@ export function ThreadGraphComms(props: {
       </div>
       {selected === null ? (
         <p className="shrink-0 border-t px-3 py-1.5 text-2xs text-muted-foreground">
-          {gt("Select a line to read its messages.")}
+          {gt`Select a line to read its messages.`}
         </p>
       ) : (
         <SelectedPair

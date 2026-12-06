@@ -57,6 +57,9 @@ const harness = Effect.fn(function* (options?: {
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(4242),
         exitCode: Deferred.await(exit),
+        exitStatus: Deferred.await(exit).pipe(
+          Effect.map((code) => ({ _tag: "Exited" as const, code })),
+        ),
         isRunning: Effect.succeed(true),
         kill: () => Effect.void,
         unref: Effect.succeed(Effect.void),

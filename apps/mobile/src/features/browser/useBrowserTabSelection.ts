@@ -60,7 +60,7 @@ export function useBrowserTabSelection(input: {
     const next = expirePendingBrowserTab(selection, Date.now());
     if (next === selection) return;
     update(next);
-    Dialog.alert(gt("The browser tab did not open"));
+    Dialog.alert(gt`The browser tab did not open`);
   });
   const deadline = selection.pending?.deadline ?? null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- times out the wait for an opened tab that never reaches the tab list
@@ -78,7 +78,7 @@ export function useBrowserTabSelection(input: {
       if (event.type !== "closed" || event.threadId !== threadId) return;
       if (event.tabId !== pendingTabId) return;
       setSelection((current) => closedBrowserTab(current, event.tabId));
-      Dialog.alert(gt("The browser tab did not open"));
+      Dialog.alert(gt`The browser tab did not open`);
     },
     [pendingTabId, threadId, gt],
   );

@@ -32,12 +32,14 @@ import {
   derivePhase,
   findRevertCheckpoint,
   isLatestRunSettled,
+  providerErrorPresentation,
   selectMessageImageResources,
   type TimelineEntry,
   workEntryDisplayIndicatesToolFailure,
   workEntryIndicatesToolSuccess,
   workEntryToolStatus,
 } from "./session-logic";
+import { workEntryIndicatesToolFailure } from "@t3tools/client-runtime/work-log/presentation";
 import {
   makeStreamingTimelineFixture,
   makeStreamingWorkTimelineFixture,

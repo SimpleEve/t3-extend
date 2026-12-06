@@ -391,7 +391,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "import-from-t3-code", // fork: import from the official app
-    title: msg("Import from {app}", { app: OFFICIAL_APP_NAME }),
+    title: msg`Import from ${{ app: OFFICIAL_APP_NAME }}`,
     to: "/settings/maintenance",
     scope: "environment-defaults",
     searchTerms: ["official migrate switch projects threads history data bring over"],

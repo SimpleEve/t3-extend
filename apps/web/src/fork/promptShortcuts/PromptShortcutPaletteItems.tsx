@@ -21,7 +21,7 @@ export function usePromptShortcutPaletteItems(
     {
       kind: "action",
       value: "action:prompt-shortcut:new",
-      title: gt("New prompt shortcut"),
+      title: gt`New prompt shortcut`,
       searchTerms: [
         "prompt shortcut",
         "snippet",

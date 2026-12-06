@@ -23,6 +23,8 @@ export interface SidebarFolderView {
   readonly collapsed: boolean;
   readonly threads: readonly EnvironmentThreadShell[];
   readonly hiddenThreads: readonly EnvironmentThreadShell[];
+  /** The flat folder list's "show less"; the project view folds its folders instead. */
+  readonly canShowLess?: boolean;
   readonly worktrees?: readonly ProjectViewWorktree<EnvironmentThreadShell>[] | null;
 }
 

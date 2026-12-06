@@ -447,6 +447,7 @@ const make = Effect.fn("T3CodeImport.make")(function* (options: {
     ).pipe(
       Effect.provide(
         ProjectionStore.layer.pipe(
+          Layer.provide(Layer.succeed(Digest.Digest, digestService)),
           Layer.provide(NodeSqliteClient.layer({ filename: sourcePath, readonly: true })),
         ),
       ),

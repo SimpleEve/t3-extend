@@ -911,16 +911,15 @@ export const AntigravityDriver: ProviderDriver<
           Effect.andThen(sharedLogin ? Effect.void : rememberProfileLogin), // fork:
           Effect.andThen(publishCatalog(started, runtime)),
         ),
-      // fork: signing out leaves no saved account behind.
-      onSignedOut: Effect.suspend(() => provider.onSignedOut).pipe(
-        Effect.andThen(
-          accountPool?.clear.pipe(
-            Effect.catch((cause) =>
-              Effect.logWarning("Could not remove the saved Antigravity accounts.", { cause }),
-            ),
-          ) ?? Effect.void,
-        ),
-      ),
+      // fork: signing out leaves no saved account behind. The accounts go first: the check that
+      // follows the state reset would otherwise put a saved account's token back.
+      onSignedOut: (
+        accountPool?.clear.pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("Could not remove the saved Antigravity accounts.", { cause }),
+          ),
+        ) ?? Effect.void
+      ).pipe(Effect.andThen(Effect.suspend(() => provider.onSignedOut))),
       ...(accountPool
         ? {
             selectMethod: (methodId: string) =>

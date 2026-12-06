@@ -434,10 +434,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                           {provider.versionAdvisory?.status === "behind_latest" &&
                           provider.versionAdvisory.unmanagedExecutable ? ( // fork:
                             <Text selectable className="text-sm text-foreground-muted">
-                              {gt(
-                                "This provider runs an executable you supplied ({path}), so T3 Extend does not update it. Update it yourself, or install the managed runtime from Settings on the environment's machine.",
-                                { path: provider.versionAdvisory.unmanagedExecutable.path },
-                              )}
+                              {gt`This provider runs an executable you supplied (${{ path: provider.versionAdvisory.unmanagedExecutable.path }}), so T3 Extend does not update it. Update it yourself, or install the managed runtime from Settings on the environment's machine.`}
                             </Text>
                           ) : provider.versionAdvisory?.status === "behind_latest" &&
                             !provider.versionAdvisory.canUpdate ? (

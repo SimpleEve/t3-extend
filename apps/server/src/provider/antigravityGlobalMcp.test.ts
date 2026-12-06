@@ -6,7 +6,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import { isAntigravityTextGenerationAvailable } from "../textGeneration/AntigravityTextGeneration.ts";
-import { readAntigravityProfileMcpServers } from "./acp/AntigravityAcpSupport.ts";
 import { syncAntigravityGlobalMcp } from "./antigravityGlobalMcp.ts";
 
 const servers = (value: Record<string, unknown>) => JSON.stringify({ mcpServers: value });
@@ -235,12 +234,11 @@ it.layer(NodeServices.layer)("Antigravity global MCP", (it) => {
   );
 
   it.effect.skipIf(!symlinksSupported)(
-    "names the global servers in the session and shows what it costs text generation",
+    "shows what linked global servers cost text generation",
     () =>
       Effect.gen(function* () {
         const { global, profileDirectory, sync, write } = yield* fixture();
         yield* sync(true);
-        expect(yield* readAntigravityProfileMcpServers(profileDirectory)).toEqual([]);
         expect(yield* isAntigravityTextGenerationAvailable(profileDirectory)).toBe(true);
 
         yield* write(
@@ -248,13 +246,9 @@ it.layer(NodeServices.layer)("Antigravity global MCP", (it) => {
           servers({ "t3-code": { command: "official" }, global: { command: "global-mcp" } }),
         );
         yield* sync(true);
-        expect(yield* readAntigravityProfileMcpServers(profileDirectory)).toEqual([
-          { name: "global", command: "global-mcp", args: [], env: [] },
-        ]);
         expect(yield* isAntigravityTextGenerationAvailable(profileDirectory)).toBe(false);
 
         yield* sync(false);
-        expect(yield* readAntigravityProfileMcpServers(profileDirectory)).toEqual([]);
         expect(yield* isAntigravityTextGenerationAvailable(profileDirectory)).toBe(true);
       }),
   );

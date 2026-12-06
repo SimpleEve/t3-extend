@@ -36,7 +36,8 @@ export function SettingsRow(props: {
   const onPress = () => {
     if (props.target) {
       if (inList) openSettings(navigation, props.target);
-      else navigation.navigate(props.target);
+      // Every target is a route without params; the overload cannot tell for a union this wide.
+      else navigation.navigate(props.target as never);
     } else {
       props.onPress?.();
     }
