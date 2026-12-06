@@ -254,6 +254,12 @@ const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/u;
 
 const ALLOWED_BRAND: ReadonlyArray<Allowed> = [
   {
+    path: "apps/mobile/src/state/mediaActions.ts",
+    line: "Movies/T3 Code",
+    reason:
+      "Says where Android's native save puts the file; the folder is named in T3NativeControlsModule.kt, shared with official T3 Code.",
+  },
+  {
     path: "apps/mobile/src/features/cloud/ConnectOnboardingRouteScreen.tsx",
     line: "Helps the T3 Code team",
     reason:
@@ -326,7 +332,7 @@ const ALLOWED_BRAND: ReadonlyArray<Allowed> = [
     reason: "Name of the built-in theme preset.",
   },
   {
-    path: "apps/mobile/src/lib/mobileTheme.ts",
+    path: "packages/shared/src/mobileTheme.ts",
     reason: "Name of the built-in theme preset.",
   },
   {

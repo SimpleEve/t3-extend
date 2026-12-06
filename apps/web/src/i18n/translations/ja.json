@@ -16,9 +16,9 @@
   "ece7c59acc26a52f": "差分を解決しています",
   "72ff7998c0bc5796": "ファイルをチェックアウトしています",
   "f999afca00c8768e": "停滞中",
-  "1c0b60942485e277": ["T3 Code の更新は ", ["organization"], " が管理しています。"],
-  "3790963245580be2": [
-    "T3 Code の更新は ",
+  "c88cc06dac4f0716": ["T3 Extend の更新は ", ["organization"], " が管理しています。"],
+  "b5e2c71ffe4847cd": [
+    "T3 Extend の更新は ",
     ["organization"],
     " が管理しています。インストールできるのは安定版のみです。"
   ],
@@ -58,7 +58,7 @@
   "173fdc5b4643db9d": "このマシンにはインストールされていません。",
   "844111bf06abda7b": "Cookie を読み取るにはキーチェーンへのアクセスが必要です。",
   "5200d1e06ba2b6af": "キーチェーンに暗号化キーがありません。そのブラウザーに一度サインインしてから、再試行してください。",
-  "5ca851d41763ed6e": "システム設定 → プライバシーとセキュリティで T3 Code にフルディスクアクセスを許可してから、再試行してください。",
+  "87f8c9faa721c14f": "システム設定 → プライバシーとセキュリティで T3 Extend にフルディスクアクセスを許可してから、再試行してください。",
   "0014fd338f658c7e": "Cookie データベースを読み取れるように、先にブラウザーを終了してください。",
   "a9c9b92f663fa340": "このプラットフォームでは、このブラウザーからインポートできません。",
   "d8429a8868b599d8": "システムのキーリングにアクセスできませんでした。デスクトップのキーリングが実行中でロック解除されていることを確認してから、再試行してください。",
@@ -303,6 +303,11 @@
   "b6bcd5a674924f68": "プルリクエスト",
   "b1b6544a2908aef6": "課題",
   "883cb1fd1467ce6f": "使用量",
+  "bf93532da2164bbe": "Symbolic link",
+  "08a45212a7b3320c": ["Broken symbolic link to ", ["target"]],
+  "9dbcfcfa83d2fe21": ["Symbolic link to ", ["target"], " (loops back to a parent folder)"],
+  "fb4b169e9cf3c481": ["Symbolic link to ", ["target"], " (could not be resolved in time)"],
+  "247e7814e13a6bb9": ["Symbolic link to ", ["target"]],
   "a4656c0da1840e7b": [
     ["names"],
     " を使うには ",
@@ -1575,6 +1580,60 @@
       }
     ]
   ],
+  "aef5df95b3f3c660": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["MCP サーバーを ", ["count"], " 回確認しました"]
+      }
+    ]
+  ],
+  "888e374f90f72c5c": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["MCP サーバーの確認を ", ["count"], " 回試みました"]
+      }
+    ]
+  ],
+  "e9b9f9db57cc859f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["MCP サーバーを ", ["count"], " 件設定しました"]
+      }
+    ]
+  ],
+  "f80b4b6d124f8863": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["MCP サーバー ", ["count"], " 件の設定を試みました"]
+      }
+    ]
+  ],
+  "b4bd920198f2446f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["MCP サーバーを ", ["count"], " 件削除しました"]
+      }
+    ]
+  ],
+  "b9a1b086b2f18ed6": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["MCP サーバー ", ["count"], " 件の削除を試みました"]
+      }
+    ]
+  ],
   "615176df27d7c853": [
     [
       "count",
@@ -2373,27 +2432,28 @@
     ["host"],
     " に接続するには、アプリを更新するか、互換性のあるリリースを使用してください。"
   ],
-  "c74f5d4944999841": [
+  "280bcd54da2552b6": [
     "このクライアントには新しいサーバーが必要です。接続するには ",
     ["host"],
-    " の T3 Code を更新してください。"
+    " の T3 Extend を更新してください。"
   ],
   "061db4286660c980": "このデバイスはオフラインです",
   "7ada273df5553bca": "このデバイスは T3 Connect のサインイン情報を読み込み中です",
   "bc1e9f13486ec3a5": [["host"], " はこのデバイスの承認を待っています"],
-  "48914c27b7c236c1": [["host"], " の T3 Code は古いバージョンです"],
+  "197f7b2f41998edb": [["host"], " の T3 Extend は古いバージョンです"],
   "1264a8595d7f54c0": "このデバイスの時計がずれています",
   "7f1fbbeca06af652": [["host"], " はあなたの T3 Connect アカウントにリンクされていません"],
   "a74cb03733de05dd": "T3 Connect がエラーを返しました",
   "9cb566bb725d2984": [["host"], " のトンネルはまだ設定中です"],
   "57dea97fc7fb406f": [["host"], " で T3 Connect が有効になっていません"],
+  "7590532cac5b1d37": "Waiting for your server's device list",
   "ec84381209552a7a": [["host"], " のトンネルはオフラインです"],
-  "ff7dd3aab2eb7853": [
+  "66451d1bc28359d8": [
     "トンネルは動作していますが、",
     ["host"],
-    " の T3 Code が応答しませんでした"
+    " の T3 Extend が応答しませんでした"
   ],
-  "d5e292bd317ce0f5": [["host"], " の T3 Code から予期しない応答がありました"],
+  "1db78c0051d20071": [["host"], " の T3 Extend から予期しない応答がありました"],
   "1eaee247ae41504e": [["host"], " のトンネルアドレスを解決できませんでした"],
   "e10f24b8aaffb6cc": [["host"], " のトンネルへの安全な接続に失敗しました"],
   "89afd6fd3f7e1da0": [["host"], " のトンネルが接続を拒否しました"],
@@ -2403,15 +2463,16 @@
   "c987a6d0235cc6c4": "このデバイスから T3 Connect に接続できません",
   "8f820ec6dbabefd2": ["このデバイスから ", ["host"], " のトンネルに接続できません"],
   "5ec39810fe974f5c": ["T3 Connect が ", ["host"], " のトンネルに接続できませんでした"],
-  "51ae508ed80acee6": [["host"], " の T3 Code がこのデバイスを受け付けませんでした"],
-  "0bdc021cb93821d7": [["host"], " の T3 Code が応答しませんでした"],
-  "bb54c41bcdcd711b": [
+  "7a799475bd0a72fa": [["host"], " の T3 Extend がこのデバイスを受け付けませんでした"],
+  "7ba1dcf78ae6fcfe": [["host"], " の T3 Extend が応答しませんでした"],
+  "0485ac6567621c39": [
+    "On ",
     ["host"],
-    " で [設定] > [共有とアクセス] を確認するか、`t3 connect status` を実行してください。"
+    ", check Settings > Sharing & access or run the `connect status` command."
   ],
-  "b3fb340aca1c3cf1": "このデバイスをインターネットに接続してください。T3 Code は自動的に再接続します。",
-  "6c121f1343c70355": "しばらくお待ちください。T3 Code は自動的に再試行します。",
-  "50aa3d832d08ed63": "待機が続く場合は、このデバイスで T3 Code を再読み込みまたは再起動してください。",
+  "aee40bcc4383ba69": "このデバイスをインターネットに接続してください。T3 Extend は自動的に再接続します。",
+  "2c59aca80a231943": "しばらくお待ちください。T3 Extend は自動的に再試行します。",
+  "63e40aad8d58b4d1": "待機が続く場合は、このデバイスで T3 Extend を再読み込みまたは再起動してください。",
   "d8acbd125d2486c5": [
     ["host"],
     " に接続済みのデバイスで [設定] > [共有とアクセス] を開き、",
@@ -2422,14 +2483,14 @@
     ["host"],
     " に接続済みのデバイスで [設定] > [共有とアクセス] を開き、このデバイスを承認してください。"
   ],
-  "f3e316ff9ac84c8f": [
-    "または ",
-    ["host"],
-    " で `t3 auth connect-device approve ",
+  "ad195c079e832ae1": [
+    "Or run the `auth connect-device approve ",
     ["code"],
-    "` を実行してください。"
+    "` command on ",
+    ["host"],
+    "."
   ],
-  "2cdb53a074eaf3e2": [["host"], " の T3 Code を更新してください。"],
+  "08273401fb0ce988": [["host"], " の T3 Extend を更新してください。"],
   "1bac9f2b328d0f1a": [
     "このデバイスと ",
     ["host"],
@@ -2440,20 +2501,20 @@
     ["host"],
     " で [設定] > [共有とアクセス] を開き、T3 Connect をオンにしてください。"
   ],
-  "5aa542d96a0586e4": "1 分ほどお待ちください。T3 Code は自動的に再試行します。",
-  "da20a85d67fc4a71": "数分お待ちください。T3 Code は自動的に再試行します。",
+  "ddf81d4ed7cf66df": "1 分ほどお待ちください。T3 Extend は自動的に再試行します。",
+  "e34ba3f20175f8c5": "数分お待ちください。T3 Extend は自動的に再試行します。",
   "e3f82d69d5f4af68": "失敗が続く場合は、診断情報をコピーして報告してください。",
-  "22c061bbf746d551": [
+  "556781d0cc2d1417": [
     ["host"],
-    " がスリープしておらず、T3 Code が実行中であることを確認してください。"
+    " がスリープしておらず、T3 Extend が実行中であることを確認してください。"
   ],
   "39eb7a38b5f05efa": [
     ["host"],
     " の VPN や Tailscale の出口ノードがトンネル (ポート 7844) をブロックしている可能性があります。オフにするか、トンネルを許可してください。"
   ],
-  "3819e28f9f4791d8": [["host"], " で T3 Code を開くか再起動してください。"],
+  "0f4e91caaa655b35": [["host"], " で T3 Extend を開くか再起動してください。"],
   "9bf7e48e6694d2cf": [["host"], " がスリープしておらず、オンラインであることを確認してください。"],
-  "66be29976146fa46": "このデバイスで T3 Code を再起動してください。",
+  "2e160bdc11773b2a": "このデバイスで T3 Extend を再起動してください。",
   "a06bdd94d9a766d7": [
     "失敗が続く場合は、このデバイスから ",
     ["host"],
@@ -2471,11 +2532,11 @@
     ["host"],
     " の新しいペアリングリンクでもう一度ペアリングしてください。"
   ],
-  "af6e26f55b8534f4": [["host"], " で T3 Code が実行中であることを確認してください。"],
+  "444b8789b1e57bd6": [["host"], " で T3 Extend が実行中であることを確認してください。"],
   "908211dc25baaa25": "再試行してください。失敗が続く場合は、診断情報をコピーしてください。",
   "d794ec1b0592d85a": "このデバイス",
   "febd60fc49e52e52": [["host"], " のトンネル"],
-  "77cf0dd437e97fc8": [["host"], " の T3 Code"],
+  "d020211073d08c57": [["host"], " の T3 Extend"],
   "19525502f7f9d83d": "原因",
   "142615b813f083e3": "HTTP ステータス",
   "5097e97ca9105f0b": "試行回数",
@@ -2489,8 +2550,8 @@
   "1a0b465bc6ae14a6": [["host"], " は保存されたどのルートでも応答しませんでした。"],
   "f5ab5f07f6647836": ["接続プロファイル ", ["connectionId"], " は利用できません。"],
   "1b71a62f4551088c": ["接続の資格情報 ", ["connectionId"], " は利用できません。"],
-  "14c3786a3f156c23": [
-    "このアドレスでは別の T3 Code が動作しています（",
+  "c6e2abc51c957da9": [
+    "このアドレスでは別の T3 Extend が動作しています（",
     ["expected"],
     " ではなく ",
     ["actual"],
@@ -2504,7 +2565,7 @@
   "c168c9fffdde7ad8": "環境が接続を認可できませんでした。",
   "306dc7a7b3d1ea18": [["host"], " が ", ["seconds"], " 秒間フリーズしました"],
   "3fefb8cc98706b0e": ["CPU が過負荷です (", ["cpuCount"], " コアで負荷 ", ["load"], ")。"],
-  "c8b5aa11f271a13f": [["host"], " の T3 Code はビジー状態で応答できませんでした。"],
+  "c17fe7ade8f25e55": [["host"], " の T3 Extend はビジー状態で応答できませんでした。"],
   "8abbb805af80b2a5": "ペアリングの詳細が無効です。",
   "f0d1a3ad1f6a872f": [
     "そのアドレスは別のマシンである ",
@@ -2515,8 +2576,11 @@
   "78b74c9039fcde9a": "編集できるのは保存済みのベアラー環境のみです。",
   "3aebd53b885b54da": "保存済みのベアラー資格情報は利用できません。",
   "91944040850cf263": "環境のラベルは空にできません。",
-  "b621c5f18bf15dbe": [["host"], " の T3 Code は自動で更新できないため、手動で更新してください。"],
-  "eb5348123c451d7e": [["host"], " は互換性のある T3 Code のバージョンで復帰しませんでした。"],
+  "0081c4b597e5d848": [
+    ["host"],
+    " の T3 Extend は自動で更新できないため、手動で更新してください。"
+  ],
+  "c6e528fed78de4a3": [["host"], " は互換性のある T3 Extend のバージョンで復帰しませんでした。"],
   "967e098b5f1cd486": "利用可能",
   "7ca97056e5a14fad": "オフライン",
   "e5178e2feb17b236": "接続しています...",
@@ -2609,6 +2673,8 @@
   "643c9b87c32198a6": "エージェントが操作中",
   "d7e20b83b8345d80": "別の閲覧者が操作中",
   "19dd7c79d1e9f4bd": "視聴中",
+  "052d6107df8f6350": "Unpacking the browser…",
+  "deb30c2da4ae17d7": ["Installing the browser: ", ["downloaded"], " of ", ["total"], " MB"],
   "92e9afbfdc86045e": "このサーバーのホストが、ブラウザーを実行するサンドボックスをブロックしています。ホストで次のコマンドを一度実行してから、もう一度お試しください:",
   "edb75d060a9d1e01": "このサーバーのホストに、ブラウザーに必要なライブラリがありません。ホストで次のコマンドを一度実行してから、もう一度お試しください:",
   "ced6b5dc74e91b82": "リレーが別の環境のステータスを返しました。",
@@ -2666,7 +2732,7 @@
   "95690dfe04bff138": ["リレーで内部エラーが発生しました (", ["reason"], ")。"],
   "451052f59781a678": "リレーがリクエストを完了する前にタイムアウトしました (HTTP 504)。数分後にもう一度お試しください。失敗が続く場合は、報告時にトレース ID をコピーしてください。",
   "cd1b7f7fe4209f60": ["リレーが予期しない HTTP ", ["status"], " を返しました。"],
-  "9aaa21da01497d8d": "しばらくオフラインだったため、T3 Connect トンネルが削除されました。再接続するには、そのコンピューターで T3 Code を起動し、最新バージョンに更新してください。",
+  "5f0665005303e5de": "しばらくオフラインだったため、T3 Connect トンネルが削除されました。再接続するには、そのコンピューターで T3 Extend を起動し、最新バージョンに更新してください。",
   "2047a3b7ca77f365": "リレーの DPoP 証明キーを読み込めませんでした。",
   "9516251633488486": "リレーの DPoP アクセストークンの交換がタイムアウトしました。",
   "1860144bdea16f13": "リレーの環境一覧の取得がタイムアウトしました。",
@@ -3067,12 +3133,12 @@
   "94e485621988ab44": ["パス: ", ["path"]],
   "ff56417bdb195448": ["環境: ", ["environment"]],
   "d4c2ae84e841347e": ["グループ化された ", ["count"], " 件のプロジェクトエントリを削除します。"],
-  "883dcb0264d65bf1": "それらのスレッドとアーカイブ済みのスレッドは T3 Code から削除されます。プロバイダーのセッションは保持されます。",
-  "f8991a490732b907": "アーカイブ済みのスレッドは T3 Code から削除されます。プロバイダーのセッションは保持されます。",
+  "a5e4e838ae910995": "それらのスレッドとアーカイブ済みのスレッドは T3 Extend から削除されます。プロバイダーのセッションは保持されます。",
+  "717cecfc2543561c": "アーカイブ済みのスレッドは T3 Extend から削除されます。プロバイダーのセッションは保持されます。",
   "bebcd316dae945d9": "削除されるのはプロジェクトのエントリだけで、ディスク上のファイルは削除されません。",
   "35dbd4fa0d95b57e": "このグループ化されたプロジェクト内の他のエントリには影響しません。",
   "0e54bead1984a4c7": "この操作は元に戻せません。",
-  "fc2ffe5f298d89fa": "この環境のセッションは無効になりました (invalid_credential)。ページを再読み込みするか、T3 Code を終了して開き直してください。",
+  "1de95fa5b1fbce8f": "この環境のセッションは無効になりました (invalid_credential)。ページを再読み込みするか、T3 Extend を終了して開き直してください。",
   "f35ed412353e4761": "環境が PR のリクエストに応答しませんでした。",
   "fbd8f6c6e68baa18": "環境が削除されました。",
   "d08ccb18ce9f350f": "環境の HTTP 接続の準備ができていません。",
@@ -3319,7 +3385,7 @@
   "86fd5e56fce46f08": "設定されたフック",
   "983f531acc51c3c2": "なぜこれを尋ねられているのですか？",
   "2f74dfe54d8347e3": "フルアクセスでは承認がスキップされますが、エージェント自身の設定にある確認ルールがこの操作に一致するため、確認が求められます。このプロンプトを止めるには、そのルールを削除するか対象を絞ってください。",
-  "ec72bcb7a2beb08b": "フルアクセスでは承認がスキップされますが、エージェントには設定でスキップできない独自の安全確認がいくつかあります (パスを検証できない削除など)。T3 Code ではオフにできないため、リクエスト内容を確認し、想定どおりであれば承認してください。",
+  "dd65642f564103aa": "フルアクセスでは承認がスキップされますが、エージェントには設定でスキップできない独自の安全確認がいくつかあります (パスを検証できない削除など)。T3 Extend ではオフにできないため、リクエスト内容を確認し、想定どおりであれば承認してください。",
   "1c7d050a23500052": [
     [
       "count",
@@ -5004,6 +5070,48 @@
       }
     ]
   ],
+  "51963f5d0bd9ccdf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "MCP サーバーを一覧表示しました",
+        "declined": "MCP サーバーの一覧表示は拒否されました",
+        "failed": "MCP サーバーを一覧表示できませんでした",
+        "inProgress": "MCP サーバーを一覧表示しています",
+        "other": "MCP サーバーを一覧表示しています",
+        "stopped": "MCP サーバーの一覧表示を中止しました"
+      }
+    ]
+  ],
+  "e6cda34a73899236": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "MCP サーバーを設定しました",
+        "declined": "MCP サーバーの設定は拒否されました",
+        "failed": "MCP サーバーを設定できませんでした",
+        "inProgress": "MCP サーバーを設定しています",
+        "other": "MCP サーバーを設定しています",
+        "stopped": "MCP サーバーの設定を中止しました"
+      }
+    ]
+  ],
+  "5ab61492f25b40ff": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "MCP サーバーを削除しました",
+        "declined": "MCP サーバーの削除は拒否されました",
+        "failed": "MCP サーバーを削除できませんでした",
+        "inProgress": "MCP サーバーを削除しています",
+        "other": "MCP サーバーを削除しています",
+        "stopped": "MCP サーバーの削除を中止しました"
+      }
+    ]
+  ],
   "18b653ce619754d2": [
     [
       "status",
@@ -5309,15 +5417,15 @@
   "b6696b946a92478c": [["name"], " (セットアップ、対応済み時)"],
   "28876a1af0f91aaf": [["name"], " (セットアップ)"],
   "88cabe9d3d76aa3c": [["name"], " (対応済み時)"],
-  "1d532ae8b2574e59": [
+  "0b83826adf182546": [
     "このプロンプトは ",
     ["maxLength"],
-    " 文字を超えているため、T3 Code は開きませんでした。"
+    " 文字を超えているため、T3 Extend は開きませんでした。"
   ],
-  "6c259b0d84925fb1": "このプロンプトには非表示の文字しか含まれていないため、悪意のあるものである可能性があります。T3 Code は開きませんでした。",
-  "5ce2e1997e265e92": "このリンクは T3 Code が読み取れないプルリクエストを指しています。",
+  "60a1176aab7bf35a": "このプロンプトには非表示の文字しか含まれていないため、悪意のあるものである可能性があります。T3 Extend は開きませんでした。",
+  "141dc99154136cf3": "このリンクは T3 Extend が読み取れないプルリクエストを指しています。",
   "7e2a2a42f64ae9aa": "このリンクにはプロンプトがありません。",
-  "a1c2c8fb58478ef7": "このリンクは T3 Code が読み取れないリポジトリを指しています。",
+  "c1c1a68f71363cba": "このリンクは T3 Extend が読み取れないリポジトリを指しています。",
   "f6dd82054d2c8b75": [
     "停止すると、",
     ["environment"],
@@ -5432,6 +5540,9 @@
   "4dd1e2dd1d52ded5": "環境の設定を更新",
   "ed540e076c53684e": "テーマを読み取る",
   "d2adc348f98c2ee6": "テーマを設定",
+  "97c5edf5963a188d": "MCP サーバーを一覧表示",
+  "eb9a5eca00ab1289": "MCP サーバーを設定",
+  "8c543c73a3b7c3f5": "MCP サーバーを削除",
   "5d0073f8f89c6872": "プロジェクトのスレッドを起動",
   "4409a4deca3eda41": "プロジェクトを一覧表示",
   "f9e808763f69d497": "プロジェクトを読み取る",
@@ -5503,6 +5614,26 @@
   "d434264a12bbb47c": "その他のモデル",
   "8fd193dc021bfb86": "Claude、GPT、Gemini などのサードパーティモデル用の使用枠です。",
   "0f3a7823d6ec8641": [["environment"], " の ", ["provider"]],
+  "efc8a6612d4bb7e9": "5-hour",
+  "2e8ae3eb931fdfe5": "Weekly",
+  "fafd130aa674dc4c": "Monthly",
+  "2551c0a8344dd46f": "Monthly credit limit",
+  "7e30316372301e6b": "Monthly spend",
+  "73623bb5888f6aa8": "Subscription",
+  "777d269f07064cc7": "Quota",
+  "e46e55bf87036ca8": "Claude & GPT (shared)",
+  "9f8f21e102beec2f": "Claude & GPT",
+  "793a20028348c0e9": "Could not read Antigravity limits. Refresh to try again.",
+  "fb45786cece0bdf7": "Antigravity did not return usable quota information.",
+  "f0a9ffe16c6a21e2": ["Reading limits needs agy ", ["version"], " or newer."],
+  "ebd01c1cfaada841": [
+    "Could not confirm which version this agy is, and reading limits needs agy ",
+    ["version"],
+    " or newer. Refresh to try again."
+  ],
+  "5a4ee24a9fb11b18": "Limits are not available while Antigravity uses your agy CLI sign-in on this system. Set Login source to Separate sign-in to see them.",
+  "e06e5bd5f6109ff3": "Sign in with Google to see Antigravity limits.",
+  "55f2692634a68afa": "This Antigravity sign-in no longer works. Sign in to the account again.",
   "bab82f0afb2e27af": "このエージェントの制限を表示するには、使用状況へのアクセスを許可してください。",
   "8d4299c18369f2e4": "このアカウントにはサブスクリプションの上限がありません。",
   "b44af9ec1c794684": "上限を読み取れませんでした。",
@@ -5542,11 +5673,216 @@
   ],
   "c654435483563cc5": "リセットを使用",
   "6db8626a6ba79629": "アカウントのクレジットを 1 件使用し、現在のレート制限の期間をクリアします。この操作は元に戻せません。",
+  "6526cd1062dd717e": "read just now",
+  "853e6f1e47b6b34b": ["read ", ["duration"], " ago"],
   "83f1507db48c66df": "今すぐリセット",
   "f7824e97228dad3e": "まもなくリセット",
   "39adbae8d6cc5a6e": [["duration"], "後"],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
   "cae675e4fe1f0bae": [["duration"], "後にリセット"],
+  "854f9258bd94691e": "another account",
+  "ecc1a1e53b920348": [
+    ["from"],
+    " used its Antigravity quota (resets ",
+    ["reset"],
+    "). Switched to ",
+    ["to"],
+    " and continued this turn."
+  ],
+  "13549fa9a29d9c68": [
+    ["from"],
+    " used its Antigravity ",
+    ["group"],
+    " quota (resets ",
+    ["reset"],
+    "). Switched to ",
+    ["to"],
+    " and continued this turn."
+  ],
+  "c22b97987ea1e90a": [
+    "This Antigravity instance had already switched to ",
+    ["to"],
+    " after a usage limit. Continued this turn on it."
+  ],
+  "309464be48cdfeb2": [
+    "Every saved Antigravity account has used its quota. The first one resets ",
+    ["reset"],
+    "."
+  ],
+  "abec88d79fe476fe": [
+    "Every saved Antigravity account has used its ",
+    ["group"],
+    " quota. The first one resets ",
+    ["reset"],
+    "."
+  ],
+  "ed69076ec246b22f": "Sign-in is in progress in another client.",
+  "7ca0f32fc29894b9": "Antigravity sign-in or sign-out is in progress. Try again after it finishes.",
+  "39ea9498ac94c9ea": "Starting Google sign-in.",
+  "280df613ec397982": "Checking credentials.",
+  "bd984df65d05a735": "Checking Antigravity access and models.",
+  "2fb298f5586ca679": "Open the Google sign-in link. If you are remote, paste the redirect URL here.",
+  "e2fd1333dbdc6a50": "Open the Google sign-in link, then paste the code from the Antigravity page here.",
+  "506e6c6d76415f10": "Waiting for Google to finish sign-in.",
+  "e1ff400d7309edf5": "Antigravity has not started after 90 seconds. Its runtime may be stuck starting on this machine.",
+  "2cead860838f50ec": "Antigravity did not respond. Its runtime may not run on this machine.",
+  "5e227cc265c3acd1": "Antigravity has not reached Google after 30 seconds. Check this machine's network connection. Broken IPv6 is a common cause.",
+  "021caa47b9c1930f": "Antigravity could not reach Google. Check this machine's network connection, then start sign-in again.",
+  "bf184ecbb15a5d5c": "Antigravity started more than one Google sign-in request.",
+  "c40413df3beea0bc": "Could not prepare Antigravity sign-in.",
+  "68c9038a59ed6542": "Could not start Antigravity sign-in.",
+  "bd3dc29c350e2a53": "Antigravity returned an invalid Google sign-in link.",
+  "493dce395b7906c0": "Antigravity sign-in stopped unexpectedly.",
+  "6d12190027033c16": "Antigravity could not finish Google sign-in. Start sign-in again.",
+  "ba2080f261f7ce0b": "Antigravity did not leave a sign-in. Start sign-in again.",
+  "b5547a45c0467bef": "Account added.",
+  "f46018fb788aad40": "Signed in with Google.",
+  "348f2cd6896090cb": "Connected to Antigravity.",
+  "898243c29c8b894f": "Google sign-in was cancelled.",
+  "8734f90de38f447c": "Google sign-in was cancelled by sign-out.",
+  "7169f3eb6773b777": "Could not deliver the sign-in response. Start sign-in again.",
+  "9f43a5a0199dc351": "Google sign-in expired. Start sign-in again.",
+  "ce4c37481e76f872": "Antigravity exited unexpectedly. Start sign-in again.",
+  "7707c6eb9f335380": [
+    "Antigravity exited unexpectedly after signal ",
+    ["signal"],
+    ". Start sign-in again."
+  ],
+  "6a935dbe27d99093": [
+    "Antigravity exited unexpectedly with code ",
+    ["code"],
+    ". Start sign-in again."
+  ],
+  "4fa806484dc8c364": "Google requires an eligible Antigravity subscription for this account.",
+  "188e484a781e0306": "Google sign-in was not approved. Start sign-in again.",
+  "364b28e4c7589865": "Antigravity authenticated, but could not initialize a session or load models.",
+  "fd0eb4a3d7da51a5": "Antigravity rejected the configured credentials. Check the provider settings.",
+  "f72df74cdd225c04": "Google sign-in failed. Start sign-in again.",
+  "6a68cf4c6fdb5dd6": "Antigravity could not authenticate with the configured credentials.",
+  "2d7df84842d23f49": "Checking Antigravity availability.",
+  "68c504d59b45118f": "Antigravity is disabled in T3 Extend settings.",
+  "c526c7e2700ca62a": "Sign in with Google to use Antigravity.",
+  "2c8d4309b808c23b": "Antigravity is installed. Google account access is not checked yet.",
+  "982d692576d8f2df": "Antigravity ACP runtime is not installed or its executable could not be found.",
+  "be61d3eb246abab6": "Antigravity could not complete its local health check.",
+  "2ca2236e53ea18f4": [
+    "Antigravity did not respond to its local health check within ",
+    ["seconds"],
+    " seconds."
+  ],
+  "a37cab3e1c0aa821": ["Connect with ", ["label"], " to use Antigravity and load models."],
+  "2b365dc5036b12a3": ["Antigravity is installed. Connect with ", ["label"], " to load models."],
+  "102ec796b1ae8acd": "Signed out of Google.",
+  "cdcb1ddfeafb650c": "Antigravity sign-out failed. Try again.",
+  "692bf9d81639e740": "This sign-in is no longer active in this client.",
+  "f4a365729316aeed": "Antigravity setup is already in progress.",
+  "13cc7e3b5e5b5807": "Changing the Antigravity account timed out.",
+  "2e7e3d163c21c77c": "Could not start Google sign-in. Try again.",
+  "08c3d9f46d470134": "The sign-in response was already sent. Wait for Google to finish.",
+  "029c8ba1ae1ca746": "Wait for the Google sign-in link before you send a redirect URL.",
+  "0e59eff473596c56": "Wait for the Google sign-in link before you send a code.",
+  "da4115790b232ec5": "Paste the code from the Antigravity page, or that page's full URL.",
+  "e67bb56b2b84c633": "Antigravity setup is already stopping.",
+  "64068863ceb45bc3": "Antigravity sign-out timed out.",
+  "16001405749cfa4f": "This Antigravity version does not support sign-out. Update the provider.",
+  "b2314e78956a61ef": "This instance uses your agy CLI sign-in, so signing out here would also sign out agy in your terminal. Sign out with agy in a terminal, or set Login source to Separate sign-in.",
+  "cf674c44db13ad7b": "The sign-in response URL is too long.",
+  "33078de86fca2add": "Paste the complete redirect URL from the Google sign-in page.",
+  "cc7873033b0972cc": "This redirect URL does not belong to the current sign-in.",
+  "93832401d6c00ea4": "The redirect URL must contain one Google sign-in response.",
+  "fb3162562daaae89": "The redirect URL is not a Google sign-in response.",
+  "a250504a8e71d3b3": "The sign-in response timed out. Start sign-in again.",
+  "ea09365f687a8a45": "Unknown Antigravity account.",
+  "3f4930ca9eee21c5": "That Antigravity account is no longer saved. Add it again.",
+  "075d16b249f6672f": "Could not save the Antigravity account.",
+  "f90069a713b429e6": "Could not tell which Antigravity account is in use.",
+  "f4c719cbcb5db0a6": "Antigravity did not leave a usable sign-in. Start sign-in again.",
+  "09927d04e537fd7a": "The saved Antigravity accounts changed. Reload the list and try again.",
+  "13a8782e8c8e72dd": "Could not remove the account.",
+  "1eb4cf638a3f4572": "Could not remove the saved accounts.",
+  "3f082a82c7ae3637": "Could not resolve the Antigravity profile directory.",
+  "d415d19e3c393c27": "Could not create an Antigravity runtime temp directory.",
+  "a930c46ac9427458": "Could not create an Antigravity setup workspace.",
+  "585fdc64058352b0": "Could not prepare the Antigravity provider status.",
+  "ecff60c471ec1a60": "Antigravity model refresh timed out. Try again or check Google sign-in.",
+  "20f77dfb4fa0ce3b": "Antigravity sign-in requires Node.js. Install Node.js and make sure node is on PATH, then retry.",
+  "28b633f67e821396": "Gemini Enterprise needs a GCP project and location in the Antigravity provider settings.",
+  "7ec85fdf0bac16c5": "Enter a Gemini API key in the Antigravity provider settings.",
+  "aa81286409c9497f": "Agent Platform needs an API key, or a GCP project and location, in the Antigravity provider settings.",
+  "7b01ef956d4405b2": "The Antigravity network proxy must look like http://host:port, https://host:port, socks5://host:port or socks5h://host:port.",
+  "b168c59c0e91f0c6": "Downloading Google's official Antigravity runtime.",
+  "75bab9d69a621106": "Checking the installed runtime.",
+  "787535dc3260a55f": "Extracting the verified runtime.",
+  "4a5552a96b6b96c3": "ダウンロードしたランタイムを確認しています。",
+  "fae12ab85fc1ed02": "Installation cancelled. The previous runtime is unchanged.",
+  "1e0f35b0ee652011": "Could not finish the Antigravity installation. Check disk space and directory access.",
+  "902ba28f6c111359": "Could not start the Antigravity installation.",
+  "c014fec0534f012c": "Could not verify the installed Antigravity runtime.",
+  "08c8fc3241dc7153": "The downloaded runtime did not identify as the expected Google Antigravity release.",
+  "f871cbed6b6ecdec": "Google's linux-arm64 Antigravity runtime needs a kernel with 4 KiB memory pages, and this kernel uses larger pages (as on Asahi Linux or Raspberry Pi 5). Use a remote environment or a custom Antigravity executable.",
+  "ac27f6f54d98084d": "Antigravity requires IPv6 socket support. Enable IPv6 in this environment. On WSL, remove ipv6.disable=1 from .wslconfig and run wsl --shutdown.",
+  "e8f942ac479725b3": "The downloaded Antigravity runtime could not start in this environment.",
+  "78bd4569bdc134de": "Could not activate Antigravity. The previous runtime is unchanged. Check for locked files and try again.",
+  "40dca285c8cc9e57": "The existing managed release has the wrong version. Remove it before reinstalling.",
+  "51a6b187cc69e903": "Could not check free disk space.",
+  "75811a24be91359c": ["Antigravity needs at least ", ["MiB"], " MiB of free space to install."],
+  "7c004e4e3578cbc9": "The Antigravity download exceeded its allowed size.",
+  "b1227cd147a1400d": "Could not download Antigravity from Google. Check the network connection and any proxy settings, then try again.",
+  "2cc8533a87c65f2c": "The Antigravity download failed its size or checksum check. Nothing was installed.",
+  "8b5c6934c738bf3d": "The Antigravity archive must contain one regular executable.",
+  "b412d4f9529b7836": "The Antigravity executable exceeded its size limit.",
+  "f088d3c9c640e775": "Could not extract the Antigravity executable.",
+  "f6331bf26a6acdf7": "Could not publish the Antigravity runtime. The previous release is unchanged. Try again.",
+  "979802060ab70fa7": "Another installation published a different Antigravity release.",
+  "d9ff4b9cdd968ae7": "Stop Antigravity sessions and sign-in flows before reinstalling its managed runtime.",
+  "a2e51b31145ae9ae": "Could not replace the damaged Antigravity runtime. Check for open processes and try again.",
+  "3b6a267c32ec823a": "Could not replace the damaged Antigravity runtime. The previous files were restored. Try again.",
+  "6e9bd845882cd970": "Could not replace the damaged Antigravity runtime, and the damaged files could not be restored. Reinstall Antigravity.",
+  "f1d81d16af3fcc33": "Could not activate the repaired Antigravity runtime. The previous files were restored. Try again.",
+  "a0b68c6e1aacf036": "Could not activate the repaired Antigravity runtime, and the damaged files could not be restored. Reinstall Antigravity.",
+  "a0c72b3d6e23a146": "Could not install Antigravity. Check free disk space and directory access, then try again.",
+  "730737bad875fda3": [
+    "Google does not publish an Antigravity runtime for ",
+    ["platformArch"],
+    ". Use a supported remote environment or a custom executable."
+  ],
+  "0b8ea6cf6f681b59": "Could not find a native Antigravity CLI release. Check the network connection and try again.",
+  "366917c6e7a41e8d": "This installation is no longer current. Refresh its status before cancelling.",
+  "ea5995f977260cdb": "Stop Antigravity sessions and sign-in flows before removing its managed runtime.",
+  "64aa62c908381d51": "Could not remove the managed Antigravity runtime. Check for open processes and try again.",
+  "a1915af0c187039a": "This Antigravity release was withdrawn. Check for updates and try again.",
+  "a3f67318d32faa90": "The managed runtime record is invalid. Reinstall Antigravity.",
+  "cd3f642d7de3f8d6": "The managed Antigravity directory is a symbolic link. Remove it and reinstall.",
+  "90728d3be666f2c9": "The managed Antigravity runtime contains an unexpected symbolic link. Reinstall it.",
+  "c6e618594705fe83": "Another Antigravity installation is already in progress. Try again.",
+  "ecdb9371513fcb3f": "Could not lock the managed Antigravity directory. Try again.",
+  "f9ce8f24ca3a8761": "The managed Antigravity runtime is incomplete. Reinstall it.",
+  "25f63f92dde76fbe": "The managed Antigravity runtime changed on disk. Reinstall it in Antigravity setup.",
+  "2ee2f6359679b6b5": "The managed Antigravity runtime is incomplete. Remove it and reinstall.",
+  "9891fc07646ec488": "Antigravity requires Node.js. Install Node.js and make sure node is on PATH, then retry.",
+  "3f3b11c7a11c578f": "The custom Antigravity executable is missing or not executable, or it is not the agy CLI.",
+  "ec05df5970a3455e": [
+    "Antigravity ",
+    ["version"],
+    " no longer works with this T3 Extend release. Update it in Antigravity setup."
+  ],
+  "bf958e876d7cf88f": "Code from the Antigravity page",
+  "1b07d9d581d88c2e": [
+    "Antigravity ",
+    ["version"],
+    " only serves allowlisted editors, not T3 Extend. Update it in Antigravity setup to ",
+    ["release"],
+    " or newer, then retry."
+  ],
+  "31de535efa501296": [
+    "Antigravity ",
+    ["version"],
+    " only serves allowlisted editors, not T3 Extend. Update the Antigravity executable at ",
+    ["path"],
+    " to ",
+    ["release"],
+    " or newer, then retry."
+  ],
   "57b9b005b24f55c5": "プレーンテキスト",
   "d09775b3946ffc98": "アセンブリ",
   "2e90146a23faa738": "何でも聞いてください。@ でファイル、$ でスキル、/ でコマンド",
@@ -5777,7 +6113,7 @@
   "6d29eb163aa86dc7": [["duration"], " 後に期限切れ"],
   "33097b99f6ffff3b": "このファイルはこのコンピューターでは利用できません。",
   "5e082ee6394012c0": "ファイルをドラッグできません",
-  "e053282fe38fdc95": "バージョンが一致しません。クライアントとサーバーを同じ T3 Code バージョンに揃えてください。",
+  "16564843f371204d": "バージョンが一致しません。クライアントとサーバーを同じ T3 Extend バージョンに揃えてください。",
   "5a9071da109c45cb": "そのテーマファイルは有効な JSON ではありません。",
   "891e0ec4c7b45484": "VS Code テーマ",
   "a7bcc4ed3e4e3383": "その VS Code テーマには \"editor.background\" の色がないため、パレットを作成できません。",
@@ -5852,8 +6188,8 @@
   "71ef516a6e88d519": "DPoP 証明キーを読み込めませんでした。",
   "3f9563182b529c14": "DPoP 証明に署名できませんでした。",
   "ff1dd4ea3170126c": "リレークライアントが利用可能か確認できませんでした。",
-  "a70625f38285bc8f": [
-    "T3 Code は ",
+  "bfc27d332c55132a": [
+    "T3 Extend は ",
     ["platform"],
     "-",
     ["arch"],
@@ -6146,10 +6482,11 @@
   "a3bf0c85c10be78d": "サイドチャットからサイドチャットは開始できません。",
   "809d0e3585ae77f9": "サブエージェントのスレッドではサイドチャットを開始できません。",
   "2bf8fbd744403f7e": "サイドチャットの準備がまだできていません。しばらくしてからもう一度お試しください。",
-  "d8eefaa63f4e7c6d": "サイドチャットを使うには、この環境の T3 Code サーバーを更新してください。",
+  "c4d1db99b7cddd2b": "サイドチャットを使うには、この環境の T3 Extend サーバーを更新してください。",
   "04c97ae61f290b83": "サイドチャットは最初のメッセージの後に開始できます。",
   "48b6684ebd5e0190": "スレッドのワークツリーの準備ができると利用できます。",
   "f8abce94738017ae": "コンテキストを圧縮できませんでした。",
+  "b5c3bd0f05b3cde3": "チャットは現在入力を受け付けられません。",
   "a4207f6bc2774754": [
     [
       "count",
@@ -6210,7 +6547,7 @@
   "7ad1ff3a368cfe88": "新しいスレッドの作成先...",
   "571ffaa4bc0b1432": "プロジェクトなしで新しいスレッド",
   "9a9813c9ac981d18": "問題をトリアージ",
-  "e11e974339bb75ad": "エージェントが T3 Code の問題を調査し、Issue の作成を手伝います",
+  "7e289b778ecaa674": "エージェントが T3 Extend の問題を調査し、Issue の作成を手伝います",
   "f6386ab1adfc0f0a": "現在のスレッド内を検索",
   "0a11016604287688": "ブラウザーでページ内を検索",
   "1e4799a24780496c": "プロンプトのリンクをコピー",
@@ -6228,7 +6565,7 @@
   "5e80a98bcdfca4b7": "WSL のフォルダーを開く",
   "62b66356b58cb841": "プルリクエストを開く",
   "6e63446be265174c": "Issue を開く",
-  "c239ef746faef305": "他のアプリで T3 Code を使用 (MCP)",
+  "c19fe2a864b0ee64": "他のアプリで T3 Extend を使用 (MCP)",
   "c4a57796810f295b": "ワークフローを開く",
   "cb786d50180baabf": "使用量を開く",
   "43bf8f748f083289": "次のワークスペース領域にフォーカス",
@@ -6541,7 +6878,7 @@
   "2c7dd1701c1e4878": "プロバイダーは差分なしでファイルの内容を記録しました。",
   "7af7238975f15a8f": "コードを読み込んでいます...",
   "0b9f7b7a24d4faf3": ["マシン、", ["label"]],
-  "6d1ddb14a32cd331": "T3 Code 環境",
+  "0755254ac6a17ce7": "T3 Extend 環境",
   "6f06b922ea9c03e7": "このアプリにないマシン",
   "ad68fc61081a248e": "クラウド VM",
   "4d1054ac404cc03d": "Linux/WSL",
@@ -6878,7 +7215,7 @@
   "ae659281075cedc6": "コンピューターが接続されていません",
   "3ad17519c118edf8": "電源を入れ直すか、別のコンピューターを接続してください。",
   "1fa714c0c7855545": "エージェントはあなたのコンピューターで実行されます。",
-  "5ba39b13f1bfe4f5": "エージェントはあなたのコンピューターで実行されます。まずそのコンピューターで T3 Code を起動してください。",
+  "f0d828455d2a1788": "エージェントはあなたのコンピューターで実行されます。まずそのコンピューターで T3 Extend を起動してください。",
   "0e2f68b7c6915c72": "環境を開く",
   "6b4bbecf3df324fa": "サインインを再試行",
   "83be7aade7ff6360": "サインイン済み",
@@ -7208,7 +7545,7 @@
   "d71dae2d1974f886": ["終了するにはもう一度 ", ["shortcut"], " を押します"],
   "95edd468c7119d8f": "ビューを再度開けませんでした",
   "158a785cabe10dda": "ワークスペースパネル",
-  "bd64f274f3a7c225": "ブラウザーのプレビューは T3 Code デスクトップアプリでのみ利用できます。",
+  "689b9f6bd0931b89": "ブラウザーのプレビューは T3 Extend デスクトップアプリでのみ利用できます。",
   "0391227db64b87f9": "ターミナルはプロジェクトのスレッドからのみ利用できます。",
   "102c7f0fb471514a": "ファイルはプロジェクトが開いているときのみ利用できます。",
   "f50dec606ae09c8d": "差分は Git リポジトリ内のサーバースレッドでのみ利用できます。",
@@ -7232,6 +7569,8 @@
   "1764defd1d3b1deb": "デバイス",
   "c3117cc485d775d5": "iOS シミュレーターまたは Android エミュレーターを表示します。",
   "e00d3a5841d2ccdc": "このスレッドの作業を続けたまま、別の質問をします。",
+  "3194364f31e8a3a7": "スレッド関係図",
+  "4fb3339c2c67deb2": "どのスレッドがどれを起動し、どこへメッセージを送っているかを確認します。",
   "39727ba5f67a4a40": [["label"], " のスレッド"],
   "f95dc5670367329e": "承認が必要",
   "89d8a5ccb300286d": "入力が必要",
@@ -7323,9 +7662,9 @@
   "a44c52a5872e5f6a": "更新コマンドをクリップボードにコピーできませんでした。",
   "d301890d58e8e79d": "再起動コマンドをコピーする際にクリップボード API を利用できませんでした。",
   "2bf4d5fc40e2f0fa": "再起動コマンドをクリップボードにコピーできませんでした。",
-  "5212684812814585": [
+  "1885439212a69be2": [
     ["servers"],
-    " の T3 Code デスクトップアプリを更新しますか？それらのマシンでアプリが終了し、再起動します。"
+    " の T3 Extend デスクトップアプリを更新しますか？それらのマシンでアプリが終了し、再起動します。"
   ],
   "4b615738deb70c94": "すべて更新",
   "fcd997c4fbc229c5": "更新コマンドをコピーしました",
@@ -7336,16 +7675,50 @@
     ["command"],
     "` を実行してから、いつものオプションで t3 を再起動してください。"
   ],
+  "61c07cd11ee18edf": [
+    "Run `",
+    ["command"],
+    "` on ",
+    ["serverLabel"],
+    ", then restart ",
+    ["cli"],
+    " with your usual options."
+  ],
+  "7c74c824ee5e7990": [
+    "Run `",
+    ["command"],
+    "` on ",
+    ["serverLabel"],
+    ", then restart the server with your usual options."
+  ],
   "966bdcf0e0beaf09": [
     ["serverLabel"],
     " で t3 を停止してから、同じサブコマンドとオプションで `",
     ["command"],
     "` を使って再起動してください。インストール済みの t3 コマンドは更新されません。"
   ],
-  "bb3c0629dd10fa7b": "更新コマンドをコピーできませんでした",
-  "1b9a7ec8537ef018": [
+  "ec24b53c350c01a3": [
+    "Stop ",
+    ["cli"],
+    " on ",
     ["serverLabel"],
-    " を実行している T3 Code デスクトップアプリを更新しますか？そのマシンでアプリが終了し、再起動します。"
+    ", then relaunch with `",
+    ["command"],
+    "` using the same subcommand and options. This does not update an installed ",
+    ["cli"],
+    " command."
+  ],
+  "b37321356a8c25c3": [
+    "Stop the server on ",
+    ["serverLabel"],
+    ", then relaunch with `",
+    ["command"],
+    "` using the same subcommand and options. This does not update its installed command."
+  ],
+  "bb3c0629dd10fa7b": "更新コマンドをコピーできませんでした",
+  "57780ca1ee68f46c": [
+    ["serverLabel"],
+    " を実行している T3 Extend デスクトップアプリを更新しますか？そのマシンでアプリが終了し、再起動します。"
   ],
   "791034d8f578b489": "更新コマンドをコピー",
   "e57d9acafee56822": "再起動コマンドをコピー",
@@ -7908,9 +8281,9 @@
   "d8b012879dd4aea8": ["画像の添付ファイル、", ["name"], "、", ["size"]],
   "c8cd74c7315ff2e9": ["利用できないコンテキスト、", ["label"]],
   "37f1cbba3275d771": "このインストールは正しいアーキテクチャを使用しています。",
-  "0a9ab095e055f9f1": "この Mac は Apple Silicon ですが、T3 Code はまだ Rosetta で Intel ビルドを実行しています。ネイティブの Apple Silicon ビルドに切り替えるには、利用可能な更新をダウンロードしてください。",
-  "f7fa423b8e364a86": "この Mac は Apple Silicon ですが、T3 Code はまだ Rosetta で Intel ビルドを実行しています。ダウンロードした Apple Silicon ビルドをインストールするには再起動してください。",
-  "8f474b265b1c1c18": "この Mac は Apple Silicon ですが、T3 Code はまだ Rosetta で Intel ビルドを実行しています。次回のアプリ更新でネイティブの Apple Silicon ビルドに置き換えられます。",
+  "2c31ea1a751ea56f": "この Mac は Apple Silicon ですが、T3 Extend はまだ Rosetta で Intel ビルドを実行しています。ネイティブの Apple Silicon ビルドに切り替えるには、利用可能な更新をダウンロードしてください。",
+  "ed9021785a6e73ac": "この Mac は Apple Silicon ですが、T3 Extend はまだ Rosetta で Intel ビルドを実行しています。ダウンロードした Apple Silicon ビルドをインストールするには再起動してください。",
+  "7d0e14d3c4a8f192": "この Mac は Apple Silicon ですが、T3 Extend はまだ Rosetta で Intel ビルドを実行しています。次回のアプリ更新でネイティブの Apple Silicon ビルドに置き換えられます。",
   "58403ab5a809153d": [
     "更新 ",
     ["version"],
@@ -7945,12 +8318,12 @@
   "da7dbb06eb0521bc": "最新の状態です",
   "1d45e88138b4a837": "更新をダウンロードできます",
   "f44a122983fb1952": "更新をインストールできます",
-  "3ac5c5f3a546423a": [
+  "0a7db3434af0c105": [
     "更新 ",
     ["version"],
-    " をインストールして T3 Code を再起動しますか？\n\n実行中のタスクはすべて中断されます。準備ができていることを確認してから続行してください。"
+    " をインストールして T3 Extend を再起動しますか？\n\n実行中のタスクはすべて中断されます。準備ができていることを確認してから続行してください。"
   ],
-  "3675d866837f3ca0": "更新をインストールして T3 Code を再起動しますか？\n\n実行中のタスクはすべて中断されます。準備ができていることを確認してから続行してください。",
+  "ff6693749c1c1198": "更新をインストールして T3 Extend を再起動しますか？\n\n実行中のタスクはすべて中断されます。準備ができていることを確認してから続行してください。",
   "592fa6b64e637926": "このビルドでは自動更新を利用できません。",
   "21f3082feec7a4a3": "更新を利用できません",
   "785d723afe13e35d": "更新を確認",
@@ -8075,9 +8448,9 @@
     ["label"],
     " に接続されます。代わりに独立した環境として追加してください。"
   ],
-  "5931f5f876e1383d": [
+  "0d39259a78af0123": [
     ["label"],
-    " では T3 Code ",
+    " では T3 Extend ",
     ["serverVersion"],
     " が実行されていますが、このデスクトップは ",
     ["appVersion"],
@@ -8134,6 +8507,23 @@
   "95f022c48452dc26": "不明な IndexedDB 削除エラー",
   "209af684ae725118": "不明な IndexedDB カーソルエラー",
   "3d972ff4e82a7a4a": "このシステムのコンテキストではデスクトップのセキュアストレージを利用できません。",
+  "06ec0d8964fa64d8": [["name"], ": 残り ", ["remaining"], "%"],
+  "95937b8d260b6a03": ["期間の残り ", ["timeLeft"], "%"],
+  "1d276746d73a51bd": "リセットクレジットを使用しています…",
+  "d7ffa4abb20ebfa2": "All accounts",
+  "07937f191225f79b": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 個のアカウント"]
+      }
+    ]
+  ],
+  "86df1eb66c363a5b": "No reading yet",
+  "850228527643a9d9": "現在",
+  "a924c0932386a3e3": ["サブスクリプションのプラン: ", ["plan"]],
+  "b7d2b3e87fd73e81": ["残り ", ["remaining"], "%"],
   "fc37d0dc21caa8aa": [
     [
       "count",
@@ -8251,7 +8641,7 @@
   "d13cfe60eca8e859": ["最初のコミットなしで ", ["name"], " を作成しました"],
   "9415847bb6dca558": [["error"], " プロジェクトは ", ["path"], " にあります。"],
   "6d9a543832f6486a": [["error"], " このクライアントが同期されると、サイドバーに表示されます。"],
-  "d2c9a067a5175e4c": "T3 Code はプロジェクトを追加できませんでした。",
+  "5567460ff018ac60": "T3 Extend はプロジェクトを追加できませんでした。",
   "fb68ae7ea4686b5e": "選択した環境に接続して、もう一度お試しください。",
   "12c17fc60b42a941": [["environment"], " を接続して、もう一度お試しください。"],
   "03a98c96b3759e56": ["現在の環境の ", ["title"]],
@@ -8286,7 +8676,7 @@
     ["command"],
     " を実行してください。"
   ],
-  "540d71acaee1e158": "T3 Code は新しいスレッドを開けませんでした。",
+  "908d75e291d9c7dd": "T3 Extend は新しいスレッドを開けませんでした。",
   "6e01e12de3f3f856": "このマシンはプロジェクトなしでスレッドを開始できません。",
   "2154e532c4f5d9e7": "トリアージを開始しています…",
   "73a5d7d37a9886ae": "スレッドの操作を利用できません",
@@ -8508,7 +8898,7 @@
     " に再接続してください。"
   ],
   "886648d451e3a22e": "プレビューはデスクトップ専用です",
-  "5941315e5a7107f4": "アプリ内プレビューを使うには、デスクトップアプリで T3 Code を開いてください。",
+  "19a5c3fba9956287": "アプリ内プレビューを使うには、デスクトップアプリで T3 Extend を開いてください。",
   "ea57f4b5a0a6b25f": [
     [
       "mode",
@@ -8541,8 +8931,8 @@
   "1b97c33e42a717f1": "下書きの環境を利用できないため、文字起こしを整形できません。",
   "1db011556ef33d67": "元の文字起こしを追加しました。",
   "6efe47ed9a984825": "文字起こしの整形に失敗しました",
-  "148bdf408bc16284": "t3 コマンドを利用できません。",
-  "1fd1fd941607f813": "t3 コマンドの状態を読み込めませんでした。",
+  "b8f9df2986f5a90f": "The t3x command is unavailable.",
+  "289443c58712200e": "Failed to load the t3x command state.",
   "9b0bc9933df21dd0": "デスクトップのネットワークアクセスを利用できません。",
   "cd762e21e23327b2": "デスクトップサーバーの公開状態を読み込めませんでした。",
   "fdc822182cb2f080": "公開されているデスクトップのエンドポイントを読み込めませんでした。",
@@ -8678,8 +9068,8 @@
   ],
   "c54cc9c75db9dc58": "自分で開始したばかりのサインインだけを承認してください。",
   "e9f4b93c4ec30453": "サインインコード",
-  "33194f3e1b80f838": [
-    "[他のアプリで T3 Code を使用 (MCP)]、[設定] → [共有とアクセス]、またはこのマシンで",
+  "c317d6acca04d517": [
+    "[他のアプリで T3 Extend を使用 (MCP)]、[設定] → [共有とアクセス]、またはこのマシンで",
     " ",
     {
       "t": "code",
@@ -8956,6 +9346,7 @@
   "f7801b67d901b54d": "ファイルとフォルダー",
   "a1959ad320a84f28": "コマンド",
   "3625049ca3119da9": "スキル",
+  "0f3d3d9b653af300": "Prompt shortcuts",
   "8f8e68974908693e": "アプリ",
   "1d6a28301430f480": "アプリのスキル",
   "5dbdd54325665f31": "リポジトリ",
@@ -9128,15 +9519,6 @@
     },
     " を押すと退避できます。"
   ],
-  "07937f191225f79b": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [["count"], " 個のアカウント"]
-      }
-    ]
-  ],
   "053874d81eaeaa89": "使用量の上限",
   "3cf5edff32d8b019": "使用量の上限を閉じる",
   "08f979c38ed4282d": [["model"], " を使用中"],
@@ -9184,6 +9566,8 @@
   "ddb7e6f8ce99e657": "このマシンでエージェントを実行できる人だけが、送信または拒否できます。",
   "03c1eb603c112f47": "送信しない",
   "653405e4ed498d9f": "送信",
+  "a2d36524ccd2b5fb": [["lineStart"], "–", ["lineEnd"], " 行目"],
+  "f63fb71a692af97e": "ファイルの内容",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -9360,6 +9744,7 @@
   "b0f0eb1ac68d5dc8": "Clipboard API を利用できません。",
   "c0da2587fc795ced": "メディアをプレビュー",
   "ca22903258f8a238": "統合ブラウザーで開く",
+  "56ff22334a588367": "Open in default browser",
   "46377bad527326ed": "ダウンロード",
   "ca2745d6d9c14356": [["label"], " のファイルオプション"],
   "d69220a359d235f6": "図を表示",
@@ -9410,8 +9795,10 @@
     },
     " アプリを読み込めません"
   ],
-  "03266c0790a8be16": [["server"], " にサインインしました"],
   "247271111f0b1553": [["server"], " にサインイン"],
+  "03266c0790a8be16": [["server"], " にサインインしました"],
+  "b698704b76d7b698": [["server"], " は T3 Extend でのサインインが必要です"],
+  "40444c5493b45927": "エージェントがこのサーバーを使うにはサインインが必要です。ブラウザでサインインを完了してください。",
   "8aecbd38f1facf71": "ブラウザーでアクセスを許可してください。その後、読み込まれない場合があるページが開きます。そのページのアドレスをコピーして、ここに貼り付けてください。",
   "2281dc87b05d4a4c": "サインインを開始しています…",
   "f91296e641fed934": "サインインページを開く",
@@ -9690,13 +10077,13 @@
   "0a390286be34ef82": "保存中",
   "aa48b4d278b7fae5": "入力欄で編集中",
   "49414ffb9aed57ab": "キューから削除",
-  "de5c52c3f47ff209": "T3 Code から送信",
+  "d8d106c332e8ec23": "T3 Extend から送信",
   "ded43a280aed9f20": "スレッドを開く",
   "7635dd64bbbe10ec": "自動化を開く",
   "6f0e108a57a89d78": "プルリクエストを利用できません",
-  "41a63028636d3638": "プルリクエストを参照するには、この環境の T3 Code サーバーを更新してください。",
+  "0f0af15d8f68e500": "プルリクエストを参照するには、この環境の T3 Extend サーバーを更新してください。",
   "9d4dd7d1d3c2c1bf": "Issue を利用できません",
-  "c9036646186708d6": "Issue を参照するには、この環境の T3 Code サーバーを更新してください。",
+  "dbf7278ffc0eff88": "Issue を参照するには、この環境の T3 Extend サーバーを更新してください。",
   "d11234c744676a1e": [["label"], "を表示"],
   "993dcd04611f9571": "安全に保存",
   "c4e024a0269050de": ["サイドチャット「", ["title"], "」を削除しますか？"],
@@ -9730,7 +10117,6 @@
   "80c1884a08d542b2": "中断",
   "a004925201ea5f96": ["ターミナルの抜粋、", ["label"]],
   "f983c86e40757526": [["lineStart"], " 行目"],
-  "a2d36524ccd2b5fb": [["lineStart"], "–", ["lineEnd"], " 行目"],
   "5ab46cb99970414f": "キャプチャしたターミナルの出力",
   "557a3ede45db441c": ["ターミナルの抜粋、", ["label"], "、期限切れ"],
   "ebd68575d384a0ee": [
@@ -9863,7 +10249,7 @@
   "2a38ecc77815d9a8": "システムがメモリを解放する間、エージェントが待たされ続けています。",
   "b4d3e3d43fd03323": "ディスク",
   "76e2fbdd0af19a6b": ["空き ", ["free"]],
-  "b1f5101e4ce5006d": "T3 Code がデータとワークツリーを保存している場所",
+  "2dbd29ac4b0f9c00": "T3 Extend がデータとワークツリーを保存している場所",
   "8ab1235557b08956": "表示する項目を選択",
   "f3e7ef7251a8e6f4": "入力欄に追加しました",
   "14f9582ca9470f21": "タスクは入力欄にあります。内容を確認してから送信してください。",
@@ -10055,7 +10441,6 @@
   "a082cfba804653ff": ["コンテキスト: ", ["used"], "% 使用"],
   "c881c77ced4aa81e": ["コンテキスト: ", ["usedTokens"], " トークン使用"],
   "e284d76bb8a2f715": [["used"], " / ", ["max"], " トークン"],
-  "95937b8d260b6a03": ["期間の残り ", ["timeLeft"], "%"],
   "faee49a94a7f52f7": [["duration"], " 後にリセット · ", ["time"]],
   "97e259062514b692": ["残り ", ["left"], "%"],
   "b2623d5adf5b4887": [["label"], ": 残り ", ["left"], "%"],
@@ -10434,7 +10819,7 @@
   "75cdbffdefbbae3a": "超高速モード オン",
   "79c3a186139f8c86": "高速モード オン",
   "a772b49a38a3db40": "何が問題でしたか？",
-  "0cb5a221e9e13a4e": "エージェントはここで T3 Code のログとソースを読み取り、修正の適用や投稿の前に確認します。",
+  "29218f84b79858d5": "エージェントはここで T3 Extend のログとソースを読み取り、修正の適用や投稿の前に確認します。",
   "b29e1856c4aab31f": "このマシン",
   "275a97b4af3c6482": "ターミナル用のコマンドをコピー",
   "e7588632064e0364": "コピーしました",
@@ -10612,8 +10997,6 @@
   "cc6576da11011395": "以前のターンを読み込んでから、引用をクリックして再試行してください。保存された引用は変更されていません。",
   "19eaab0f8c742cb5": "引用された応答を利用できません",
   "908cb49cd4195300": "削除された可能性があります。選択したテキストは引用に保存されたままです。",
-  "93df0db4a795b0c2": "この引用はアシスタントの応答を参照していません",
-  "8b12cec191057d09": "選択したテキストは引用に保存されたままです。",
   "0114626b2f60c7b9": ["約 ", ["tokens"], " トークンで自動的に圧縮されます。"],
   "6aa6204471bcf63b": "コンテキストは必要に応じて自動的に圧縮されます。",
   "599230b637e5b1a8": "ファイルの添付を送信できるようになるまでサーバーを待っています",
@@ -10774,6 +11157,7 @@
   "9b9e4718603d7ee4": "このスレッドの応答モデルを切り替え",
   "7622fc5f36567f48": "新しいサイドチャットで別の質問をする",
   "fc03ea4f0b8998b7": "/side と同じ",
+  "a769f05ded0124f7": "Save this draft as a prompt shortcut",
   "cdba0f49a3696806": "新しいセッションを開始します。以前のメッセージは表示されたままです",
   "5b64e8bec77304dd": "プロバイダーのコマンドを実行",
   "e9be2b28ba668425": [["scope"], " のスキル"],
@@ -10959,7 +11343,7 @@
   "491887c4084c9d9a": "サーバーを切断できませんでした",
   "edf6969e56e3b571": "切断に失敗しました。",
   "bc57fdef2cf44507": [["environment"], " サーバー"],
-  "b83f5703f97a76a1": "サーバー",
+  "447ea09360254991": "サーバー",
   "d64269d2c1506700": "このサーバーのスレッドを非表示にします。[環境] で再びオンにできます。",
   "b06850d51cab5711": [["environment"], " はこのデバイスの承認を待っています"],
   "a6528cf818473317": [["environment"], " に再接続しています"],
@@ -11192,14 +11576,14 @@
   "cc1b93a186ef9ecd": "実行ファイルを検証しています",
   "3d8d39f959fa89d0": "インストールを有効化しています",
   "3b60fb128c3c1e17": "リレークライアントをインストールしますか？",
-  "cf6558acffa20924": "T3 Code は、T3 Connect 経由で安全にアクセスできるよう、この環境を準備しています。",
-  "c9916e8ceda11dc2": "この環境を T3 Connect 経由で利用できるようにするには、リレークライアントが必要です。",
+  "43bc66f36dffe5b1": "T3 Extend は、T3 Connect 経由で安全にアクセスできるよう、この環境を準備しています。",
+  "8ef70af2132107d4": "この環境を T3 Connect 経由で利用できるようにするには、リレークライアントが必要です。",
   "6ea64dac7a097177": [["step"], " / ", ["total"]],
   "8ad71d41ce8a808e": "リレークライアントのインストールの進行状況",
-  "2eadb8e0944eeee6": "リレークライアントのインストール中は T3 Code を開いたままにしてください。",
+  "f0946563a517be7f": "リレークライアントのインストール中は T3 Extend を開いたままにしてください。",
   "0932e0330e2f409d": "マネージドリレークライアント",
-  "09e245b0d699fee4": [
-    "T3 Code はバージョン",
+  "fd2145cbae8cb19e": [
+    "T3 Extend はバージョン",
     " ",
     {
       "i": 1,
@@ -11255,7 +11639,7 @@
   "be40f211fbbc30c2": "SSH の確認プロンプトが失敗しました。",
   "525b4957642458df": "この SSH の確認プロンプトは期限切れです。もう一度接続してください。",
   "f76ea65218a25f9f": "SSH の確認が必要です",
-  "cfbb06329c48922a": [
+  "b7b4138f7e24339b": [
     {
       "t": "code",
       "i": 1,
@@ -11264,7 +11648,7 @@
         "v": "v"
       }
     },
-    " が要求するパスワードまたは確認コードを入力してください。T3 Code は応答をローカルの SSH プロセスに渡し、このホストで再利用するためにメモリに保持します。ディスクには書き込みません。"
+    " が要求するパスワードまたは確認コードを入力してください。T3 Extend は応答をローカルの SSH プロセスに渡し、このホストで再利用するためにメモリに保持します。ディスクには書き込みません。"
   ],
   "1c26f62937f27d39": "SSH キーでパスワードを代用できる場合もありますが、サーバーによっては確認コードが必要です。",
   "542ef10ed251b050": "折りたたみコマンドがタイムアウトしました。",
@@ -11669,7 +12053,6 @@
   "9b06e8601b5b3727": "メンションをコピー",
   "b0e67819483ba238": "メンションをコピーできませんでした",
   "95acc5776c80a51d": "このプロジェクトのチャットを開いてから、もう一度お試しください。",
-  "b5c3bd0f05b3cde3": "チャットは現在入力を受け付けられません。",
   "da538f16f19de0d3": "読み込んでいます…",
   "4a60f865b23293c1": [["projectName"], " のファイルを検索"],
   "2a318dcf1e4415f9": [["error"], " クリックして再試行してください。"],
@@ -11698,12 +12081,12 @@
       }
     ]
   ],
-  "f63fb71a692af97e": "ファイルの内容",
   "ae286e68c57057fb": "ファイルを読み取れませんでした",
   "ef170ae189520528": "ファイルのプレビューを読み込めません。",
   "bc03e11dd5872fd5": "ワークスペースの画像を読み込めません。",
   "078f2b8cc66de67c": "ファイルのプレビューを読み込めません。",
   "fa1583b41113bf2e": "ファイルへのアクセスを確認しています...",
+  "639faa237cdd8a5e": "Read-only (outside the workspace)",
   "94e68b57b9d38925": "読み取り専用の接続です。未保存の編集は、書き込みアクセスが戻るまで保持されます。",
   "4e6e18388a5ac6da": [
     "試行したパス",
@@ -12183,7 +12566,7 @@
     " にそのアドレスを提供します。各アプリには引き続きあなたの承認が必要です。"
   ],
   "0433d09e488ada99": ["まず ", ["environment"], " に接続してください。"],
-  "dfeb121b3d5b58c6": [["environment"], " の T3 Code を更新"],
+  "c4959764b91d90ed": [["environment"], " の T3 Extend を更新"],
   "77270e69fabec88c": ["このデバイスには ", ["environment"], " のリレー表示の権限が必要です。"],
   "a9698336bd4db2c3": ["対処法: ", ["fix"]],
   "36416b5a3acb3ea3": [["environment"], " で T3 Connect をオンにする"],
@@ -12191,6 +12574,7 @@
   "8997cba2abc2b94f": "使用できるのは、あなたが承認したアプリだけです。設定でオフにできます。",
   "e0ba31a8b02bd1a8": "オンにする",
   "92fb7ae87f357ba8": "トンネルを管理",
+  "6e13376e46bed27f": ["Run the `connect link` command on ", ["name"], "."],
   "f035d15b725e7af5": "アプリがサインインページを開いたら、許可する操作を選び、T3 Connect アカウントで承認してください。",
   "815797a8ec35954c": [
     ["app"],
@@ -12220,12 +12604,12 @@
   "9ec433045537acfc": "再確認",
   "88f60e3d23ebcdd8": "T3 Connect を確認しています…",
   "5492129175e04f8d": "T3 Connect アカウントのトンネルを使い切りました。",
-  "303d2bfe3f92dfd1": [
+  "99c5a66fbf3b26c8": [
     {
       "i": 1,
       "v": "v"
     },
-    " で T3 Code を再起動してください。"
+    " で T3 Extend を再起動してください。"
   ],
   "82b53d699f86a160": "どのアプリですか？",
   "9df5ffc1581d2291": "その他…",
@@ -12314,7 +12698,7 @@
   "4c55f95d7bf70897": "設定を読み取れませんでした",
   "a88b5d1676f9a308": "接続中です",
   "a57764994115b134": "保存された設定を読み込めませんでした。",
-  "ea18b97c64846a15": "T3 Code はこのワークスペースを確認できませんでした。",
+  "d65677165f067f6b": "T3 Extend はこのワークスペースを確認できませんでした。",
   "cc423ba542c74378": "再読み込み",
   "d3552539c76d387a": "スキャンの上限に達しました。一部のプロジェクトや会話が表示されていない可能性があります。",
   "27e2c59b9e59f246": "この接続ではプロジェクトやスレッドの履歴をインポートできません。",
@@ -12346,6 +12730,7 @@
   ],
   "642ecfa8af2c8496": "スレッドをインポートして開始",
   "ac9167d5a510730a": "開始",
+  "ae65ac3575f74c74": "T3 Extend does not collect usage data by default. To opt in, set T3CODE_TELEMETRY_ENABLED=true in the server's environment.",
   "1c91c20dd24869e1": [["agent"], " をオンにできませんでした"],
   "3389f948f6b748a9": [["action"], ": ", ["agent"]],
   "1f0fe4c400e5f57d": ["オンにする: ", ["agent"]],
@@ -12392,7 +12777,7 @@
   ],
   "7f07dbeb56cf7789": ["プロジェクトを再確認できませんでした。", ["error"]],
   "37594e7aadec2c39": "スマートフォン",
-  "a561dea696a57dbd": "iPhone と Android 向けの T3 Code アプリ",
+  "78795d6be9c0a3ef": "iPhone と Android 向けの T3 Extend アプリ",
   "d555ef79e7e50037": "T3 Connect を確認",
   "13cf23e550bff7c3": "T3 Connect はオンですが、アプリからこのコンピューターに接続できません。",
   "2a87380f9cfca8b4": "サインインしました。アプリから接続できるよう、このコンピューターを共有してください。",
@@ -12442,7 +12827,7 @@
     ]
   ],
   "e91952ce5869d80c": "たった今",
-  "edf393ff951b533a": "T3 Code へようこそ",
+  "5aafa2b63c54c6ce": "T3 Extend へようこそ",
   "85e54785ad23f0a9": [
     {
       "t": "span",
@@ -12456,24 +12841,6 @@
   ],
   "216ab7514aea1d61": "エージェントなしで開始",
   "501ce2d99da8bfd1": "開始するにはエージェントを 1 つセットアップしてください。",
-  "b089e0792d542bed": [
-    "T3 Code はアプリの改善のために仮名化された製品の使用状況データを収集します。オプトアウトの方法は",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "プライバシーポリシー"
-    },
-    " をご覧ください。"
-  ],
-  "b33f35083757b42c": [
-    {
-      "t": "a",
-      "i": 1,
-      "c": "プライバシーポリシー"
-    },
-    " をご覧ください。"
-  ],
   "f77d000c0710f066": "オンにする",
   "4ed27bf946e504db": "セットアップ",
   "d45aa3e45e1f98e3": [
@@ -12486,8 +12853,8 @@
   "41c978af6006ea19": "ACP Registry のその他のエージェント",
   "2e2db5059c528f47": "参照",
   "53d6f3510e1d2505": "プロジェクトを取り込む",
-  "01c6bbc1f4d6794d": [
-    "T3 Code は、",
+  "a434af9d3df0638e": [
+    "T3 Extend は、",
     {
       "i": 1,
       "v": "v"
@@ -12510,7 +12877,7 @@
     },
     " の履歴から"
   ],
-  "0070a15f6b693068": "スマートフォンで T3 Code を使う",
+  "97c80f90aad3ffc5": "スマートフォンで T3 Extend を使う",
   "37c66042ce1906da": "スマートフォンでスキャンしてアプリを入手してください。",
   "1b4364ef89b07f35": "T3 Connect を確認できませんでした。",
   "7b10d40dd15938e5": "スマートフォンからこのコンピューターに接続できます。同じアカウントでアプリにサインインしてください。",
@@ -12533,7 +12900,7 @@
     "を実行してください。"
   ],
   "9d9b9624c7bd95df": "その他のフォルダー",
-  "cf0f6af764c149e2": [
+  "889e0c8cb5fb4d13": [
     {
       "i": 1,
       "v": "v"
@@ -12543,15 +12910,15 @@
     {
       "t": "code",
       "i": 2,
-      "c": "t3"
+      "c": "t3x"
     },
     " を使うには新しいターミナルを開いてください。"
   ],
-  "aa11fcec9c893353": [
+  "06bd5a90433c2ecb": [
     {
       "t": "code",
       "i": 1,
-      "c": "t3"
+      "c": "t3x"
     },
     " をどのターミナルからでも使えるようにします。",
     " ",
@@ -12613,7 +12980,7 @@
   ],
   "ea8745cfdf25286d": "Cookie を消去",
   "2f7b5572591cd41e": "キャッシュを消去",
-  "08f60905277199d4": "プレビューは T3 Code デスクトップアプリでのみ利用できます。",
+  "61eb532ea3407377": "プレビューは T3 Extend デスクトップアプリでのみ利用できます。",
   "4c3c081c81a78125": "ブラウザーのプレビューを操作するには、プレビューへのアクセス権を付けてこのクライアントをもう一度ペアリングしてください。",
   "62b5ae473fdf126c": [["url"], " を履歴から削除"],
   "88520f583bd9918c": "詳細を非表示",
@@ -12681,7 +13048,7 @@
   "b0a1af4e89b4e8f3": "選択した要素をキャプチャできませんでした",
   "41ac21fdaa637d6d": "注釈はスクリーンショットなしで保持されました。",
   "9549a160004549ab": "ページが読み込まれませんでした。ページが表示されるまで要素の選択は利用できません",
-  "770d6036de8dbcb7": "このタブは T3 Code デスクトップアプリで開いています。",
+  "55f6f3ef04366057": "このタブは T3 Extend デスクトップアプリで開いています。",
   "f106196e1bc1a00a": "プレビューをポップアウトできません",
   "0e3e43dd1a4b9723": "フローティングのブラウザープレビュー",
   "8e68e7854bab1b9f": "ポップアウトしたプレビューを閉じる",
@@ -12712,18 +13079,18 @@
   "38227f5b6b4c543f": "このプロンプトを開く",
   "167cf684e9d85641": "下書きとして開きます。[送信] を押すまで何も実行されません。",
   "7c0f0bd5e505a698": "このスレッドを開く",
-  "f66c1ed8d17e4dd5": "実行中のマシンに接続していれば、T3 Code で開きます。",
+  "38bc19c00dc2ee9c": "実行中のマシンに接続していれば、T3 Extend で開きます。",
   "cbc73ea0c2e9b6cb": "あなたのスレッドの 1 つを開きます。",
   "368639f5fb5b6e49": ["プルリクエスト ", ["pullRequest"]],
   "b70691c3397cbb6f": ["リポジトリ ", ["repository"]],
   "cd186c9e57ca07aa": ["モデル ", ["model"]],
-  "69ece49dd9a80d0f": [
+  "1428091ba4b5451b": [
     [
       "count",
       "plural",
       {
         "other": [
-          "T3 Code は ",
+          "T3 Extend は ",
           ["count"],
           " 個の隠し文字を削除しました。送信する前にプロンプトを読んでください。"
         ]
@@ -12749,7 +13116,7 @@
     " で提供されていないため、そのプロバイダーのデフォルトのモデルを使用します。"
   ],
   "4b20f4873b1cf837": "現在、プロジェクトなしでスレッドを開始できるマシンがありません。",
-  "fb8af8e37b486a3b": "このマシンはリンクからクローンできません。T3 Code を更新するか、コマンドパレットからリポジトリをクローンしてください。",
+  "a9528fe37a17653b": "このマシンはリンクからクローンできません。T3 Extend を更新するか、コマンドパレットからリポジトリをクローンしてください。",
   "d15324f768b3e25e": "クローンは開始されましたが、プロジェクトが表示されませんでした。",
   "59be9c259fa76f57": [["repository"], " をクローンしています"],
   "1fe57bd1a1dcff23": "クローンが完了したら、もう一度このリンクを開いてください。",
@@ -14231,7 +14598,7 @@
   "a29603c0eaad2794": "プルリクエストを検索、または label:bug",
   "15ee8bc75c1646fe": "先にプルリクエストを選択してください",
   "73b5306b70c02abc": "プルリクエストを読み込んでいます…",
-  "7b70b87449bbc2ac": "プルリクエストを参照するには T3 Code サーバーを更新してください。",
+  "36e916051d567e00": "プルリクエストを参照するには T3 Extend サーバーを更新してください。",
   "afacf4f25b6a2a2a": [["error"], " 最後に読み込んだプルリクエストを表示しています。"],
   "0dbb6316a2cd3f42": "プルリクエストを更新しています",
   "46980a32845968e2": "さらに読み込んでいます",
@@ -14939,7 +15306,7 @@
   "5247ed94e26abd56": "ブランチの命名をデフォルトにリセット",
   "9a835a956650e76e": "ワークツリーのブランチの命名",
   "74676ac4a7cd9524": "ブランチのプレフィックス",
-  "19d337d9daa26d6c": "たとえば t3 または t3/ を指定すると t3/add-search になります。プレフィックスなしにするには空欄のままにします。",
+  "21c7200ced002320": "たとえば t3x または t3x/ を指定すると t3x/add-search になります。プレフィックスなしにするには空欄のままにします。",
   "d6f4fc131b68cf58": "ブランチのプレフィックスをデフォルトにリセット",
   "b61b6fd318d4cd4c": "プレフィックスなし",
   "ea59a37d51ad7dd7": "ブランチの命名の指示",
@@ -14961,8 +15328,8 @@
   "cd5e05a529847cb4": "システム設定を開けませんでした。もう一度 [許可] を試してください。",
   "47fc369e9a4a7dd4": "フルディスクアクセス",
   "a7d90441942c4c42": ["このインポートのために ", ["browser"], " の Cookie を読み取ります。"],
-  "77251d338cdf52b3": "まだアクセス権が必要です。許可したばかりの場合は、T3 Code を終了して開き直してから、インポートを再試行してください。",
-  "21e392c4f60f319d": "許可した後もアクセスが反映されない場合は、T3 Code を終了して開き直してから、インポートを再試行してください。",
+  "9b63c95548cfe085": "まだアクセス権が必要です。許可したばかりの場合は、T3 Extend を終了して開き直してから、インポートを再試行してください。",
+  "d92417e9c25e145d": "許可した後もアクセスが反映されない場合は、T3 Extend を終了して開き直してから、インポートを再試行してください。",
   "e4955b221bd7c8ed": "プロファイルの上限に達しました。インポート先の既存のプロファイルを選択してください。",
   "85ad4f28189b521f": "インポート元",
   "d61bde17529b8cf1": "インポート先",
@@ -15027,20 +15394,20 @@
     " が開いているため、まだ Cookie を読み取れません。終了してから続行してください。"
   ],
   "33e46d95a6e43975": "終了しました",
-  "9623c035979e93f8": [
-    "T3 Code に ",
+  "fddafdc287846033": [
+    "T3 Extend に ",
     {
       "i": 1,
       "v": "v"
     },
     " の Cookie の読み取りを許可"
   ],
-  "a3129436abe86cbd": [
+  "70a0598d6edd95cb": [
     {
       "i": 1,
       "v": "v"
     },
-    " から Cookie をインポートするには、T3 Code にフルディスクアクセスが必要です。システム設定でオンにしてから戻り、インポートを完了してください。インポートが終わったら再び取り消せます。"
+    " から Cookie をインポートするには、T3 Extend にフルディスクアクセスが必要です。システム設定でオンにしてから戻り、インポートを完了してください。インポートが終わったら再び取り消せます。"
   ],
   "defcbc970d66a405": [
     {
@@ -15094,7 +15461,7 @@
   "23c1cb8450787fa4": "変更を準備しています…",
   "e5303c69b96c06dc": "変更を確認",
   "c2ab637b0bf64772": "デスクトップに接続しています…",
-  "a0b6b4d806b5ec1a": "ショートカットの接続を完了するには T3 Code を再起動してください。",
+  "e48a7d1d5cfa23c7": "ショートカットの接続を完了するには T3 Extend を再起動してください。",
   "85474a0da7454f91": "デスクトップのショートカット設定ファイルを使用します。カスタムの --config や NIRI_CONFIG で場所が変わる場合があります。",
   "b62fb1454a000d47": "デスクトップのショートカット設定ファイルを使用します。Omarchy では、デフォルトのファイルではなく独自のバインディングファイルを使用してください。",
   "1fea9b88e86bfcea": ["バックアップ: ", ["path"]],
@@ -15108,10 +15475,10 @@
   "256a718904049152": "ショートカット",
   "8e69f303e7e62311": "ショートカットを押してください。Esc でキャンセルします。",
   "8ab8ef3dc5c9ccbe": "保存されるのはこれらの変更だけです。バックアップを残します。",
-  "95e47bf4ef6fd9ca": "T3 Code にデスクトップの設定の読み取りを許可してください。変更は保存前にここで確認できます。",
+  "27b0a1a29a8b2e95": "T3 Extend にデスクトップの設定の読み取りを許可してください。変更は保存前にここで確認できます。",
   "0f3ce8b38a3b806f": "トラブルシューティング",
   "b472a7b2482b54bf": "設定ファイル",
-  "09015c1f17899798": "T3 Code は、このファイルがインクルードしているファイルも読み取ります。",
+  "0d62ea7d9555b7c4": "T3 Extend は、このファイルがインクルードしているファイルも読み取ります。",
   "527020f2ae8b43af": [
     {
       "i": 1,
@@ -15123,8 +15490,8 @@
   "e1fcc4b74faaae02": "ショートカットを削除…",
   "efa55bbb1d3aa45e": "変更を確認",
   "3e02b74615e20d82": "手動セットアップ",
-  "5d5c589966c37d41": [
-    "停止するには T3 Code でキャプチャをオフにしてください。キーを解放するには ",
+  "010939e38db7b8b7": [
+    "停止するには T3 Extend でキャプチャをオフにしてください。キーを解放するには ",
     {
       "i": 1,
       "v": "v"
@@ -15153,15 +15520,15 @@
     },
     ")"
   ],
-  "e2965944edd98775": "t3 をインストールできませんでした",
-  "53d25c6a8148e181": "t3 を削除できませんでした",
-  "c5e4d388ae5d901d": "t3 を PATH に追加できませんでした",
-  "c194e14b8355cfd1": [
-    "新しいターミナルでは ",
+  "adb2dcc4b7e8300c": "Could not install t3x",
+  "45e2db8bd26fb96f": "Could not remove t3x",
+  "c3bf1e0a93703e7a": "Could not add t3x to PATH",
+  "4d9a3ad877d92bed": [
+    "Another t3x at ",
     ["path"],
-    " にある別の t3 が先に実行されます。T3 Code の t3 を使うには、それを削除してください。"
+    " runs first in a new terminal. Remove it to use T3 Extend's."
   ],
-  "003d296d65c98d09": "T3 Code の CLI を、どのターミナルからでも `t3` として実行できるようにします。",
+  "bdb0351e06bbf691": "T3 Extend の CLI を、どのターミナルからでも `t3x` として実行できるようにします。",
   "497204e7b2dfae2d": [
     ["path"],
     " にインストールしました。使うには新しいターミナルを開いてください。"
@@ -15173,9 +15540,9 @@
     " で PATH に追加しました。使うには新しいターミナルを開いてください。"
   ],
   "0f4950bf5da43e32": [["path"], " にインストールしましたが、まだ PATH に含まれていません。"],
-  "06d1d1d6663b2bf2": [
+  "87d78fcdff91329d": [
     ["path"],
-    " にインストールしましたが、まだ PATH に含まれていません。`t3` を実行するには、そのフォルダーを PATH に追加してください。"
+    " にインストールしましたが、まだ PATH に含まれていません。`t3x` を実行するには、そのフォルダーを PATH に追加してください。"
   ],
   "9fcba6ab75be131d": "削除",
   "5a7141d30e272792": "インストール",
@@ -15279,10 +15646,10 @@
   "73e395d4cb08ad28": "Codex をインストールしています。",
   "2d911c334e9f2a0d": "Codex を確認しています。",
   "cbbe7293960a5d6f": ["インストール済みの Codex を使用中 · v", ["version"], "。"],
-  "8ab39dcbb580141d": ["T3 Code が管理 · v", ["version"], "。"],
+  "9416dfab66aa9607": ["T3 Extend が管理 · v", ["version"], "。"],
   "ce84e0c74d921247": "インストール済みの Codex を使用中。",
-  "971ac9e4c3a1fbad": "T3 Code が管理しています。",
-  "76b43259ce12e1d7": "T3 Code が Codex をダウンロードして管理します。",
+  "82c7a7fde7e2d449": "T3 Extend が管理しています。",
+  "2147a49aa3aa3da2": "T3 Extend が Codex をダウンロードして管理します。",
   "66f98835467ce801": "サインインを完了しています...",
   "222f13f4adfb81ed": ["OpenAI で ", ["email"], " として続行してください。"],
   "ba40572040ee5f0f": "ブラウザーでサインインを完了してください。",
@@ -15302,7 +15669,7 @@
   "9556324c52e143d4": "Codex のセットアップ",
   "564d9e9e3de4ea8d": "Codex のセットアップの状態を読み取れませんでした。再接続して、もう一度お試しください。",
   "9a12ec418f919ea5": "バイナリのパス",
-  "1e1898a41b16669f": "T3 Code が選択しました。",
+  "df0999ff360fe7b8": "T3 Extend が選択しました。",
   "5154ad8f04662671": "Codex のバイナリのパス",
   "3dade534f028d632": "ランタイムのパスを読み取れませんでした",
   "9fe8ab688d5a67b8": "CODEX_HOME のパス",
@@ -15326,7 +15693,7 @@
   "71adc93e24141120": "確認しています...",
   "adb02e7b08c65a4a": "ChatGPT で続行",
   "ad6392ce4488c5dc": "既存の CLI を使用",
-  "631ca7968ee42f73": "サインイン後に T3 Code に戻らない場合は、最後の localhost ページの URL を貼り付けてください。",
+  "18ed236226a66eff": "サインイン後に T3 Extend に戻らない場合は、最後の localhost ページの URL を貼り付けてください。",
   "90f46dbf8782cfde": "接続",
   "2c2103f711ffceb5": "ブラウザーでサインインを試す",
   "f2400365e53495c3": "その他の接続方法",
@@ -15466,7 +15833,7 @@
   "4b3ae2362abf9fda": "WSL バックエンド",
   "40054beb65cb31c5": "(デフォルト)",
   "d239ed7c6e542da6": "WSL のみ",
-  "b9afdfa7a2a0bdc8": "WSL バックエンドのみを実行します。変更すると T3 Code が再起動します。",
+  "79be88ef1a414f7e": "WSL バックエンドのみを実行します。変更すると T3 Extend が再起動します。",
   "ba3bf51fa2a6ae22": "WSL のみを実行",
   "6a8d63ab52d247dd": "Tailscale Serve を使用して、このバックエンドを MagicDNS の HTTPS URL で公開します。",
   "98d6a6eacdf5ff2b": "Tailscale HTTPS を有効にする",
@@ -15493,8 +15860,8 @@
   "a353886ba6693ab7": "承認済みクライアント",
   "320abbac2c297ca3": "ネットワークアクセスを有効にしますか？",
   "e3f8e8aa11137a18": "ネットワークアクセスを無効にしますか？",
-  "3b8f7de77090e308": "他のデバイスからネットワーク経由で T3 Code に接続できるようにします。アクセスを許可するにはデバイスをペアリングしてください。T3 Code が再起動します。",
-  "c54e82dfb776c756": "ローカルネットワーク経由で接続しているデバイスは切断されます。T3 Connect や Tailscale HTTPS などの既存のトンネルは引き続き動作します。T3 Code が再起動します。",
+  "28bca3bc7936b954": "他のデバイスからネットワーク経由で T3 Extend に接続できるようにします。アクセスを許可するにはデバイスをペアリングしてください。T3 Extend が再起動します。",
+  "3594cc93ff51b71a": "ローカルネットワーク経由で接続しているデバイスは切断されます。T3 Connect や Tailscale HTTPS などの既存のトンネルは引き続き動作します。T3 Extend が再起動します。",
   "cbe80eca0e698d0a": "再起動して有効にする",
   "2628614d596fcd69": "再起動して無効にする",
   "a2d5eb6f5a1d67ea": "WSL をオフにして Windows に戻しますか？",
@@ -15503,17 +15870,27 @@
   "25514bc3306419ab": "WSL バックエンドを起動",
   "05274816cd0b8669": "WSL バックエンドのみを実行しますか？",
   "c3e67c8230a47a12": "Windows バックエンドを再度有効にしますか？",
-  "3cc29418bc44d000": "T3 Code は Windows バックエンドで再起動します。WSL で開いたスレッドとプロジェクトはディストリビューション内に安全に残り、WSL を再度有効にすると再び利用できるようになります。",
-  "fe18ba9e7509e759": "WSL バックエンドが停止します。WSL で開いたスレッドとプロジェクトはディストリビューション内に安全に残りますが、WSL を再度有効にするまで T3 Code では利用できません。",
-  "fbf7274fe7a1fbfe": "T3 Code は新しいディストリビューションで WSL バックエンドを再起動します。現在のディストリビューションで実行中のセッションは中断されます。",
+  "ec72267e33acb88f": "T3 Extend は Windows バックエンドで再起動します。WSL で開いたスレッドとプロジェクトはディストリビューション内に安全に残り、WSL を再度有効にすると再び利用できるようになります。",
+  "bdc6784d2d218087": "WSL バックエンドが停止します。WSL で開いたスレッドとプロジェクトはディストリビューション内に安全に残りますが、WSL を再度有効にするまで T3 Extend では利用できません。",
+  "eb8a04bf2500d326": "T3 Extend は新しいディストリビューションで WSL バックエンドを再起動します。現在のディストリビューションで実行中のセッションは中断されます。",
   "bf5ef5a44a36a059": "WSL バックエンドを Windows バックエンドと並行して実行しますか？それとも Windows バックエンドを停止して WSL のみを使用しますか？後で設定から変更できます。",
-  "0255a98cce960cf6": "T3 Code が再起動し、WSL バックエンドのみを起動します。この設定をオフに戻すまで、Windows 側のプロジェクトにはアクセスできません。",
-  "1014abcc6eb046f1": "T3 Code が再起動し、WSL と並行して Windows バックエンドを再び起動します。",
+  "9929581181988e5e": "T3 Extend が再起動し、WSL バックエンドのみを起動します。この設定をオフに戻すまで、Windows 側のプロジェクトにはアクセスできません。",
+  "fc2ce057d0e71c06": "T3 Extend が再起動し、WSL と並行して Windows バックエンドを再び起動します。",
   "033c5775e5fb5b00": "WSL のみを使用",
   "c920939b5c6dd8af": "両方のバックエンドを実行",
   "81c78109f4ae0e38": "Windows に切り替え",
   "4e69251212dcfc96": "WSL を無効にする",
   "1669b1e51692bd59": "ディストリビューションを切り替え",
+  "b39a30a09a5af030": [
+    ["port"],
+    " is used by official ",
+    ["officialApp"],
+    ". ",
+    ["app"],
+    " uses ",
+    ["forkPort"],
+    "."
+  ],
   "1164eadb66b5d232": "MagicDNS エンドポイントを保留中",
   "4a28b56ab348075e": "有効にする",
   "20c4328b8a2ecc7e": "環境が選択されていません",
@@ -15537,10 +15914,10 @@
   "5efa21c55ba2ac54": "この接続ではアクセスリンクを作成できますが、承認済みクライアントは表示できません。",
   "40335d08877bc746": "適用しています…",
   "84fc63fcbcce915e": "Tailscale HTTPS を無効にしますか？",
-  "ffc4349140138783": "T3 Code は Tailscale Serve なしでローカルバックエンドを再起動します。",
+  "019b5978e18c7433": "T3 Extend は Tailscale Serve なしでローカルバックエンドを再起動します。",
   "336b538d6e55ed78": "再起動しています…",
   "cd7ad8d91a063d09": "Tailscale HTTPS をセットアップしますか？",
-  "fba4061567111460": "T3 Code は Tailscale Serve を有効にしてローカルバックエンドを再起動し、HTTPS トラフィックをこのバックエンドにプロキシするよう Tailscale に依頼します。",
+  "913f78b790dfb745": "T3 Extend は Tailscale Serve を有効にしてローカルバックエンドを再起動し、HTTPS トラフィックをこのバックエンドにプロキシするよう Tailscale に依頼します。",
   "2a0148ea9068a814": "HTTPS ポート",
   "7f4f2ba57d3d1c76": "1〜65535 のポートを入力してください。",
   "82af9c66caf2f40c": "HTTPS エンドポイント",
@@ -15572,10 +15949,10 @@
   "60edca873aeab5aa": "これらのデータベースには、履歴のクリーンアップで解放された領域がまだ残っています。各マシンでコマンドを実行して回収してください。バックグラウンドサービスが再起動します。デスクトップアプリが環境をホストしている場合は、先にアプリを終了してください。",
   "63e94f9165c2d8be": [["environment"], " の ", ["amount"]],
   "5e566004b35a229c": [["environment"], " の ", ["amount"], " を回収中"],
-  "b1212aaa86cd9e37": ["そちらの T3 Code は再起動し、約 ", ["minutes"], " 分で復帰します。"],
+  "68e23b0535fa6c30": ["そちらの T3 Extend は再起動し、約 ", ["minutes"], " 分で復帰します。"],
   "891e6a0042a5823d": [["environment"], " の領域を回収できませんでした"],
-  "ef19ce3a31623053": [
-    "そちらの T3 Code を再起動します。約 ",
+  "bd4aa433e11d0df1": [
+    "そちらの T3 Extend を再起動します。約 ",
     ["minutes"],
     " 分間オフラインになります。"
   ],
@@ -15594,12 +15971,12 @@
     },
     " を回収しますか？"
   ],
-  "40864ced7f2450e1": [
+  "fbf3dc78b2c0ea27": [
     {
       "i": 1,
       "v": "v"
     },
-    " の T3 Code は停止してデータベースを再構築し、再び起動します。約 ",
+    " の T3 Extend は停止してデータベースを再構築し、再び起動します。約 ",
     {
       "i": 2,
       "v": "v"
@@ -16180,9 +16557,9 @@
   "82af8a0e0d14fc69": "カスタム検索 URL",
   "31d7676b713825e4": "検索語句が入る位置に %s を使用します。",
   "a34a786b38317a5a": "%s を含む http または https の URL を入力してください。それまでは DuckDuckGo で検索します。",
-  "990d57f287b68a18": "プルリクエストのリンクをクリックすると T3 Code で開きます。オフにすると、他のリンクと同様に Git ホストで開きます。",
-  "7db68e9926f245ec": "「プルリクエストを T3 Code で開く」をデフォルトにリセット",
-  "90aa1603550454ad": "プルリクエストを T3 Code で開く",
+  "6052268b587cd3f7": "プルリクエストのリンクをクリックすると T3 Extend で開きます。オフにすると、他のリンクと同様に Git ホストで開きます。",
+  "a090b8fca5dfa6eb": "「プルリクエストを T3 Extend で開く」をデフォルトにリセット",
+  "1adccf13af4bac05": "プルリクエストを T3 Extend で開く",
   "62017ef7b25bf4cd": "一部の環境でデバイス設定を保存できませんでした",
   "1fa14cc049b3d8bc": [["environments"], " を更新できませんでした。"],
   "b54d5742ca89d371": "更新",
@@ -16328,7 +16705,9 @@
   "f5ba039534aba954": "使用状況: 表示を切り替え",
   "29da4b42e31e8c18": "テーマ: 選択",
   "3c179a2c2a4a2564": "外観: 順に切り替え",
-  "5e3be85aabbe71d4": "テーマエディター: 切り替え",
+  "6364c922e74de26a": "Open theme studio",
+  "145515b2b22ccb8f": "Pet: Show or hide the desktop pet",
+  "259200dfe39b3641": "Pet: Shrink to mini or expand",
   "54875d6deb404711": "入力欄: 退避",
   "b0b7de4348cbbed4": "入力欄: ホスト",
   "2b3e2ac45686413a": "入力欄: ホストを順に切り替え",
@@ -16407,7 +16786,7 @@
   "0d1271defa812dae": "keybindings.json を開く",
   "ba861fd9cbf4595e": "キーボードショートカットを変更するには環境に接続してください。",
   "d2579ef5c9a5da83": "この接続ではキーボードショートカットを表示できますが、変更はできません。",
-  "64b7e0256ef5677d": "T3 Code はこの条件をまだ認識していません。保存はできますが、ランタイムが提供しない限り一致しない可能性があります。",
+  "5312b7b9c09016fe": "T3 Extend はこの条件をまだ認識していません。保存はできますが、ランタイムが提供しない限り一致しない可能性があります。",
   "be1f3ea0fa490562": "両方の条件が当てはまる場合は、最後に一致した割り当てが優先されます。",
   "bc73d7a0c9ccc021": "ビジュアル編集を続けるには、上の式を修正してください。",
   "7189314b73d9fe61": "未割り当て",
@@ -16437,6 +16816,8 @@
   "bb45f1f3e73b1a88": "混在",
   "1fdf38562bbcf86e": "Claude または Codex のターンの後、空の入力欄に次のメッセージの予測を表示します。Tab で使用します。毎回、プランでキャッシュされたリクエストが 1 つ追加されます。Codex 0.165 以降が必要です。Claude のスレッドは再起動時に更新されます。",
   "ab8c13ed56c1c28b": "次のプロンプトを提案",
+  "4674823505f89562": "エージェントは T3 Code を経由して HTTP MCP サーバーに接続します。T3 Code がサインインを行い、その情報をエージェントの設定に含めません。他の場所でサインインしたサーバーは、ここで改めてサインインします。開いているスレッドは、エージェントの再起動時に切り替わります。",
+  "889c35cc22f62748": "MCP ゲートウェイ",
   "a9a30551ce8c448f": "Simlock デバイスホスト",
   "852caba091be79ab": "Mac では、すべてのファイルを書き込む代わりに、T3 ホームフォルダーにキャッシュしたチェックアウトから新しいワークツリーを複製します。できない場合は Git の通常のチェックアウトを使います。オフにするとキャッシュは削除されます。",
   "eaa192350a5a77de": "高速ワークツリーチェックアウト",
@@ -16462,7 +16843,7 @@
     },
     " でリンクしてください。オフの間はリンク経由で新しい処理は開始されませんが、実行中のタスクは完了します。"
   ],
-  "ce6a3933a976ac7e": [
+  "e20997ba34718f7b": [
     "デバイスパネルが、",
     " ",
     {
@@ -16478,7 +16859,7 @@
       "c": "Simlock"
     },
     " ",
-    "プールからシミュレーターとエミュレーターを借りられるようにします。アルファ版のため、変更されたり動作しなくなったりする可能性があります。T3 Code が Simlock をインストールすることはありません。"
+    "プールからシミュレーターとエミュレーターを借りられるようにします。アルファ版のため、変更されたり動作しなくなったりする可能性があります。T3 Extend が Simlock をインストールすることはありません。"
   ],
   "3836976622328d61": "ここのエージェントがリンク先でできること",
   "b20c269e7ad96f42": "エージェントがリンク先で得られるアクセス権は、ここでのモードを超えることはありません。フルアクセス未満の場合、このリンクが開始したスレッドだけを変更でき、そのマシン自体のスレッド、プロジェクト、設定は変更できません。",
@@ -16560,7 +16941,7 @@
   "03860d65c4052ab5": "リンク済みのマシンを確認しています…",
   "6ae265d3fb660da8": "リンクされた環境を読み込めませんでした",
   "0b6c86f601844b68": "リンクされた環境はありません",
-  "d50466100b38d76a": "VPS など T3 Code を実行している別のマシンをリンクすると、ここのエージェントがそこでスレッドを起動して操作できます。",
+  "cf03cd716571acdb": "VPS など T3 Extend を実行している別のマシンをリンクすると、ここのエージェントがそこでスレッドを起動して操作できます。",
   "193ef0f7d070bed2": [["via"], " は ", ["target"], " からペアリングコードを取得できませんでした"],
   "bd3cdefd7c725f7f": "代わりに、そのアドレスとそこで発行したペアリングコードを入力してください。",
   "0e731b3862330fb5": "環境をリンクできませんでした",
@@ -16574,7 +16955,7 @@
     ["target"],
     " にフルアクセスでリンクしているため、ペアリングコードを取得します。コードの貼り付けは不要です。"
   ],
-  "d7417ba9f3a49bf5": "リンク先の「共有とアクセス」、または t3 pair から",
+  "d8eed53596a3070c": "From Sharing & access there, or its pair command",
   "6cb06b0b48367329": [["target"], " から ", ["source"], " へも逆方向にリンクする"],
   "0af6c0790a164197": [
     ["target"],
@@ -16589,10 +16970,10 @@
     " が応答すればそこでのセッションも終了します。"
   ],
   "0c2beb684fd0c722": [["label"], " が応答しませんでした"],
-  "17acf807aa38a29a": [
+  "7b09e63def1850f2": [
     "そこでのセッションも終了するには、",
     ["label"],
-    " の「共有とアクセス」で \"T3 Code · …\" を取り消してください。"
+    " の「共有とアクセス」で \"T3 Extend · …\" を取り消してください。"
   ],
   "135dc50eb50cd920": "リンクを削除できませんでした",
   "130e51beb6cf5aad": "環境をリンク",
@@ -16610,15 +16991,68 @@
   "0437f14dc850d81d": [["environment"], " の負荷の優先度"],
   "a49a651079f9664d": "共有プロジェクトの新しいスレッドは、各マシンの優先度で重み付けしたうえで、CPU とメモリの空きが最も多いマシンで開始されます。",
   "eee9cceb562f819c": "この設定を変更できませんでした。",
-  "d05c902c7595fac6": "このコンピューターでエージェントを実行します。オフにすると、T3 Code はリモート環境でのみ使用します。",
+  "d3070195e0690d2a": "このコンピューターでエージェントを実行します。オフにすると、T3 Extend はリモート環境でのみ使用します。",
   "6dae9abc78e31699": "オフになっています。エージェントはリモート環境でのみ実行されます。",
   "c876a52d35e9bda6": "ローカル環境",
   "98f22d2462790e6b": "ローカル環境をオフにしますか？",
   "b0923967c1b81c03": "ローカル環境をオンにしますか？",
-  "7df5338e0ff40aa1": "T3 Code はこのコンピューターでサーバーを実行せずに再起動します。ここで実行中のエージェントとターミナルは停止し、他のデバイスはこのコンピューターに接続できなくなります。プロジェクト、履歴、リモート環境には影響しません。",
-  "e23483a27292247a": "T3 Code が再起動し、このコンピューターで再びサーバーを実行します。",
+  "c41f0c3824bd1dd0": "T3 Extend はこのコンピューターでサーバーを実行せずに再起動します。ここで実行中のエージェントとターミナルは停止し、他のデバイスはこのコンピューターに接続できなくなります。プロジェクト、履歴、リモート環境には影響しません。",
+  "e270698f89cfd55b": "T3 Extend が再起動し、このコンピューターで再びサーバーを実行します。",
   "ad4c0dc7cb149010": "再起動してオフにする",
   "6cf55bab5d92fa90": "再起動してオンにする",
+  "46d479d1b152442f": [["server"], " を保存しました"],
+  "d4a54e392cc7b9aa": [["server"], " を追加しました"],
+  "f59c4eab59b5c8dd": "MCP サーバーを追加",
+  "d3262164682ff1f5": [["server"], " を編集"],
+  "f772beb79d825837": [["server"], " を T3 Extend に追加"],
+  "5de2394d9d959e46": "T3 Extend の接続方法",
+  "b9c4c7d3dfe7987e": "クライアント登録",
+  "e97d4e7821636f8b": "保存済み。入力すると置き換わります。",
+  "29dd981bf838aad1": "クライアントにある場合のみ",
+  "2978631795528dbb": ["T3 Extend はこれらの設定を引き継ぎません: ", ["settings"], "。"],
+  "be21b2f58d2e4c60": "ヘッダー名",
+  "1894118c5ac15892": "変数名",
+  "3bcdb4aa83c99ebf": "値",
+  "427ae6ae4b00ea39": ["ヘッダー ", ["name"], " の値"],
+  "9d81377ebcc1ad8c": [["name"], " の値"],
+  "305dbd9eab931373": "ヘッダーを削除",
+  "a8f1086a51ee475d": "変数を削除",
+  "d6209cbb94a3189c": "すべてのエージェントが T3 Extend から利用します。エージェント自身の設定は変わりません。",
+  "c6441dec648218e1": "この環境のすべてのエージェントが利用します。",
+  "dc634d8a4725cea7": "URL",
+  "4b38d6d240fa28ea": "引数（1 行に 1 つ）",
+  "6447d18e36447191": "ヘッダー",
+  "9cdd790f59a62a8e": "環境変数",
+  "c9ecf66bcd100d79": "ヘッダーを追加",
+  "68a76cecbc1e0b6d": "変数を追加",
+  "51084dc8b78ed141": [
+    {
+      "t": "code",
+      "i": 1,
+      "c": "${NAME}"
+    },
+    " と書くと、ここに保存せずに環境の変数から値を読み取ります。"
+  ],
+  "8bc4b2121710b2ea": "クライアント登録",
+  "5f35cdb6701a255d": "自動",
+  "503855211a14e0ae": "手動",
+  "00ab30c9d5ac7d7e": "Google など、T3 Extend によるクライアント登録を許可しないサーバー向けに、サーバーで登録したクライアントを使います。",
+  "d67f1a0ebf3544c4": "サーバーが OAuth でサインインし、許可している場合、T3 Extend が自動でクライアントを登録します。",
+  "43c1f0f9ff920a00": "クライアント ID",
+  "c684ff9c409fc8c0": "クライアントシークレット",
+  "2645be659a9140fb": "発行者（サーバー自身と異なる場合）",
+  "7cdd2d273988c65d": "トークンエンドポイント（発行者のアドレスと異なる場合）",
+  "27b44316eab62b46": "サーバーを追加",
+  "a88ccbcb4006acef": "T3 Extend にはこの名前のサーバーがすでにあります。",
+  "d5ae1220fef464ca": "小文字、数字、- と _ を使い、先頭は文字にしてください。",
+  "b8f689eb90bde889": "サーバーを起動するコマンドを入力してください。",
+  "5997d8db800cf069": "サーバーの URL を入力してください。",
+  "eed34bc76fe74838": "http:// または https:// の URL を入力してください。",
+  "7c9b0b2119661b39": "登録したクライアント ID を入力してください。",
+  "c2ac0eee8da337ef": "空白を含まない名前を付けてください。",
+  "25a4a012dd886310": "この名前は上ですでに使われています。",
+  "00d8e3b4b0df9b81": "値を入力するか、削除してください。",
+  "5528dc2da8d80128": "シークレット",
   "cf6dd5eb5d624b4b": "マイク (優先順)",
   "77ed3a8ee4c895f3": [["name"], " を上へ移動"],
   "efea9381e4240de0": [["name"], " を下へ移動"],
@@ -16642,10 +17076,6 @@
   "0be6b2546df12f66": "停止",
   "7dbd7e8943e8931f": "マイクを起動しています…",
   "efa31f38b611e912": "この録音を再生できませんでした。もう一度録音してください。",
-  "5e863511e8af63b1": "iPhone と iPad",
-  "9c44d877725e13a7": "スマートフォンやタブレットからサーバーに接続します。",
-  "a70037f5ab490816": [["store"], " のリンク"],
-  "cdcdc54a444a3636": "スマートフォンのカメラでスキャンしてください。",
   "3f2d35c74165d3fb": [
     "T3 Code で複数の ",
     {
@@ -16660,7 +17090,7 @@
       "c": "詳細"
     }
   ],
-  "b98758fde5f1896b": "スレッドが完了、失敗したとき、または入力や承認が必要なときにシステム通知を表示します。T3 Code を開いている間、このデバイスに適用されます。",
+  "2b94e3aaf8b9350c": "スレッドが完了、失敗したとき、または入力や承認が必要なときにシステム通知を表示します。T3 Extend を開いている間、このデバイスに適用されます。",
   "8f3543ce0f2efc8f": "通知には、HTTPS で接続した対応ブラウザーかデスクトップアプリが必要です。「サウンドのみ」は引き続き使用できます。",
   "ef17f1556922239b": "このブラウザーでは通知を利用できません。「サウンドのみ」は引き続き使用できます。",
   "9ee6f063bf6f5ed6": "ブラウザーまたはシステムの設定で通知を許可してから、このオプションをもう一度選択してください。「サウンドのみ」は引き続き使用できます。",
@@ -16920,6 +17350,7 @@
   "21ed11c81a6d836a": "サインインリンクをコピー",
   "d1ed830af3585884": "サインインリンクをコピーできませんでした。",
   "e3149348ae6d1a75": "サインインをキャンセル",
+  "783bc75769839629": "アカウントを追加",
   "dee7577532a78229": "アカウントを変更",
   "8be9d7f3874364ef": "サインインを再試行",
   "54696ff0d5fe1b8e": "接続",
@@ -17006,7 +17437,6 @@
   "35ec87449559ba42": "セットアップ",
   "7785b9c923092c58": "ランタイム",
   "245c4473a9c5c88f": "モデル",
-  "68a76cecbc1e0b6d": "変数を追加",
   "e141c49816ed7a1f": "このプロジェクトで上書きされています",
   "efdd729d1ffcfa07": [
     {
@@ -17075,6 +17505,18 @@
   "f3208165e06efd92": "下へ移動",
   "b6ad307ba765d6f4": "名前とオプションを編集",
   "082c6baa31baf1c7": "カスタムモデルを削除",
+  "64d3b9dc08548e09": "Login source",
+  "47e887e997fe3bea": "For Google account sign-in. Automatic uses the agy CLI login on this machine for the default instance unless it signed in separately before. Choose Separate sign-in to use another account.",
+  "912d4ec7ac8b2004": "agy CLI login",
+  "dd9ffb5a3182ce81": "Separate sign-in",
+  "762f51c8a8a46e12": "Read quota from agy",
+  "bc08bf06019f717e": "Shows this instance's quota, and other saved accounts' quota, in Usage. T3 runs the agy CLI's own /usage command on a private copy of the account's sign-in and reads what it prints; it sends no request to Google itself. It runs only when you open Usage or press Refresh, never in the background, and other saved accounts only when you press Refresh. When off, T3 does not run it; switching accounts still works from the errors a turn reports.",
+  "e3c36afc061d2225": "Switch accounts when quota runs out",
+  "abe4a1344d0d8ee6": "For separate Google account sign-ins with more than one saved account. When a turn hits its usage limit, the next saved account takes over and the turn continues. Rotating accounts may breach Google's terms; you are responsible for that.",
+  "5bf1d719fd1c925c": "Network proxy",
+  "aed02f6983017842": "Sends this instance's Antigravity traffic through one proxy: http://, https://, socks5:// or socks5h://. Credentials in the URL are saved as plain settings. Empty uses this machine's network.",
+  "a68c0c6ebe8ad3c9": "Use global MCP servers",
+  "f5ee618db739f632": "Uses the MCP servers and sign-ins from your terminal agy (~/.gemini) instead of this instance's own. Set up and sign in to MCP in the agy terminal first. macOS and Linux only. While the global config lists any server, this instance no longer writes titles and commit messages. Threads and terminal agy share one MCP sign-in file; if a refresh fails, sign in again in the terminal.",
   "6dd647ab5f06aad0": "起動引数",
   "1133859d617c8eea": "CLAUDE_CONFIG_DIR のパス",
   "edc61db5a86061b3": "自動圧縮のしきい値",
@@ -17112,7 +17554,7 @@
   "49c842ce00271970": "Kiro CLI バイナリのパスです。",
   "8c50f508a32ef536": "この環境上の Muse Code バイナリのパスです。そのホストで muse login を実行してサインインしてください。",
   "55c5e772a15a272b": "OpenCode バイナリのパスです。",
-  "a52641d13d0ce376": "空欄にすると、必要に応じて T3 Code がサーバーを起動します。",
+  "35242405733dfebe": "空欄にすると、必要に応じて T3 Extend がサーバーを起動します。",
   "85ed7d87f9d82e97": "ホストに別途保存されます。",
   "05100e67460b0231": "Pi コーディングエージェントのバイナリのパスです。",
   "0cd1d572e8d4d0de": "セッション開始時に pi --mode rpc に渡す追加の CLI 引数です。",
@@ -17160,7 +17602,7 @@
   "e466d65f3252de93": [["provider"], " を更新できませんでした"],
   "f3d22b20bb1626fd": "プロバイダーの更新コマンドを開始できませんでした。",
   "bf8dc75bfb03ff52": "プロバイダーのインスタンスを更新できませんでした",
-  "1e152e52e1854268": "この環境はこの設定に対応していません。環境の T3 Code を更新してください。",
+  "7e417a2d11838a3d": "この環境はこの設定に対応していません。環境の T3 Extend を更新してください。",
   "169deb753849aaea": [["provider"], " プロバイダーのインスタンスを削除しますか？"],
   "c7cbf68c5346e288": "プロバイダーのインスタンスを削除できませんでした",
   "e2b388715f77b641": "プロバイダーは削除されましたが、管理対象のファイルが残っています",
@@ -17198,7 +17640,6 @@
   "fd92bce32a0965f3": "Antigravity のランタイムを確認しています。",
   "194825587b4774fd": [["total"], " MB 中 ", ["downloaded"], " MB をダウンロードしています。"],
   "d072dc45541c7eba": "Antigravity を展開しています。",
-  "4a5552a96b6b96c3": "ダウンロードしたランタイムを確認しています。",
   "0d638292306b307d": "インストール済みです。",
   "1ec29f1f7d559e0f": "設定された Antigravity のランタイムを利用できません。",
   "df1177f86abd8b79": "設定された Antigravity のランタイムはまだ確認されていません。",
@@ -17467,8 +17908,8 @@
   "ab9e1df2e5b6ad0b": "T3 Connect はオンですが、他のデバイスからこの環境に到達できません。",
   "62af7bbbac72b205": "T3 Connect はオンです。到達可能性はまだ確認されていません。",
   "fecead165d17a845": "T3 Connect が同期していません。この環境はエージェントのアクティビティを公開するためだけにリンクされているため、他のデバイスは接続できません。修復するには T3 Connect をオンにしてください。",
-  "96c9afd98d0a44c0": "この環境は T3 Connect から削除されました。再度リンクするには、ホストで `t3 connect link` を実行してください。",
-  "a34cfac991ecd766": "ホストで `t3 connect link` を実行してから、そこで T3 Code を再起動してください。",
+  "bee3048f7e7b7512": "This environment was removed from T3 Connect. Run the `connect link` command on the host to link it again.",
+  "47889c957cd30530": "Run the `connect link` command on the host, then restart T3 Extend there.",
   "6e2e0ba1e1976ebf": "モバイルの通知とライブアクティビティにアクティビティを送信するには、サインインしてください。",
   "ca17332d83eb1bd3": "T3 Connect を使わずに、モバイルの通知とライブアクティビティにアクティビティを送信します。",
   "d7034d415686736e": "エージェントのアクティビティをモバイルクライアントに公開",
@@ -17577,7 +18018,7 @@
   "4f24fa4f183c947d": "無効な間隔",
   "20ff7cde5d7004c3": "1 分以上の間隔を入力してください。",
   "5e234c337a1af33b": "ここでは「1 回」を利用できません",
-  "5c0fceefa6b12b2c": "この環境では古い T3 Code が動作しています。1 回限りのタスクをスケジュールするには更新するか、別のスケジュールを選んでください。",
+  "d45cc270ffd5294b": "この環境では古い T3 Extend が動作しています。1 回限りのタスクをスケジュールするには更新するか、別のスケジュールを選んでください。",
   "99799e968e7056d2": "チェックアウトのパスが必要です",
   "cab08d42617e77cc": "実行するチェックアウトのパスを入力してください。",
   "e9cb2528597b7ea5": "スケジュールタスクを保存できませんでした",
@@ -17719,13 +18160,13 @@
   "64f4418aeb64d5dc": "1Password アカウントを追加してから、プロバイダー変数のソースとして選択してください。",
   "89f807b5e63060fe": "アカウントの表示を切り替え",
   "c65abbd37077ac5b": ["未対応のプロバイダー (", ["kind"], ")"],
-  "4894cdf29cd39a41": [
+  "d4940d91a800a3d3": [
     "シークレットプロバイダーを管理するには、",
     {
       "i": 1,
       "v": "v"
     },
-    " の T3 Code を更新してください。"
+    " の T3 Extend を更新してください。"
   ],
   "13d4f258e93f1dc1": "プロバイダー変数の読み取り元となるシークレットプロバイダーを管理するには、環境に接続してください。",
   "88466f5a03be2419": "環境全体の設定です。変更するには環境を選択してください。",
@@ -18048,9 +18489,7 @@
   ],
   "f21837892a7c1322": "エージェントの確認、プロジェクトのインポート、スマートフォンのセットアップができます。",
   "4caaafb5bd6e5556": "法的情報",
-  "3f03f3e80b3c8c28": "T3 Code が収集する仮名化された製品の使用状況データを含め、データの取り扱いについて。",
-  "839480a750be0623": ["データの取り扱いについて。", ["telemetryOff"]],
-  "54519fa37a8ba2b2": "T3 Code が使用する依存関係、アセット、オプションのツールに関する通知。",
+  "9be072de529a28c1": "T3 Extend が使用する依存関係、アセット、オプションのツールに関する通知。",
   "e39a57514be028e9": "レビュー",
   "7c0512387c3a42ea": "安定版",
   "3476687eaa175b32": "Nightly",
@@ -18077,7 +18516,6 @@
   "126a28a1ad4b2d57": "テキスト生成モデルを選ぶには環境に接続してください。",
   "5fe5a45199fa9c07": "利用できるテキスト生成プロバイダーはありません。",
   "99ceba64591c9257": "診断を表示",
-  "66647e8c8123a51f": "ポリシーを表示",
   "6d59e1e516e53d17": "ライセンスを表示",
   "717fd012104018c8": "アーカイブ済み",
   "d797fbfe831c7e34": "すべての環境を開く",
@@ -18257,7 +18695,20 @@
   "df39fd80b3b9e7e7": "設定の検索結果",
   "be82bbfef472ab44": "一致する設定はありません",
   "6dc60d2bf74253b3": "すべてのナビゲーション項目を表示",
+  "4ffc7bec32e0b867": ["ナビゲーション項目: ", ["total"], " 個中 ", ["enabled"], " 個がオン"],
   "e164e8883d084536": "サイドバーに表示するリンクを選択します。設定は常に表示されます。このデバイスに保存されます。",
+  "7d79f3ae32610465": [
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " 個中 ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " 個がオン"
+  ],
   "f9f538bd9cc68303": "サイドバーのスレッドカードに何をどこに表示するかを選びます。",
   "333f3ccf5decfe2b": "サイドバーのスレッド行をデフォルトに戻す",
   "5493cf82a84deb83": [["item"], "を削除しました。"],
@@ -18404,7 +18855,7 @@
   "7c4ba57761477cff": "アプリのテキストのキャプチャを許可できませんでした",
   "f39eb68f8fe1edc6": "このショートカットを確認できませんでした。",
   "33de3826e1268c6a": "ショートカットを押してください。Esc でキャンセルします。",
-  "fe5dae7423558ddf": ["T3 Code はすでにこれを「", ["command"], "」に使用しています。"],
+  "fb10eb37db9b03a3": ["T3 Extend はすでにこれを「", ["command"], "」に使用しています。"],
   "eb34ce091b425e55": "ショートカットを確認しています…",
   "8babdbdd84de9c84": "保存できます。",
   "3f6cbae9912730a2": "Ctrl+Shift+2 などのショートカットを試してください。",
@@ -18466,7 +18917,7 @@
   "0cc7fef8947a1735": "キャプチャヘルパーを再インストールしてから、もう一度確認してください。",
   "09b4a36d585552d2": "キャプチャヘルパーを更新",
   "b360e6afc4560223": "スナップショットを許可",
-  "be40edef8eae1849": "T3 Code のキャプチャヘルパーを使うと、他のアプリをキャプチャして下書きに戻れます。T3 Code に含まれています。",
+  "43fa58df54a88b63": "T3 Extend のキャプチャヘルパーを使うと、他のアプリをキャプチャして下書きに戻れます。T3 Extend に含まれています。",
   "1c17416799e52ded": "毎回ウィンドウを選択",
   "83c414f0c86928ae": "お使いのデスクトップは自動キャプチャに対応していません。代わりにキャプチャするウィンドウを選択します。",
   "f23678ed61f02362": "初めてキャプチャするときに、デスクトップから権限を求められる場合があります。",
@@ -18497,7 +18948,7 @@
   "065d4e8c98bf7fd1": "ヘルパーを再インストール",
   "96f626130ea0ccc5": "キャプチャに対応が必要です。戻ってアクセス権を確認してください。",
   "435b1ca4e061c17d": "このステップを完了できませんでした。もう一度試すか、「詳細」でヘルプを確認してください。",
-  "cb2d986e3d65b30a": "T3 Code に含まれています。ダウンロードは不要です。",
+  "e77b05317e64d9d2": "T3 Extend に含まれています。ダウンロードは不要です。",
   "e67452f247cc5272": "拡張機能を無効にする",
   "199401965e68b97b": "キャプチャヘルパーを削除",
   "1da20f6040c60f86": [
@@ -19166,104 +19617,6 @@
     " 列"
   ],
   "5f5669d347691db4": "CSS をクリア",
-  "d8fe3e9ff7db436b": "テーマを保存できませんでした",
-  "5f81bd52fafe64f3": "ブラウザーのストレージを利用できないため、変更は保持されませんでした。",
-  "5810d4c001447b2f": "基本",
-  "7f5185486aa8e9e7": "サーフェス",
-  "eedb7bc9a1420a6e": "浮き上がったサーフェス",
-  "1781e62a22258800": "オーバーレイ",
-  "79ce979a89f21966": "淡色のテキスト",
-  "8e373b62a1f163c4": "境界線",
-  "7a9673e5b2be1328": "入力",
-  "f3e9c66e6a93e92d": "ブランドとコンテンツ",
-  "c48f2bf0d17a0dce": "控えめなサーフェス",
-  "a4669f306eceefff": "強調サーフェス",
-  "a84968b2e0b44ae9": "アクセント",
-  "fd6067f47eb07046": "アクション",
-  "ab46828c75d416d6": "メッセージのサーフェス",
-  "506a913cf8c3de06": "コードのサーフェス",
-  "e0b808b15d869b20": "検索の一致",
-  "4afab85ec995a8cb": "現在の一致",
-  "5933fca88a9e6e44": "コンテキスト",
-  "a304b478ac9d5bd6": "サイドバーの背景",
-  "93bcc448d9f131d0": "サイドバーのコントロール",
-  "5351d8c32e601f49": "サイドバーの選択",
-  "4206a8260db40259": "ターミナルの背景",
-  "921e608e5fef7ef6": "エラー",
-  "f9dacebb4b0c056b": [
-    "「",
-    ["label"],
-    "」にはライトのパレットがありません。追加するには同じ名前のテーマを作成してください。"
-  ],
-  "e2963dc9e5aa5b5d": [
-    "「",
-    ["label"],
-    "」にはダークのパレットがありません。追加するには同じ名前のテーマを作成してください。"
-  ],
-  "e34c0cf9c4be0faf": ["「", ["label"], "」にはすでにライトのパレットがあります。"],
-  "adde00a9aed5e0c0": ["「", ["label"], "」にはすでにダークのパレットがあります。"],
-  "31a5d0d40a2acad4": "先にテーマに名前を付けてください。",
-  "50abd8033ed14ca4": [
-    "「",
-    ["label"],
-    "」のカスタム CSS は異なります。同じ CSS を使うか、別の名前を選んでください。"
-  ],
-  "db1aad04e33f0b2c": [
-    "「",
-    ["label"],
-    "」にはすでにライトのパレットがあります。別の名前を選んでください。"
-  ],
-  "4f2899c60d2d0e49": [
-    "「",
-    ["label"],
-    "」にはすでにダークのパレットがあります。別の名前を選んでください。"
-  ],
-  "2ca43531afe77cb7": [
-    "「",
-    ["label"],
-    "」にはすでにライトとダークのパレットがあります。別の名前を選んでください。"
-  ],
-  "9c1fceb7e582ad71": "テーマを保存しましたが、有効にできませんでした。もう一度お試しください。",
-  "962f37a526531b9b": "テーマを保存できませんでした。",
-  "693e114c9f789723": "テーマを作成できませんでした。",
-  "c167a54bfb678882": "テーマ名",
-  "0be9c94f32dd62cd": "例: Aurora",
-  "8f4856b31829e80b": "テーマの外観",
-  "879a50cb8891852d": "色を絞り込む",
-  "bf893040e7e8c981": "テーマの詳細な色を使用",
-  "018b87ec73c21f0c": "テーマを編集",
-  "3fb59c16c7df258b": "テーマを作成",
-  "aa7d39bce794d76c": "要素を選択 · Esc でキャンセル",
-  "4bc9bf76738fd405": [
-    ["label"],
-    " · ",
-    [
-      "count",
-      "plural",
-      {
-        "other": [["count"], " か所で使用"]
-      }
-    ]
-  ],
-  "19c7ec61f092f059": "下の色を選択してください",
-  "f370c46f73ef391a": "アプリの色の検査をキャンセル",
-  "35a275b83e5d5e80": "アプリの色を検査",
-  "0635b2d5968758f7": "検査",
-  "e742ddf4b0857961": "キャンセルして選択をクリア",
-  "a1b03fb92de66b09": "アプリから色を選択",
-  "8921ee0652f70d38": "テーマエディターを展開",
-  "c73043c3d17a89c8": "テーマエディターを最小化",
-  "0a6804469217ea0e": "テーマエディターを閉じる",
-  "b1aab7dd48680521": ["「", ["label"], "」に統合"],
-  "741da9176f6828c5": "ライトのパレットを追加",
-  "4ab1ca1cbcc0fcf8": "ダークのパレットを追加",
-  "f2ba1c687d850d82": "テーマ名",
-  "7634aedf589a2967": "色",
-  "9c835b82b11f1cf2": "2 色を指定し、残りは自動生成",
-  "c3dd9706be366db1": "一致するものはありません。",
-  "d903af728ec7958b": "カスタム CSS",
-  "23f99241c3cb2efc": "このテーマと一緒に保存され、エクスポート時にも含まれます。Web とデスクトップのみ。リモートのファイルを読み込むルールは無視されます。",
-  "f2d53b88fba93904": "テーマを作成",
   "d2f875f16df37c07": [
     "そのファイルは ",
     ["size"],
@@ -19385,6 +19738,8 @@
   "0c77a4b58ee4661c": "ライトモードを使用",
   "ed5c578b721bb839": "ダークモードを使用",
   "c723e7e9b895c396": [["label"], " のコピー"],
+  "95866a93973cedc5": "Edit in Theme Studio",
+  "815f3a0c0c5b93e9": "Choose which theme to use here. To make or change a theme, open Theme Studio.",
   "0ba43ff0bdd2944b": [
     [
       "count",
@@ -19421,21 +19776,48 @@
   "fa7d4ad3c25e571f": "スレッド詳細カードに表示する項目を選びます。カード上で右クリックするとこの一覧が開き、項目をドラッグすると移動できます。",
   "924e03e2b25540c1": "スレッドの詳細をデフォルトにリセット",
   "6376ba05eace0f70": ["スレッドの詳細: ", ["total"], " 個中 ", ["enabled"], " 個がオン"],
-  "7d79f3ae32610465": [
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " 個中 ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " 個がオン"
-  ],
   "101fae6e491fcc9e": "新規作成・再生成するスレッドタイトルのプロンプトに追加されます。",
   "c8d5543577ecec87": "スレッドタイトルの指示をデフォルトにリセット",
   "4a1a459e284d0d3e": "タイトルは数語にしてください。主な話題を先頭にしてください。",
+  "66029954dc3532cb": "MCP サーバー",
+  "f0636125267e255b": ["サインアウトできませんでした: ", ["server"]],
+  "7f29049c25857579": ["サインアウトしました: ", ["server"]],
+  "50c4ca8304c74866": [["server"], " を削除できませんでした"],
+  "e63d54d19bfab6c5": [["server"], " を削除しました"],
+  "3945df5ce3096fc9": ["サインアウト: ", ["server"]],
+  "ca1bdac0c5379462": [["server"], " を再確認"],
+  "4f9386d0bebc066a": [["server"], " のその他の操作"],
+  "68175de4e6df4d1d": [["server"], " を削除しますか？"],
+  "ed16b7112186fcee": "エージェントで見つかったサーバー",
+  "ac0e43322ffe0fa7": "表示するサーバーの取得元",
+  "1ac1b19afd8941f1": ["T3 Extend に追加済み。", ["agents"], " から。"],
+  "5cf054352811bb3a": ["T3 Extend が対応していない SSE を使っています。", ["agents"], " から。"],
+  "79f1be4f3baf28e9": [["agents"], " から。"],
+  "d7bf7c4fdd617190": "MCP サーバーを確認しています…",
+  "0b5843cf39b250c2": "MCP サーバーを確認できませんでした",
+  "91024f68f8908901": "MCP サーバーはありません",
+  "cdbde8a55afbeccc": "ここで追加するか、下のエージェントが使っているサーバーから追加してください。",
+  "ce3e67b64d87bb9c": "サインアウトしています…",
+  "7fe45e42c5acf8dd": "エージェントは T3 Extend から利用できなくなり、T3 Extend はサインアウトします。",
+  "fa271710af1b2f96": "エージェントは T3 Extend から利用できなくなります。",
+  "a28bf2b903dccacc": "設定でオフになっています。T3 Extend はサインインを保持しています。",
+  "3c68f10b11e4853c": "設定でオフになっています。",
+  "17362e8085667426": "このマシンで動作し、エージェントが自分で起動します。",
+  "06c9e6ddb82cef40": "別のマシンへの暗号化されていない HTTP のため、T3 Extend はサインイン情報を送りません。",
+  "473f599abfbde3ca": "サインイン済み。エージェントが使うには Labs → MCP ゲートウェイをオンにしてください。",
+  "541922f7002fad01": "ここでサインインするには Labs → MCP ゲートウェイをオンにしてください。",
+  "53d40ab7d2382aab": "サインイン済み。すべてのエージェントが T3 Extend 経由で利用します。",
+  "b693502ec1a40dde": "OAuth でサインインします。一度サインインすれば、すべてのエージェントが利用できます。",
+  "42c76af5160f47ba": "サインインの有無を確認するために接続できませんでした。",
+  "eda816c2b93ad4bc": "ここで設定したヘッダーを使います。すべてのエージェントが利用できます。",
+  "881e38e7ede78c94": "サインインは不要です。すべてのエージェントが利用できます。",
+  "0329167c62b29978": "エージェントが自身の設定から読み込むサーバーです。T3 Extend に追加すると、T3 Extend が保持する 1 回のサインインで、すべてのエージェントが利用できます。エージェント自身の設定は変わりません。",
+  "7d15dc75ec276b91": "エージェントの設定を読み込んでいます…",
+  "14f96c8b70800339": "エージェントの設定を読み込めませんでした",
+  "afa0931235ed3081": "MCP サーバーが見つかりません",
+  "4002187b09b9de57": "Claude、Codex、Grok Build、Kiro、Antigravity、fx のいずれの設定にもサーバーがありません。",
+  "3a47c1420ef44a91": "すべてのエージェント",
+  "84df2cb915d4baaf": "T3 Extend に追加",
   "885c3f0f158e54e3": "システムの等幅フォント",
   "fcb3d30a4941a9ff": "インターフェイスのフォントをデフォルトにリセット",
   "cd06083d34011f56": "コードブロックとターミナル以外のすべて。",
@@ -19482,7 +19864,7 @@
   ],
   "203b0c7de6b8a59b": [["label"], " に切り替えますか？"],
   "b12bea69716ccd10": "ここではこのアプリの更新がオフになっているため、切り替えるには自分で再インストールしてください。",
-  "b5e89aa812a44aa8": "再起動後に T3 Code が再び開かない場合は、もう一度開いてください。",
+  "1b02a4923db5ef53": "再起動後に T3 Extend が再び開かない場合は、もう一度開いてください。",
   "af1ffbe630449b72": [["label"], " に切り替え"],
   "3f2a49a89d19f97d": [
     {
@@ -19701,8 +20083,8 @@
   "6c454ad3dfb0f8f3": "思考",
   "3b240ec4e6df5717": "オフ",
   "a520461deea14bce": "最小",
-  "9c53bd6985434b6b": "Build",
-  "6ed51e90d2c55baf": "Plan",
+  "9c53bd6985434b6b": "ビルド",
+  "6ed51e90d2c55baf": "プラン",
   "9e38d44d094d1f21": ["オプション ", ["position"], " には ID が必要です。"],
   "83a7ec0c25191300": [
     "オプション ",
@@ -19741,7 +20123,7 @@
   "d0e96f3fe761fab8": "カスタム API エンドポイント",
   "8666717172688da8": "プロバイダーのステータスを確認しています",
   "e855a298a345f695": "サーバーからインストールと認証の詳細が報告されるのを待っています。",
-  "c0e943a50a58a9bf": "このプロバイダーはインストールされていますが、T3 Code の新しいセッションでは無効になっています。",
+  "210c9408fffd4861": "このプロバイダーはインストールされていますが、T3 Extend の新しいセッションでは無効になっています。",
   "0e32cc7d63961210": "見つかりません",
   "f07b905ec4f8c3cb": "PATH に CLI が見つかりません。",
   "08edaeb8f59af541": ["未認証 · ", ["method"]],
@@ -19756,6 +20138,18 @@
   "ba7fdeef79575be4": "既知の不具合があるバージョン",
   "2b9999cdd82a2860": ["完全にサポートするには ", ["version"], " を使用してください。"],
   "cbd76164d9b3af6b": "完全にサポートするには更新してください。",
+  "a0ef8631846736d6": [
+    ["version"],
+    " is out. This provider runs the custom executable ",
+    ["path"],
+    ", and T3 Extend does not update it. Update that executable yourself, or clear the binary path and install the managed runtime."
+  ],
+  "78fb60a2cbf42592": [
+    ["version"],
+    " is out. This provider runs the agy found on your PATH (",
+    ["path"],
+    "), and T3 Extend does not update it. Update it yourself, or install the managed runtime in the setup section."
+  ],
   "de77a717df4b04a4": ["更新があります: ", ["version"], " をインストールしてください。"],
   "84f8299ec3ca6406": "更新があります: プロバイダーの最新バージョンをインストールしてください。",
   "34eb59d0956c8bd9": "Webhook 受信時",
@@ -19816,10 +20210,13 @@
   "a1b1741582304d10": "このプロジェクトにはこの環境のチェックアウトがありません。",
   "0ece23c84a555473": "このチェックアウトの環境は利用できなくなりました。",
   "236a3358c0e50ed0": "一般",
+  "3d21a136e0e7bc50": "Theme studio",
   "009cca2f3dd7fb4d": "チャット",
   "057b5e3a90013be0": "差分とプルリクエスト",
   "6cc80e231e32f6d3": "キーボードショートカット",
+  "8e2edfd37a4cabe5": "Desktop pet",
   "c1d65ff684515b18": "スケジュールタスク",
+  "6d094f19f872ffda": "ツール",
   "d539069ef50b4453": "ソース管理と Issue",
   "e3c934558953f8ae": "共有とアクセス",
   "cb42df13dee0dc91": "シークレット",
@@ -19834,8 +20231,17 @@
   "b35682794f0edef1": "接続",
   "b9ffed6cd6a28aed": [["label"], " のアカウントとトークン"],
   "867dca6444e71536": [["label"], " の認証情報"],
+  "9a7123c8bfcbd2cc": "Show the desktop pet",
+  "f1a5c6eecba637e7": "Desktop pet size",
+  "c4c6e74134a09026": "Open T3 Extend when the pet is clicked",
+  "d42cac34223d3376": "Pet walks around on its own",
+  "59083e76020316b6": "Hide the pet while an app is full screen",
+  "c7382fddbec1e1ee": "Pet sounds",
+  "eb77e2539ba5a376": "Choose or import a pet",
+  "e4f6f0901824fe33": "Projects the pet watches",
   "02c2801b9dccd002": "すべて ローカル ファイル 未コミット 変更 編集済み 追跡 無視 env ビルド 出力 クリーンアップ any local files uncommitted",
   "12c1de79bb31a6e0": "ストレージ クリーンアップ 今すぐ実行 結果 レポート 削除 保持 失敗 storage cleanup",
+  "f3083752eaf6a312": ["Import from ", ["app"]],
   "97338960aeefa5d8": "ワークツリーのクリーンアップ",
   "28bd74dbcf420b82": "ディスク ストレージ 自動 削除 アーカイブ スレッド 古い 非アクティブ マージ済み 対応済み 未変更 ワークツリー 保持期間 日数 プロジェクト 継承 オフ カスタム disk storage worktrees",
   "f144f369ccedfeb3": "ワークツリー 場所 フォルダー ディレクトリ パス ドライブ 外付け ディスク worktree location",
@@ -19851,7 +20257,8 @@
   "07b88f0e514ec75b": "配色",
   "814fc53dfb629524": "外観 ライト ダーク システム モード appearance light dark",
   "8892e553d5365d77": "テーマ",
-  "3dd10a16cd11acfb": "外観 色 パレット カスタム インポート appearance colors theme",
+  "6b587471757887ef": "appearance colors palette custom",
+  "c27f6ca5c0ea8f2e": "My schemes",
   "72710f5a2462e0da": "色 境界線 インターフェイス colors borders",
   "b6ed2aab885b4c44": "透明 透過 不透明 メニュー ダイアログ 入力欄 transparency",
   "621bd3cfb98d4ac9": "赤 緑 青 オレンジ 追加 削除 変更 件数 パレット 色覚 colorblind",
@@ -19886,6 +20293,7 @@
   "250a9fc4b7e8bbda": "ベータ ワークフロー 永続 実行 自動化 ステップ スケジュール webhook フォルダー beta workflow",
   "ad9c3407cab83d7a": "ワークフロー 履歴 保持 削除 古い スキップ 実行 webhook workflow history retention skipped runs",
   "7e4e0b984dd8e00d": "ベータ Tab 補完 次のメッセージを予測 Claude Codex ゴーストテキスト autocomplete",
+  "68cb5aca87d53d1d": "ベータ mcp サーバー ゲートウェイ サインイン oauth トークン claude codex コネクタ プロキシ",
   "6c09c8eca7fa5da8": "Simlock デバイスホスト (アルファ版)",
   "f64cfb78d6194173": "ベータ アルファ simlock callstack シミュレーター エミュレーター iOS Android プール リース ゲートウェイ simulator",
   "53893f6abff70b43": "ベータ 高速 ワークツリー チェックアウト クローン APFS コピーオンライト キャッシュ macOS 速度 fast worktree",
@@ -19929,6 +20337,7 @@
   "dc537c6650e2c7b3": "インストール済み CLI バージョン 新しい 利用可能 Codex Claude Cursor Grok fx Kiro OpenCode update",
   "e53f6cbec5550e10": "再開 実行中 アクティブ 中断 作業 再起動 マシン クラッシュ デスクトップ 更新 自動 resume",
   "613eaeb9848690c9": "caffeinate スリープ 防止 スリープしない 電源 ノートパソコン 蓋 inhibit sleep",
+  "a1168b7b3005c194": "Keep running in the background",
   "97da9f198299a802": "バランス パフォーマンス バッテリー節約 詳細 Git フェッチ プロバイダー ヘルス 更新 ホスト 電源 モニター アイドル ポリシー battery",
   "2daed4667c7dad3b": "デフォルト ワークスペース モード 下書き ローカル ワークツリー workspace",
   "bc2c491bd598d957": "サブモジュール",
@@ -19946,13 +20355,11 @@
   "d503b7b5c884e329": "生成 スレッドタイトル プロンプト カスタム スタイル 命名 名前の変更 再生成 titles",
   "4a586e2689f2d497": "情報 更新を確認 アップデート ダウンロード インストール アップグレード リリース update",
   "44d8a71d6a8af6ff": "リリース チャンネル stable latest nightly プレリリース channel",
-  "57e546f4a6e5972e": "t3 コマンド",
+  "a0d1f44dbc58c01a": "t3x command",
   "53950e7deed2d40e": "CLI ターミナル シェル パス インストール コマンドライン cli",
-  "91b2507cf21becbe": "モバイルアプリ",
-  "9fd00997254ee3c0": "スマートフォン タブレット iPhone iPad iOS Android App Store Google Play QR mobile",
   "85f5f7c3376675f8": "ようこそページ",
   "52cc0414cbdbfbcf": "オンボーディング セットアップ 初回起動 はじめに エージェント インポート プロジェクト onboarding",
-  "c3bdc69d53bbc007": "プライバシーポリシー",
+  "d3a55724f96c8815": "Usage data",
   "0c46d104588a93ed": "テレメトリー 分析 使用状況データ トラッキング 法的事項 オプトアウト telemetry",
   "4a235d1b7925d25e": "OTel OTLP テレメトリー エクスポート エンドポイント ログ トレース メトリクス Grafana",
   "ed563ada609c0b4a": "ログ トレース プロセス リソース履歴 失敗 スパン CPU メモリ diagnostics",
@@ -19972,6 +20379,8 @@
   "4789486105d5b4aa": "モデル API APIキー OpenAI OpenRouter Anthropic Ollama LM Studio カスタム エンドポイント ベース URL スレッドタイトル コミットメッセージ model api",
   "ba742ef27be1950e": "ヘルスチェックの間隔",
   "17705d2a5c2f4986": "更新 可用性 バージョン 認証状態 モデル バックグラウンド プローブ 秒 オフ refresh",
+  "d0a704131bf21945": "ツール tools mcp サーバー 追加 編集 削除 サインイン サインアウト oauth ゲートウェイ コネクタ トークン 取り消し",
+  "152ac21fae301582": "インポート 取り込み mcp サーバー claude codex grok cursor kiro antigravity 設定",
   "9218dce2812c9f0d": "許可 無効 有効 開く 操作 プレビュー ツール セッション プロジェクト 上書き preview",
   "81aca3de1b2118ca": "デバイス ホスト SSH リモート Mac mini ID キー 接続 EAS Expo クラウド simlock プール ゲートウェイ ローカル シミュレーター device hosts",
   "13af20be1cca2a7e": "エージェントによるデバイスの使用",
@@ -20009,6 +20418,7 @@
   "56530cce23d87a06": "環境のアイコン",
   "1101a5eddb2993e3": "マシン グリフ サイドバー Mac mini Studio ノートパソコン デスクトップ サーバー クラウド VM machine",
   "5c848638dd4603b3": "オフ オン 無効 有効 ローカルサーバー エージェント リモートのみ 再起動 local server",
+  "94f8a7ad660c7e5e": "Your server",
   "58a065da212cdd50": "ネットワークアクセス",
   "9664d6196205ab00": "公開 バックエンド リモート ペアリング ローカルマシン インターフェイス ホスト 再起動 expose",
   "e40a92cba662a890": "serve MagicDNS エンドポイント リモート 安全 ネットワーク tailscale",
@@ -20099,7 +20509,7 @@
   "5d79960ab601b701": "ショートカットを選択",
   "2fbd421139ce3c29": "戻る",
   "c4828c33d09ed09c": "進む",
-  "18600b36873c0a35": "T3 Code ホーム",
+  "987747a0c93975c8": "T3 Extend ホーム",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -20116,7 +20526,7 @@
   "559c03ba240f117f": "このコンピューターのサーバーはまだ接続されていません",
   "4f9941ad8ed5c541": "接続されたらもう一度お試しください。",
   "9a31dcf7a4717ebd": ["「", ["name"], "」を追加できませんでした"],
-  "b77bc7ec08065beb": "T3 Code はフォルダーのパスを読み取れませんでした。",
+  "98a5ecd703e6fb7b": "T3 Extend はフォルダーのパスを読み取れませんでした。",
   "975137f883225ea8": "プロジェクトとして追加できるのはフォルダーのみです",
   "b1334089f58d4000": "スレッドにファイルをドロップすると添付できます。",
   "ba96aa0a018ba351": "フォルダーをドロップしてプロジェクトを追加",
@@ -20134,8 +20544,8 @@
   "20de429f218cecde": [["name"], " が過負荷です"],
   "cc68f10e6c5a1150": "システムがメモリを解放する間、エージェントが待たされ続けるため、応答しなくなる可能性があります。最も大きいエージェントを停止すると、他のエージェントが楽になります。",
   "86bfd4007360f1b2": "ディスクがいっぱいになるとエージェントは失敗します。不要になったワークツリーを削除してください。",
-  "54088d2b7b56b87b": [
-    "T3 Code がデータとワークツリーを保存している場所の残りは ",
+  "cdb8efc4c7feb5c0": [
+    "T3 Extend がデータとワークツリーを保存している場所の残りは ",
     ["free"],
     " です。いっぱいになるとエージェントは失敗します。不要になったワークツリーを削除してください。"
   ],
@@ -20405,7 +20815,7 @@
   "3d9a2f6b9c114039": "プロバイダー",
   "f4baf8deafbb227d": "スキップ",
   "f938bb483eb3d189": "最後に再起動",
-  "c7a96a282279387e": "そのマシンで T3 Code を更新してください",
+  "8cf07a42dac33bef": "そのマシンで T3 Extend を更新してください",
   "4a537961b4c9ed6d": "未接続",
   "b65827a0bb2842d9": "手動での更新が必要",
   "034c3b83bc55849a": [["channel"], " チャネル"],
@@ -20458,6 +20868,7 @@
   ],
   "95e8a42009e3e264": "このアプリは切り替えられません: サーバーが接続されていないため、データベースを確認できません。",
   "87bfe43f232120be": ["そこで `", ["command"], "` を実行してください"],
+  "a2b0f116d4a8a514": ["run its T3 command's `", ["command"], "` there"],
   "57b3e781016d3dff": "プレビュービルドを実行中",
   "c046472a4d7893f5": "そのマシンで更新トラックを変更してください",
   "a939bb5278f574b8": "その Mac で Mac アプリを切り替えてください",
@@ -20645,14 +21056,90 @@
   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
   "a7be9c004ebea0fa": [["minutes"], " 分経っても復帰しません"],
   "2d7f09fb99b5c4a9": "更新は適用されませんでした",
-  "03deefc7f37055c1": [
-    "T3 Code はまだ ",
+  "bcece10b4cabe4b2": [
+    "T3 Extend はまだ ",
     ["current"],
     " です。更新ボタンからもう一度 ",
     ["version"],
     " をインストールしてください。"
   ],
   "9e415f0ae5ad30e1": "プロバイダーの更新が中断されました",
+  "3d4432063e43e4cc": [["a"], " と ", ["b"], " の間のメッセージ"],
+  "6f2a58f95ab164af": "メッセージ一覧を閉じる",
+  "8b2d95a0bc9bae2d": "メッセージを読み込めませんでした。",
+  "df4264a13829e7f0": "メッセージを読み込み中…",
+  "3d06743f50eeb140": ["最新の ", ["count"], " 件のメッセージのみ表示しています。"],
+  "2faf6abc0e6afd8f": "宛先",
+  "bd2de3ed6d0cefb7": "起動メッセージ",
+  "5c0cbe23797e66a4": "これらのスレッド間のメッセージはまだありません。",
+  "05976c617cd945a2": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["a"], " と ", ["b"], " の間のメッセージ ", ["count"], " 件"]
+      }
+    ]
+  ],
+  "b9500fbeb900173a": "線を選択するとメッセージを読めます。",
+  "5dd0ec63bc5ec858": "削除されたスレッド",
+  "4ed77e52e0fef492": "このスレッドは削除されました。",
+  "d297acf8261b7389": "別のマシン",
+  "0b028292f2e62108": ["このデバイスは ", ["label"], " に接続していません。"],
+  "d0dfcd6e8ce844f2": [["label"], " はオフラインです。"],
+  "2ec1818451d06436": "関係図の表示",
+  "c8f6f6217b0941c4": "ツリー",
+  "7b3d98d37399a675": "やり取り",
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["対応待ち ", ["count"], " 件"]
+      }
+    ]
+  ],
+  "fcec2af28d2309e2": [["count"], " 件実行中"],
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件のスレッド"]
+      }
+    ]
+  ],
+  "b216ec1485ab87fc": "このスレッドは他のスレッドを起動しておらず、他のスレッドから起動されてもいません。",
+  "05081b131b46085e": "破線: 最初のメッセージから推定した起動元",
+  "5a71f0f697794eb1": [
+    "ツリーが大きすぎて全体を表示できません。",
+    ["count"],
+    " 件のスレッドを表示しています。"
+  ],
+  "b7aa72901a69090e": "このスレッドはもうありません。",
+  "c29a72d20cd7a0c0": "スレッド関係図を読み込めませんでした。",
+  "72ee35898ea1681e": "スレッド関係図を読み込み中…",
+  "872d7081448d0210": "スレッド関係図は利用できません",
+  "e21d1a7c955645be": "このマシンの T3 Extend を更新するとスレッド関係図を表示できます。",
+  "e889ecd4b86eec0d": [["title"], " を折りたたむ"],
+  "75d04b62348c9c64": [["title"], " を展開"],
+  "11fa54fea9d81885": ["開始: ", ["time"]],
+  "9d8661ea115638b2": ["実行先: ", ["machine"]],
+  "434960e7dd6a5f79": "起動元は最初のメッセージから推定しています。",
+  "54ff0bafaf69d858": "スレッドツリー",
+  "335da9b72bb838dc": [["count"], " 件のスレッドはすべて ", ["model"]],
+  "32c9a36955de38ac": ["終了 ", ["count"]],
+  "4f1819c14a3f6d80": "要対応",
+  "15d9c80b00ed1cbb": "総括",
+  "5cf99317d94f75c9": "調整役",
+  "4d36fab7c27bd8ce": "実行役",
+  "2e004c96d597e541": "プラン",
+  "cf92912ac82611a7": "実装",
+  "29f27564e0f889e2": "テスト",
+  "f7b1644c12a0260b": "確認",
+  "3d2e01bd05705246": "修正",
+  "54394cc57a8c08b3": "フォーク",
+  "c4a30bbd3c9c14bc": "1分未満",
   "aed147971ae54e39": "コピーできませんでした",
   "6f1987ad33d55517": [["label"], " の彩度と明度"],
   "7370efcc114209eb": [["label"], " の彩度"],
@@ -20678,13 +21165,13 @@
   "e7bc1ae8c3cc7ad1": [["step"], "、ステップ ", ["number"], "、", ["summary"]],
   "714f828e9d55616b": [["step"], "、ステップ ", ["number"]],
   "8d802467f2a7f93b": "エージェントの使用状況を表示しますか？",
-  "7722abfa18e471c0": "T3 Code はシステム全体から各エージェントのこれらの情報を読み取ります。許可するエージェントを選んでください。",
+  "11042d4ce1307298": "T3 Extend はシステム全体から各エージェントのこれらの情報を読み取ります。許可するエージェントを選んでください。",
   "d0eb90f0a42166b7": "許可しない",
   "c23c1f8ee3808edb": "許可",
   "bdce0ad68690fdc1": "セッション履歴と、上限をアカウントに紐づけて Anthropic にリセットクレジットを問い合わせるためのサインイン情報を読み取ります。",
   "693a46777fff9c2c": "使用状況データベースと、OpenCode に Go の上限を問い合わせるための Go キーを読み取ります。",
   "53e3445f40979e50": "会話履歴を読み取ります。",
-  "c28218a21b0c1bc4": "T3 Code に設定した API キーを使って、Grok Build にアカウントの使用状況を問い合わせます。",
+  "d5a9cfbf6738fbd6": "T3 Extend に設定した API キーを使って、Grok Build にアカウントの使用状況を問い合わせます。",
   "dd05e52097323d6a": "セッション履歴を読み取ります。",
   "7c9ec5cf59c9dbda": "ペース超過: 期間の経過より速く消費しています",
   "5c8b7faca2aff2b3": "期間に対して適正なペース",
@@ -20706,7 +21193,6 @@
   ],
   "d5f8adfb2413e4cc": [["label"], ": 残り ", ["remaining"], "%、期間の残り ", ["timeLeft"], "%"],
   "6977df3fb154ad9c": ["残り ", ["remaining"], "% · 期間の残り ", ["timeLeft"], "%"],
-  "b7d2b3e87fd73e81": ["残り ", ["remaining"], "%"],
   "8916271b7399914a": [["resetsAt"], " にリセット · ", ["resetsIn"]],
   "655e5ff47f47156c": [["resetsAt"], " にリセット"],
   "c517732cc9303a51": "使用中…",
@@ -20717,13 +21203,13 @@
   "21fbd82ecb2862c7": "プラン",
   "542b6cc324265cb6": "経由",
   "b542cf2e60ab1a0a": "残り",
+  "934385ab1aa35bd7": "Reading",
+  "edc4b1ffd3f0bc44": "may be out of date",
   "d842db45f35ec58e": "リセット",
   "e686e0ac1986b577": "均等なペース",
   "9915572f1f5d2fac": ["現時点で残り ", ["timeLeft"], "%"],
   "1c882890d60a10ff": "回復量",
   "978ddc74c8ebe025": ["プールの +", ["percent"], "%"],
-  "1d276746d73a51bd": "リセットクレジットを使用しています…",
-  "06ec0d8964fa64d8": [["name"], ": 残り ", ["remaining"], "%"],
   "a8a79aa2f38c0d46": "セグメント",
   "6bbf019322d4310a": "上限 $0",
   "809a44f7d19a7a67": "使用量を管理",
@@ -21196,7 +21682,6 @@
   "16001dc86b606203": "経過",
   "7ac83c5d3de4625e": [["names"], " ほか ", ["count"], " 件"],
   "2b2b26d531b9208f": [["count"], " 件を並行"],
-  "fcec2af28d2309e2": [["count"], " 件実行中"],
   "d705a8ecb8581a52": "あなたへの質問",
   "59242bf7656eda70": "一時停止中",
   "8abb35a2b7c99f0a": "これまでのステップ",
@@ -21348,7 +21833,7 @@
   "16f1a3f1b6ae2035": "このスレッドはもう存在しません。",
   "4963c6955bddfb92": "スレッドを読み込んでいます…",
   "11dd359b78813cb2": "ワークフローのパンくずリスト",
-  "6dee991a67aeabcf": "環境",
+  "7218cc4180d86bb2": "環境",
   "1cc2901cea59419c": "ワークフローの表示方法",
   "5a91caa9e89d9378": "定義",
   "97c2f81dfd3f97c7": "ワークフローはオフです",
@@ -21381,6 +21866,66 @@
   "eeb1387135b7fac1": "ブートストラップ後、認証済みセッションの待機がタイムアウトしました。",
   "aee0d3fc14ca731a": "続行するにはペアリングトークンを入力してください。",
   "819c3ca502415a0b": "ローカル環境は無効になっています。",
+  "e4cadc6a8a6245da": "Remove bookmark",
+  "8c46ec05e9e0d2e1": "Bookmark this message",
+  "1bf6fea046331f38": "Selection is too long to bookmark",
+  "90c71dffcf5e1844": "Bookmark selection",
+  "88cf597b78645bdf": "Bookmark",
+  "de4b470a91b5281a": ["Bookmarks (", ["count"], ")"],
+  "4d76c55c33a91e34": [["count"], " more"],
+  "3c425693fef4aa8a": "Show the full text",
+  "41602285ae631eb1": "The original message is no longer in this thread",
+  "7576e0c4917b257a": "Edit bookmark",
+  "be53fcb88a74fd09": "編集",
+  "91ba9d49c425c68c": "Copy original text",
+  "3269dfaf8d862800": "Delete bookmark",
+  "dda0b75fc5854fda": "削除",
+  "b8280dcc9dac7ca8": "Title",
+  "c77622f9136661ba": "メモ",
+  "bdb4137a69b0b632": "No bookmarks in this thread",
+  "4cb08b64792d6970": "Bookmark removed",
+  "283f5c40cec3fbd5": "Bookmarks",
+  "05e44f9f18a55e46": "Click one to open it in the conversation.",
+  "21661e1021008d33": "Could not add the bookmark",
+  "c4837fe699bae3d1": "Could not save the bookmark",
+  "d8d724ffa2115e55": "Could not remove the bookmark",
+  "194709bbb9771b2c": "Use lowercase letters, numbers and hyphens only.",
+  "8f3a63af6e304780": ["Use at most ", ["max"], " characters."],
+  "12911e338146d571": ["Another shortcut is already named ;", ["name"], "."],
+  "5e7a52f6dc92eb08": "Prompt shortcut saved",
+  "7cc721b29fc4472b": ["Type ;", ["name"], " in the composer to use it."],
+  "8f36e29e1c2089ff": "Lowercase letters, numbers and hyphens.",
+  "3f747ff748569d36": "Review the current changes",
+  "3e8dcdf7e2416d17": "Write the prompt. Type $ for skills.",
+  "5c6a7eb71d173848": "Write the prompt. Type $ for skills or @ for files.",
+  "4c9c6467c7afcf93": ["The prompt is too long. Use at most ", ["max"], " characters."],
+  "620013b966b90fa0": [
+    "You can save up to ",
+    ["max"],
+    " prompt shortcuts. Remove one to add another."
+  ],
+  "c11e060769a4cc65": "Edit prompt shortcut",
+  "c791826831fd823b": "New prompt shortcut",
+  "b24750bf5c3ce80d": "Type ; and its name in the composer to insert this prompt.",
+  "3ac8ed47fe50bd34": "Title",
+  "6ed18c09a3bdca15": "(optional)",
+  "3c6e7b02cb4c62de": "プロンプト",
+  "7a987173f3942318": "Your saved prompts are too large together. Shorten this one or remove another shortcut.",
+  "5b6515fcf54d141d": "This connection can't change settings.",
+  "b4077371ff07150b": "New prompt shortcut",
+  "43cf782d2047f538": "Connect an environment to manage its prompt shortcuts.",
+  "d225e9381e8d4de9": "Search prompt shortcuts",
+  "d5f1d183ce8acae8": ["Edit ;", ["name"]],
+  "90dcb4f71c36f63e": ["Delete ;", ["name"]],
+  "9b9fabbd6a0594c4": "New shortcut",
+  "b873ef25c46a6061": "No prompt shortcuts yet",
+  "236485207c89308a": "Save a prompt you reuse, then type ; and its name in the composer to insert it.",
+  "52fef900f603ee3f": "No prompt shortcuts match your search.",
+  "ec7e065c6fac8eaa": "Save as shortcut",
+  "4856be2302f3aace": "Save selection as shortcut",
+  "4f7c5d94b93f7221": "ショートカット",
+  "753abf2a31d5c5a9": "Prompt shortcut not restored",
+  "0a089ee41958c8f7": "Prompt shortcut removed",
   "79183ccad52902e4": "ターミナルの入力",
   "44d5235a44eca3e1": "ターミナルのスクロールバック",
   "b10c32722fb81062": ["スライド ", ["number"]],
@@ -21527,204 +22072,5 @@
   "8a7fde7c3ead39fc": "レビューガイドの準備ができました",
   "6d7f7e9d1c304fbf": "レビューガイドの作成に失敗しました",
   "3c0251c48f1b09b1": "ガイドを開く",
-  "f105ebba00bd4f07": "レビューガイドを開始できませんでした",
-  "4674823505f89562": "エージェントは T3 Code を経由して HTTP MCP サーバーに接続します。T3 Code がサインインを行い、その情報をエージェントの設定に含めません。他の場所でサインインしたサーバーは、ここで改めてサインインします。開いているスレッドは、エージェントの再起動時に切り替わります。",
-  "889c35cc22f62748": "MCP ゲートウェイ",
-  "68cb5aca87d53d1d": "ベータ mcp サーバー ゲートウェイ サインイン oauth トークン claude codex コネクタ プロキシ",
-  "f0636125267e255b": ["サインアウトできませんでした: ", ["server"]],
-  "7f29049c25857579": ["サインアウトしました: ", ["server"]],
-  "3945df5ce3096fc9": ["サインアウト: ", ["server"]],
-  "d7bf7c4fdd617190": "MCP サーバーを確認しています…",
-  "0b5843cf39b250c2": "MCP サーバーを確認できませんでした",
-  "91024f68f8908901": "MCP サーバーはありません",
-  "ce3e67b64d87bb9c": "サインアウトしています…",
-  "17362e8085667426": "このマシンで動作し、エージェントが自分で起動します。",
-  "03e5beb5c9f04c32": "別のマシンへの暗号化されていない HTTP のため、T3 Code はサインイン情報を送りません。",
-  "473f599abfbde3ca": "サインイン済み。エージェントが使うには Labs → MCP ゲートウェイをオンにしてください。",
-  "541922f7002fad01": "ここでサインインするには Labs → MCP ゲートウェイをオンにしてください。",
-  "6d094f19f872ffda": "ツール",
-  "e9527838e38b52d1": "設定でオフになっています。T3 Code はサインインを保持しています。",
-  "3c68f10b11e4853c": "設定でオフになっています。",
-  "46d479d1b152442f": [["server"], " を保存しました"],
-  "d4a54e392cc7b9aa": [["server"], " を追加しました"],
-  "f59c4eab59b5c8dd": "MCP サーバーを追加",
-  "d3262164682ff1f5": [["server"], " を編集"],
-  "66436082d2f0231b": [["server"], " を T3 Code に追加"],
-  "8c7e8e15a62e2dea": "T3 Code の接続方法",
-  "a09e9567c6f08d66": ["T3 Code はこれらの設定を引き継ぎません: ", ["settings"], "。"],
-  "be21b2f58d2e4c60": "ヘッダー名",
-  "1894118c5ac15892": "変数名",
-  "e97d4e7821636f8b": "保存済み。入力すると置き換わります。",
-  "3bcdb4aa83c99ebf": "値",
-  "427ae6ae4b00ea39": ["ヘッダー ", ["name"], " の値"],
-  "9d81377ebcc1ad8c": [["name"], " の値"],
-  "305dbd9eab931373": "ヘッダーを削除",
-  "a8f1086a51ee475d": "変数を削除",
-  "6c0859dc1af3b156": "すべてのエージェントが T3 Code から利用します。エージェント自身の設定は変わりません。",
-  "c6441dec648218e1": "この環境のすべてのエージェントが利用します。",
-  "dc634d8a4725cea7": "URL",
-  "4b38d6d240fa28ea": "引数（1 行に 1 つ）",
-  "6447d18e36447191": "ヘッダー",
-  "9cdd790f59a62a8e": "環境変数",
-  "c9ecf66bcd100d79": "ヘッダーを追加",
-  "51084dc8b78ed141": [
-    {
-      "t": "code",
-      "i": 1,
-      "c": "${NAME}"
-    },
-    " と書くと、ここに保存せずに環境の変数から値を読み取ります。"
-  ],
-  "27b44316eab62b46": "サーバーを追加",
-  "47ad995f980033f7": "T3 Code にはこの名前のサーバーがすでにあります。",
-  "d5ae1220fef464ca": "小文字、数字、- と _ を使い、先頭は文字にしてください。",
-  "b8f689eb90bde889": "サーバーを起動するコマンドを入力してください。",
-  "5997d8db800cf069": "サーバーの URL を入力してください。",
-  "eed34bc76fe74838": "http:// または https:// の URL を入力してください。",
-  "c2ac0eee8da337ef": "空白を含まない名前を付けてください。",
-  "25a4a012dd886310": "この名前は上ですでに使われています。",
-  "00d8e3b4b0df9b81": "値を入力するか、削除してください。",
-  "5528dc2da8d80128": "シークレット",
-  "66029954dc3532cb": "MCP サーバー",
-  "ed16b7112186fcee": "エージェントで見つかったサーバー",
-  "50c4ca8304c74866": [["server"], " を削除できませんでした"],
-  "e63d54d19bfab6c5": [["server"], " を削除しました"],
-  "4f9386d0bebc066a": [["server"], " のその他の操作"],
-  "68175de4e6df4d1d": [["server"], " を削除しますか？"],
-  "7146ffd6532f52e0": ["T3 Code に追加済み。", ["agents"], " から。"],
-  "2df577e0378886e8": ["T3 Code が対応していない SSE を使っています。", ["agents"], " から。"],
-  "79f1be4f3baf28e9": [["agents"], " から。"],
-  "cdbde8a55afbeccc": "ここで追加するか、下のエージェントが使っているサーバーから追加してください。",
-  "b8754f7527d78d38": "エージェントは T3 Code から利用できなくなり、T3 Code はサインアウトします。",
-  "e1c877654d08f0ac": "エージェントは T3 Code から利用できなくなります。",
-  "7d15dc75ec276b91": "エージェントの設定を読み込んでいます…",
-  "14f96c8b70800339": "エージェントの設定を読み込めませんでした",
-  "afa0931235ed3081": "MCP サーバーが見つかりません",
-  "4002187b09b9de57": "Claude、Codex、Grok Build、Kiro、Antigravity、fx のいずれの設定にもサーバーがありません。",
-  "11d647aba8edc375": "T3 Code に追加",
-  "d0a704131bf21945": "ツール tools mcp サーバー 追加 編集 削除 サインイン サインアウト oauth ゲートウェイ コネクタ トークン 取り消し",
-  "152ac21fae301582": "インポート 取り込み mcp サーバー claude codex grok cursor kiro antigravity 設定",
-  "ca1bdac0c5379462": [["server"], " を再確認"],
-  "3813b5c58b2276b0": "サインイン済み。すべてのエージェントが T3 Code 経由で利用します。",
-  "b693502ec1a40dde": "OAuth でサインインします。一度サインインすれば、すべてのエージェントが利用できます。",
-  "42c76af5160f47ba": "サインインの有無を確認するために接続できませんでした。",
-  "eda816c2b93ad4bc": "ここで設定したヘッダーを使います。すべてのエージェントが利用できます。",
-  "881e38e7ede78c94": "サインインは不要です。すべてのエージェントが利用できます。",
-  "29dd981bf838aad1": "クライアントにある場合のみ",
-  "43c1f0f9ff920a00": "クライアント ID",
-  "c684ff9c409fc8c0": "クライアントシークレット",
-  "2645be659a9140fb": "発行者（サーバー自身と異なる場合）",
-  "7cdd2d273988c65d": "トークンエンドポイント（発行者のアドレスと異なる場合）",
-  "7c9b0b2119661b39": "登録したクライアント ID を入力してください。",
-  "b9c4c7d3dfe7987e": "クライアント登録",
-  "8bc4b2121710b2ea": "クライアント登録",
-  "5f35cdb6701a255d": "自動",
-  "503855211a14e0ae": "手動",
-  "f119b08bc6441449": "Google など、T3 Code によるクライアント登録を許可しないサーバー向けに、サーバーで登録したクライアントを使います。",
-  "86e96d05466345ab": "サーバーが OAuth でサインインし、許可している場合、T3 Code が自動でクライアントを登録します。",
-  "ac0e43322ffe0fa7": "表示するサーバーの取得元",
-  "a50daba49bf3deeb": "エージェントが自身の設定から読み込むサーバーです。T3 Code に追加すると、T3 Code が保持する 1 回のサインインで、すべてのエージェントが利用できます。エージェント自身の設定は変わりません。",
-  "3a47c1420ef44a91": "すべてのエージェント",
-  "40444c5493b45927": "エージェントがこのサーバーを使うにはサインインが必要です。ブラウザでサインインを完了してください。",
-  "f52e87345a345e4a": [["server"], " は T3 Code でのサインインが必要です"],
-  "8c543c73a3b7c3f5": "MCP サーバーを削除",
-  "97c5edf5963a188d": "MCP サーバーを一覧表示",
-  "aef5df95b3f3c660": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["MCP サーバーを ", ["count"], " 回確認しました"]
-      }
-    ]
-  ],
-  "51963f5d0bd9ccdf": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "MCP サーバーを一覧表示しました",
-        "declined": "MCP サーバーの一覧表示は拒否されました",
-        "failed": "MCP サーバーを一覧表示できませんでした",
-        "inProgress": "MCP サーバーを一覧表示しています",
-        "other": "MCP サーバーを一覧表示しています",
-        "stopped": "MCP サーバーの一覧表示を中止しました"
-      }
-    ]
-  ],
-  "b4bd920198f2446f": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["MCP サーバーを ", ["count"], " 件削除しました"]
-      }
-    ]
-  ],
-  "eb9a5eca00ab1289": "MCP サーバーを設定",
-  "e6cda34a73899236": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "MCP サーバーを設定しました",
-        "declined": "MCP サーバーの設定は拒否されました",
-        "failed": "MCP サーバーを設定できませんでした",
-        "inProgress": "MCP サーバーを設定しています",
-        "other": "MCP サーバーを設定しています",
-        "stopped": "MCP サーバーの設定を中止しました"
-      }
-    ]
-  ],
-  "e9b9f9db57cc859f": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["MCP サーバーを ", ["count"], " 件設定しました"]
-      }
-    ]
-  ],
-  "5ab61492f25b40ff": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "MCP サーバーを削除しました",
-        "declined": "MCP サーバーの削除は拒否されました",
-        "failed": "MCP サーバーを削除できませんでした",
-        "inProgress": "MCP サーバーを削除しています",
-        "other": "MCP サーバーを削除しています",
-        "stopped": "MCP サーバーの削除を中止しました"
-      }
-    ]
-  ],
-  "f80b4b6d124f8863": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["MCP サーバー ", ["count"], " 件の設定を試みました"]
-      }
-    ]
-  ],
-  "b9a1b086b2f18ed6": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["MCP サーバー ", ["count"], " 件の削除を試みました"]
-      }
-    ]
-  ],
-  "888e374f90f72c5c": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["MCP サーバーの確認を ", ["count"], " 回試みました"]
-      }
-    ]
-  ],
-  "4ffc7bec32e0b867": ["ナビゲーション項目: ", ["total"], " 個中 ", ["enabled"], " 個がオン"]
+  "f105ebba00bd4f07": "レビューガイドを開始できませんでした"
 }

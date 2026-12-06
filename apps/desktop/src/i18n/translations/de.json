@@ -1,5 +1,5 @@
 {
-  "eb8939d7f18bd058": "T3 Code konnte nicht gestartet werden",
+  "f32116d97441ddc0": "T3 Extend konnte nicht gestartet werden",
   "eb7a98801da6a8d7": "Dieses T3-Home ist nicht verfügbar",
   "0d4569fb5cff90e0": "Nach einer neueren Version wird gesucht…",
   "be924a534cb8ecc5": [
@@ -8,15 +8,15 @@
     " ist verfügbar. Sie enthält möglicherweise eine Korrektur."
   ],
   "72dea87608e4858d": ["Auf ", ["version"], " aktualisieren"],
-  "f5d6ce2d99bfd656": [
+  "b65d92204dc29420": [
     ["version"],
-    " wird heruntergeladen. T3 Code startet neu, wenn der Download fertig ist."
+    " wird heruntergeladen. T3 Extend startet neu, wenn der Download fertig ist."
   ],
-  "0bd4046617777107": [
+  "53ac7ef53eec9dcd": [
     ["version"],
     " wird heruntergeladen (",
     ["percent"],
-    " %). T3 Code startet neu, wenn der Download fertig ist."
+    " %). T3 Extend startet neu, wenn der Download fertig ist."
   ],
   "bf2b26aeee1552f1": [
     "Version ",
@@ -26,69 +26,69 @@
   "518893f91e445430": [["version"], " herunterladen"],
   "60372d4553a730fd": "Hol dir eine andere Version von der Release-Seite.",
   "c53bda742e62e95f": "Releases öffnen",
-  "d9798df2bfdb7606": "Die verwaltete Richtlinie deiner Organisation hat den Start von T3 Code verhindert. Sende die folgenden Details an deinen IT-Administrator.",
-  "c92718b6fe31d19d": "T3 Code konnte nicht starten",
+  "fc388793c0c0cc92": "Die verwaltete Richtlinie deiner Organisation hat den Start von T3 Extend verhindert. Sende die folgenden Details an deinen IT-Administrator.",
+  "01e461ff4101048d": "T3 Extend konnte nicht starten",
   "2a1bb6d6e945a5e9": "Details kopieren",
   "36376190a4b2e0fa": "Beenden",
   "8ac85f6f6b935f15": "Der Server hat keine Ausgabe geschrieben.",
-  "c7854618856ecd2f": [
+  "6b62212068af4b73": [
     "Version ",
     ["version"],
-    ". T3 Code versucht es im Hintergrund erneut. Logs: ",
+    ". T3 Extend versucht es im Hintergrund erneut. Logs: ",
     ["logDir"]
   ],
   "4f12f349194f1c68": "Das WSL-Backend ist weiterhin nicht verfügbar",
-  "1f0546c43b56fda7": "T3 Code verwendet für diesen Start das Windows-Backend und versucht es beim nächsten App-Start erneut mit WSL.",
+  "a1588d96ac756cff": "T3 Extend verwendet für diesen Start das Windows-Backend und versucht es beim nächsten App-Start erneut mit WSL.",
   "1d2cdba7f33a334f": "Das WSL-Backend konnte nicht starten",
-  "c3833e8fb4e7d79b": "Es wird auf das Windows-Backend ausgewichen, damit T3 Code sich öffnen kann. Aktiviere das WSL-Backend unter Einstellungen > Freigabe & Zugriff wieder, sobald die WSL-Distribution repariert ist.",
-  "f2fcf18e12c0e62e": "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server oder versuche `t3 update`. Wenn der ältere Launcher sich nicht aktualisieren kann, führe `t3 service uninstall` aus und installiere ihn optional mit `t3 service install` aus einer aktuellen CLI neu. Verwende `npx t3@latest`, wenn `t3` fehlt oder veraltet ist, und übergib jedem Befehl `--base-dir` mit dem T3-Home des Dienstes. Öffne T3 Code dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln.",
-  "f8a451b31416092a": [
+  "5dadb9610d9a546d": "Es wird auf das Windows-Backend ausgewichen, damit T3 Extend sich öffnen kann. Aktiviere das WSL-Backend unter Einstellungen > Freigabe & Zugriff wieder, sobald die WSL-Distribution repariert ist.",
+  "0095034bc9b7b875": "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server oder versuche `t3x update`. Wenn der ältere Launcher sich nicht aktualisieren kann, führe `t3x service uninstall` aus und installiere ihn optional mit `t3x service install` aus einer aktuellen CLI neu. Verwende `npx t3@latest`, wenn `t3x` fehlt oder veraltet ist, und übergib jedem Befehl `--base-dir` mit dem T3-Home des Dienstes. Öffne T3 Extend dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln.",
+  "7f44f1ff65858d76": [
     "Der T3-Code-Hintergrunddienst verwendet dieses T3-Home (PID ",
     ["pid"],
     ", Port ",
     ["port"],
     ", Version ",
     ["version"],
-    "). Stoppe ihn mit `t3 service uninstall` und übergib dabei `--base-dir` mit diesem T3-Home, und öffne T3 Code dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
+    "). Stoppe ihn mit `t3x service uninstall` und übergib dabei `--base-dir` mit diesem T3-Home, und öffne T3 Extend dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
   ],
-  "d330689bf4d09b3c": [
+  "7515c5add5b82ee5": [
     "Der T3-Code-Hintergrunddienst verwendet dieses T3-Home (PID ",
     ["pid"],
     ", Port ",
     ["port"],
-    "). Stoppe ihn mit `t3 service uninstall` und übergib dabei `--base-dir` mit diesem T3-Home, und öffne T3 Code dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
+    "). Stoppe ihn mit `t3x service uninstall` und übergib dabei `--base-dir` mit diesem T3-Home, und öffne T3 Extend dann erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
   ],
-  "57a607f86f2e172e": [
-    "Ein anderer T3-Code-Server (zum Beispiel `t3 serve` oder einer, der über SSH gestartet wurde) verwendet dieses T3-Home (PID ",
+  "c132fa57138132bb": [
+    "Ein anderer T3-Code-Server (zum Beispiel `t3x serve` oder einer, der über SSH gestartet wurde) verwendet dieses T3-Home (PID ",
     ["pid"],
     ", Port ",
     ["port"],
     ", Version ",
     ["version"],
-    "). Wenn eine T3-Code-App auf einem anderen Rechner ihn über SSH gestartet hat, startet diese App ihn neu: Entferne oder trenne dort diese SSH-Umgebung oder beende diese App. Stoppe dann den Server und öffne T3 Code erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
+    "). Wenn eine T3-Code-App auf einem anderen Rechner ihn über SSH gestartet hat, startet diese App ihn neu: Entferne oder trenne dort diese SSH-Umgebung oder beende diese App. Stoppe dann den Server und öffne T3 Extend erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
   ],
-  "ced465c680b76749": [
-    "Ein anderer T3-Code-Server (zum Beispiel `t3 serve` oder einer, der über SSH gestartet wurde) verwendet dieses T3-Home (PID ",
+  "b686e50be6308381": [
+    "Ein anderer T3-Code-Server (zum Beispiel `t3x serve` oder einer, der über SSH gestartet wurde) verwendet dieses T3-Home (PID ",
     ["pid"],
     ", Port ",
     ["port"],
-    "). Wenn eine T3-Code-App auf einem anderen Rechner ihn über SSH gestartet hat, startet diese App ihn neu: Entferne oder trenne dort diese SSH-Umgebung oder beende diese App. Stoppe dann den Server und öffne T3 Code erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
+    "). Wenn eine T3-Code-App auf einem anderen Rechner ihn über SSH gestartet hat, startet diese App ihn neu: Entferne oder trenne dort diese SSH-Umgebung oder beende diese App. Stoppe dann den Server und öffne T3 Extend erneut. Du kannst auch ein separates T3CODE_HOME setzen und mit dem laufenden Server koppeln."
   ],
   "90ccaf218f2b1927": "Bildschirmaufnahme einrichten",
   "bec9cd92b8557fb9": "Bedienungshilfen einrichten",
   "b4083a48aa3b4572": "Festplattenvollzugriff einrichten",
   "399c67c8d01fcfa7": "Berechtigungshilfe schließen",
-  "66f4021184b218f3": "↑ Ziehe T3 Code in die Liste oben",
-  "0ba0dfc92fae4ea6": "Ziehe T3 Code in die Systemeinstellungen oder klicke, um es im Finder anzuzeigen",
+  "5ce699686f6bb2f5": "↑ Ziehe T3 Extend in die Liste oben",
+  "1c4eab14dd63a932": "Ziehe T3 Extend in die Systemeinstellungen oder klicke, um es im Finder anzuzeigen",
   "8930286b4c6e67d8": "Keine vertrauenswürdige Stelle hat dieses Zertifikat ausgestellt.",
   "fafa28a9a0c86ad8": "Dieses Zertifikat gilt nicht für diese Adresse.",
   "534feb3050ddeb82": "Dieses Zertifikat ist abgelaufen oder noch nicht gültig.",
   "b5c3a0e2519a5be0": [["origin"], " möchte deine Kamera und dein Mikrofon verwenden"],
   "b1ae3d5ae4066f18": [["origin"], " möchte dein Mikrofon verwenden"],
   "fae6dfa023d0a4a4": [["origin"], " möchte deine Kamera verwenden"],
-  "30a8ef3bc97aaaae": "macOS hat T3 Code den Zugriff auf deine Kamera und dein Mikrofon verweigert",
-  "124158efd50f261b": "macOS hat T3 Code den Zugriff auf dein Mikrofon verweigert",
-  "f000bce73720651f": "macOS hat T3 Code den Zugriff auf deine Kamera verweigert",
+  "4a405f0245e231a6": "macOS hat T3 Extend den Zugriff auf deine Kamera und dein Mikrofon verweigert",
+  "0e0972f2b29b8497": "macOS hat T3 Extend den Zugriff auf dein Mikrofon verweigert",
+  "3a2ccd6cdb15a8a5": "macOS hat T3 Extend den Zugriff auf deine Kamera verweigert",
   "c345d00924a92be1": "Öffnen",
   "744985ab3a0d1e4e": "Abbrechen",
   "7fbe6d61df6b59b8": ["Diesen ", ["protocol"], "-Link öffnen?"],
@@ -101,13 +101,13 @@
   "b6885e2f5a4dda1a": ["Fingerabdruck: ", ["fingerprint"]],
   "adb80c5e0028772a": "Vertraue ihm nur, wenn du weißt, dass dieses Zertifikat zur Website gehört. Beim Löschen der Cookies dieses Browserprofils wird es vergessen.",
   "08b5d738539b7463": ["Dem Zertifikat für ", ["host"], " konnte nicht vertraut werden"],
-  "ee00a5e4bf95c9bf": "T3 Code konnte diese Genehmigung nicht speichern, daher bleibt die Seite blockiert. Prüfe, ob die Festplatte voll ist und ob ihr Datenordner beschreibbar ist, und versuche es dann erneut.",
+  "7ee806368d5eb91d": "T3 Extend konnte diese Genehmigung nicht speichern, daher bleibt die Seite blockiert. Prüfe, ob die Festplatte voll ist und ob ihr Datenordner beschreibbar ist, und versuche es dann erneut.",
   "68efd8afc5acda41": "Erlauben",
   "b99b41c2bbd45a69": "Blockieren",
   "50f30c68d9047924": [["origin"], " möchte deinen Standort erfahren"],
   "d2531b5fc19c58b3": [["origin"], " möchte in die Zwischenablage kopierte Texte und Bilder sehen"],
   "e65bbe9fcd576a10": "OK",
-  "3e5d36d1fd7f2bf4": "Erlaube T3 Code unter Systemeinstellungen › Datenschutz & Sicherheit und starte T3 Code dann neu.",
+  "63ceaff14eb97967": "Erlaube T3 Extend unter Systemeinstellungen › Datenschutz & Sicherheit und starte T3 Extend dann neu.",
   "2605288cfd106cc8": ["Vorschau · ", ["title"]],
   "5fc83e63e028cfed": "Browservorschau",
   "9a977b37cce7d9ea": "Unbenannter Passkey",
@@ -115,20 +115,20 @@
   "936b24e87270b744": "Nightly",
   "e0b83984bb26f730": "Stable",
   "401d077e95c45668": "Du bist auf dem neuesten Stand!",
-  "8fad8b3d58041567": ["T3 Code ", ["version"], " ist derzeit die neueste verfügbare Version."],
+  "b816328576bc7d42": ["T3 Extend ", ["version"], " ist derzeit die neueste verfügbare Version."],
   "bc180ba81f137d59": "Update verfügbar",
-  "a26766a65f6111e3": "Eine neue Version von T3 Code ist verfügbar.",
-  "e63b9fa18a099b0c": ["T3 Code ", ["version"], " ist verfügbar."],
-  "ea99dc48faea2f7d": ["Du verwendest T3 Code ", ["version"], "."],
+  "1438d59a1268affb": "Eine neue Version von T3 Extend ist verfügbar.",
+  "edbaa9b7e1947ab7": ["T3 Extend ", ["version"], " ist verfügbar."],
+  "256bbd936e425aa7": ["Du verwendest T3 Extend ", ["version"], "."],
   "716c7a6c7bba40ad": "Herunterladen",
   "e821adbeb7085e2f": "Später",
   "6b1b0f96f8c91702": "Update wird heruntergeladen",
-  "c9d7dc5db1cde9e3": "Eine neue Version von T3 Code wird bereits heruntergeladen.",
-  "5145d26d268fab9c": ["T3 Code ", ["version"], " wird bereits heruntergeladen."],
+  "d148aa3895a35981": "Eine neue Version von T3 Extend wird bereits heruntergeladen.",
+  "655919ddb5823f79": ["T3 Extend ", ["version"], " wird bereits heruntergeladen."],
   "e53efea34895f488": "Update bereit",
-  "5565c71b971fc3dd": "Eine neue Version von T3 Code ist bereit zur Installation.",
-  "302750b9666e25e9": ["T3 Code ", ["version"], " ist bereit zur Installation."],
-  "20e91b9d22c2f46f": "T3 Code startet zur Installation neu. Laufende Aufgaben werden unterbrochen.",
+  "a72be3450573a734": "Eine neue Version von T3 Extend ist bereit zur Installation.",
+  "11b035ca9fdb774b": ["T3 Extend ", ["version"], " ist bereit zur Installation."],
+  "49e63da1b6cb1a50": "T3 Extend startet zur Installation neu. Laufende Aufgaben werden unterbrochen.",
   "2a756fa33474e953": "Neu starten",
   "ff98238d55935e08": "Suche nach Updates fehlgeschlagen",
   "fd5639b545281ae6": "Es konnte nicht nach Updates gesucht werden.",
@@ -146,8 +146,8 @@
   "1f5f812f6dfbddce": "Ein unbekannter Fehler ist aufgetreten. Bitte versuche es später erneut.",
   "21f3082feec7a4a3": "Updates nicht verfügbar",
   "f50c240922fc42a6": "Automatische Updates sind derzeit nicht verfügbar.",
-  "461d2709ee66419a": ["Über ", ["appName"]],
   "7899be6b2ab267c9": "Nach Updates suchen...",
+  "461d2709ee66419a": ["Über ", ["appName"]],
   "87111169e6f002e4": "Einstellungen...",
   "4a68edd86ac8138e": "Dienste",
   "ea5807311cde5ccb": [["appName"], " ausblenden"],

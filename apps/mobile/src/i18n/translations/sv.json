@@ -320,17 +320,6 @@
   "79be67c8885af022": "Återanslut",
   "d3525873a1d4f72a": "Ny flik",
   "25ac3bfd75b701a9": ["Ny enhet inloggad på ", ["environment"]],
-  "eafabd7f251f7a5b": [
-    "Ny enhet inloggad på ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " miljö"],
-        "other": [["count"], " miljöer"]
-      }
-    ]
-  ],
   "dc169b011b0738a6": [
     ["device"],
     " anslöt via ",
@@ -349,25 +338,6 @@
     " anslöt via ",
     ["product"],
     ". Om det inte var du, ta bort dem under Inställningar → Åtkomst i T3 Code på den datorn."
-  ],
-  "264a434905bff2fe": [
-    ["device"],
-    " anslöt via ",
-    ["product"],
-    ". Om det inte var du, ta bort den under Inställningar → Åtkomst i T3 Code på varje dator."
-  ],
-  "6d9f3fb9c7f97392": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " enhet"],
-        "other": [["count"], " enheter"]
-      }
-    ],
-    " anslöt via ",
-    ["product"],
-    ". Om det inte var du, ta bort dem under Inställningar → Åtkomst i T3 Code på varje dator."
   ],
   "1b724aa461039271": "Neka",
   "24cb27df6ff1c9fc": "Godkänn",
@@ -887,8 +857,8 @@
   "4e5476e3ca5fb3ab": ["Ny tråd · ", ["environment"]],
   "02158996aa76f7f1": "Söker…",
   "df1e5baf4cfc5d73": "Kunde inte söka i meddelanden",
-  "12f9d264060c664a": "In messages",
-  "97d101d919c70e1e": "Searching messages…",
+  "12f9d264060c664a": "I meddelanden",
+  "97d101d919c70e1e": "Söker i meddelanden…",
   "6e8122bde65de7f1": "Sök kommandon, projekt och trådar…",
   "80cd3498537b75c5": "Command palette",
   "a480b18658a30b68": "Öppna länk",
@@ -903,14 +873,14 @@
   "c64ab020a8d1c210": "Modell",
   "aaefb2f83f151149": "Standard",
   "0487e070e5500e83": "Äldre",
+  "7c8d8879807f87f4": "Visa färre",
+  "31339673e5f0d894": "Visa fler",
   "9102cb0042528fe0": "Körläge",
   "7ea4418c69b344ce": "Alternativ",
   "3affeaee1763fbcb": "Favoriter",
   "64f1aeaf473ec492": "Inga matchande modeller",
   "7aad45683a1c4096": "Inga favoritmodeller",
   "d6fc8b1c41dc890e": "Inga tillgängliga modeller",
-  "056a7d2d40da10d3": "Endast favoriter",
-  "3810eda57e4cf9bb": "Visa äldre modeller",
   "c5d0d5f1f2266b17": "Hitta en modell",
   "8c56b3d0091c0616": "aktuell",
   "7b40332712128cb9": "worktree",
@@ -1491,8 +1461,6 @@
   "aab252b6f21fd9e3": "Redigera",
   "a23adc330fb9a3a3": "Visa mindre",
   "c269e209043238c5": "Visa mer",
-  "7c8d8879807f87f4": "Visa färre",
-  "31339673e5f0d894": "Visa fler",
   "9ff8fea51677383d": "Kontrollerna är klara",
   "157fff4c984665e4": "Kontroller misslyckas",
   "e4069c27c3532b77": "Kontrollerna körs",
@@ -2144,9 +2112,9 @@
   "811c1bfb99017709": "Tryck igen för att rensa cachen för alla miljöer",
   "e6a12b29a5c2e085": "Sök paket",
   "d284f7d1d22fd454": "This app's direct dependencies, bundled native libraries, and fonts. Select any package to read its license notice.",
-  "79c64e09a4ca4087": "No licenses match that search.",
-  "d9eefb80ec6ca9b2": "This license notice is unavailable.",
-  "4fa0e35cea153c02": "Project source",
+  "79c64e09a4ca4087": "Inga licenser matchar sökningen.",
+  "d9eefb80ec6ca9b2": "Licensmeddelandet är inte tillgängligt.",
+  "4fa0e35cea153c02": "Projektkälla",
   "e2b627ac127b8f23": ["Servern returnerade status ", ["status"], "."],
   "f1717c61ed32a017": "Sidan kunde inte läsas in.",
   "c6b699978e3dfc11": "Kunde inte läsa in de juridiska dokumenten",
@@ -2159,7 +2127,7 @@
   ],
   "ae81653f020635c8": "Skicka anslutningsspårningar",
   "16f7045d6e848fd9": "Krascher vid start",
-  "f10fcce752292110": "Reading crash log…",
+  "f10fcce752292110": "Läser kraschloggen…",
   "02a6498aa557646c": "Inga krascher vid start",
   "551565c1486bab13": "Inget har kraschat appen under start de senaste 7 dagarna.",
   "21909c9df33e218b": "Åtgärder",
@@ -2220,7 +2188,7 @@
   "f9881573052f2f43": "Flytande navigering med en separat skrivknapp.",
   "ca84d713416648b5": "Standardnavigeringsfält och sidolist för Android.",
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
-  "f81a46ae2bdf1781": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "f81a46ae2bdf1781": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
   "55aec29d7cfee3b8": "Text",
   "f4ae9e9654a0e0dc": "Textstorlek",
   "0fd6203341cdd1b0": [["size"], " pt"],
@@ -2493,7 +2461,7 @@
   "dc07aa37cbf0c321": "Projektgruppering",
   "8350874538c8d96b": "Används av Inställningar → Projekt.",
   "6274c9c302ffafc6": "Sidofält",
-  "b7b0662e634f2b0f": "Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
+  "b7b0662e634f2b0f": "Fäll in arbetande och övervakande trådar i avsnittet Arbetar. De återvänder överst i listan när de behöver dig. När detta är på sorteras aktiva trådar efter tid och kan inte flyttas.",
   "557a6e22489fb58d": "Avsnittet Arbetar",
   "bd96d1be6b0a3e4e": "Nya trådar",
   "9b342b6e545956b2": "Använd senaste projekt",
@@ -2579,7 +2547,7 @@
   "d2c60c72dce56502": "Logga in",
   "e0aa6fd386bfdbbc": "Ny tråd vid varje körning",
   "8ff45796457632f4": ["Tråd ", ["id"]],
-  "5d6900d755d9f5f0": "Open a scheduled task form first.",
+  "5d6900d755d9f5f0": "Öppna ett formulär för schemalagd uppgift först.",
   "d29e9f753448b92b": "Hämtar basgrenen och startar worktree från dess fjärrversion.",
   "1d682d16a7fd7437": "Projektet är inte längre tillgängligt.",
   "715e17fded39a77a": "No branches found",
@@ -2632,7 +2600,7 @@
   "73c678900f43eb97": "Körningar delar en tråd, var och en i en ny session utan kontext från tidigare körningar. Den första körningen startar tråden. Om den tas bort tas även den här uppgiften bort.",
   "5e40373706a2f8cd": "Körningar delar en tråd, var och en i en ny session utan kontext från tidigare körningar. Om den tas bort tas även den här uppgiften bort.",
   "fddf6f29e93f6aaa": "Den här anslutningen kan visa schemalagda uppgifter men inte ändra dem.",
-  "dd1bbc8d91f28cf0": "This environment is disconnected. Reconnect before saving.",
+  "dd1bbc8d91f28cf0": "Miljön är frånkopplad. Återanslut innan du sparar.",
   "54a91ff60df73f67": "Körs på",
   "d4edf5fdae30568c": "Uppgift",
   "1381f649a54865d2": "Namn",
@@ -2754,7 +2722,7 @@
   ],
   "b61b6fd318d4cd4c": "Inget prefix",
   "ac0bb99e78eb6a77": "Save prefix",
-  "6694fc0d5c150db5": "Append instructions to the naming prompt.",
+  "6694fc0d5c150db5": "Lägg till instruktioner i namngivningsprompten.",
   "b8a24f3edd6bceda": "Blandat. Ange instruktioner för alla valda mål.",
   "44ee1be42114cad0": ["Använd ", ["prefix"], " följt av ärendets id och en kort beskrivning."],
   "4852645639b5285a": "Save instructions",
@@ -2788,9 +2756,9 @@
   "c3f360650bc87130": "Markera som klar automatiskt",
   "b30df6c651944a20": "Markera mergade trådar som klara automatiskt",
   "2cbe9321e5d8acd4": "Markera inaktiva trådar som klara automatiskt",
-  "0aa9a814847ee5cd": "Inactive days",
+  "0aa9a814847ee5cd": "Inaktiva dagar",
   "330452831840724c": "Mellan miljöer",
-  "3a974b8cdd5bd597": "Auto-settle defaults differ",
+  "3a974b8cdd5bd597": "Standardvärdena för automatisk markering som klar skiljer sig åt",
   "5c596848e31e0797": "Tillämpa standardvärden för automatisk markering som klar",
   "e2c145d54ad3df58": "Ta bort agentmedförfattare vid merge",
   "a3fb8ed4e97fd182": "Ta bort igenkända agentmedförfattare från merge- och squash-meddelanden hos värdar som stöder det, och behåll mänskliga medförfattare. Gäller även automatisk merge. Gäller inte merge-köer, stack-merges och befintliga commits.",
@@ -3047,8 +3015,8 @@
   "531e92cd18322177": "Avregistrerar…",
   "ccea560ea29dcb76": "Registrerade servrar",
   "42ab8bd084473b95": "Anslutningar på den här enheten hanteras i Inställningar.",
-  "a7a73f7a39f6790a": "One line",
-  "68a4c492229c25be": "Wrap to two lines",
+  "a7a73f7a39f6790a": "En rad",
+  "68a4c492229c25be": "Radbryt till två rader",
   "410063bc7b926619": "Ikon och namn",
   "195f45e34fcbb18e": "Endast ikon",
   "b647f53a6b1b9128": "Icon",
@@ -3064,7 +3032,7 @@
   "fd3cae74f96bbb15": "Move right",
   "5494c0c76b288c83": ["Move to ", ["line"]],
   "a5c5e9a93731c110": "Remove spacer",
-  "6f46d1e4a4a928c3": "Hide",
+  "6f46d1e4a4a928c3": "Dölj",
   "a13bc493a12e15a3": "Förhandsvisning",
   "c68cec0232ee1b47": "Layout",
   "3148c58704cd8838": "Tap any item to move it between lines, reorder it, or change its style.",
@@ -3073,7 +3041,7 @@
   "fd31bcfde2acb452": "Lägg till mellanrum",
   "3d34e58fcc4397f3": "Radhöjd",
   "51b6768e2444e508": "Anpassa efter varje tråd",
-  "52d8225fa570dd7e": "Same height",
+  "52d8225fa570dd7e": "Samma höjd",
   "1ae0f59f32d82ff4": "Återställ till standard",
   "808b3a9d2407bcf3": "Trådbunden",
   "d9c969ed5c516772": "Annan trådbunden",
@@ -3140,7 +3108,7 @@
     ". Diktering är avstängd tills du väljer en annan modell."
   ],
   "3dd684fce2f7fd48": "Sök transkriberingsmodeller",
-  "03d9a1d805e28e75": "No transcription model matches.",
+  "03d9a1d805e28e75": "Ingen transkriberingsmodell matchar.",
   "7a656abfe379ae42": [
     [
       "count",
@@ -4382,10 +4350,10 @@
   "ece7c59acc26a52f": "Löser deltan",
   "72ff7998c0bc5796": "Checkar ut filer",
   "f999afca00c8768e": "Har stannat",
-  "1c0b60942485e277": [["organization"], " hanterar uppdateringar av T3 Code."],
-  "3790963245580be2": [
+  "c88cc06dac4f0716": [["organization"], " hanterar uppdateringar av T3 Extend."],
+  "b5e2c71ffe4847cd": [
     ["organization"],
-    " hanterar uppdateringar av T3 Code. Bara stabila versioner kan installeras."
+    " hanterar uppdateringar av T3 Extend. Bara stabila versioner kan installeras."
   ],
   "78f24f0bffc911e5": [["organization"], " begränsar trådar till Övervakat."],
   "3d01047596ba4f86": [["organization"], " begränsar trådar till Godkänn ändringar automatiskt."],
@@ -4423,7 +4391,7 @@
   "173fdc5b4643db9d": "Inte installerad på den här datorn.",
   "844111bf06abda7b": "Behöver åtkomst till nyckelringen för att läsa sina cookies.",
   "5200d1e06ba2b6af": "Ingen krypteringsnyckel i nyckelringen. Logga in i webbläsaren en gång och försök sedan igen.",
-  "5ca851d41763ed6e": "Ge T3 Code Full skivåtkomst i Systeminställningar → Integritet och säkerhet och försök sedan igen.",
+  "87f8c9faa721c14f": "Ge T3 Extend Full skivåtkomst i Systeminställningar → Integritet och säkerhet och försök sedan igen.",
   "0014fd338f658c7e": "Avsluta webbläsaren först så att dess cookie-databas kan läsas.",
   "a9c9b92f663fa340": "Import från den här webbläsaren går inte på den här plattformen.",
   "d8429a8868b599d8": "Systemets nyckelring kunde inte nås. Kontrollera att skrivbordets nyckelring körs och är upplåst och försök sedan igen.",
@@ -4664,6 +4632,11 @@
   "c3ebf54d06929c29": [["label"], " av"],
   "b1b6544a2908aef6": "Ärenden",
   "883cb1fd1467ce6f": "Användning",
+  "bf93532da2164bbe": "Symbolic link",
+  "08a45212a7b3320c": ["Broken symbolic link to ", ["target"]],
+  "9dbcfcfa83d2fe21": ["Symbolic link to ", ["target"], " (loops back to a parent folder)"],
+  "fb4b169e9cf3c481": ["Symbolic link to ", ["target"], " (could not be resolved in time)"],
+  "247e7814e13a6bb9": ["Symbolic link to ", ["target"]],
   "a4656c0da1840e7b": [
     ["names"],
     " kräver ",
@@ -6054,6 +6027,66 @@
       }
     ]
   ],
+  "aef5df95b3f3c660": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Kontrollerade MCP-servrar ", ["count"], " gång"],
+        "other": ["Kontrollerade MCP-servrar ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "888e374f90f72c5c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte kontrollera MCP-servrar ", ["count"], " gång"],
+        "other": ["Försökte kontrollera MCP-servrar ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "e9b9f9db57cc859f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Konfigurerade ", ["count"], " MCP-server"],
+        "other": ["Konfigurerade ", ["count"], " MCP-servrar"]
+      }
+    ]
+  ],
+  "f80b4b6d124f8863": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte konfigurera ", ["count"], " MCP-server"],
+        "other": ["Försökte konfigurera ", ["count"], " MCP-servrar"]
+      }
+    ]
+  ],
+  "b4bd920198f2446f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tog bort ", ["count"], " MCP-server"],
+        "other": ["Tog bort ", ["count"], " MCP-servrar"]
+      }
+    ]
+  ],
+  "b9a1b086b2f18ed6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte ta bort ", ["count"], " MCP-server"],
+        "other": ["Försökte ta bort ", ["count"], " MCP-servrar"]
+      }
+    ]
+  ],
   "615176df27d7c853": [
     [
       "count",
@@ -6994,23 +7027,24 @@
     ["host"],
     "."
   ],
-  "c74f5d4944999841": [
-    "Den här klienten kräver en nyare server. Uppdatera T3 Code på ",
+  "280bcd54da2552b6": [
+    "Den här klienten kräver en nyare server. Uppdatera T3 Extend på ",
     ["host"],
     " för att ansluta."
   ],
   "061db4286660c980": "Den här enheten är offline",
   "7ada273df5553bca": "Den här enheten läser fortfarande in sin T3 Connect-inloggning",
   "bc1e9f13486ec3a5": [["host"], " väntar på att någon ska godkänna den här enheten"],
-  "48914c27b7c236c1": [["host"], " kör en äldre T3 Code"],
+  "197f7b2f41998edb": [["host"], " kör en äldre T3 Extend"],
   "1264a8595d7f54c0": "Den här enhetens klocka går fel",
   "7f1fbbeca06af652": [["host"], " är inte länkad till ditt T3 Connect-konto"],
   "a74cb03733de05dd": "T3 Connect returnerade ett fel",
   "9cb566bb725d2984": ["Tunneln för ", ["host"], " håller fortfarande på att konfigureras"],
   "57dea97fc7fb406f": ["T3 Connect är inte aktiverat för ", ["host"]],
+  "7590532cac5b1d37": "Waiting for your server's device list",
   "ec84381209552a7a": ["Tunneln för ", ["host"], " är offline"],
-  "ff7dd3aab2eb7853": ["Tunneln fungerar, men T3 Code på ", ["host"], " svarade inte"],
-  "d5e292bd317ce0f5": ["T3 Code på ", ["host"], " skickade ett oväntat svar"],
+  "66451d1bc28359d8": ["Tunneln fungerar, men T3 Extend på ", ["host"], " svarade inte"],
+  "1db78c0051d20071": ["T3 Extend på ", ["host"], " skickade ett oväntat svar"],
   "1eaee247ae41504e": ["Tunneladressen för ", ["host"], " kunde inte slås upp"],
   "e10f24b8aaffb6cc": ["Den säkra anslutningen till tunneln för ", ["host"], " misslyckades"],
   "89afd6fd3f7e1da0": ["Tunneln för ", ["host"], " nekade anslutningen"],
@@ -7020,16 +7054,16 @@
   "c987a6d0235cc6c4": "Den här enheten når inte T3 Connect",
   "8f820ec6dbabefd2": ["Den här enheten når inte tunneln för ", ["host"]],
   "5ec39810fe974f5c": ["T3 Connect kunde inte nå tunneln för ", ["host"]],
-  "51ae508ed80acee6": ["T3 Code på ", ["host"], " godtog inte den här enheten"],
-  "0bdc021cb93821d7": ["T3 Code på ", ["host"], " svarade inte"],
-  "bb54c41bcdcd711b": [
-    "Öppna Inställningar > Delning och åtkomst på ",
+  "7a799475bd0a72fa": ["T3 Extend på ", ["host"], " godtog inte den här enheten"],
+  "7ba1dcf78ae6fcfe": ["T3 Extend på ", ["host"], " svarade inte"],
+  "0485ac6567621c39": [
+    "On ",
     ["host"],
-    " eller kör `t3 connect status`."
+    ", check Settings > Sharing & access or run the `connect status` command."
   ],
-  "b3fb340aca1c3cf1": "Anslut den här enheten till internet. T3 Code återansluter av sig själv.",
-  "6c121f1343c70355": "Vänta en stund. T3 Code försöker igen av sig själv.",
-  "50aa3d832d08ed63": "Om den fortsätter att vänta, läs in igen eller starta om T3 Code på den här enheten.",
+  "aee40bcc4383ba69": "Anslut den här enheten till internet. T3 Extend återansluter av sig själv.",
+  "2c59aca80a231943": "Vänta en stund. T3 Extend försöker igen av sig själv.",
+  "63e40aad8d58b4d1": "Om den fortsätter att vänta, läs in igen eller starta om T3 Extend på den här enheten.",
   "d8acbd125d2486c5": [
     "Öppna Inställningar > Delning och åtkomst på en enhet som redan är ansluten till ",
     ["host"],
@@ -7042,14 +7076,14 @@
     ["host"],
     " och godkänn den här enheten."
   ],
-  "f3e316ff9ac84c8f": [
-    "Eller kör `t3 auth connect-device approve ",
+  "ad195c079e832ae1": [
+    "Or run the `auth connect-device approve ",
     ["code"],
-    "` på ",
+    "` command on ",
     ["host"],
     "."
   ],
-  "2cdb53a074eaf3e2": ["Uppdatera T3 Code på ", ["host"], "."],
+  "08273401fb0ce988": ["Uppdatera T3 Extend på ", ["host"], "."],
   "1bac9f2b328d0f1a": [
     "Aktivera automatiskt datum och tid på den här enheten och på ",
     ["host"],
@@ -7061,18 +7095,18 @@
     ["host"],
     " och aktivera T3 Connect."
   ],
-  "5aa542d96a0586e4": "Vänta en minut. T3 Code försöker igen av sig själv.",
-  "da20a85d67fc4a71": "Vänta några minuter. T3 Code försöker igen av sig själv.",
+  "ddf81d4ed7cf66df": "Vänta en minut. T3 Extend försöker igen av sig själv.",
+  "e34ba3f20175f8c5": "Vänta några minuter. T3 Extend försöker igen av sig själv.",
   "e3f82d69d5f4af68": "Om det fortsätter att misslyckas, kopiera diagnostiken och rapportera det.",
-  "22c061bbf746d551": ["Se till att ", ["host"], " är vaken och att T3 Code körs på den."],
+  "556781d0cc2d1417": ["Se till att ", ["host"], " är vaken och att T3 Extend körs på den."],
   "39eb7a38b5f05efa": [
     "Ett VPN eller en Tailscale-exitnod på ",
     ["host"],
     " kan blockera tunneln (port 7844). Stäng av det eller tillåt tunneln."
   ],
-  "3819e28f9f4791d8": ["Öppna eller starta om T3 Code på ", ["host"], "."],
+  "0f4e91caaa655b35": ["Öppna eller starta om T3 Extend på ", ["host"], "."],
   "9bf7e48e6694d2cf": ["Se till att ", ["host"], " är vaken och online."],
-  "66be29976146fa46": "Starta om T3 Code på den här enheten.",
+  "2e160bdc11773b2a": "Starta om T3 Extend på den här enheten.",
   "a06bdd94d9a766d7": [
     "Om det fortsätter att misslyckas, ta bort ",
     ["host"],
@@ -7090,10 +7124,10 @@
     ["host"],
     "."
   ],
-  "af6e26f55b8534f4": ["Se till att T3 Code körs på ", ["host"], "."],
+  "444b8789b1e57bd6": ["Se till att T3 Extend körs på ", ["host"], "."],
   "908211dc25baaa25": "Försök igen. Om det fortsätter att misslyckas, kopiera diagnostiken.",
   "febd60fc49e52e52": ["Tunnel för ", ["host"]],
-  "77cf0dd437e97fc8": ["T3 Code på ", ["host"]],
+  "d020211073d08c57": ["T3 Extend på ", ["host"]],
   "19525502f7f9d83d": "Orsak",
   "142615b813f083e3": "HTTP-status",
   "5097e97ca9105f0b": "Försök",
@@ -7111,8 +7145,8 @@
     ["connectionId"],
     " är inte tillgänglig."
   ],
-  "14c3786a3f156c23": [
-    "Den här adressen kör nu en annan T3 Code-installation (",
+  "c6e2abc51c957da9": [
+    "Den här adressen kör nu en annan T3 Extend-installation (",
     ["actual"],
     ", inte ",
     ["expected"],
@@ -7139,7 +7173,7 @@
     ],
     ")."
   ],
-  "c8b5aa11f271a13f": ["T3 Code på ", ["host"], " var för upptagen för att svara."],
+  "c17fe7ade8f25e55": ["T3 Extend på ", ["host"], " var för upptagen för att svara."],
   "8abbb805af80b2a5": "Uppgifterna för parkopplingen är ogiltiga.",
   "f0d1a3ad1f6a872f": [
     "Den adressen leder till ",
@@ -7150,12 +7184,12 @@
   "78b74c9039fcde9a": "Bara sparade bearer-miljöer kan redigeras.",
   "3aebd53b885b54da": "Den sparade bearer-uppgiften är inte tillgänglig.",
   "91944040850cf263": "Miljöns etikett får inte vara tom.",
-  "b621c5f18bf15dbe": [
-    "Uppdatera T3 Code på ",
+  "0081c4b597e5d848": [
+    "Uppdatera T3 Extend på ",
     ["host"],
     " manuellt; det kan inte uppdatera sig självt."
   ],
-  "eb5348123c451d7e": [["host"], " kom inte tillbaka med en kompatibel version av T3 Code."],
+  "c6e528fed78de4a3": [["host"], " kom inte tillbaka med en kompatibel version av T3 Extend."],
   "967e098b5f1cd486": "Tillgänglig",
   "7ca97056e5a14fad": "Offline",
   "e5178e2feb17b236": "Ansluter...",
@@ -7233,6 +7267,8 @@
   "643c9b87c32198a6": "Agenten har kontrollen",
   "d7e20b83b8345d80": "En annan tittare har kontrollen",
   "19dd7c79d1e9f4bd": "Tittar",
+  "052d6107df8f6350": "Unpacking the browser…",
+  "deb30c2da4ae17d7": ["Installing the browser: ", ["downloaded"], " of ", ["total"], " MB"],
   "92e9afbfdc86045e": "Värden för den här servern blockerar sandlådan som dess webbläsare körs i. Kör det här en gång på värden och försök sedan igen:",
   "edb75d060a9d1e01": "Värden för den här servern saknar bibliotek som dess webbläsare behöver. Kör det här en gång på värden och försök sedan igen:",
   "ced6b5dc74e91b82": "Reläet returnerade status för en annan miljö.",
@@ -7286,7 +7322,7 @@
   "95690dfe04bff138": ["Reläet råkade ut för ett internt fel (", ["reason"], ")."],
   "451052f59781a678": "Reläet fick timeout innan begäran var klar (HTTP 504). Försök igen om några minuter. Om det fortsätter att misslyckas, kopiera spårnings-ID:t när du rapporterar det.",
   "cd1b7f7fe4209f60": ["Reläet returnerade en oväntad HTTP ", ["status"], "."],
-  "9aaa21da01497d8d": "Har varit offline ett tag, så dess T3 Connect-tunnel togs bort. Starta T3 Code på den datorn och uppdatera till den senaste versionen för att återansluta.",
+  "5f0665005303e5de": "Har varit offline ett tag, så dess T3 Connect-tunnel togs bort. Starta T3 Extend på den datorn och uppdatera till den senaste versionen för att återansluta.",
   "2047a3b7ca77f365": "Kunde inte läsa in reläets DPoP-bevisnyckel.",
   "9516251633488486": "Tidsgränsen nåddes vid utbyte av reläets DPoP-åtkomsttoken.",
   "1860144bdea16f13": "Tidsgränsen nåddes vid listning av reläets miljöer.",
@@ -7654,12 +7690,12 @@
   "94e485621988ab44": ["Sökväg: ", ["path"]],
   "ff56417bdb195448": ["Miljö: ", ["environment"]],
   "d4c2ae84e841347e": ["Det här tar bort ", ["count"], " grupperade projektposter."],
-  "883dcb0264d65bf1": "De trådarna och eventuella arkiverade trådar tas bort från T3 Code. Leverantörssessioner behålls.",
-  "f8991a490732b907": "Eventuella arkiverade trådar tas bort från T3 Code. Leverantörssessioner behålls.",
+  "a5e4e838ae910995": "De trådarna och eventuella arkiverade trådar tas bort från T3 Extend. Leverantörssessioner behålls.",
+  "717cecfc2543561c": "Eventuella arkiverade trådar tas bort från T3 Extend. Leverantörssessioner behålls.",
   "bebcd316dae945d9": "Det här tar bara bort projektposterna, inte filerna på disken.",
   "35dbd4fa0d95b57e": "Andra poster i det här grupperade projektet påverkas inte.",
   "0e54bead1984a4c7": "Den här åtgärden kan inte ångras.",
-  "fc2ffe5f298d89fa": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna T3 Code igen.",
+  "1de95fa5b1fbce8f": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna T3 Extend igen.",
   "f35ed412353e4761": "Miljön svarade inte på PR-begäran.",
   "fbd8f6c6e68baa18": "Miljön togs bort.",
   "d08ccb18ce9f350f": "Miljöns HTTP-anslutning är inte klar.",
@@ -7890,7 +7926,7 @@
   "86fd5e56fce46f08": "Konfigurerad hook",
   "983f531acc51c3c2": "Varför får jag den här frågan?",
   "2f74dfe54d8347e3": "Full åtkomst hoppar över godkännanden, men en fråga-regel i agentens egna inställningar matchar den här åtgärden, så den frågar ändå. Ta bort eller begränsa regeln för att slippa de här frågorna.",
-  "ec72bcb7a2beb08b": "Full åtkomst hoppar över godkännanden, men agenten stannar ändå för några egna säkerhetskontroller som ingen inställning kan hoppa över, till exempel en radering vars sökväg den inte kan verifiera. T3 Code kan inte stänga av dem, så kontrollera begäran och godkänn den om den är vad du väntar dig.",
+  "dd65642f564103aa": "Full åtkomst hoppar över godkännanden, men agenten stannar ändå för några egna säkerhetskontroller som ingen inställning kan hoppa över, till exempel en radering vars sökväg den inte kan verifiera. T3 Extend kan inte stänga av dem, så kontrollera begäran och godkänn den om den är vad du väntar dig.",
   "1c7d050a23500052": [
     [
       "count",
@@ -9592,6 +9628,48 @@
       }
     ]
   ],
+  "51963f5d0bd9ccdf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Listade MCP-servrar",
+        "declined": "Avböjde att lista MCP-servrar",
+        "failed": "Kunde inte lista MCP-servrar",
+        "inProgress": "Listar MCP-servrar",
+        "other": "Listar MCP-servrar",
+        "stopped": "Slutade lista MCP-servrar"
+      }
+    ]
+  ],
+  "e6cda34a73899236": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Konfigurerade en MCP-server",
+        "declined": "Avböjde att konfigurera en MCP-server",
+        "failed": "Kunde inte konfigurera en MCP-server",
+        "inProgress": "Konfigurerar en MCP-server",
+        "other": "Konfigurerar en MCP-server",
+        "stopped": "Slutade konfigurera en MCP-server"
+      }
+    ]
+  ],
+  "5ab61492f25b40ff": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Tog bort en MCP-server",
+        "declined": "Avböjde att ta bort en MCP-server",
+        "failed": "Kunde inte ta bort en MCP-server",
+        "inProgress": "Tar bort en MCP-server",
+        "other": "Tar bort en MCP-server",
+        "stopped": "Slutade ta bort en MCP-server"
+      }
+    ]
+  ],
   "18b653ce619754d2": [
     [
       "status",
@@ -9879,15 +9957,15 @@
   "b6696b946a92478c": [["name"], " (installation, när klar)"],
   "28876a1af0f91aaf": [["name"], " (installation)"],
   "88cabe9d3d76aa3c": [["name"], " (när klar)"],
-  "1d532ae8b2574e59": [
+  "0b83826adf182546": [
     "Den här prompten är längre än ",
     ["maxLength"],
-    " tecken, så T3 Code öppnade den inte."
+    " tecken, så T3 Extend öppnade den inte."
   ],
-  "6c259b0d84925fb1": "Den här prompten innehöll bara dolda tecken, så den kan vara skadlig. T3 Code öppnade den inte.",
-  "5ce2e1997e265e92": "Den här länken pekar på en pull request som T3 Code inte kan läsa.",
+  "60a1176aab7bf35a": "Den här prompten innehöll bara dolda tecken, så den kan vara skadlig. T3 Extend öppnade den inte.",
+  "141dc99154136cf3": "Den här länken pekar på en pull request som T3 Extend inte kan läsa.",
   "7e2a2a42f64ae9aa": "Den här länken har ingen prompt.",
-  "a1c2c8fb58478ef7": "Den här länken pekar på ett repo som T3 Code inte kan läsa.",
+  "c1c1a68f71363cba": "Den här länken pekar på ett repo som T3 Extend inte kan läsa.",
   "f6dd82054d2c8b75": [
     "När du stoppar skickar ",
     ["environment"],
@@ -10002,6 +10080,9 @@
   "4dd1e2dd1d52ded5": "Uppdatera miljöinställningar",
   "ed540e076c53684e": "Läs teman",
   "d2adc348f98c2ee6": "Välj tema",
+  "97c5edf5963a188d": "Lista MCP-servrar",
+  "eb9a5eca00ab1289": "Konfigurera en MCP-server",
+  "8c543c73a3b7c3f5": "Ta bort en MCP-server",
   "5d0073f8f89c6872": "Starta en projekttråd",
   "4409a4deca3eda41": "Lista projekt",
   "f9e808763f69d497": "Läs ett projekt",
@@ -10076,6 +10157,26 @@
   "d434264a12bbb47c": "Andra modeller",
   "8fd193dc021bfb86": "Användningskvot för tredjepartsmodeller som Claude, GPT och Gemini.",
   "0f3a7823d6ec8641": [["provider"], " på ", ["environment"]],
+  "efc8a6612d4bb7e9": "5-hour",
+  "2e8ae3eb931fdfe5": "Weekly",
+  "fafd130aa674dc4c": "Monthly",
+  "2551c0a8344dd46f": "Monthly credit limit",
+  "7e30316372301e6b": "Monthly spend",
+  "73623bb5888f6aa8": "Subscription",
+  "777d269f07064cc7": "Quota",
+  "e46e55bf87036ca8": "Claude & GPT (shared)",
+  "9f8f21e102beec2f": "Claude & GPT",
+  "793a20028348c0e9": "Could not read Antigravity limits. Refresh to try again.",
+  "fb45786cece0bdf7": "Antigravity did not return usable quota information.",
+  "f0a9ffe16c6a21e2": ["Reading limits needs agy ", ["version"], " or newer."],
+  "ebd01c1cfaada841": [
+    "Could not confirm which version this agy is, and reading limits needs agy ",
+    ["version"],
+    " or newer. Refresh to try again."
+  ],
+  "5a4ee24a9fb11b18": "Limits are not available while Antigravity uses your agy CLI sign-in on this system. Set Login source to Separate sign-in to see them.",
+  "e06e5bd5f6109ff3": "Sign in with Google to see Antigravity limits.",
+  "55f2692634a68afa": "This Antigravity sign-in no longer works. Sign in to the account again.",
   "bab82f0afb2e27af": "Tillåt användningsåtkomst för att visa agentens gränser.",
   "8d4299c18369f2e4": "Det här kontot har inga prenumerationsgränser.",
   "b44af9ec1c794684": "Kunde inte läsa gränser.",
@@ -10117,9 +10218,214 @@
   ],
   "c654435483563cc5": "Använd återställning",
   "6db8626a6ba79629": "Det här löser in en kredit på ditt konto och nollställer de aktuella fönstren för hastighetsbegränsning. Det går inte att ångra.",
+  "6526cd1062dd717e": "read just now",
+  "853e6f1e47b6b34b": ["read ", ["duration"], " ago"],
   "83f1507db48c66df": "återställs nu",
   "39adbae8d6cc5a6e": ["om ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
+  "854f9258bd94691e": "another account",
+  "ecc1a1e53b920348": [
+    ["from"],
+    " used its Antigravity quota (resets ",
+    ["reset"],
+    "). Switched to ",
+    ["to"],
+    " and continued this turn."
+  ],
+  "13549fa9a29d9c68": [
+    ["from"],
+    " used its Antigravity ",
+    ["group"],
+    " quota (resets ",
+    ["reset"],
+    "). Switched to ",
+    ["to"],
+    " and continued this turn."
+  ],
+  "c22b97987ea1e90a": [
+    "This Antigravity instance had already switched to ",
+    ["to"],
+    " after a usage limit. Continued this turn on it."
+  ],
+  "309464be48cdfeb2": [
+    "Every saved Antigravity account has used its quota. The first one resets ",
+    ["reset"],
+    "."
+  ],
+  "abec88d79fe476fe": [
+    "Every saved Antigravity account has used its ",
+    ["group"],
+    " quota. The first one resets ",
+    ["reset"],
+    "."
+  ],
+  "ed69076ec246b22f": "Sign-in is in progress in another client.",
+  "7ca0f32fc29894b9": "Antigravity sign-in or sign-out is in progress. Try again after it finishes.",
+  "39ea9498ac94c9ea": "Starting Google sign-in.",
+  "280df613ec397982": "Checking credentials.",
+  "bd984df65d05a735": "Checking Antigravity access and models.",
+  "2fb298f5586ca679": "Open the Google sign-in link. If you are remote, paste the redirect URL here.",
+  "e2fd1333dbdc6a50": "Open the Google sign-in link, then paste the code from the Antigravity page here.",
+  "506e6c6d76415f10": "Waiting for Google to finish sign-in.",
+  "e1ff400d7309edf5": "Antigravity has not started after 90 seconds. Its runtime may be stuck starting on this machine.",
+  "2cead860838f50ec": "Antigravity did not respond. Its runtime may not run on this machine.",
+  "5e227cc265c3acd1": "Antigravity has not reached Google after 30 seconds. Check this machine's network connection. Broken IPv6 is a common cause.",
+  "021caa47b9c1930f": "Antigravity could not reach Google. Check this machine's network connection, then start sign-in again.",
+  "bf184ecbb15a5d5c": "Antigravity started more than one Google sign-in request.",
+  "c40413df3beea0bc": "Could not prepare Antigravity sign-in.",
+  "68c9038a59ed6542": "Could not start Antigravity sign-in.",
+  "bd3dc29c350e2a53": "Antigravity returned an invalid Google sign-in link.",
+  "493dce395b7906c0": "Antigravity sign-in stopped unexpectedly.",
+  "6d12190027033c16": "Antigravity could not finish Google sign-in. Start sign-in again.",
+  "ba2080f261f7ce0b": "Antigravity did not leave a sign-in. Start sign-in again.",
+  "b5547a45c0467bef": "Account added.",
+  "f46018fb788aad40": "Signed in with Google.",
+  "348f2cd6896090cb": "Connected to Antigravity.",
+  "898243c29c8b894f": "Google sign-in was cancelled.",
+  "8734f90de38f447c": "Google sign-in was cancelled by sign-out.",
+  "7169f3eb6773b777": "Could not deliver the sign-in response. Start sign-in again.",
+  "9f43a5a0199dc351": "Google sign-in expired. Start sign-in again.",
+  "ce4c37481e76f872": "Antigravity exited unexpectedly. Start sign-in again.",
+  "7707c6eb9f335380": [
+    "Antigravity exited unexpectedly after signal ",
+    ["signal"],
+    ". Start sign-in again."
+  ],
+  "6a935dbe27d99093": [
+    "Antigravity exited unexpectedly with code ",
+    ["code"],
+    ". Start sign-in again."
+  ],
+  "4fa806484dc8c364": "Google requires an eligible Antigravity subscription for this account.",
+  "188e484a781e0306": "Google sign-in was not approved. Start sign-in again.",
+  "364b28e4c7589865": "Antigravity authenticated, but could not initialize a session or load models.",
+  "fd0eb4a3d7da51a5": "Antigravity rejected the configured credentials. Check the provider settings.",
+  "f72df74cdd225c04": "Google sign-in failed. Start sign-in again.",
+  "6a68cf4c6fdb5dd6": "Antigravity could not authenticate with the configured credentials.",
+  "2d7df84842d23f49": "Checking Antigravity availability.",
+  "68c504d59b45118f": "Antigravity is disabled in T3 Extend settings.",
+  "c526c7e2700ca62a": "Sign in with Google to use Antigravity.",
+  "2c8d4309b808c23b": "Antigravity is installed. Google account access is not checked yet.",
+  "982d692576d8f2df": "Antigravity ACP runtime is not installed or its executable could not be found.",
+  "be61d3eb246abab6": "Antigravity could not complete its local health check.",
+  "2ca2236e53ea18f4": [
+    "Antigravity did not respond to its local health check within ",
+    ["seconds"],
+    " seconds."
+  ],
+  "a37cab3e1c0aa821": ["Connect with ", ["label"], " to use Antigravity and load models."],
+  "2b365dc5036b12a3": ["Antigravity is installed. Connect with ", ["label"], " to load models."],
+  "102ec796b1ae8acd": "Signed out of Google.",
+  "cdcb1ddfeafb650c": "Antigravity sign-out failed. Try again.",
+  "692bf9d81639e740": "This sign-in is no longer active in this client.",
+  "f4a365729316aeed": "Antigravity setup is already in progress.",
+  "13cc7e3b5e5b5807": "Changing the Antigravity account timed out.",
+  "2e7e3d163c21c77c": "Could not start Google sign-in. Try again.",
+  "08c3d9f46d470134": "The sign-in response was already sent. Wait for Google to finish.",
+  "029c8ba1ae1ca746": "Wait for the Google sign-in link before you send a redirect URL.",
+  "0e59eff473596c56": "Wait for the Google sign-in link before you send a code.",
+  "da4115790b232ec5": "Paste the code from the Antigravity page, or that page's full URL.",
+  "e67bb56b2b84c633": "Antigravity setup is already stopping.",
+  "64068863ceb45bc3": "Antigravity sign-out timed out.",
+  "16001405749cfa4f": "This Antigravity version does not support sign-out. Update the provider.",
+  "b2314e78956a61ef": "This instance uses your agy CLI sign-in, so signing out here would also sign out agy in your terminal. Sign out with agy in a terminal, or set Login source to Separate sign-in.",
+  "cf674c44db13ad7b": "The sign-in response URL is too long.",
+  "33078de86fca2add": "Paste the complete redirect URL from the Google sign-in page.",
+  "cc7873033b0972cc": "This redirect URL does not belong to the current sign-in.",
+  "93832401d6c00ea4": "The redirect URL must contain one Google sign-in response.",
+  "fb3162562daaae89": "The redirect URL is not a Google sign-in response.",
+  "a250504a8e71d3b3": "The sign-in response timed out. Start sign-in again.",
+  "ea09365f687a8a45": "Unknown Antigravity account.",
+  "3f4930ca9eee21c5": "That Antigravity account is no longer saved. Add it again.",
+  "075d16b249f6672f": "Could not save the Antigravity account.",
+  "f90069a713b429e6": "Could not tell which Antigravity account is in use.",
+  "f4c719cbcb5db0a6": "Antigravity did not leave a usable sign-in. Start sign-in again.",
+  "09927d04e537fd7a": "The saved Antigravity accounts changed. Reload the list and try again.",
+  "13a8782e8c8e72dd": "Could not remove the account.",
+  "1eb4cf638a3f4572": "Could not remove the saved accounts.",
+  "3f082a82c7ae3637": "Could not resolve the Antigravity profile directory.",
+  "d415d19e3c393c27": "Could not create an Antigravity runtime temp directory.",
+  "a930c46ac9427458": "Could not create an Antigravity setup workspace.",
+  "585fdc64058352b0": "Could not prepare the Antigravity provider status.",
+  "ecff60c471ec1a60": "Antigravity model refresh timed out. Try again or check Google sign-in.",
+  "20f77dfb4fa0ce3b": "Antigravity sign-in requires Node.js. Install Node.js and make sure node is on PATH, then retry.",
+  "28b633f67e821396": "Gemini Enterprise needs a GCP project and location in the Antigravity provider settings.",
+  "7ec85fdf0bac16c5": "Enter a Gemini API key in the Antigravity provider settings.",
+  "aa81286409c9497f": "Agent Platform needs an API key, or a GCP project and location, in the Antigravity provider settings.",
+  "7b01ef956d4405b2": "The Antigravity network proxy must look like http://host:port, https://host:port, socks5://host:port or socks5h://host:port.",
+  "b168c59c0e91f0c6": "Downloading Google's official Antigravity runtime.",
+  "75bab9d69a621106": "Checking the installed runtime.",
+  "787535dc3260a55f": "Extracting the verified runtime.",
+  "4a5552a96b6b96c3": "Checking the downloaded runtime.",
+  "fae12ab85fc1ed02": "Installation cancelled. The previous runtime is unchanged.",
+  "1e0f35b0ee652011": "Could not finish the Antigravity installation. Check disk space and directory access.",
+  "902ba28f6c111359": "Could not start the Antigravity installation.",
+  "c014fec0534f012c": "Could not verify the installed Antigravity runtime.",
+  "08c8fc3241dc7153": "The downloaded runtime did not identify as the expected Google Antigravity release.",
+  "f871cbed6b6ecdec": "Google's linux-arm64 Antigravity runtime needs a kernel with 4 KiB memory pages, and this kernel uses larger pages (as on Asahi Linux or Raspberry Pi 5). Use a remote environment or a custom Antigravity executable.",
+  "ac27f6f54d98084d": "Antigravity requires IPv6 socket support. Enable IPv6 in this environment. On WSL, remove ipv6.disable=1 from .wslconfig and run wsl --shutdown.",
+  "e8f942ac479725b3": "The downloaded Antigravity runtime could not start in this environment.",
+  "78bd4569bdc134de": "Could not activate Antigravity. The previous runtime is unchanged. Check for locked files and try again.",
+  "40dca285c8cc9e57": "The existing managed release has the wrong version. Remove it before reinstalling.",
+  "51a6b187cc69e903": "Could not check free disk space.",
+  "75811a24be91359c": ["Antigravity needs at least ", ["MiB"], " MiB of free space to install."],
+  "7c004e4e3578cbc9": "The Antigravity download exceeded its allowed size.",
+  "b1227cd147a1400d": "Could not download Antigravity from Google. Check the network connection and any proxy settings, then try again.",
+  "2cc8533a87c65f2c": "The Antigravity download failed its size or checksum check. Nothing was installed.",
+  "8b5c6934c738bf3d": "The Antigravity archive must contain one regular executable.",
+  "b412d4f9529b7836": "The Antigravity executable exceeded its size limit.",
+  "f088d3c9c640e775": "Could not extract the Antigravity executable.",
+  "f6331bf26a6acdf7": "Could not publish the Antigravity runtime. The previous release is unchanged. Try again.",
+  "979802060ab70fa7": "Another installation published a different Antigravity release.",
+  "d9ff4b9cdd968ae7": "Stop Antigravity sessions and sign-in flows before reinstalling its managed runtime.",
+  "a2e51b31145ae9ae": "Could not replace the damaged Antigravity runtime. Check for open processes and try again.",
+  "3b6a267c32ec823a": "Could not replace the damaged Antigravity runtime. The previous files were restored. Try again.",
+  "6e9bd845882cd970": "Could not replace the damaged Antigravity runtime, and the damaged files could not be restored. Reinstall Antigravity.",
+  "f1d81d16af3fcc33": "Could not activate the repaired Antigravity runtime. The previous files were restored. Try again.",
+  "a0b68c6e1aacf036": "Could not activate the repaired Antigravity runtime, and the damaged files could not be restored. Reinstall Antigravity.",
+  "a0c72b3d6e23a146": "Could not install Antigravity. Check free disk space and directory access, then try again.",
+  "730737bad875fda3": [
+    "Google does not publish an Antigravity runtime for ",
+    ["platformArch"],
+    ". Use a supported remote environment or a custom executable."
+  ],
+  "0b8ea6cf6f681b59": "Could not find a native Antigravity CLI release. Check the network connection and try again.",
+  "366917c6e7a41e8d": "This installation is no longer current. Refresh its status before cancelling.",
+  "ea5995f977260cdb": "Stop Antigravity sessions and sign-in flows before removing its managed runtime.",
+  "64aa62c908381d51": "Could not remove the managed Antigravity runtime. Check for open processes and try again.",
+  "a1915af0c187039a": "This Antigravity release was withdrawn. Check for updates and try again.",
+  "a3f67318d32faa90": "The managed runtime record is invalid. Reinstall Antigravity.",
+  "cd3f642d7de3f8d6": "The managed Antigravity directory is a symbolic link. Remove it and reinstall.",
+  "90728d3be666f2c9": "The managed Antigravity runtime contains an unexpected symbolic link. Reinstall it.",
+  "c6e618594705fe83": "Another Antigravity installation is already in progress. Try again.",
+  "ecdb9371513fcb3f": "Could not lock the managed Antigravity directory. Try again.",
+  "f9ce8f24ca3a8761": "The managed Antigravity runtime is incomplete. Reinstall it.",
+  "25f63f92dde76fbe": "The managed Antigravity runtime changed on disk. Reinstall it in Antigravity setup.",
+  "2ee2f6359679b6b5": "The managed Antigravity runtime is incomplete. Remove it and reinstall.",
+  "9891fc07646ec488": "Antigravity requires Node.js. Install Node.js and make sure node is on PATH, then retry.",
+  "3f3b11c7a11c578f": "The custom Antigravity executable is missing or not executable, or it is not the agy CLI.",
+  "ec05df5970a3455e": [
+    "Antigravity ",
+    ["version"],
+    " no longer works with this T3 Extend release. Update it in Antigravity setup."
+  ],
+  "bf958e876d7cf88f": "Code from the Antigravity page",
+  "1b07d9d581d88c2e": [
+    "Antigravity ",
+    ["version"],
+    " only serves allowlisted editors, not T3 Extend. Update it in Antigravity setup to ",
+    ["release"],
+    " or newer, then retry."
+  ],
+  "31de535efa501296": [
+    "Antigravity ",
+    ["version"],
+    " only serves allowlisted editors, not T3 Extend. Update the Antigravity executable at ",
+    ["path"],
+    " to ",
+    ["release"],
+    " or newer, then retry."
+  ],
   "816a5b426cba009e": "Arkiv",
   "16da8b4d8924a6a2": "Chatt",
   "e16a5f04ad34bea6": "Redigera schemalagd uppgift",
@@ -10135,7 +10441,7 @@
   "5d4dcc8a1fbee6bf": "Förhandsversion",
   "11d80d67a8861a8c": "Beta",
   "72204cfcf2944f48": "Mobil kontrollyta för dina aktiva kodmiljöer",
-  "4dff75c6cde64b6e": "T3 Code, trådar",
+  "c44bc89a345ac3bc": "T3 Extend, trådar",
   "fef8fba3d31d6e90": ["Försök ladda upp ", ["name"], " igen"],
   "c487d01b5d9e8bf4": ["Laddar upp ", ["name"], ", ", ["percent"], " %"],
   "b7fc3c8b11777d62": ["Öppna ", ["name"]],
@@ -10239,6 +10545,22 @@
   "8bac05ba4a2e72e0": ["Kunde inte migrera den lokala anslutningskatalogen: ", ["cause"]],
   "fae7a198c6fa085d": ["Kunde inte läsa in den mobila enhetsidentiteten: ", ["cause"]],
   "4a7775ae5fe46d1b": [["feature"], "-miljöer är bara tillgängliga i skrivbordsappen."],
+  "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], "% left"],
+  "95937b8d260b6a03": [["timeLeft"], "% of the window left"],
+  "94cdb67e3a37baf6": "Visa kontodetaljer",
+  "d7ffa4abb20ebfa2": "All accounts",
+  "07937f191225f79b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " account"],
+        "other": [["count"], " accounts"]
+      }
+    ]
+  ],
+  "86df1eb66c363a5b": "No reading yet",
+  "850228527643a9d9": "Aktuell",
   "8d312dd412580772": "Återanslut till den här miljön och försök igen.",
   "5cc512fd5cc02f57": "Den lokala filen är inte tillgänglig.",
   "42c2b330d1501e1d": "Bilagan är inte tillgänglig.",
@@ -10721,6 +11043,7 @@
       }
     ]
   ],
+  "b5b36c15ab6a86c1": "Kunde inte spara det köade meddelandet.",
   "ee73f305272c8fa9": "Kunde inte spara det köade meddelandet",
   "023ea5007bca3f66": "Vänta tills ändringarna i utkastet är klara innan du sparar.",
   "452f59906fb9d03b": "Lägg till ett meddelande",
@@ -10740,7 +11063,6 @@
   "a2d531704cf91055": ["Skriv frågan efter ", ["command"], " och skicka den sedan."],
   "52149553c01146a9": ["Starta en ", ["provider"], "-tråd först"],
   "bae08e8a0a01c39a": "Skicka ett meddelande innan du skickar feedback.",
-  "b5b36c15ab6a86c1": "Kunde inte spara det köade meddelandet.",
   "dda9fdfd76d93cca": ["Har körts i ", ["elapsed"], " s"],
   "1e9683e8ced34c3f": "Navigera uppåt",
   "3d7bbc303ccd2dd1": "Fler åtgärder",
@@ -10786,6 +11108,12 @@
   "28c0be74dd5fad3b": "Uppdatera arkiverade trådar",
   "ef5fd3138f95f318": "Kunde inte läsa in alla arkiv",
   "26a8e439cedbce61": "Läser in arkivet...",
+  "f75948ebb1afa828": "Bookmarks",
+  "bb5efea665d42316": "No bookmarks yet",
+  "9562244e2b13a09c": "Bookmarks you add on the web or desktop app show up here.",
+  "4711cbfceafce4af": ["Bookmarks · ", ["count"]],
+  "3c425693fef4aa8a": "Show the full text",
+  "41602285ae631eb1": "The original message is no longer in this thread",
   "b95d1b796e53bf8f": "Stäng webbläsaren",
   "08155183d8929aa3": "Bakåt",
   "31e04598b19a2d2d": "Adress",
@@ -10794,8 +11122,14 @@
   "f85063dff043ecce": ["Adress ", ["url"], ". Visa webbläsarens kontroller"],
   "c2e9b932ea44799a": "Avsluta bild-i-bild",
   "ae2afe28c1d8d481": "Bild-i-bild",
+  "c4959764b91d90ed": ["Uppdatera T3 Extend på ", ["environment"]],
+  "d3098a607d255bd3": [
+    ["environment"],
+    " kör en version av T3 Extend som inte kan öppna sina localhost-sidor på den här enheten. Uppdatera den där och försök sedan igen."
+  ],
   "ca6caf15eddf0fb3": "Uppladdningen nekades.",
   "1e1462aa94650d01": "Kunde inte spara nedladdningen",
+  "06e30d90568b008a": "The host's desktop window is not drawing this tab, usually because its screen is locked or asleep. Unlock the host, or open a new tab from the phone.",
   "e0dba26c06830eb7": "Välj filer",
   "2d953f6a28ba58e5": "Välj fil",
   "8b792eeab644546b": "Dialogsvar",
@@ -10822,6 +11156,9 @@
       "t": "s"
     }
   },
+  "06afeb8c7d5f5572": "Open in built-in browser",
+  "e23a337ce7f03a2c": "Open in system browser",
+  "c0cd59769673d963": "The browser tab did not open",
   "bb42e5259b4a0da4": "Hjälper T3 Code-teamet att åtgärda anslutningsproblem. Spårningar innehåller tider, feltyper, ett ID för den här appsessionen och appversionen, aldrig dina trådar, prompter eller din kod. Du kan ändra det under Inställningar > Om T3 Code > Diagnostik.",
   "303f9e0e53a6ce33": ["Åtgärder för ", ["environment"]],
   "380ac33a4ff9f22e": "Läser in miljöer",
@@ -10859,6 +11196,55 @@
   "607d719bf7cd6933": ["Aktivera ", ["environment"]],
   "a35685d9ad9de747": "Läser in länkade molnmiljöer.",
   "91ca3ba7b2f9d6b6": "Inga ytterligare länkade molnmiljöer.",
+  "eafabd7f251f7a5b": [
+    "Ny enhet inloggad på ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " miljö"],
+        "other": [["count"], " miljöer"]
+      }
+    ]
+  ],
+  "896dd09ebcba68a9": [
+    ["device"],
+    " anslöt via ",
+    ["product"],
+    ". Om det inte var du, ta bort den under Inställningar → Åtkomst i T3 Extend på den datorn."
+  ],
+  "cd2a518f4fc2143d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " enhet"],
+        "other": [["count"], " enheter"]
+      }
+    ],
+    " anslöt via ",
+    ["product"],
+    ". Om det inte var du, ta bort dem under Inställningar → Åtkomst i T3 Extend på den datorn."
+  ],
+  "3906a9945a988cac": [
+    ["device"],
+    " anslöt via ",
+    ["product"],
+    ". Om det inte var du, ta bort den under Inställningar → Åtkomst i T3 Extend på varje dator."
+  ],
+  "bd11a0587a6ae628": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " enhet"],
+        "other": [["count"], " enheter"]
+      }
+    ],
+    " anslöt via ",
+    ["product"],
+    ". Om det inte var du, ta bort dem under Inställningar → Åtkomst i T3 Extend på varje dator."
+  ],
   "30da3cd3e5597bc9": "Vad du kan prova",
   "561f8e3097bf9636": ["Fäll ihop detaljer för ", ["environment"]],
   "e3bd74271920fc48": ["Fäll ut detaljer för ", ["environment"]],
@@ -10875,6 +11261,7 @@
     ", i dess Inställningar → Delning och åtkomst eller med `t3 auth pairing create`, och ange den här."
   ],
   "7faad0b047fe4aa9": "Skanna QR-kod",
+  "8756b3f355cdc99c": "Scan the code from the pair command or desktop Connections settings",
   "b39cfcc77695cca9": "Eller ange den",
   "5aecefdf7630f733": "Tryck för att skanna",
   "230a7de3117292db": "Eller använd det hanterade reläet",
@@ -11081,6 +11468,10 @@
     }
   ],
   "da26d922c7e1895b": ["Tvångsstoppa ", ["name"]],
+  "cdb8efc4c7feb5c0": [
+    ["free"],
+    " kvar där T3 Extend sparar sina data och worktrees. Agenterna misslyckas när det är fullt. Ta bort worktrees du inte längre behöver."
+  ],
   "c4664e872a13bbbb": "Filtrera trådar efter miljö",
   "52df2c66071357de": "Filtrera trådar efter projekt",
   "e0b74d6b4e32d3af": "Återställ trådfilter",
@@ -11144,6 +11535,7 @@
   "6fe4f3dc8564a2e4": "Läser in fler ärenden",
   "916ef61df1b2381a": "Försök läsa in fler ärenden igen",
   "ceb3277ddbff1866": "Läs in fler ärenden",
+  "64b9c345daf5e053": "Uppdatera miljöns T3 Extend-server för att bläddra bland ärenden.",
   "c0a2d58ea50122a3": "Ärendehanteraren nekade.",
   "f101ed3586e8039c": "Stäng kommandopaletten",
   "fc080539514cc277": "Sök kommandon, projekt och trådar",
@@ -11719,6 +12111,11 @@
   "cc6d88f9820517a8": "Uppdatera skrivbordsappen på den här datorn.",
   "41b67c1c5549c994": ["Uppdatera och starta om ", ["product"], " på den här datorn."],
   "3ca016f9b59fd6a9": "Leverantörsstatusen uppdaterades.",
+  "ca97bd040debf70b": [
+    "This provider runs an executable you supplied (",
+    ["path"],
+    "), so T3 Extend does not update it. Update it yourself, or install the managed runtime from Settings on the environment's machine."
+  ],
   "765b349b61bb515d": "Miljön är inte längre sparad på den här enheten.",
   "7489306a36fff015": "Anslut miljön för att hantera den.",
   "3acb3ded546dd009": [
@@ -11800,6 +12197,7 @@
   "89c5ab924f851b78": "Ta bort utcheckning",
   "e127a4080352792f": "Anslut för att läsa in modeller",
   "4a5edce8eacf5f5a": "Ta bort ofullständig anslutning",
+  "783bc75769839629": "Add account",
   "76a590ec14e574b9": "Kunde inte öppna leverantörens dokumentation.",
   "59c47b8b26ebf553": ["Kontoalternativ för ", ["provider"]],
   "0f76020eb2fe072e": ["Logga in på ", ["provider"]],
@@ -12073,6 +12471,7 @@
   ],
   "43c5fbd02c6f330a": "Visa mindre",
   "918cd5477d0c0e9b": "Visa hela meddelandet",
+  "0f3d3d9b653af300": "Prompt shortcuts",
   "4be158f9c86c2b99": "Inga matchande omnämnanden.",
   "9202658afc17a39b": "Inga färdigheter hittades.",
   "4381c94345c4140e": "Inga matchande kommandon.",
@@ -12472,6 +12871,7 @@
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " token"],
   "a2195e7a986c1341": "Väntar",
   "c2cd1abeed1da46d": "Kontextkomprimering",
+  "2f5dc0905fd9ec23": "Skickat av T3 Extend",
   "c37f986818531665": "Redigera väntande meddelande",
   "de5331276861cb54": "Kopiera meddelande",
   "afe99176d9110617": "Forka från det här svaret",
@@ -12519,6 +12919,7 @@
   "a87c05459518cd4a": "Ett meddelande väntar fortfarande på att skickas från den här enheten. Skicka eller ta bort det först.",
   "7fa8a4d836b4d075": "Den här datorn har inga länkade datorer. Länka en i Inställningar på datorn eller webben.",
   "195408eb265c7db4": "Stäng filer",
+  "b1da0d8356b42274": ["Bookmarks, ", ["count"]],
   "e24e37b097fc521a": ["Öppna i ", ["editor"]],
   "895fa5806e9d7771": ["Ljud · ", ["size"]],
   "b25c8e5689b78802": "Ljud",
@@ -12585,7 +12986,9 @@
   "fd0e3dabf28f6c06": "Trådinställningar",
   "92482884b20a2264": "Avbryt trådinställningar",
   "686ff5c5493e3e5b": "Modellfilter",
+  "056a7d2d40da10d3": "Endast favoriter",
   "c1899370994a56c8": "Leverantör",
+  "3810eda57e4cf9bb": "Visa äldre modeller",
   "6981a79a41fb2188": "Spara",
   "58ca2fa0558f5710": "Klar",
   "44e006e05711cd76": "Alternativ",
@@ -12886,7 +13289,7 @@
   ],
   "1f8486f9b5a75976": "Kunde inte spara användningsåtkomst",
   "411d9136c9e0dae3": "Visa agenternas användning?",
-  "b8621dc367f22530": "T3 Code läser det här från varje agent, i hela systemet. Välj vilka agenter du tillåter.",
+  "d57f580d2dc87873": "T3 Extend läser det här från varje agent, i hela systemet. Välj vilka agenter du tillåter.",
   "16d1331d666983ae": "Du kan ändra detta för varje agent under Inställningar → Leverantörer på webben eller i skrivbordsappen.",
   "20b2af0ee024aed5": [["environment"], " · ", ["detail"]],
   "a4620bf76d66be52": "Tillåt",
@@ -12903,7 +13306,6 @@
     ["timeLeft"],
     " % av fönstret kvar"
   ],
-  "94cdb67e3a37baf6": "Visa kontodetaljer",
   "4dc2eff55b627972": [
     "Segment ",
     ["index"],
@@ -12952,6 +13354,7 @@
   ],
   "d0fa717d49d42313": "Dölj kontots e-postadress",
   "9028c87074e02483": "Visa kontots e-postadress",
+  "edc4b1ffd3f0bc44": "may be out of date",
   "15e5138588b1ae1d": [
     {
       "t": "Text",
@@ -13058,7 +13461,7 @@
   "c43ff42b3f7fabea": "Döljer dikteringskontroller",
   "6cd19936ba9f9f89": "Försök diktera igen",
   "136e886dfbe5951a": "Röstinspelaren är inte redo. Försök igen.",
-  "8aa3e3ac3bbc5255": "Uppdatera T3 Code för att transkribera i en miljö.",
+  "b6a0f6f4c41dbe39": "Uppdatera T3 Extend för att transkribera i en miljö.",
   "60fbd9ca94b40a70": ["Skäl för ", ["title"]],
   "5609160185fd6322": [
     "frågade",
@@ -13192,10 +13595,6 @@
   ],
   "02696cd6db3aca1f": "Alla anslutna miljöer",
   "a5e29a3587e3625c": [["project"], " · Arkiverat"],
-  "5b447cf6a1f6c98e": "Stäng det juridiska dokumentet",
-  "911df238f32f635f": "Öppna juridiska dokument i extern webbläsare",
-  "e41992e7a0c790d7": ["Kunde inte läsa in ", ["document"]],
-  "7ea577074766295f": "Öppna i webbläsaren",
   "84dd53f770598d36": "Använd miljöns standardvärden för det här projektet",
   "0c6a492b49c4667c": ["Hantera ", ["provider"]],
   "bd8c6798c25a4b73": ["Leverantörer för versionshantering · ", ["environment"]],
@@ -13291,110 +13690,5 @@
   "1ab119761e56e578": "Anger både ljust och mörkt utseende",
   "24acaf6376f08666": ["Temat ", ["theme"]],
   "fc81bc22e1922b68": ["Utseende ", ["mode"]],
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
-  "8c543c73a3b7c3f5": "Ta bort en MCP-server",
-  "97c5edf5963a188d": "Lista MCP-servrar",
-  "aef5df95b3f3c660": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Kontrollerade MCP-servrar ", ["count"], " gång"],
-        "other": ["Kontrollerade MCP-servrar ", ["count"], " gånger"]
-      }
-    ]
-  ],
-  "51963f5d0bd9ccdf": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Listade MCP-servrar",
-        "declined": "Avböjde att lista MCP-servrar",
-        "failed": "Kunde inte lista MCP-servrar",
-        "inProgress": "Listar MCP-servrar",
-        "other": "Listar MCP-servrar",
-        "stopped": "Slutade lista MCP-servrar"
-      }
-    ]
-  ],
-  "b4bd920198f2446f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tog bort ", ["count"], " MCP-server"],
-        "other": ["Tog bort ", ["count"], " MCP-servrar"]
-      }
-    ]
-  ],
-  "eb9a5eca00ab1289": "Konfigurera en MCP-server",
-  "e6cda34a73899236": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Konfigurerade en MCP-server",
-        "declined": "Avböjde att konfigurera en MCP-server",
-        "failed": "Kunde inte konfigurera en MCP-server",
-        "inProgress": "Konfigurerar en MCP-server",
-        "other": "Konfigurerar en MCP-server",
-        "stopped": "Slutade konfigurera en MCP-server"
-      }
-    ]
-  ],
-  "e9b9f9db57cc859f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Konfigurerade ", ["count"], " MCP-server"],
-        "other": ["Konfigurerade ", ["count"], " MCP-servrar"]
-      }
-    ]
-  ],
-  "5ab61492f25b40ff": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Tog bort en MCP-server",
-        "declined": "Avböjde att ta bort en MCP-server",
-        "failed": "Kunde inte ta bort en MCP-server",
-        "inProgress": "Tar bort en MCP-server",
-        "other": "Tar bort en MCP-server",
-        "stopped": "Slutade ta bort en MCP-server"
-      }
-    ]
-  ],
-  "f80b4b6d124f8863": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Försökte konfigurera ", ["count"], " MCP-server"],
-        "other": ["Försökte konfigurera ", ["count"], " MCP-servrar"]
-      }
-    ]
-  ],
-  "b9a1b086b2f18ed6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Försökte ta bort ", ["count"], " MCP-server"],
-        "other": ["Försökte ta bort ", ["count"], " MCP-servrar"]
-      }
-    ]
-  ],
-  "888e374f90f72c5c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Försökte kontrollera MCP-servrar ", ["count"], " gång"],
-        "other": ["Försökte kontrollera MCP-servrar ", ["count"], " gånger"]
-      }
-    ]
-  ]
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
 }

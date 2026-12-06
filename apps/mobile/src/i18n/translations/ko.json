@@ -309,16 +309,6 @@
   "79be67c8885af022": "다시 연결",
   "d3525873a1d4f72a": "새 탭",
   "25ac3bfd75b701a9": [["environment"], "에 새 기기가 로그인했습니다"],
-  "eafabd7f251f7a5b": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [["count"], "개 환경"]
-      }
-    ],
-    "에 새 기기가 로그인했습니다"
-  ],
   "dc169b011b0738a6": [
     ["device"],
     "이(가) ",
@@ -336,24 +326,6 @@
     "가 ",
     ["product"],
     "를 통해 연결되었습니다. 본인이 아니라면 해당 컴퓨터의 T3 Code에서 설정 → 액세스에서 제거하세요."
-  ],
-  "264a434905bff2fe": [
-    ["device"],
-    "이(가) ",
-    ["product"],
-    "를 통해 연결되었습니다. 본인이 아니라면 각 컴퓨터의 T3 Code에서 설정 → 액세스에서 제거하세요."
-  ],
-  "6d9f3fb9c7f97392": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["기기 ", ["count"], "대"]
-      }
-    ],
-    "가 ",
-    ["product"],
-    "를 통해 연결되었습니다. 본인이 아니라면 각 컴퓨터의 T3 Code에서 설정 → 액세스에서 제거하세요."
   ],
   "1b724aa461039271": "거부",
   "24cb27df6ff1c9fc": "승인",
@@ -859,8 +831,8 @@
   "4e5476e3ca5fb3ab": ["새 스레드 · ", ["environment"]],
   "02158996aa76f7f1": "검색하는 중…",
   "df1e5baf4cfc5d73": "메시지를 검색할 수 없습니다",
-  "12f9d264060c664a": "In messages",
-  "97d101d919c70e1e": "Searching messages…",
+  "12f9d264060c664a": "메시지 내",
+  "97d101d919c70e1e": "메시지를 검색하는 중…",
   "6e8122bde65de7f1": "명령, 프로젝트, 스레드 검색…",
   "80cd3498537b75c5": "Command palette",
   "a480b18658a30b68": "링크 열기",
@@ -875,14 +847,14 @@
   "c64ab020a8d1c210": "모델",
   "aaefb2f83f151149": "기본값",
   "0487e070e5500e83": "레거시",
+  "7c8d8879807f87f4": "간략히 보기",
+  "31339673e5f0d894": "더 보기",
   "9102cb0042528fe0": "런타임",
   "7ea4418c69b344ce": "옵션",
   "3affeaee1763fbcb": "즐겨찾기",
   "64f1aeaf473ec492": "일치하는 모델 없음",
   "7aad45683a1c4096": "즐겨찾는 모델 없음",
   "d6fc8b1c41dc890e": "사용 가능한 모델 없음",
-  "056a7d2d40da10d3": "즐겨찾기만",
-  "3810eda57e4cf9bb": "레거시 모델 표시",
   "c5d0d5f1f2266b17": "모델 찾기",
   "8c56b3d0091c0616": "현재",
   "7b40332712128cb9": "워크트리",
@@ -1452,8 +1424,6 @@
   "aab252b6f21fd9e3": "편집",
   "a23adc330fb9a3a3": "간략히 보기",
   "c269e209043238c5": "더 보기",
-  "7c8d8879807f87f4": "간략히 보기",
-  "31339673e5f0d894": "더 보기",
   "9ff8fea51677383d": "검사 완료",
   "157fff4c984665e4": "검사 실패",
   "e4069c27c3532b77": "검사 실행 중",
@@ -2088,9 +2058,9 @@
   "811c1bfb99017709": "모든 환경의 캐시를 지우려면 다시 탭하세요",
   "e6a12b29a5c2e085": "패키지 검색",
   "d284f7d1d22fd454": "This app's direct dependencies, bundled native libraries, and fonts. Select any package to read its license notice.",
-  "79c64e09a4ca4087": "No licenses match that search.",
-  "d9eefb80ec6ca9b2": "This license notice is unavailable.",
-  "4fa0e35cea153c02": "Project source",
+  "79c64e09a4ca4087": "검색과 일치하는 라이선스가 없습니다.",
+  "d9eefb80ec6ca9b2": "이 라이선스 고지를 사용할 수 없습니다.",
+  "4fa0e35cea153c02": "프로젝트 소스",
   "e2b627ac127b8f23": ["서버가 상태 ", ["status"], "을(를) 반환했습니다."],
   "f1717c61ed32a017": "페이지를 불러올 수 없습니다.",
   "c6b699978e3dfc11": "법적 문서를 불러올 수 없습니다",
@@ -2103,7 +2073,7 @@
   ],
   "ae81653f020635c8": "연결 트레이스 보내기",
   "16f7045d6e848fd9": "시작 시 충돌",
-  "f10fcce752292110": "Reading crash log…",
+  "f10fcce752292110": "충돌 로그 읽는 중…",
   "02a6498aa557646c": "시작 시 충돌 없음",
   "551565c1486bab13": "지난 7일 동안 실행 중에 앱이 중단된 적이 없습니다.",
   "21909c9df33e218b": "작업",
@@ -2160,7 +2130,7 @@
   "f9881573052f2f43": "별도의 작성 버튼이 있는 플로팅 탐색입니다.",
   "ca84d713416648b5": "표준 Android 탐색 모음 및 사이드 레일입니다.",
   "9ef3a733ac26bb62": "채팅의 도구 호출",
-  "f81a46ae2bdf1781": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "f81a46ae2bdf1781": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다.",
   "55aec29d7cfee3b8": "텍스트",
   "f4ae9e9654a0e0dc": "텍스트 크기",
   "0fd6203341cdd1b0": [["size"], "pt"],
@@ -2421,7 +2391,7 @@
   "dc07aa37cbf0c321": "프로젝트 그룹화",
   "8350874538c8d96b": "설정 → 프로젝트에서 사용됩니다.",
   "6274c9c302ffafc6": "사이드바",
-  "b7b0662e634f2b0f": "Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
+  "b7b0662e634f2b0f": "작업 중이거나 모니터링 중인 스레드를 작업 중 섹션으로 접어 둡니다. 응답이 필요해지면 목록 맨 위로 다시 올라옵니다. 켜져 있는 동안 활성 스레드는 시간순으로 정렬되며 이동할 수 없습니다.",
   "557a6e22489fb58d": "작업 중 섹션",
   "bd96d1be6b0a3e4e": "새 스레드",
   "9b342b6e545956b2": "마지막 프로젝트 사용",
@@ -2505,7 +2475,7 @@
   "d2c60c72dce56502": "로그인",
   "e0aa6fd386bfdbbc": "실행할 때마다 새 스레드",
   "8ff45796457632f4": ["스레드 ", ["id"]],
-  "5d6900d755d9f5f0": "Open a scheduled task form first.",
+  "5d6900d755d9f5f0": "먼저 예약된 작업 양식을 여세요.",
   "d29e9f753448b92b": "기준 브랜치를 가져온 후 해당 원격에서 워크트리를 시작합니다.",
   "1d682d16a7fd7437": "이 프로젝트는 더 이상 사용할 수 없습니다.",
   "715e17fded39a77a": "No branches found",
@@ -2558,7 +2528,7 @@
   "73c678900f43eb97": "실행이 하나의 스레드를 공유하며, 매번 이전 실행의 컨텍스트 없이 새 세션으로 진행됩니다. 첫 실행에서 스레드를 시작합니다. 스레드를 삭제하면 이 작업도 삭제됩니다.",
   "5e40373706a2f8cd": "실행이 하나의 스레드를 공유하며, 매번 이전 실행의 컨텍스트 없이 새 세션으로 진행됩니다. 스레드를 삭제하면 이 작업도 삭제됩니다.",
   "fddf6f29e93f6aaa": "이 연결에서는 예약된 작업을 볼 수 있지만 변경할 수는 없습니다.",
-  "dd1bbc8d91f28cf0": "This environment is disconnected. Reconnect before saving.",
+  "dd1bbc8d91f28cf0": "이 환경의 연결이 끊어졌습니다. 저장하기 전에 다시 연결하세요.",
   "54a91ff60df73f67": "실행 위치",
   "d4edf5fdae30568c": "작업",
   "1381f649a54865d2": "이름",
@@ -2675,7 +2645,7 @@
   ],
   "b61b6fd318d4cd4c": "접두사 없음",
   "ac0bb99e78eb6a77": "Save prefix",
-  "6694fc0d5c150db5": "Append instructions to the naming prompt.",
+  "6694fc0d5c150db5": "이름 지정 프롬프트에 지침을 추가합니다.",
   "b8a24f3edd6bceda": "혼합. 선택한 모든 대상에 대한 지침을 입력하세요.",
   "44ee1be42114cad0": [["prefix"], " 다음에 이슈 ID와 짧은 설명을 사용하세요."],
   "4852645639b5285a": "Save instructions",
@@ -2709,9 +2679,9 @@
   "c3f360650bc87130": "자동 정리",
   "b30df6c651944a20": "병합된 스레드 자동 정리",
   "2cbe9321e5d8acd4": "비활성 스레드 자동 정리",
-  "0aa9a814847ee5cd": "Inactive days",
+  "0aa9a814847ee5cd": "비활성 일수",
   "330452831840724c": "여러 환경에 걸쳐",
-  "3a974b8cdd5bd597": "Auto-settle defaults differ",
+  "3a974b8cdd5bd597": "자동 정리 기본값이 서로 다릅니다",
   "5c596848e31e0797": "자동 정리 기본값 적용",
   "e2c145d54ad3df58": "병합 시 에이전트 크레딧 제거",
   "a3fb8ed4e97fd182": "지원하는 호스트에서 병합 및 스쿼시 메시지에 포함된 에이전트 크레딧을 제거하고 사람 공동 작성자는 유지합니다. 자동 병합에도 적용됩니다. 병합 큐, 스택 병합, 기존 커밋은 제외됩니다.",
@@ -2964,8 +2934,8 @@
   "531e92cd18322177": "등록 해제 중…",
   "ccea560ea29dcb76": "등록된 서버",
   "42ab8bd084473b95": "이 기기의 연결은 설정에서 관리합니다.",
-  "a7a73f7a39f6790a": "One line",
-  "68a4c492229c25be": "Wrap to two lines",
+  "a7a73f7a39f6790a": "한 줄",
+  "68a4c492229c25be": "두 줄로 줄바꿈",
   "410063bc7b926619": "아이콘과 이름",
   "195f45e34fcbb18e": "아이콘만",
   "b647f53a6b1b9128": "Icon",
@@ -2981,16 +2951,16 @@
   "fd3cae74f96bbb15": "Move right",
   "5494c0c76b288c83": ["Move to ", ["line"]],
   "a5c5e9a93731c110": "Remove spacer",
-  "6f46d1e4a4a928c3": "Hide",
+  "6f46d1e4a4a928c3": "숨기기",
   "a13bc493a12e15a3": "미리보기",
-  "c68cec0232ee1b47": "Layout",
+  "c68cec0232ee1b47": "레이아웃",
   "3148c58704cd8838": "Tap any item to move it between lines, reorder it, or change its style.",
   "847b42ce4976b73a": "No hidden items",
   "041fe556d6c3aed9": "Empty",
   "fd31bcfde2acb452": "간격 추가",
   "3d34e58fcc4397f3": "행 높이",
   "51b6768e2444e508": "스레드마다 맞춤",
-  "52d8225fa570dd7e": "Same height",
+  "52d8225fa570dd7e": "같은 높이",
   "1ae0f59f32d82ff4": "기본값으로 재설정",
   "808b3a9d2407bcf3": "유선",
   "d9c969ed5c516772": "기타 유선",
@@ -3058,7 +3028,7 @@
     "이(가) 없습니다. 다른 모델을 선택할 때까지 받아쓰기가 꺼집니다."
   ],
   "3dd684fce2f7fd48": "받아쓰기 모델 검색",
-  "03d9a1d805e28e75": "No transcription model matches.",
+  "03d9a1d805e28e75": "일치하는 받아쓰기 모델이 없습니다.",
   "7a656abfe379ae42": [
     [
       "count",
@@ -4283,10 +4253,10 @@
   "ece7c59acc26a52f": "델타 처리 중",
   "72ff7998c0bc5796": "파일 체크아웃 중",
   "f999afca00c8768e": "멈춤",
-  "1c0b60942485e277": [["organization"], "에서 T3 Code 업데이트를 관리합니다."],
-  "3790963245580be2": [
+  "c88cc06dac4f0716": [["organization"], "에서 T3 Extend 업데이트를 관리합니다."],
+  "b5e2c71ffe4847cd": [
     ["organization"],
-    "에서 T3 Code 업데이트를 관리합니다. 안정 버전만 설치할 수 있습니다."
+    "에서 T3 Extend 업데이트를 관리합니다. 안정 버전만 설치할 수 있습니다."
   ],
   "78f24f0bffc911e5": [["organization"], "에서 스레드를 감독 모드로 제한합니다."],
   "3d01047596ba4f86": [["organization"], "에서 스레드를 편집 자동 수락 모드로 제한합니다."],
@@ -4315,7 +4285,7 @@
   "173fdc5b4643db9d": "이 머신에 설치되어 있지 않습니다.",
   "844111bf06abda7b": "쿠키를 읽으려면 키체인 액세스 권한이 필요합니다.",
   "5200d1e06ba2b6af": "키체인에 암호화 키가 없습니다. 해당 브라우저에 한 번 로그인한 후 다시 시도하세요.",
-  "5ca851d41763ed6e": "시스템 설정 → 개인정보 보호 및 보안에서 T3 Code에 전체 디스크 접근 권한을 준 후 다시 시도하세요.",
+  "87f8c9faa721c14f": "시스템 설정 → 개인정보 보호 및 보안에서 T3 Extend에 전체 디스크 접근 권한을 준 후 다시 시도하세요.",
   "0014fd338f658c7e": "쿠키 데이터베이스를 읽을 수 있도록 먼저 브라우저를 종료하세요.",
   "a9c9b92f663fa340": "이 플랫폼에서는 이 브라우저에서 가져올 수 없습니다.",
   "d8429a8868b599d8": "시스템 키링에 액세스할 수 없습니다. 데스크톱 키링이 실행 중이고 잠금 해제되어 있는지 확인한 후 다시 시도하세요.",
@@ -4531,6 +4501,11 @@
   "c3ebf54d06929c29": [["label"], " 꺼짐"],
   "b1b6544a2908aef6": "이슈",
   "883cb1fd1467ce6f": "사용량",
+  "bf93532da2164bbe": "Symbolic link",
+  "08a45212a7b3320c": ["Broken symbolic link to ", ["target"]],
+  "9dbcfcfa83d2fe21": ["Symbolic link to ", ["target"], " (loops back to a parent folder)"],
+  "fb4b169e9cf3c481": ["Symbolic link to ", ["target"], " (could not be resolved in time)"],
+  "247e7814e13a6bb9": ["Symbolic link to ", ["target"]],
   "a4656c0da1840e7b": [
     ["names"],
     "을(를) 사용하려면 ",
@@ -5794,6 +5769,60 @@
       }
     ]
   ],
+  "aef5df95b3f3c660": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["MCP 서버 ", ["count"], "회 확인함"]
+      }
+    ]
+  ],
+  "888e374f90f72c5c": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["MCP 서버 확인을 ", ["count"], "회 시도함"]
+      }
+    ]
+  ],
+  "e9b9f9db57cc859f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["MCP 서버 ", ["count"], "개 설정함"]
+      }
+    ]
+  ],
+  "f80b4b6d124f8863": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["MCP 서버 ", ["count"], "개 설정을 시도함"]
+      }
+    ]
+  ],
+  "b4bd920198f2446f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["MCP 서버 ", ["count"], "개 제거함"]
+      }
+    ]
+  ],
+  "b9a1b086b2f18ed6": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["MCP 서버 ", ["count"], "개 제거를 시도함"]
+      }
+    ]
+  ],
   "615176df27d7c853": [
     [
       "count",
@@ -6577,23 +6606,24 @@
     ["host"],
     "에 연결하려면 앱을 업데이트하거나 호환되는 릴리스를 사용하세요."
   ],
-  "c74f5d4944999841": [
+  "280bcd54da2552b6": [
     "이 클라이언트에는 더 최신 서버가 필요합니다. 연결하려면 ",
     ["host"],
-    "의 T3 Code를 업데이트하세요."
+    "의 T3 Extend를 업데이트하세요."
   ],
   "061db4286660c980": "이 기기는 오프라인입니다",
   "7ada273df5553bca": "이 기기에서 아직 T3 Connect 로그인을 불러오는 중입니다",
   "bc1e9f13486ec3a5": [["host"], "에서 이 기기의 승인을 기다리는 중입니다"],
-  "48914c27b7c236c1": [["host"], "에서 이전 버전의 T3 Code를 실행 중입니다"],
+  "197f7b2f41998edb": [["host"], "에서 이전 버전의 T3 Extend를 실행 중입니다"],
   "1264a8595d7f54c0": "이 기기의 시계가 맞지 않습니다",
   "7f1fbbeca06af652": [["host"], "이(가) T3 Connect 계정에 연결되어 있지 않습니다"],
   "a74cb03733de05dd": "T3 Connect에서 오류를 반환했습니다",
   "9cb566bb725d2984": [["host"], "의 터널을 아직 설정하는 중입니다"],
   "57dea97fc7fb406f": [["host"], "에서 T3 Connect가 켜져 있지 않습니다"],
+  "7590532cac5b1d37": "Waiting for your server's device list",
   "ec84381209552a7a": [["host"], "의 터널이 오프라인입니다"],
-  "ff7dd3aab2eb7853": ["터널은 작동하지만 ", ["host"], "의 T3 Code가 응답하지 않았습니다"],
-  "d5e292bd317ce0f5": [["host"], "의 T3 Code가 예상치 못한 응답을 보냈습니다"],
+  "66451d1bc28359d8": ["터널은 작동하지만 ", ["host"], "의 T3 Extend가 응답하지 않았습니다"],
+  "1db78c0051d20071": [["host"], "의 T3 Extend가 예상치 못한 응답을 보냈습니다"],
   "1eaee247ae41504e": [["host"], "의 터널 주소를 확인할 수 없습니다"],
   "e10f24b8aaffb6cc": [["host"], "의 터널에 대한 보안 연결에 실패했습니다"],
   "89afd6fd3f7e1da0": [["host"], "의 터널이 연결을 거부했습니다"],
@@ -6603,15 +6633,16 @@
   "c987a6d0235cc6c4": "이 기기에서 T3 Connect에 연결할 수 없습니다",
   "8f820ec6dbabefd2": ["이 기기에서 ", ["host"], "의 터널에 연결할 수 없습니다"],
   "5ec39810fe974f5c": ["T3 Connect에서 ", ["host"], "의 터널에 연결할 수 없습니다"],
-  "51ae508ed80acee6": [["host"], "의 T3 Code가 이 기기를 수락하지 않았습니다"],
-  "0bdc021cb93821d7": [["host"], "의 T3 Code가 응답하지 않았습니다"],
-  "bb54c41bcdcd711b": [
+  "7a799475bd0a72fa": [["host"], "의 T3 Extend가 이 기기를 수락하지 않았습니다"],
+  "7ba1dcf78ae6fcfe": [["host"], "의 T3 Extend가 응답하지 않았습니다"],
+  "0485ac6567621c39": [
+    "On ",
     ["host"],
-    "에서 설정 > 공유 및 액세스를 확인하거나 `t3 connect status`를 실행하세요."
+    ", check Settings > Sharing & access or run the `connect status` command."
   ],
-  "b3fb340aca1c3cf1": "이 기기를 인터넷에 연결하세요. T3 Code가 자동으로 다시 연결합니다.",
-  "6c121f1343c70355": "잠시 기다리세요. T3 Code가 자동으로 다시 시도합니다.",
-  "50aa3d832d08ed63": "계속 대기 중이면 이 기기에서 T3 Code를 새로 고치거나 다시 시작하세요.",
+  "aee40bcc4383ba69": "이 기기를 인터넷에 연결하세요. T3 Extend가 자동으로 다시 연결합니다.",
+  "2c59aca80a231943": "잠시 기다리세요. T3 Extend가 자동으로 다시 시도합니다.",
+  "63e40aad8d58b4d1": "계속 대기 중이면 이 기기에서 T3 Extend를 새로 고치거나 다시 시작하세요.",
   "d8acbd125d2486c5": [
     ["host"],
     "에 이미 연결된 기기에서 설정 > 공유 및 액세스를 열고 ",
@@ -6622,14 +6653,14 @@
     ["host"],
     "에 이미 연결된 기기에서 설정 > 공유 및 액세스를 열고 이 기기를 승인하세요."
   ],
-  "f3e316ff9ac84c8f": [
-    "또는 ",
-    ["host"],
-    "에서 `t3 auth connect-device approve ",
+  "ad195c079e832ae1": [
+    "Or run the `auth connect-device approve ",
     ["code"],
-    "`를 실행하세요."
+    "` command on ",
+    ["host"],
+    "."
   ],
-  "2cdb53a074eaf3e2": [["host"], "의 T3 Code를 업데이트하세요."],
+  "08273401fb0ce988": [["host"], "의 T3 Extend를 업데이트하세요."],
   "1bac9f2b328d0f1a": [
     "이 기기와 ",
     ["host"],
@@ -6637,17 +6668,17 @@
   ],
   "959db46811a67482": "이 기기가 호스트와 같은 T3 Connect 계정에 로그인되어 있는지 확인하세요.",
   "08623649139481e8": [["host"], "에서 설정 > 공유 및 액세스를 열고 T3 Connect를 켜세요."],
-  "5aa542d96a0586e4": "1분 정도 기다리세요. T3 Code가 자동으로 다시 시도합니다.",
-  "da20a85d67fc4a71": "몇 분 기다리세요. T3 Code가 자동으로 다시 시도합니다.",
+  "ddf81d4ed7cf66df": "1분 정도 기다리세요. T3 Extend가 자동으로 다시 시도합니다.",
+  "e34ba3f20175f8c5": "몇 분 기다리세요. T3 Extend가 자동으로 다시 시도합니다.",
   "e3f82d69d5f4af68": "계속 실패하면 진단 정보를 복사하여 보고하세요.",
-  "22c061bbf746d551": [["host"], "이(가) 깨어 있고 T3 Code가 실행 중인지 확인하세요."],
+  "556781d0cc2d1417": [["host"], "이(가) 깨어 있고 T3 Extend가 실행 중인지 확인하세요."],
   "39eb7a38b5f05efa": [
     ["host"],
     "의 VPN 또는 Tailscale 출구 노드가 터널(포트 7844)을 차단할 수 있습니다. 끄거나 터널을 허용하세요."
   ],
-  "3819e28f9f4791d8": [["host"], "에서 T3 Code를 열거나 다시 시작하세요."],
+  "0f4e91caaa655b35": [["host"], "에서 T3 Extend를 열거나 다시 시작하세요."],
   "9bf7e48e6694d2cf": [["host"], "이(가) 깨어 있고 온라인인지 확인하세요."],
-  "66be29976146fa46": "이 기기에서 T3 Code를 다시 시작하세요.",
+  "2e160bdc11773b2a": "이 기기에서 T3 Extend를 다시 시작하세요.",
   "a06bdd94d9a766d7": ["계속 실패하면 이 기기에서 ", ["host"], "을(를) 제거한 후 다시 추가하세요."],
   "a300aff809415eee": "T3 Connect에서 로그아웃한 후 다시 로그인하세요.",
   "e074b845dd506894": "이 기기의 인터넷 연결을 확인하세요.",
@@ -6661,10 +6692,10 @@
     ["host"],
     "의 새 페어링 링크로 다시 페어링하세요."
   ],
-  "af6e26f55b8534f4": [["host"], "에서 T3 Code가 실행 중인지 확인하세요."],
+  "444b8789b1e57bd6": [["host"], "에서 T3 Extend가 실행 중인지 확인하세요."],
   "908211dc25baaa25": "다시 시도하세요. 계속 실패하면 진단 정보를 복사하세요.",
   "febd60fc49e52e52": [["host"], " 터널"],
-  "77cf0dd437e97fc8": [["host"], "의 T3 Code"],
+  "d020211073d08c57": [["host"], "의 T3 Extend"],
   "19525502f7f9d83d": "원인",
   "142615b813f083e3": "HTTP 상태",
   "5097e97ca9105f0b": "시도 횟수",
@@ -6678,8 +6709,8 @@
   "1a0b465bc6ae14a6": [["host"], "이(가) 저장된 경로 중 어디에서도 응답하지 않았습니다."],
   "f5ab5f07f6647836": ["연결 프로필 ", ["connectionId"], "을(를) 사용할 수 없습니다."],
   "1b71a62f4551088c": ["연결 자격 증명 ", ["connectionId"], "을(를) 사용할 수 없습니다."],
-  "14c3786a3f156c23": [
-    "이 주소에서 이제 다른 T3 Code 설치가 실행 중입니다(",
+  "c6e2abc51c957da9": [
+    "이 주소에서 이제 다른 T3 Extend 설치가 실행 중입니다(",
     ["expected"],
     "이(가) 아닌 ",
     ["actual"],
@@ -6699,7 +6730,7 @@
     ["load"],
     ")."
   ],
-  "c8b5aa11f271a13f": [["host"], "의 T3 Code가 너무 바빠서 응답하지 못했습니다."],
+  "c17fe7ade8f25e55": [["host"], "의 T3 Extend가 너무 바빠서 응답하지 못했습니다."],
   "8abbb805af80b2a5": "페어링 정보가 올바르지 않습니다.",
   "f0d1a3ad1f6a872f": [
     "이 주소는 다른 머신인 ",
@@ -6710,8 +6741,8 @@
   "78b74c9039fcde9a": "저장된 bearer 환경만 편집할 수 있습니다.",
   "3aebd53b885b54da": "저장된 bearer 자격 증명을 사용할 수 없습니다.",
   "91944040850cf263": "환경 레이블은 비워 둘 수 없습니다.",
-  "b621c5f18bf15dbe": [["host"], "의 T3 Code는 스스로 업데이트할 수 없으니 직접 업데이트하세요."],
-  "eb5348123c451d7e": [["host"], "이(가) 호환되는 T3 Code 버전으로 돌아오지 않았습니다."],
+  "0081c4b597e5d848": [["host"], "의 T3 Extend는 스스로 업데이트할 수 없으니 직접 업데이트하세요."],
+  "c6e528fed78de4a3": [["host"], "이(가) 호환되는 T3 Extend 버전으로 돌아오지 않았습니다."],
   "967e098b5f1cd486": "사용 가능",
   "7ca97056e5a14fad": "오프라인",
   "e5178e2feb17b236": "연결하는 중...",
@@ -6785,6 +6816,8 @@
   "643c9b87c32198a6": "에이전트가 제어 중",
   "d7e20b83b8345d80": "다른 시청자가 제어 중",
   "19dd7c79d1e9f4bd": "보는 중",
+  "052d6107df8f6350": "Unpacking the browser…",
+  "deb30c2da4ae17d7": ["Installing the browser: ", ["downloaded"], " of ", ["total"], " MB"],
   "92e9afbfdc86045e": "이 서버의 호스트가 브라우저 실행에 필요한 샌드박스를 차단합니다. 호스트에서 다음을 한 번 실행한 후 다시 시도하세요:",
   "edb75d060a9d1e01": "이 서버의 호스트에 브라우저에 필요한 라이브러리가 없습니다. 호스트에서 다음을 한 번 실행한 후 다시 시도하세요:",
   "ced6b5dc74e91b82": "릴레이가 다른 환경의 상태를 반환했습니다.",
@@ -6834,7 +6867,7 @@
   "95690dfe04bff138": ["릴레이에서 내부 오류가 발생했습니다(", ["reason"], ")."],
   "451052f59781a678": "릴레이가 요청을 완료하기 전에 시간이 초과되었습니다(HTTP 504). 몇 분 후 다시 시도하세요. 계속 실패하면 보고할 때 추적 ID를 복사하세요.",
   "cd1b7f7fe4209f60": ["릴레이가 예상치 못한 HTTP ", ["status"], "을(를) 반환했습니다."],
-  "9aaa21da01497d8d": "한동안 오프라인이어서 T3 Connect 터널이 제거되었습니다. 해당 컴퓨터에서 T3 Code를 시작하고 최신 버전으로 업데이트하면 다시 연결됩니다.",
+  "5f0665005303e5de": "한동안 오프라인이어서 T3 Connect 터널이 제거되었습니다. 해당 컴퓨터에서 T3 Extend를 시작하고 최신 버전으로 업데이트하면 다시 연결됩니다.",
   "2047a3b7ca77f365": "릴레이 DPoP 증명 키를 불러올 수 없습니다.",
   "9516251633488486": "릴레이 DPoP 액세스 토큰 교환 시간이 초과되었습니다.",
   "1860144bdea16f13": "릴레이 환경 목록 조회 시간이 초과되었습니다.",
@@ -7218,12 +7251,12 @@
   "94e485621988ab44": ["경로: ", ["path"]],
   "ff56417bdb195448": ["환경: ", ["environment"]],
   "d4c2ae84e841347e": ["그룹화된 프로젝트 항목 ", ["count"], "개를 제거합니다."],
-  "883dcb0264d65bf1": "해당 스레드와 보관된 스레드는 T3 Code에서 삭제됩니다. 제공자 세션은 유지됩니다.",
-  "f8991a490732b907": "보관된 스레드는 T3 Code에서 삭제됩니다. 제공자 세션은 유지됩니다.",
+  "a5e4e838ae910995": "해당 스레드와 보관된 스레드는 T3 Extend에서 삭제됩니다. 제공자 세션은 유지됩니다.",
+  "717cecfc2543561c": "보관된 스레드는 T3 Extend에서 삭제됩니다. 제공자 세션은 유지됩니다.",
   "bebcd316dae945d9": "디스크의 파일이 아닌 프로젝트 항목만 제거합니다.",
   "35dbd4fa0d95b57e": "이 그룹화된 프로젝트의 다른 항목은 영향을 받지 않습니다.",
   "0e54bead1984a4c7": "이 작업은 되돌릴 수 없습니다.",
-  "fc2ffe5f298d89fa": "이 환경 세션은 더 이상 유효하지 않습니다(invalid_credential). 페이지를 새로 고치거나 T3 Code를 종료했다가 다시 여세요.",
+  "1de95fa5b1fbce8f": "이 환경 세션은 더 이상 유효하지 않습니다(invalid_credential). 페이지를 새로 고치거나 T3 Extend를 종료했다가 다시 여세요.",
   "f35ed412353e4761": "환경이 PR 요청에 응답하지 않았습니다.",
   "fbd8f6c6e68baa18": "환경이 제거되었습니다.",
   "d08ccb18ce9f350f": "환경 HTTP 연결이 준비되지 않았습니다.",
@@ -7446,7 +7479,7 @@
   "86fd5e56fce46f08": "설정된 훅",
   "983f531acc51c3c2": "왜 이 질문을 받나요?",
   "2f74dfe54d8347e3": "전체 액세스는 승인을 건너뛰지만, 에이전트 자체 설정의 ask 규칙이 이 작업과 일치하므로 계속 확인을 요청합니다. 이 메시지를 멈추려면 해당 규칙을 제거하거나 범위를 좁히세요.",
-  "ec72bcb7a2beb08b": "전체 액세스는 승인을 건너뛰지만, 에이전트는 경로를 확인할 수 없는 삭제처럼 어떤 설정으로도 건너뛸 수 없는 자체 안전 검사에서는 여전히 멈춥니다. T3 Code는 이를 끌 수 없으므로 요청을 확인하고 예상한 내용이면 승인하세요.",
+  "dd65642f564103aa": "전체 액세스는 승인을 건너뛰지만, 에이전트는 경로를 확인할 수 없는 삭제처럼 어떤 설정으로도 건너뛸 수 없는 자체 안전 검사에서는 여전히 멈춥니다. T3 Extend는 이를 끌 수 없으므로 요청을 확인하고 예상한 내용이면 승인하세요.",
   "1c7d050a23500052": [
     [
       "count",
@@ -9118,6 +9151,48 @@
       }
     ]
   ],
+  "51963f5d0bd9ccdf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "MCP 서버 목록을 불러옴",
+        "declined": "MCP 서버 목록 보기가 거부됨",
+        "failed": "MCP 서버 목록을 불러오지 못함",
+        "inProgress": "MCP 서버 목록을 불러오는 중",
+        "other": "MCP 서버 목록을 불러오는 중",
+        "stopped": "MCP 서버 목록 보기를 중단함"
+      }
+    ]
+  ],
+  "e6cda34a73899236": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "MCP 서버를 설정함",
+        "declined": "MCP 서버 설정이 거부됨",
+        "failed": "MCP 서버를 설정하지 못함",
+        "inProgress": "MCP 서버를 설정하는 중",
+        "other": "MCP 서버를 설정하는 중",
+        "stopped": "MCP 서버 설정을 중단함"
+      }
+    ]
+  ],
+  "5ab61492f25b40ff": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "MCP 서버를 제거함",
+        "declined": "MCP 서버 제거가 거부됨",
+        "failed": "MCP 서버를 제거하지 못함",
+        "inProgress": "MCP 서버를 제거하는 중",
+        "other": "MCP 서버를 제거하는 중",
+        "stopped": "MCP 서버 제거를 중단함"
+      }
+    ]
+  ],
   "18b653ce619754d2": [
     [
       "status",
@@ -9405,11 +9480,11 @@
   "b6696b946a92478c": [["name"], "(설정, 정리 시)"],
   "28876a1af0f91aaf": [["name"], "(설정)"],
   "88cabe9d3d76aa3c": [["name"], "(정리 시)"],
-  "1d532ae8b2574e59": ["이 프롬프트는 ", ["maxLength"], "자를 넘어 T3 Code에서 열지 않았습니다."],
-  "6c259b0d84925fb1": "이 프롬프트에는 숨겨진 문자만 있어 악성일 수 있습니다. T3 Code에서 열지 않았습니다.",
-  "5ce2e1997e265e92": "이 링크는 T3 Code가 읽을 수 없는 풀 리퀘스트를 가리킵니다.",
+  "0b83826adf182546": ["이 프롬프트는 ", ["maxLength"], "자를 넘어 T3 Extend에서 열지 않았습니다."],
+  "60a1176aab7bf35a": "이 프롬프트에는 숨겨진 문자만 있어 악성일 수 있습니다. T3 Extend에서 열지 않았습니다.",
+  "141dc99154136cf3": "이 링크는 T3 Extend가 읽을 수 없는 풀 리퀘스트를 가리킵니다.",
   "7e2a2a42f64ae9aa": "이 링크에는 프롬프트가 없습니다.",
-  "a1c2c8fb58478ef7": "이 링크는 T3 Code가 읽을 수 없는 저장소를 가리킵니다.",
+  "c1c1a68f71363cba": "이 링크는 T3 Extend가 읽을 수 없는 저장소를 가리킵니다.",
   "f6dd82054d2c8b75": [
     "녹음을 멈추면 ",
     ["environment"],
@@ -9524,6 +9599,9 @@
   "4dd1e2dd1d52ded5": "환경 기본 설정 업데이트",
   "ed540e076c53684e": "테마 읽기",
   "d2adc348f98c2ee6": "테마 설정",
+  "97c5edf5963a188d": "MCP 서버 목록 보기",
+  "eb9a5eca00ab1289": "MCP 서버 설정",
+  "8c543c73a3b7c3f5": "MCP 서버 제거",
   "5d0073f8f89c6872": "프로젝트 스레드 시작",
   "4409a4deca3eda41": "프로젝트 목록 조회",
   "f9e808763f69d497": "프로젝트 읽기",
@@ -9592,6 +9670,26 @@
   "d434264a12bbb47c": "기타 모델",
   "8fd193dc021bfb86": "Claude, GPT, Gemini 등 타사 모델의 사용 한도입니다.",
   "0f3a7823d6ec8641": [["environment"], "의 ", ["provider"]],
+  "efc8a6612d4bb7e9": "5-hour",
+  "2e8ae3eb931fdfe5": "Weekly",
+  "fafd130aa674dc4c": "Monthly",
+  "2551c0a8344dd46f": "Monthly credit limit",
+  "7e30316372301e6b": "Monthly spend",
+  "73623bb5888f6aa8": "Subscription",
+  "777d269f07064cc7": "Quota",
+  "e46e55bf87036ca8": "Claude & GPT (shared)",
+  "9f8f21e102beec2f": "Claude & GPT",
+  "793a20028348c0e9": "Could not read Antigravity limits. Refresh to try again.",
+  "fb45786cece0bdf7": "Antigravity did not return usable quota information.",
+  "f0a9ffe16c6a21e2": ["Reading limits needs agy ", ["version"], " or newer."],
+  "ebd01c1cfaada841": [
+    "Could not confirm which version this agy is, and reading limits needs agy ",
+    ["version"],
+    " or newer. Refresh to try again."
+  ],
+  "5a4ee24a9fb11b18": "Limits are not available while Antigravity uses your agy CLI sign-in on this system. Set Login source to Separate sign-in to see them.",
+  "e06e5bd5f6109ff3": "Sign in with Google to see Antigravity limits.",
+  "55f2692634a68afa": "This Antigravity sign-in no longer works. Sign in to the account again.",
   "bab82f0afb2e27af": "이 에이전트의 한도를 보려면 사용량 접근을 허용하세요.",
   "8d4299c18369f2e4": "이 계정에는 구독 한도가 없습니다.",
   "b44af9ec1c794684": "한도를 읽을 수 없습니다.",
@@ -9631,9 +9729,214 @@
   ],
   "c654435483563cc5": "초기화 사용",
   "6db8626a6ba79629": "계정의 크레딧 1개를 사용해 현재 속도 제한 기간을 초기화합니다. 되돌릴 수 없습니다.",
+  "6526cd1062dd717e": "read just now",
+  "853e6f1e47b6b34b": ["read ", ["duration"], " ago"],
   "83f1507db48c66df": "지금 초기화됨",
   "39adbae8d6cc5a6e": [["duration"], " 후"],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
+  "854f9258bd94691e": "another account",
+  "ecc1a1e53b920348": [
+    ["from"],
+    " used its Antigravity quota (resets ",
+    ["reset"],
+    "). Switched to ",
+    ["to"],
+    " and continued this turn."
+  ],
+  "13549fa9a29d9c68": [
+    ["from"],
+    " used its Antigravity ",
+    ["group"],
+    " quota (resets ",
+    ["reset"],
+    "). Switched to ",
+    ["to"],
+    " and continued this turn."
+  ],
+  "c22b97987ea1e90a": [
+    "This Antigravity instance had already switched to ",
+    ["to"],
+    " after a usage limit. Continued this turn on it."
+  ],
+  "309464be48cdfeb2": [
+    "Every saved Antigravity account has used its quota. The first one resets ",
+    ["reset"],
+    "."
+  ],
+  "abec88d79fe476fe": [
+    "Every saved Antigravity account has used its ",
+    ["group"],
+    " quota. The first one resets ",
+    ["reset"],
+    "."
+  ],
+  "ed69076ec246b22f": "Sign-in is in progress in another client.",
+  "7ca0f32fc29894b9": "Antigravity sign-in or sign-out is in progress. Try again after it finishes.",
+  "39ea9498ac94c9ea": "Starting Google sign-in.",
+  "280df613ec397982": "Checking credentials.",
+  "bd984df65d05a735": "Checking Antigravity access and models.",
+  "2fb298f5586ca679": "Open the Google sign-in link. If you are remote, paste the redirect URL here.",
+  "e2fd1333dbdc6a50": "Open the Google sign-in link, then paste the code from the Antigravity page here.",
+  "506e6c6d76415f10": "Waiting for Google to finish sign-in.",
+  "e1ff400d7309edf5": "Antigravity has not started after 90 seconds. Its runtime may be stuck starting on this machine.",
+  "2cead860838f50ec": "Antigravity did not respond. Its runtime may not run on this machine.",
+  "5e227cc265c3acd1": "Antigravity has not reached Google after 30 seconds. Check this machine's network connection. Broken IPv6 is a common cause.",
+  "021caa47b9c1930f": "Antigravity could not reach Google. Check this machine's network connection, then start sign-in again.",
+  "bf184ecbb15a5d5c": "Antigravity started more than one Google sign-in request.",
+  "c40413df3beea0bc": "Could not prepare Antigravity sign-in.",
+  "68c9038a59ed6542": "Could not start Antigravity sign-in.",
+  "bd3dc29c350e2a53": "Antigravity returned an invalid Google sign-in link.",
+  "493dce395b7906c0": "Antigravity sign-in stopped unexpectedly.",
+  "6d12190027033c16": "Antigravity could not finish Google sign-in. Start sign-in again.",
+  "ba2080f261f7ce0b": "Antigravity did not leave a sign-in. Start sign-in again.",
+  "b5547a45c0467bef": "Account added.",
+  "f46018fb788aad40": "Signed in with Google.",
+  "348f2cd6896090cb": "Connected to Antigravity.",
+  "898243c29c8b894f": "Google sign-in was cancelled.",
+  "8734f90de38f447c": "Google sign-in was cancelled by sign-out.",
+  "7169f3eb6773b777": "Could not deliver the sign-in response. Start sign-in again.",
+  "9f43a5a0199dc351": "Google sign-in expired. Start sign-in again.",
+  "ce4c37481e76f872": "Antigravity exited unexpectedly. Start sign-in again.",
+  "7707c6eb9f335380": [
+    "Antigravity exited unexpectedly after signal ",
+    ["signal"],
+    ". Start sign-in again."
+  ],
+  "6a935dbe27d99093": [
+    "Antigravity exited unexpectedly with code ",
+    ["code"],
+    ". Start sign-in again."
+  ],
+  "4fa806484dc8c364": "Google requires an eligible Antigravity subscription for this account.",
+  "188e484a781e0306": "Google sign-in was not approved. Start sign-in again.",
+  "364b28e4c7589865": "Antigravity authenticated, but could not initialize a session or load models.",
+  "fd0eb4a3d7da51a5": "Antigravity rejected the configured credentials. Check the provider settings.",
+  "f72df74cdd225c04": "Google sign-in failed. Start sign-in again.",
+  "6a68cf4c6fdb5dd6": "Antigravity could not authenticate with the configured credentials.",
+  "2d7df84842d23f49": "Checking Antigravity availability.",
+  "68c504d59b45118f": "Antigravity is disabled in T3 Extend settings.",
+  "c526c7e2700ca62a": "Sign in with Google to use Antigravity.",
+  "2c8d4309b808c23b": "Antigravity is installed. Google account access is not checked yet.",
+  "982d692576d8f2df": "Antigravity ACP runtime is not installed or its executable could not be found.",
+  "be61d3eb246abab6": "Antigravity could not complete its local health check.",
+  "2ca2236e53ea18f4": [
+    "Antigravity did not respond to its local health check within ",
+    ["seconds"],
+    " seconds."
+  ],
+  "a37cab3e1c0aa821": ["Connect with ", ["label"], " to use Antigravity and load models."],
+  "2b365dc5036b12a3": ["Antigravity is installed. Connect with ", ["label"], " to load models."],
+  "102ec796b1ae8acd": "Signed out of Google.",
+  "cdcb1ddfeafb650c": "Antigravity sign-out failed. Try again.",
+  "692bf9d81639e740": "This sign-in is no longer active in this client.",
+  "f4a365729316aeed": "Antigravity setup is already in progress.",
+  "13cc7e3b5e5b5807": "Changing the Antigravity account timed out.",
+  "2e7e3d163c21c77c": "Could not start Google sign-in. Try again.",
+  "08c3d9f46d470134": "The sign-in response was already sent. Wait for Google to finish.",
+  "029c8ba1ae1ca746": "Wait for the Google sign-in link before you send a redirect URL.",
+  "0e59eff473596c56": "Wait for the Google sign-in link before you send a code.",
+  "da4115790b232ec5": "Paste the code from the Antigravity page, or that page's full URL.",
+  "e67bb56b2b84c633": "Antigravity setup is already stopping.",
+  "64068863ceb45bc3": "Antigravity sign-out timed out.",
+  "16001405749cfa4f": "This Antigravity version does not support sign-out. Update the provider.",
+  "b2314e78956a61ef": "This instance uses your agy CLI sign-in, so signing out here would also sign out agy in your terminal. Sign out with agy in a terminal, or set Login source to Separate sign-in.",
+  "cf674c44db13ad7b": "The sign-in response URL is too long.",
+  "33078de86fca2add": "Paste the complete redirect URL from the Google sign-in page.",
+  "cc7873033b0972cc": "This redirect URL does not belong to the current sign-in.",
+  "93832401d6c00ea4": "The redirect URL must contain one Google sign-in response.",
+  "fb3162562daaae89": "The redirect URL is not a Google sign-in response.",
+  "a250504a8e71d3b3": "The sign-in response timed out. Start sign-in again.",
+  "ea09365f687a8a45": "Unknown Antigravity account.",
+  "3f4930ca9eee21c5": "That Antigravity account is no longer saved. Add it again.",
+  "075d16b249f6672f": "Could not save the Antigravity account.",
+  "f90069a713b429e6": "Could not tell which Antigravity account is in use.",
+  "f4c719cbcb5db0a6": "Antigravity did not leave a usable sign-in. Start sign-in again.",
+  "09927d04e537fd7a": "The saved Antigravity accounts changed. Reload the list and try again.",
+  "13a8782e8c8e72dd": "Could not remove the account.",
+  "1eb4cf638a3f4572": "Could not remove the saved accounts.",
+  "3f082a82c7ae3637": "Could not resolve the Antigravity profile directory.",
+  "d415d19e3c393c27": "Could not create an Antigravity runtime temp directory.",
+  "a930c46ac9427458": "Could not create an Antigravity setup workspace.",
+  "585fdc64058352b0": "Could not prepare the Antigravity provider status.",
+  "ecff60c471ec1a60": "Antigravity model refresh timed out. Try again or check Google sign-in.",
+  "20f77dfb4fa0ce3b": "Antigravity sign-in requires Node.js. Install Node.js and make sure node is on PATH, then retry.",
+  "28b633f67e821396": "Gemini Enterprise needs a GCP project and location in the Antigravity provider settings.",
+  "7ec85fdf0bac16c5": "Enter a Gemini API key in the Antigravity provider settings.",
+  "aa81286409c9497f": "Agent Platform needs an API key, or a GCP project and location, in the Antigravity provider settings.",
+  "7b01ef956d4405b2": "The Antigravity network proxy must look like http://host:port, https://host:port, socks5://host:port or socks5h://host:port.",
+  "b168c59c0e91f0c6": "Downloading Google's official Antigravity runtime.",
+  "75bab9d69a621106": "Checking the installed runtime.",
+  "787535dc3260a55f": "Extracting the verified runtime.",
+  "4a5552a96b6b96c3": "Checking the downloaded runtime.",
+  "fae12ab85fc1ed02": "Installation cancelled. The previous runtime is unchanged.",
+  "1e0f35b0ee652011": "Could not finish the Antigravity installation. Check disk space and directory access.",
+  "902ba28f6c111359": "Could not start the Antigravity installation.",
+  "c014fec0534f012c": "Could not verify the installed Antigravity runtime.",
+  "08c8fc3241dc7153": "The downloaded runtime did not identify as the expected Google Antigravity release.",
+  "f871cbed6b6ecdec": "Google's linux-arm64 Antigravity runtime needs a kernel with 4 KiB memory pages, and this kernel uses larger pages (as on Asahi Linux or Raspberry Pi 5). Use a remote environment or a custom Antigravity executable.",
+  "ac27f6f54d98084d": "Antigravity requires IPv6 socket support. Enable IPv6 in this environment. On WSL, remove ipv6.disable=1 from .wslconfig and run wsl --shutdown.",
+  "e8f942ac479725b3": "The downloaded Antigravity runtime could not start in this environment.",
+  "78bd4569bdc134de": "Could not activate Antigravity. The previous runtime is unchanged. Check for locked files and try again.",
+  "40dca285c8cc9e57": "The existing managed release has the wrong version. Remove it before reinstalling.",
+  "51a6b187cc69e903": "Could not check free disk space.",
+  "75811a24be91359c": ["Antigravity needs at least ", ["MiB"], " MiB of free space to install."],
+  "7c004e4e3578cbc9": "The Antigravity download exceeded its allowed size.",
+  "b1227cd147a1400d": "Could not download Antigravity from Google. Check the network connection and any proxy settings, then try again.",
+  "2cc8533a87c65f2c": "The Antigravity download failed its size or checksum check. Nothing was installed.",
+  "8b5c6934c738bf3d": "The Antigravity archive must contain one regular executable.",
+  "b412d4f9529b7836": "The Antigravity executable exceeded its size limit.",
+  "f088d3c9c640e775": "Could not extract the Antigravity executable.",
+  "f6331bf26a6acdf7": "Could not publish the Antigravity runtime. The previous release is unchanged. Try again.",
+  "979802060ab70fa7": "Another installation published a different Antigravity release.",
+  "d9ff4b9cdd968ae7": "Stop Antigravity sessions and sign-in flows before reinstalling its managed runtime.",
+  "a2e51b31145ae9ae": "Could not replace the damaged Antigravity runtime. Check for open processes and try again.",
+  "3b6a267c32ec823a": "Could not replace the damaged Antigravity runtime. The previous files were restored. Try again.",
+  "6e9bd845882cd970": "Could not replace the damaged Antigravity runtime, and the damaged files could not be restored. Reinstall Antigravity.",
+  "f1d81d16af3fcc33": "Could not activate the repaired Antigravity runtime. The previous files were restored. Try again.",
+  "a0b68c6e1aacf036": "Could not activate the repaired Antigravity runtime, and the damaged files could not be restored. Reinstall Antigravity.",
+  "a0c72b3d6e23a146": "Could not install Antigravity. Check free disk space and directory access, then try again.",
+  "730737bad875fda3": [
+    "Google does not publish an Antigravity runtime for ",
+    ["platformArch"],
+    ". Use a supported remote environment or a custom executable."
+  ],
+  "0b8ea6cf6f681b59": "Could not find a native Antigravity CLI release. Check the network connection and try again.",
+  "366917c6e7a41e8d": "This installation is no longer current. Refresh its status before cancelling.",
+  "ea5995f977260cdb": "Stop Antigravity sessions and sign-in flows before removing its managed runtime.",
+  "64aa62c908381d51": "Could not remove the managed Antigravity runtime. Check for open processes and try again.",
+  "a1915af0c187039a": "This Antigravity release was withdrawn. Check for updates and try again.",
+  "a3f67318d32faa90": "The managed runtime record is invalid. Reinstall Antigravity.",
+  "cd3f642d7de3f8d6": "The managed Antigravity directory is a symbolic link. Remove it and reinstall.",
+  "90728d3be666f2c9": "The managed Antigravity runtime contains an unexpected symbolic link. Reinstall it.",
+  "c6e618594705fe83": "Another Antigravity installation is already in progress. Try again.",
+  "ecdb9371513fcb3f": "Could not lock the managed Antigravity directory. Try again.",
+  "f9ce8f24ca3a8761": "The managed Antigravity runtime is incomplete. Reinstall it.",
+  "25f63f92dde76fbe": "The managed Antigravity runtime changed on disk. Reinstall it in Antigravity setup.",
+  "2ee2f6359679b6b5": "The managed Antigravity runtime is incomplete. Remove it and reinstall.",
+  "9891fc07646ec488": "Antigravity requires Node.js. Install Node.js and make sure node is on PATH, then retry.",
+  "3f3b11c7a11c578f": "The custom Antigravity executable is missing or not executable, or it is not the agy CLI.",
+  "ec05df5970a3455e": [
+    "Antigravity ",
+    ["version"],
+    " no longer works with this T3 Extend release. Update it in Antigravity setup."
+  ],
+  "bf958e876d7cf88f": "Code from the Antigravity page",
+  "1b07d9d581d88c2e": [
+    "Antigravity ",
+    ["version"],
+    " only serves allowlisted editors, not T3 Extend. Update it in Antigravity setup to ",
+    ["release"],
+    " or newer, then retry."
+  ],
+  "31de535efa501296": [
+    "Antigravity ",
+    ["version"],
+    " only serves allowlisted editors, not T3 Extend. Update the Antigravity executable at ",
+    ["path"],
+    " to ",
+    ["release"],
+    " or newer, then retry."
+  ],
   "816a5b426cba009e": "보관함",
   "16da8b4d8924a6a2": "채팅",
   "e16a5f04ad34bea6": "예약된 작업 편집",
@@ -9646,10 +9949,10 @@
   "398d542a78877bd4": "인용문에 댓글 달기",
   "cf063d4a1ffd5c6e": "댓글 때문에 메시지가 너무 길어져 보낼 수 없습니다. 댓글을 줄여야 저장하고 닫을 수 있습니다.",
   "359a378d204fef31": "Dev",
-  "5d4dcc8a1fbee6bf": "Preview",
+  "5d4dcc8a1fbee6bf": "미리 보기",
   "11d80d67a8861a8c": "Beta",
   "72204cfcf2944f48": "실행 중인 코딩 환경을 위한 모바일 제어 화면",
-  "4dff75c6cde64b6e": "T3 Code, 스레드",
+  "c44bc89a345ac3bc": "T3 Extend, 스레드",
   "fef8fba3d31d6e90": [["name"], " 다시 업로드"],
   "c487d01b5d9e8bf4": [["name"], " 업로드 중, ", ["percent"], "%"],
   "b7fc3c8b11777d62": [["name"], " 열기"],
@@ -9752,6 +10055,22 @@
   "8bac05ba4a2e72e0": ["로컬 연결 카탈로그를 마이그레이션할 수 없습니다: ", ["cause"]],
   "fae7a198c6fa085d": ["모바일 기기 ID를 불러올 수 없습니다: ", ["cause"]],
   "4a7775ae5fe46d1b": [["feature"], " 환경은 데스크톱 앱에서만 사용할 수 있습니다."],
+  "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], "% left"],
+  "95937b8d260b6a03": [["timeLeft"], "% of the window left"],
+  "94cdb67e3a37baf6": "계정 세부 정보 표시",
+  "d7ffa4abb20ebfa2": "All accounts",
+  "07937f191225f79b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " account"],
+        "other": [["count"], " accounts"]
+      }
+    ]
+  ],
+  "86df1eb66c363a5b": "No reading yet",
+  "850228527643a9d9": "현재",
   "8d312dd412580772": "이 환경에 다시 연결한 후 다시 시도하세요.",
   "5cc512fd5cc02f57": "로컬 파일을 사용할 수 없습니다.",
   "42c2b330d1501e1d": "첨부 파일을 사용할 수 없습니다.",
@@ -10137,6 +10456,7 @@
       }
     ]
   ],
+  "b5b36c15ab6a86c1": "대기 메시지를 저장하지 못했습니다.",
   "ee73f305272c8fa9": "대기 메시지를 저장할 수 없습니다",
   "023ea5007bca3f66": "초안 변경이 완료된 후 저장하세요.",
   "452f59906fb9d03b": "메시지 추가",
@@ -10156,7 +10476,6 @@
   "a2d531704cf91055": [["command"], " 뒤에 질문을 입력한 뒤 보내세요."],
   "52149553c01146a9": ["먼저 ", ["provider"], " 스레드를 시작하세요"],
   "bae08e8a0a01c39a": "피드백을 제출하기 전에 메시지를 보내세요.",
-  "b5b36c15ab6a86c1": "대기 메시지를 저장하지 못했습니다.",
   "dda9fdfd76d93cca": [["elapsed"], "초째 실행 중"],
   "1e9683e8ced34c3f": "위로 이동",
   "3d7bbc303ccd2dd1": "추가 작업",
@@ -10202,6 +10521,12 @@
   "28c0be74dd5fad3b": "보관된 스레드 새로 고침",
   "ef5fd3138f95f318": "일부 보관함을 불러올 수 없습니다",
   "26a8e439cedbce61": "보관함 불러오는 중...",
+  "f75948ebb1afa828": "Bookmarks",
+  "bb5efea665d42316": "No bookmarks yet",
+  "9562244e2b13a09c": "Bookmarks you add on the web or desktop app show up here.",
+  "4711cbfceafce4af": ["Bookmarks · ", ["count"]],
+  "3c425693fef4aa8a": "Show the full text",
+  "41602285ae631eb1": "The original message is no longer in this thread",
   "b95d1b796e53bf8f": "브라우저 닫기",
   "08155183d8929aa3": "뒤로",
   "31e04598b19a2d2d": "주소",
@@ -10210,8 +10535,14 @@
   "f85063dff043ecce": ["주소 ", ["url"], ". 브라우저 컨트롤 표시"],
   "c2e9b932ea44799a": "PIP 종료",
   "ae2afe28c1d8d481": "PIP 모드",
+  "c4959764b91d90ed": [["environment"], "의 T3 Extend를 업데이트하세요"],
+  "d3098a607d255bd3": [
+    ["environment"],
+    "에서 실행 중인 T3 Extend 버전은 이 기기에서 localhost 페이지를 열 수 없습니다. 그곳에서 업데이트한 후 다시 시도하세요."
+  ],
   "ca6caf15eddf0fb3": "업로드가 거부되었습니다.",
   "1e1462aa94650d01": "다운로드를 저장할 수 없습니다",
+  "06e30d90568b008a": "The host's desktop window is not drawing this tab, usually because its screen is locked or asleep. Unlock the host, or open a new tab from the phone.",
   "e0dba26c06830eb7": "파일 선택",
   "2d953f6a28ba58e5": "파일 선택",
   "8b792eeab644546b": "대화 상자 응답",
@@ -10239,6 +10570,9 @@
       "t": "s"
     }
   },
+  "06afeb8c7d5f5572": "Open in built-in browser",
+  "e23a337ce7f03a2c": "Open in system browser",
+  "c0cd59769673d963": "The browser tab did not open",
   "bb42e5259b4a0da4": "T3 Code 팀이 연결 문제를 해결하는 데 도움이 됩니다. 트레이스에는 소요 시간, 오류 유형, 이 앱 세션의 ID, 앱 버전이 포함되며 스레드, 프롬프트, 코드는 포함되지 않습니다. 설정 > T3 Code 정보 > 진단에서 변경할 수 있습니다.",
   "303f9e0e53a6ce33": [["environment"], " 작업"],
   "380ac33a4ff9f22e": "환경 불러오는 중",
@@ -10275,6 +10609,52 @@
   "607d719bf7cd6933": [["environment"], " 사용"],
   "a35685d9ad9de747": "연결된 클라우드 환경 불러오는 중입니다.",
   "91ca3ba7b2f9d6b6": "추가로 연결된 클라우드 환경이 없습니다.",
+  "eafabd7f251f7a5b": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], "개 환경"]
+      }
+    ],
+    "에 새 기기가 로그인했습니다"
+  ],
+  "896dd09ebcba68a9": [
+    ["device"],
+    "이(가) ",
+    ["product"],
+    "를 통해 연결되었습니다. 본인이 아니라면 해당 컴퓨터의 T3 Extend에서 설정 → 액세스에서 제거하세요."
+  ],
+  "cd2a518f4fc2143d": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["기기 ", ["count"], "대"]
+      }
+    ],
+    "가 ",
+    ["product"],
+    "를 통해 연결되었습니다. 본인이 아니라면 해당 컴퓨터의 T3 Extend에서 설정 → 액세스에서 제거하세요."
+  ],
+  "3906a9945a988cac": [
+    ["device"],
+    "이(가) ",
+    ["product"],
+    "를 통해 연결되었습니다. 본인이 아니라면 각 컴퓨터의 T3 Extend에서 설정 → 액세스에서 제거하세요."
+  ],
+  "bd11a0587a6ae628": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["기기 ", ["count"], "대"]
+      }
+    ],
+    "가 ",
+    ["product"],
+    "를 통해 연결되었습니다. 본인이 아니라면 각 컴퓨터의 T3 Extend에서 설정 → 액세스에서 제거하세요."
+  ],
   "30da3cd3e5597bc9": "시도해 볼 방법",
   "561f8e3097bf9636": [["environment"], " 세부 정보 접기"],
   "e3bd74271920fc48": [["environment"], " 세부 정보 펼치기"],
@@ -10290,6 +10670,7 @@
     "의 설정 → 공유 및 액세스에서 또는 `t3 auth pairing create`로 페어링 코드를 만든 다음 여기에 입력하세요."
   ],
   "7faad0b047fe4aa9": "QR 코드 스캔",
+  "8756b3f355cdc99c": "Scan the code from the pair command or desktop Connections settings",
   "b39cfcc77695cca9": "또는 직접 입력",
   "5aecefdf7630f733": "탭하여 스캔",
   "230a7de3117292db": "또는 관리형 릴레이 사용",
@@ -10491,6 +10872,11 @@
     }
   ],
   "da26d922c7e1895b": [["name"], " 강제 중지"],
+  "cdb8efc4c7feb5c0": [
+    "T3 Extend가 데이터와 워크트리를 보관하는 곳에 ",
+    ["free"],
+    " 남았습니다. 가득 차면 에이전트가 실패합니다. 더 이상 필요 없는 워크트리를 삭제하세요."
+  ],
   "c4664e872a13bbbb": "환경별 스레드 필터",
   "52df2c66071357de": "프로젝트별 스레드 필터",
   "e0b74d6b4e32d3af": "스레드 필터 재설정",
@@ -10550,6 +10936,7 @@
   "6fe4f3dc8564a2e4": "이슈 더 불러오는 중",
   "916ef61df1b2381a": "이슈 더 불러오기 재시도",
   "ceb3277ddbff1866": "이슈 더 불러오기",
+  "64b9c345daf5e053": "이슈를 탐색하려면 환경의 T3 Extend 서버를 업데이트하세요.",
   "c0a2d58ea50122a3": "트래커가 거부했습니다.",
   "f101ed3586e8039c": "명령 팔레트 닫기",
   "fc080539514cc277": "명령, 프로젝트, 스레드 검색",
@@ -11087,6 +11474,11 @@
   "cc6d88f9820517a8": "이 머신에서 데스크톱 앱을 업데이트하세요.",
   "41b67c1c5549c994": ["이 머신에서 ", ["product"], "을(를) 업데이트하고 다시 시작하세요."],
   "3ca016f9b59fd6a9": "제공자 상태를 새로 고쳤습니다.",
+  "ca97bd040debf70b": [
+    "This provider runs an executable you supplied (",
+    ["path"],
+    "), so T3 Extend does not update it. Update it yourself, or install the managed runtime from Settings on the environment's machine."
+  ],
   "765b349b61bb515d": "이 환경은 더 이상 이 기기에 저장되어 있지 않습니다.",
   "7489306a36fff015": "관리하려면 이 환경을 연결하세요.",
   "3acb3ded546dd009": [
@@ -11163,6 +11555,7 @@
   "89c5ab924f851b78": "체크아웃 제거",
   "e127a4080352792f": "모델을 불러오려면 연결",
   "4a5edce8eacf5f5a": "불완전한 연결 제거",
+  "783bc75769839629": "Add account",
   "76a590ec14e574b9": "제공자 문서를 열 수 없습니다.",
   "59c47b8b26ebf553": [["provider"], " 계정 옵션"],
   "0f76020eb2fe072e": [["provider"], "에 로그인"],
@@ -11434,6 +11827,7 @@
   ],
   "43c5fbd02c6f330a": "간략히 보기",
   "918cd5477d0c0e9b": "전체 메시지 표시",
+  "0f3d3d9b653af300": "Prompt shortcuts",
   "4be158f9c86c2b99": "일치하는 멘션이 없습니다.",
   "9202658afc17a39b": "스킬이 없습니다.",
   "4381c94345c4140e": "일치하는 명령이 없습니다.",
@@ -11816,6 +12210,7 @@
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " 토큰"],
   "a2195e7a986c1341": "전송 대기 중",
   "c2cd1abeed1da46d": "컨텍스트 압축",
+  "2f5dc0905fd9ec23": "T3 Extend에서 보냄",
   "c37f986818531665": "전송 대기 중인 메시지 편집",
   "de5331276861cb54": "메시지 복사",
   "afe99176d9110617": "이 응답에서 포크",
@@ -11863,6 +12258,7 @@
   "a87c05459518cd4a": "이 기기에 전송 대기 중인 메시지가 있습니다. 먼저 보내거나 삭제하세요.",
   "7fa8a4d836b4d075": "이 머신에는 연결된 머신이 없습니다. 데스크톱 또는 웹의 설정에서 연결하세요.",
   "195408eb265c7db4": "파일 닫기",
+  "b1da0d8356b42274": ["Bookmarks, ", ["count"]],
   "e24e37b097fc521a": [["editor"], "에서 열기"],
   "895fa5806e9d7771": ["오디오 · ", ["size"]],
   "b25c8e5689b78802": "오디오",
@@ -11928,7 +12324,9 @@
   "fd0e3dabf28f6c06": "스레드 설정",
   "92482884b20a2264": "스레드 설정 취소",
   "686ff5c5493e3e5b": "모델 필터",
+  "056a7d2d40da10d3": "즐겨찾기만",
   "c1899370994a56c8": "제공자",
+  "3810eda57e4cf9bb": "레거시 모델 표시",
   "6981a79a41fb2188": "저장",
   "58ca2fa0558f5710": "완료",
   "44e006e05711cd76": "옵션",
@@ -12218,7 +12616,7 @@
   ],
   "1f8486f9b5a75976": "사용량 접근 설정을 저장할 수 없습니다",
   "411d9136c9e0dae3": "에이전트 사용량을 표시할까요?",
-  "b8621dc367f22530": "T3 Code는 시스템 전체에서 각 에이전트의 이 정보를 읽습니다. 허용할 에이전트를 선택하세요.",
+  "d57f580d2dc87873": "T3 Extend는 시스템 전체에서 각 에이전트의 이 정보를 읽습니다. 허용할 에이전트를 선택하세요.",
   "16d1331d666983ae": "웹 또는 데스크톱의 설정 → 제공자에서 에이전트별로 변경할 수 있습니다.",
   "20b2af0ee024aed5": [["environment"], " · ", ["detail"]],
   "a4620bf76d66be52": "허용",
@@ -12235,7 +12633,6 @@
     ["timeLeft"],
     "% 남음"
   ],
-  "94cdb67e3a37baf6": "계정 세부 정보 표시",
   "4dc2eff55b627972": [
     "구간 ",
     ["index"],
@@ -12282,6 +12679,7 @@
   ],
   "d0fa717d49d42313": "계정 이메일 숨기기",
   "9028c87074e02483": "계정 이메일 표시",
+  "edc4b1ffd3f0bc44": "may be out of date",
   "15e5138588b1ae1d": [
     {
       "t": "Text",
@@ -12379,7 +12777,7 @@
   "c43ff42b3f7fabea": "받아쓰기 컨트롤을 숨깁니다",
   "6cd19936ba9f9f89": "받아쓰기 다시 시도",
   "136e886dfbe5951a": "음성 녹음기가 준비되지 않았습니다. 다시 시도하세요.",
-  "8aa3e3ac3bbc5255": "환경에서 받아쓰려면 T3 Code를 업데이트하세요.",
+  "b6a0f6f4c41dbe39": "환경에서 받아쓰려면 T3 Extend를 업데이트하세요.",
   "60fbd9ca94b40a70": [["title"], "의 이유"],
   "5609160185fd6322": [
     {
@@ -12512,10 +12910,6 @@
   ],
   "02696cd6db3aca1f": "연결된 모든 환경",
   "a5e29a3587e3625c": [["project"], " · 보관됨"],
-  "5b447cf6a1f6c98e": "법적 문서 닫기",
-  "911df238f32f635f": "외부 브라우저에서 법적 문서 열기",
-  "e41992e7a0c790d7": [["document"], "을(를) 불러올 수 없습니다"],
-  "7ea577074766295f": "브라우저에서 열기",
   "84dd53f770598d36": "이 프로젝트에 환경 기본값 사용",
   "0c6a492b49c4667c": [["provider"], " 관리"],
   "bd8c6798c25a4b73": ["소스 제어 제공자 · ", ["environment"]],
@@ -12609,104 +13003,5 @@
   "1ab119761e56e578": "밝은 모양과 어두운 모양 모두에 적용",
   "24acaf6376f08666": [["theme"], " 테마"],
   "fc81bc22e1922b68": [["mode"], " 모양"],
-  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다.",
-  "8c543c73a3b7c3f5": "MCP 서버 제거",
-  "97c5edf5963a188d": "MCP 서버 목록 보기",
-  "aef5df95b3f3c660": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["MCP 서버 ", ["count"], "회 확인함"]
-      }
-    ]
-  ],
-  "51963f5d0bd9ccdf": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "MCP 서버 목록을 불러옴",
-        "declined": "MCP 서버 목록 보기가 거부됨",
-        "failed": "MCP 서버 목록을 불러오지 못함",
-        "inProgress": "MCP 서버 목록을 불러오는 중",
-        "other": "MCP 서버 목록을 불러오는 중",
-        "stopped": "MCP 서버 목록 보기를 중단함"
-      }
-    ]
-  ],
-  "b4bd920198f2446f": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["MCP 서버 ", ["count"], "개 제거함"]
-      }
-    ]
-  ],
-  "eb9a5eca00ab1289": "MCP 서버 설정",
-  "e6cda34a73899236": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "MCP 서버를 설정함",
-        "declined": "MCP 서버 설정이 거부됨",
-        "failed": "MCP 서버를 설정하지 못함",
-        "inProgress": "MCP 서버를 설정하는 중",
-        "other": "MCP 서버를 설정하는 중",
-        "stopped": "MCP 서버 설정을 중단함"
-      }
-    ]
-  ],
-  "e9b9f9db57cc859f": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["MCP 서버 ", ["count"], "개 설정함"]
-      }
-    ]
-  ],
-  "5ab61492f25b40ff": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "MCP 서버를 제거함",
-        "declined": "MCP 서버 제거가 거부됨",
-        "failed": "MCP 서버를 제거하지 못함",
-        "inProgress": "MCP 서버를 제거하는 중",
-        "other": "MCP 서버를 제거하는 중",
-        "stopped": "MCP 서버 제거를 중단함"
-      }
-    ]
-  ],
-  "f80b4b6d124f8863": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["MCP 서버 ", ["count"], "개 설정을 시도함"]
-      }
-    ]
-  ],
-  "b9a1b086b2f18ed6": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["MCP 서버 ", ["count"], "개 제거를 시도함"]
-      }
-    ]
-  ],
-  "888e374f90f72c5c": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["MCP 서버 확인을 ", ["count"], "회 시도함"]
-      }
-    ]
-  ]
+  "8d545d54c0a9e950": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다."
 }

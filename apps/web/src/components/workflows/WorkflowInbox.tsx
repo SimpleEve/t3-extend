@@ -1,3 +1,4 @@
+import { FORK } from "@t3tools/shared/forkIdentity"; // fork: identity
 import * as Schema from "effect/Schema";
 import { useAtomValue } from "@effect/atom-react";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
@@ -90,7 +91,7 @@ const isWorkflowRequestError = Schema.is(WorkflowRequestError);
 const EVERY_KIND = "*";
 const EVERY_WORKFLOW = "";
 const SKELETON_ROWS = Array.from({ length: 14 }, (_, index) => index);
-const WORKFLOWS_GUIDE_URL = "https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md";
+const WORKFLOWS_GUIDE_URL = `https://github.com/${FORK.releaseRepository}/blob/main/docs/user/workflows.md`; // fork: identity
 
 const isEditable = (target: EventTarget | null) =>
   target instanceof HTMLElement &&

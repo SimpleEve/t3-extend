@@ -11,7 +11,10 @@
 // Keys with no translation to inherit get the English text and are listed, so `i18n:check` passes
 // and the list says what still needs translating.
 //
-// usage: vp run fork:i18n-sync [-- --check]   (--check writes nothing and fails on drift)
+// usage: vp run fork:i18n-sync [-- --check] [--seed-from=<git ref>]
+//   --check             writes nothing and fails on drift
+//   --seed-from=<ref>   also inherits from the catalogs at <ref>, which hold the fork's own strings
+//                       when the merge took upstream's catalogs (the fork's main before the merge)
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -22,7 +25,7 @@ import { ZH_HANS_AREAS } from "../packages/client-runtime/src/i18n/catalogs/zh-H
 const GENERATE: Record<string, readonly [string, ...string[]]> = {
   "apps/web": ["node_modules/.bin/gt", "generate"],
   "apps/mobile": ["node_modules/.bin/gt", "generate"],
-  "apps/desktop": [process.execPath, "scripts/i18n-generate.mjs"],
+  "apps/desktop": ["node_modules/.bin/gt", "generate"],
 };
 const OVERRIDES = "packages/client-runtime/src/i18n/gt-zh-overrides.json";
 
@@ -44,10 +47,25 @@ interface Overrides {
   readonly keepTermFor: Readonly<Record<string, string>>;
   /** English source -> the fork's whole zh translation. */
   readonly messages: Readonly<Record<string, string>>;
+  /** English sources whose zh stays as written: proper names and terms the glossary does not translate. */
+  readonly keepEnglish?: ReadonlyArray<string>;
 }
 
 const root = NodePath.resolve(import.meta.dirname, "..");
 const check = process.argv.includes("--check");
+const seedRef = process.argv
+  .find((arg) => arg.startsWith("--seed-from="))
+  ?.slice("--seed-from=".length);
+// The catalog as it was at the seed ref, for a string whose translation the merge took away.
+const readSeed = (file: string): Catalog => {
+  if (seedRef === undefined) return {};
+  const shown = NodeChildProcess.spawnSync(
+    "git",
+    ["show", `${seedRef}:${NodePath.relative(root, file)}`],
+    { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
+  );
+  return shown.status === 0 ? (JSON.parse(shown.stdout) as Catalog) : {};
+};
 const readJson = (file: string) => JSON.parse(NodeFS.readFileSync(file, "utf8"));
 const mapStrings = (value: unknown, fn: (text: string) => string): unknown =>
   typeof value === "string"
@@ -92,7 +110,8 @@ const joinStrings = (value: unknown): unknown => {
     ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, joinStrings(v)]))
     : value;
 };
-const matchText = (value: unknown) => textOf(joinStrings(mapStrings(value, unword)));
+const matchText = (value: unknown) =>
+  textOf(joinStrings(mapStrings(treeToIcu(value) ?? value, unword)));
 
 const overrides: Overrides = readJson(NodePath.join(root, OVERRIDES));
 const termEntries = Object.entries(overrides.terms).sort(([a], [b]) => b.length - a.length);
@@ -124,6 +143,88 @@ for (const area of Object.values(ZH_HANS_AREAS)) {
     if (!source.includes("|")) forkZh.set(source, text);
 }
 
+// A GT 12 message with values is a tree, `["Hello ", ["name"], "!"]`, and a plural is
+// `["count", "plural", { one: …, other: … }]`. The overrides and the fork's own catalog, and the
+// catalogs of GT 11, name a message by its ICU text, `Hello {name}`.
+type Tree = string | ReadonlyArray<unknown>;
+const treeToIcu = (value: unknown): string | undefined => {
+  if (typeof value === "string") return value;
+  if (!Array.isArray(value)) return undefined;
+  const parts = value.map((part): string | undefined => {
+    if (typeof part === "string") return part;
+    if (!Array.isArray(part) || typeof part[0] !== "string") return undefined;
+    if (part.length === 1) return `{${part[0]}}`;
+    const branches = part[2];
+    if (
+      part.length !== 3 ||
+      typeof part[1] !== "string" ||
+      branches === null ||
+      typeof branches !== "object"
+    ) {
+      return undefined;
+    }
+    const rendered = Object.entries(branches).map(([name, branch]) => {
+      const text = treeToIcu(branch);
+      return text === undefined ? undefined : `${name} {${text}}`;
+    });
+    return rendered.every((branch) => branch !== undefined)
+      ? `{${part[0]}, ${part[1]}, ${rendered.join(" ")}}`
+      : undefined;
+  });
+  return parts.every((part) => part !== undefined) ? parts.join("") : undefined;
+};
+/** The tree of an ICU text; a text without a placeholder stays a string. */
+const icuToTree = (text: string): Tree => {
+  let position = 0;
+  const readText = (stopAtBrace: boolean): unknown[] => {
+    const parts: unknown[] = [];
+    let literal = "";
+    const flush = () => {
+      if (literal !== "") parts.push(literal);
+      literal = "";
+    };
+    while (position < text.length) {
+      const char = text[position]!;
+      if (char === "}" && stopAtBrace) break;
+      if (char !== "{") {
+        literal += char;
+        position += 1;
+        continue;
+      }
+      position += 1;
+      const close = text.slice(position).search(/[},]/u);
+      const name = text.slice(position, position + close).trim();
+      position += close;
+      if (text[position] === "}") {
+        position += 1;
+        flush();
+        parts.push([name]);
+        continue;
+      }
+      position += 1;
+      const kind = text.slice(position).match(/^\s*(\w+)\s*,/u)![1]!;
+      position = position + text.slice(position).indexOf(",") + 1;
+      const branches: Record<string, unknown> = {};
+      for (;;) {
+        const header = /^\s*(=?\w+)\s*\{/u.exec(text.slice(position));
+        if (header === null) break;
+        position += header[0].length;
+        const body = readText(true);
+        position += 1;
+        branches[header[1]!] = body.length === 1 && typeof body[0] === "string" ? body[0] : body;
+      }
+      position = position + text.slice(position).indexOf("}") + 1;
+      flush();
+      parts.push([name, kind, branches]);
+    }
+    flush();
+    return parts;
+  };
+  const tree = readText(false);
+  return tree.length === 1 && typeof tree[0] === "string" ? tree[0] : tree;
+};
+
+const keepEnglish = new Set(overrides.keepEnglish);
 const untranslated: string[] = [];
 let drift = false;
 
@@ -132,7 +233,10 @@ for (const [app, [command, ...args]] of Object.entries(GENERATE)) {
   const config = readJson(NodePath.join(appDir, "gt.config.json"));
   const catalogDir = NodePath.join(appDir, NodePath.dirname(config.files.gt.output));
   const catalogPath = (locale: string) => NodePath.join(catalogDir, `${locale}.json`);
-  const oldSource: Catalog = readJson(catalogPath(config.defaultLocale));
+  const oldSource: Catalog = {
+    ...readSeed(catalogPath(config.defaultLocale)),
+    ...readJson(catalogPath(config.defaultLocale)),
+  };
 
   const tmp = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "fork-i18n-sync-"));
   let source: Catalog;
@@ -152,13 +256,22 @@ for (const [app, [command, ...args]] of Object.entries(GENERATE)) {
     NodeFS.rmSync(tmp, { recursive: true, force: true });
   }
 
-  const oldKeysByText = new Map<string, string>();
+  // The same English can be several keys (a context, `<T>` and a template), and one may be the only
+  // one translated.
+  const oldKeysByText = new Map<string, string[]>();
   for (const [key, value] of Object.entries(oldSource)) {
     const text = matchText(value);
-    if (!oldKeysByText.has(text)) oldKeysByText.set(text, key);
+    oldKeysByText.set(text, [...(oldKeysByText.get(text) ?? []), key]);
   }
-  const inheritedFrom = (key: string, value: unknown): string | undefined =>
-    Object.hasOwn(oldSource, key) ? key : oldKeysByText.get(matchText(value));
+  const inheritedFrom = (key: string, value: unknown, old: Catalog): string | undefined => {
+    if (Object.hasOwn(oldSource, key) && textOf(old[key]) !== textOf(oldSource[key])) return key;
+    const candidates = oldKeysByText.get(matchText(value)) ?? [];
+    const translated = candidates.find(
+      (candidate) =>
+        Object.hasOwn(old, candidate) && textOf(old[candidate]) !== textOf(oldSource[candidate]),
+    );
+    return translated ?? (Object.hasOwn(oldSource, key) ? key : candidates[0]);
+  };
 
   const write = (file: string, catalog: Catalog) => {
     const formatted = NodeChildProcess.spawnSync("vp", ["fmt", `--stdin-filepath=${file}`], {
@@ -176,10 +289,10 @@ for (const [app, [command, ...args]] of Object.entries(GENERATE)) {
   write(catalogPath(config.defaultLocale), source);
 
   for (const locale of config.locales as string[]) {
-    const old: Catalog = readJson(catalogPath(locale));
+    const old: Catalog = { ...readSeed(catalogPath(locale)), ...readJson(catalogPath(locale)) };
     const next: Catalog = {};
     for (const [key, value] of Object.entries(source)) {
-      const from = inheritedFrom(key, value);
+      const from = inheritedFrom(key, value, old);
       let translated: unknown =
         from === undefined || !Object.hasOwn(old, from)
           ? undefined
@@ -187,23 +300,30 @@ for (const [app, [command, ...args]] of Object.entries(GENERATE)) {
             from === key
             ? old[from]
             : mapStrings(old[from], reword);
+      // A translation of GT 11 is ICU text; a message with values is a tree now.
+      if (typeof translated === "string" && typeof value !== "string")
+        translated = icuToTree(translated);
       if (locale === "zh") {
-        const message = typeof value === "string" ? overrides.messages[value] : undefined;
-        if (message !== undefined) translated = message;
+        const message = overrides.messages[treeToIcu(value) ?? ""];
+        if (message !== undefined)
+          translated = typeof value === "string" ? message : icuToTree(message);
         else if (translated !== undefined) {
           const kept = keptTerms(textOf(value));
           translated = mapStrings(translated, (text) => applyTerms(text, kept));
         }
       }
       const english = textOf(translated) === textOf(value) || translated === undefined;
-      if (locale === "zh" && english && typeof value === "string" && forkZh.has(value)) {
-        translated = forkZh.get(value);
+      const forkText = locale === "zh" && english ? forkZh.get(treeToIcu(value) ?? "") : undefined;
+      if (forkText !== undefined) {
+        translated = typeof value === "string" ? forkText : icuToTree(forkText);
       } else if (
         translated === undefined ||
         (locale === "zh" && english && /[a-z]{3}/u.test(textOf(value)))
       ) {
         translated ??= value;
-        if (locale === "zh") untranslated.push(`${app}: ${key} ${textOf(value)}`);
+        if (locale === "zh" && !keepEnglish.has(treeToIcu(value) ?? "")) {
+          untranslated.push(`${app}: ${key} ${textOf(value)}`);
+        }
       }
       next[key] = translated;
     }
