@@ -74,7 +74,8 @@ const CLASSIFIED: ReadonlyArray<{ readonly match: RegExp; readonly why: string }
     why: "measureWorktree's `reason:` properties, which are roots themselves",
   },
   {
-    match: /^Effect\.fn\("StorageCleanup\.(?:scratchKeepReason|worktreePathReason)"\)/,
+    match:
+      /^Effect\.fn\("StorageCleanup\.(?:scratchKeepReason|worktreePathReason|unshippedReason)"\)/,
     why: "the functions that return those reasons; their returns are evaluated below",
   },
   {
@@ -195,11 +196,13 @@ function serverReasons(): { reasons: string[]; unrecognised: Unrecognised[] } {
   walk(program, (node) => {
     if (
       node.type === "Property" &&
-      node.key?.name === "label" &&
+      (node.key?.name === "label" || node.key?.name === "singularLabel") &&
       node.value?.type === "Literal" &&
       typeof node.value.value === "string"
-    )
-      samples.set("category.label", [...(samples.get("category.label") ?? []), node.value.value]);
+    ) {
+      const sample = `category.${node.key.name}`;
+      samples.set(sample, [...(samples.get(sample) ?? []), node.value.value]);
+    }
     if (
       node.type === "VariableDeclarator" &&
       ["localChangesReason", "blockedSinceCheck"].includes(node.id?.name)
@@ -218,6 +221,11 @@ function serverReasons(): { reasons: string[]; unrecognised: Unrecognised[] } {
       roots.push(node.right);
     if (node.type === "ReturnStatement" && node.argument) returns.push(node.argument);
   });
+  // The sentence names one artifact or several by the count; the cross product is harmless.
+  samples.set("files === 1 ? category.singularLabel : category.label", [
+    ...(samples.get("category.singularLabel") ?? []),
+    ...(samples.get("category.label") ?? []),
+  ]);
   const unrecognised: Unrecognised[] = [];
   // The returns of the two functions whose results keep() forwards, without their nested functions.
   const returnsOf = (name: string): Node[] => {

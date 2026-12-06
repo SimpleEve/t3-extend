@@ -16,6 +16,7 @@ import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import * as ServerConfig from "../../config.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as AntigravityInstallation from "../AntigravityInstallation.ts";
+import { resolveAntigravityInstanceDirectories } from "../antigravityAuthSupport.ts";
 import * as ModelManifest from "../ModelManifest.ts";
 import * as ProviderHostLive from "../ProviderHostLive.ts";
 import { AntigravityDriver } from "./AntigravityDriver.ts";
@@ -90,8 +91,25 @@ const makeHarness = Effect.fn("AntigravityRuntimeHealthTest.makeHarness")(functi
     releaseAsset: null,
     updateChecksEnabled: Effect.succeed(false),
   });
+  const instanceId = ProviderInstanceId.make(path.basename(root));
+  // fork: a check with no stored sign-in reports the provider signed out, so stand in for the token a
+  // real sign-in leaves.
+  const config = yield* ServerConfig.ServerConfig;
+  const { profile } = yield* resolveAntigravityInstanceDirectories(config.stateDir, instanceId);
+  yield* fs.makeDirectory(path.join(profile, "antigravity-acp"), { recursive: true });
+  yield* fs.writeFileString(
+    path.join(profile, "antigravity-acp", "antigravity-oauth-token"),
+    JSON.stringify({
+      token: {
+        access_token: "access-token",
+        refresh_token: "refresh-token",
+        expiry: "2099-01-01T00:00:00Z",
+      },
+      id_token_email: "account@example.com",
+    }),
+  );
   const instance = yield* AntigravityDriver.create({
-    instanceId: ProviderInstanceId.make(path.basename(root)),
+    instanceId,
     displayName: "Antigravity",
     enabled: true,
     config: {

@@ -127,7 +127,7 @@ describe("searchSettings", () => {
       hasThreadAutoSettlement: false,
     };
     for (const petOn of [false, true]) {
-      const navPaths = settingsNavGroups(true, petOn).flatMap((group) => group.paths);
+      const navPaths = settingsNavGroups(true, false, petOn).flatMap((group) => group.paths);
       // Filtered only: search itself drops desktop-only settings outside the desktop app.
       const found = filterAvailableSettingsSearchItems({ ...availability, petOn });
       expect(navPaths.includes("/settings/pet")).toBe(petOn);

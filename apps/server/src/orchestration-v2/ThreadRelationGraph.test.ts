@@ -892,24 +892,26 @@ it.effect("keeps a deleted thread's place while threads hang under it, and drops
     const afterDelete = yield* Queue.take(items);
     assert.equal(afterDelete.kind, "delta");
 
+    // Deleting B takes its subagents with it, so nothing hangs under B and its place goes too.
     const graph = yield* graphs.build(A);
-    assert.equal(graph.nodes.length, 6);
-    assert.deepInclude(nodeOf(graph, B), { deleted: true, title: null, promptHead: null });
-    assert.isTrue(links(graph).includes(`spawn ${B} ${tasks.review.childThreadId}`));
+    assert.deepEqual(ids(graph).toSorted(), [A, C].toSorted());
     // Nothing is counted to or from a thread that is gone.
     assert.deepEqual(messageCounts(graph), [`${A} ${C} 1`, `${C} ${A} 2`]);
-    const fromGrandchild = yield* graphs.build(tasks.review.childThreadId);
-    assert.deepEqual([fromGrandchild.rootThreadId, ids(fromGrandchild)], [A, ids(graph)]);
     assert.equal((yield* graphs.build(B).pipe(Effect.flip)).reason, "not_found");
+    assert.equal(
+      (yield* graphs.build(tasks.review.childThreadId).pipe(Effect.flip)).reason,
+      "not_found",
+    );
 
-    // With nothing left under it, the place goes too, and so does a deleted leaf.
-    yield* remove(C);
-    assert.notInclude(ids(yield* graphs.build(A)), C);
-    // A deleted root still holds its tree together.
+    // A deleted root keeps its place while a thread it launched still hangs under it.
     yield* remove(A);
-    const rootless = yield* graphs.build(tasks.review.childThreadId);
+    const rootless = yield* graphs.build(C);
     assert.equal(rootless.rootThreadId, A);
-    assert.deepInclude(nodeOf(rootless, A), { deleted: true });
+    assert.deepInclude(nodeOf(rootless, A), { deleted: true, title: null, promptHead: null });
+    assert.isTrue(links(rootless).includes(`launch ${A} ${C}`));
+    // With nothing left under it, the place goes too.
+    yield* remove(C);
+    assert.equal((yield* graphs.build(C).pipe(Effect.flip)).reason, "not_found");
     yield* Fiber.interrupt(fiber);
   }).pipe(Effect.scoped, Effect.provide(makeLayer("thread-relation-graph-deleted"))),
 );
