@@ -4,7 +4,10 @@ import {
   ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { mFallback, type Msg } from "gt-react-native";
 import { describe, expect, it } from "vite-plus/test";
+
+import type { MessageResolver } from "../i18n/messages";
 import { buildSubscriptionUsageSnapshot } from "./subscriptionUsageSnapshot";
 
 const checkedAt = "2026-09-05T12:00:00.000Z";
@@ -60,10 +63,11 @@ describe("subscription widget snapshots", () => {
     expect(JSON.stringify(snapshot)).not.toContain("private@example.com");
   });
   it("names a window the server labels in English in the resolver's language", () => {
-    const resolve = ((message: string) =>
-      message.replace(/:ey[\w=-]+$/u, "") === "Weekly" ? "每周" : message) as unknown as Parameters<
-      typeof buildSubscriptionUsageSnapshot
-    >[3];
+    // A message is a string or, with values or a context, a descriptor: read its source text.
+    const resolve = ((message: string | Msg) =>
+      (typeof message === "string" ? message : message.tree) === "Weekly"
+        ? "每周"
+        : mFallback(message)) as unknown as MessageResolver;
     const snapshot = buildSubscriptionUsageSnapshot(
       presentations([
         provider({
