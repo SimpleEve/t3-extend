@@ -101,6 +101,12 @@ const ALLOWED: ReadonlyArray<Allowed> = [
     reason: "Comment about the scenario homes' own gitignored state directory.",
   },
   {
+    path: "apps/server/src/peer/handoff/HandoffGit.ts",
+    line: "refs/t3code/handoff/",
+    reason:
+      "The ref inside a handoff bundle, which the receiving app fetches by name, so a handoff works with official T3 Code both ways. It is temporary and carries the handoff id.",
+  },
+  {
     path: "scripts/setup-worktree.ts",
     line: '".t3"',
     reason: "Setup markers in the worktree's own gitignored .t3 directory.",

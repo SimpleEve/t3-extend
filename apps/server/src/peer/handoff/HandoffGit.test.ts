@@ -145,6 +145,11 @@ it.layer(layer)("handing a thread's git work to another checkout", (it) => {
         // Packing leaves the laptop's own staging and refs as they were.
         assert.equal(yield* sh(laptop, ["diff", "--cached", "--name-only"]), stagedBefore);
         assert.equal(yield* sh(laptop, ["for-each-ref", "refs/t3code"]), "");
+        // fork: the refs in the bundle are the ones official T3 Code reads, so a handoff works in
+        // both directions between the two apps; they are temporary and carry the handoff id.
+        const heads = yield* sh(laptop, ["bundle", "list-heads", packed.bundlePath]);
+        assert.match(heads, /refs\/t3code\/handoff\/h1\/\w+/);
+        assert.notMatch(heads, /refs\/t3x\//);
 
         const worktree = path.join(root, "box-worktree");
         const applied = yield* handoff.apply({
