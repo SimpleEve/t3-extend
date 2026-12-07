@@ -486,14 +486,15 @@ export const make = Effect.gen(function* () {
                 );
               };
               // The requested path never leaves the workspace lexically, so a folder that resolves
-              // outside it is reached through a link in the workspace, which is listed like any other.
+              // outside it is reached through a link in the workspace, which is listed like any other,
+              // except onto a share: Windows signs in to it with the user's credentials.
               if (
                 target.relativePath.split("/").includes(".git") ||
                 (isSameOrInside(root, directory)
                   ? relative.split(path.sep).includes(".git")
-                  : directory.split(path.sep).includes(".git"))
+                  : isNetworkPath(directory) || directory.split(path.sep).includes(".git"))
               ) {
-                throw new Error("Directory must be outside .git.");
+                throw new Error("Directory must not be a network share or inside .git.");
               }
               const children = await NodeFSP.readdir(directory, { withFileTypes: true });
               // Reject canonical ancestors so "Expand all folders" cannot follow a cycle.

@@ -583,6 +583,28 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
       }),
     );
 
+    // Windows signs in to a share's host with the user's credentials, so a folder reached through a
+    // link in the workspace may not be listed when it lies on one.
+    it.effect("refuses to list a folder that resolves onto a network share", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTempDir();
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        yield* fileSystem.makeDirectory(path.join(cwd, "share"));
+        const realpath = NodeFSP.realpath;
+        vi.spyOn(NodeFSP, "realpath").mockImplementation((async (target: string) =>
+          target === path.join(cwd, "share")
+            ? "//server/share/project"
+            : realpath(target)) as typeof NodeFSP.realpath);
+
+        const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+        const failure = yield* workspaceEntries
+          .list({ cwd, directoryPath: "share" })
+          .pipe(Effect.flip);
+        expect(String((failure.cause as Error).message)).toContain("network share");
+      }),
+    );
+
     it.effect("labels the children of wide folders exactly as git does for each child", () =>
       Effect.gen(function* () {
         // Above 1,000 children, listing first asks whether the whole folder is ignored.
