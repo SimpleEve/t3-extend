@@ -18427,6 +18427,8 @@
   "54d4c057eb766ef7": "Diretório home e de configuração personalizado do Codex.",
   "2e4a6392eaf22792": "Home do Codex específico da conta. Mantém o auth.json separado e compartilha o estado do CODEX_HOME.",
   "3942eafaea191250": "Argumentos de CLI adicionais passados ao codex app-server no início da sessão.",
+  "b1637f045fb418c2": "Read subscription limits through a custom endpoint",
+  "035b58f5073300cd": "Only turn this on when your custom endpoint still uses your ChatGPT subscription. The limits shown are those of the signed-in ChatGPT account, not any ledger the endpoint keeps.",
   "ceb988ed045d885d": "Caminho do binário do Claude usado por esta instância.",
   "64c54bc5fecc68d1": "Diretório home e de configuração personalizado do Claude. Mantém .claude.json e .claude separados.",
   "a3b693fb7ca3174e": "Argumentos de CLI adicionais passados no início da sessão.",

@@ -19826,6 +19826,8 @@
   "54d4c057eb766ef7": "Niestandardowy katalog domowy i konfiguracyjny Codex.",
   "2e4a6392eaf22792": "Katalog domowy Codex dla tego konta. Trzyma auth.json osobno, współdzieląc stan z CODEX_HOME.",
   "3942eafaea191250": "Dodatkowe argumenty CLI przekazywane do codex app-server przy starcie sesji.",
+  "b1637f045fb418c2": "Read subscription limits through a custom endpoint",
+  "035b58f5073300cd": "Only turn this on when your custom endpoint still uses your ChatGPT subscription. The limits shown are those of the signed-in ChatGPT account, not any ledger the endpoint keeps.",
   "ceb988ed045d885d": "Ścieżka do pliku binarnego Claude używanego przez tę instancję.",
   "64c54bc5fecc68d1": "Niestandardowy katalog domowy i konfiguracyjny Claude. Trzyma .claude.json i .claude osobno.",
   "a3b693fb7ca3174e": "Dodatkowe argumenty CLI przekazywane przy starcie sesji.",

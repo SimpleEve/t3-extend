@@ -6,7 +6,9 @@ import {
   TrimmedString,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import { mFallback, type Msg } from "gt-react";
 
+import type { MessageResolver } from "../../i18n/messages";
 import { providerClients } from "./providerDriverMeta";
 import {
   deriveProviderSettingsFields,
@@ -68,6 +70,26 @@ describe("ProviderSettingsForm helpers", () => {
     expect(
       nextProviderConfigWithFieldValue({ launchArgs: "--x" }, autoCompactWindow!, "300000"),
     ).toEqual({ launchArgs: "--x", autoCompactWindow: "300000" });
+  });
+});
+
+// fork: the Codex field the fork added is listed with the other package field text, so a UI language
+// other than English translates it.
+describe("the fork's Codex field text", () => {
+  it("goes through the resolver, title and description", () => {
+    const codex = providerClients.get(ProviderDriverKind.make("codex"));
+    expect(codex).toBeDefined();
+    const resolved: string[] = [];
+    const resolve = ((message: string | Msg) => {
+      const text = typeof message === "string" ? message : mFallback(message);
+      resolved.push(text);
+      return `zh:${text}`;
+    }) as unknown as MessageResolver;
+    const field = deriveProviderSettingsFields(codex!, undefined, resolve).find(
+      (entry) => entry.key === "readLimitsThroughCustomEndpoint",
+    );
+    expect(field?.label).toBe("zh:Read subscription limits through a custom endpoint");
+    expect(field?.description).toMatch(/^zh:Only turn this on when your custom endpoint/u);
   });
 });
 

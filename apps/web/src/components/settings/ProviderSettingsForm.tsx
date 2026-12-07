@@ -180,6 +180,17 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     "Additional CLI arguments passed to codex app-server on session start.",
     msg("Additional CLI arguments passed to codex app-server on session start."),
   ],
+  // fork:
+  [
+    "Read subscription limits through a custom endpoint",
+    msg("Read subscription limits through a custom endpoint"),
+  ],
+  [
+    "Only turn this on when your custom endpoint still uses your ChatGPT subscription. The limits shown are those of the signed-in ChatGPT account, not any ledger the endpoint keeps.",
+    msg(
+      "Only turn this on when your custom endpoint still uses your ChatGPT subscription. The limits shown are those of the signed-in ChatGPT account, not any ledger the endpoint keeps.",
+    ),
+  ],
   [
     "Path to the Claude binary used by this instance.",
     msg("Path to the Claude binary used by this instance."),
