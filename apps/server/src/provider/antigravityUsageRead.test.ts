@@ -139,6 +139,65 @@ describe("parsing what agy prints for /usage", () => {
     ]);
   });
 
+  // Recorded from `agy usage --json` 1.5.22 (descriptions trimmed): the 5-hour Gemini window is
+  // spent and says so only by its reset time, which is how a group counts as used up.
+  it("reads the answer of `agy usage --json` 1.5.22, a spent window included", () => {
+    const sample = JSON.stringify({
+      conversation_id: "",
+      status: "SUCCESS",
+      response: "",
+      command: {
+        name: "usage",
+        data: {
+          groups: [
+            {
+              name: "Gemini Models",
+              buckets: [
+                {
+                  id: "gemini-weekly",
+                  name: "Weekly Limit Remaining",
+                  window: "weekly",
+                  remaining_fraction: 0.4327886402606964,
+                  reset_time: "2026-12-08T06:54:52Z",
+                },
+                {
+                  id: "gemini-5h",
+                  name: "Five Hour Limit Remaining",
+                  window: "5h",
+                  remaining_fraction: 0,
+                  reset_time: "2026-12-02T20:37:12Z",
+                },
+              ],
+            },
+            {
+              name: "Claude and GPT models",
+              buckets: [
+                {
+                  id: "3p-5h",
+                  name: "Five Hour Limit Remaining",
+                  window: "5h",
+                  remaining_fraction: 1,
+                  reset_time: "1970-01-01T00:00:00Z",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    const windows = parseAntigravityUsage(sample, Date.parse("2026-12-02T15:00:00Z"))!;
+    expect(windows.map((window) => [window.id, window.label, window.kind])).toEqual([
+      ["gemini-weekly", "Gemini · Weekly", "weekly"],
+      ["gemini-5h", "Gemini · 5-hour", "session"],
+      ["3p-5h", "Claude & GPT (shared) · 5-hour", "session"],
+    ]);
+    expect(windows[0]!.usedPercent).toBeCloseTo((1 - 0.4327886402606964) * 100, 10);
+    expect(windows[0]).toMatchObject({ resetsAt: "2026-12-08T06:54:52.000Z" });
+    expect(windows[1]).toMatchObject({ usedPercent: 100, resetsAt: "2026-12-02T20:37:12.000Z" });
+    expect(windows[2]).toMatchObject({ usedPercent: 0 });
+    expect(windows[2]).not.toHaveProperty("resetsAt");
+  });
+
   it("names Argon and Carbon buckets after their group, and an unknown bucket after its own name", () => {
     const windows = parseAntigravityUsage(
       output([
