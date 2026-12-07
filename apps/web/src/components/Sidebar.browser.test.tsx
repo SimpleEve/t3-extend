@@ -1,6 +1,11 @@
 import appCss from "../index.css?inline";
-import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
+import {
+  BearerConnectionTarget,
+  PrimaryConnectionTarget,
+  type EnvironmentServerConfig,
+} from "@t3tools/client-runtime/connection";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentCatalogState } from "@t3tools/client-runtime/state/connections";
 import * as shelfHooks from "../state/olderSettledShelf";
 import { createWorkspaceFocusController, workspaceAreaProps } from "../lib/workspaceFocus";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -13,12 +18,15 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
+import * as Option from "effect/Option";
+import { Atom } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import { act, fakeTimers, render } from "../../test/render";
 import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
+import { environmentCatalog } from "../connection/catalog";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -27,9 +35,13 @@ import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { useProjects, useServerConfigs, useQuietThreadShells } from "../state/entities";
 import { useConnectedEnvironmentIds, usePrimaryEnvironmentId } from "../state/environments";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
+import { useThreadSearch } from "../state/queries";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { readLocalApi } from "../localApi";
+import { AppAtomRegistryProvider, appAtomRegistry } from "../rpc/atomRegistry";
+import { useThreadSelectionStore } from "../threadSelectionStore";
+import { useUiStateStore } from "../uiStateStore";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
@@ -42,6 +54,18 @@ vi.mock(import("../state/olderSettledShelf"), async (original) => {
 });
 vi.mock("../state/entities", { spy: true });
 vi.mock("../state/environments", { spy: true });
+vi.mock("../state/queries", { spy: true });
+vi.mock(import("../connection/catalog"), async (original) => {
+  const actual = await original();
+  const { Atom } = await import("effect/reactivity");
+  return {
+    ...actual,
+    environmentCatalog: {
+      ...actual.environmentCatalog,
+      catalogValueAtom: Atom.make<EnvironmentCatalogState>({ isReady: false, entries: new Map() }),
+    },
+  };
+});
 vi.mock("../hooks/useHandleNewThread", { spy: true });
 vi.mock("../hooks/useNowMinute", { spy: true });
 vi.mock("../hooks/useThreadRouteTarget", { spy: true });
@@ -82,6 +106,197 @@ function project(id: string): Project {
     scripts: [],
   };
 }
+
+it("scopes the sidebar across search, settled pages and drafts, then clears a disabled environment", async () => {
+  using stack = new DisposableStack();
+  const catalogAtom = environmentCatalog.catalogValueAtom as Atom.Writable<EnvironmentCatalogState>;
+  const initialCatalog = appAtomRegistry.get(catalogAtom);
+  stack.defer(() => appAtomRegistry.set(catalogAtom, initialCatalog));
+  const previousSettings = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previousSettings));
+  const storageKey = "t3code:sidebar-environment-scope:v1";
+  stack.defer(() => localStorage.removeItem(storageKey));
+  const initialSelection = useThreadSelectionStore.getState();
+  stack.defer(() => useThreadSelectionStore.setState(initialSelection, true));
+  const initialUiState = useUiStateStore.getState();
+  stack.defer(() =>
+    initialUiState.setSidebarProjectScopeKeys(initialUiState.sidebarProjectScopeKeys),
+  );
+  const initialDrafts = useComposerDraftStore.getState();
+  stack.defer(() => useComposerDraftStore.setState(initialDrafts, true));
+  initialUiState.setSidebarProjectScopeKeys([]);
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+
+  const localProject = project("Local project");
+  const remoteId = EnvironmentId.make("remote-lab");
+  const remoteProject = { ...project("Remote project"), environmentId: remoteId };
+  const localId = localProject.environmentId;
+  const catalog: EnvironmentCatalogState = {
+    isReady: true,
+    entries: new Map([
+      [
+        localId,
+        {
+          enabled: true,
+          profile: Option.none(),
+          target: new PrimaryConnectionTarget({
+            environmentId: localId,
+            label: "Main Mac",
+            httpBaseUrl: "http://localhost:3873",
+            wsBaseUrl: "ws://localhost:3873",
+          }),
+        },
+      ],
+      [
+        remoteId,
+        {
+          enabled: true,
+          profile: Option.none(),
+          target: new BearerConnectionTarget({
+            environmentId: remoteId,
+            connectionId: remoteId,
+            label: "Remote Lab",
+          }),
+        },
+      ],
+    ]),
+  };
+  appAtomRegistry.set(catalogAtom, catalog);
+  const sharedId = ThreadId.make("shared-id");
+  const localThread = makeThreadFixture({
+    environmentId: localId,
+    projectId: localProject.id,
+    id: sharedId,
+    title: "Local results",
+  });
+  const remoteThread = makeThreadFixture({
+    environmentId: remoteId,
+    projectId: remoteProject.id,
+    id: sharedId,
+    title: "Remote results",
+  });
+  const routeRef = scopeThreadRef(localId, localThread.id);
+  vi.mocked(useProjects).mockReturnValue([localProject, remoteProject]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([localThread, remoteThread]);
+  vi.mocked(useConnectedEnvironmentIds).mockReturnValue([localId, remoteId]);
+  vi.mocked(usePrimaryEnvironmentId).mockReturnValue(localId);
+  vi.mocked(useServerConfigs).mockReturnValue(
+    new Map(
+      [localId, remoteId].map((id) => [
+        id,
+        {
+          shellThreadFamilies: false,
+          environment: { capabilities: {} },
+        } as EnvironmentServerConfig,
+      ]),
+    ),
+  );
+  vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef: routeRef });
+  const handleNewThread = vi.fn();
+  vi.mocked(useHandleNewThread).mockReturnValue({
+    activeDraftThread: null,
+    activeThread: localThread,
+    defaultProjectRef: scopeProjectRef(localId, localProject.id),
+    defaultProjectFallbackReady: true,
+    handleNewThread,
+    routeDraftId: null,
+    routeThreadRef: routeRef,
+  });
+  const staleLocalMatch: ReturnType<typeof useThreadSearch>["matches"][number] = {
+    environmentId: localId,
+    threadId: sharedId,
+    projectId: localProject.id,
+    source: "assistant",
+    snippet: "Local results",
+    messageCreatedAt: null,
+  };
+  const search = vi.mocked(useThreadSearch);
+  search.mockImplementation((_ids, query) => ({
+    query,
+    isPending: false,
+    failed: false,
+    matches: query ? [staleLocalMatch] : [],
+  }));
+  stack.defer(() => search.mockRestore());
+  const remoteDraft = DraftId.make("remote-lab-draft");
+  initialDrafts.setProjectDraftThreadId(scopeProjectRef(remoteId, remoteProject.id), remoteDraft, {
+    threadId: ThreadId.make("remote-draft-thread"),
+  });
+  initialDrafts.setPrompt(remoteDraft, "Remote draft content");
+  const localDraft = DraftId.make("local-lab-draft");
+  initialDrafts.setProjectDraftThreadId(scopeProjectRef(localId, localProject.id), localDraft, {
+    threadId: ThreadId.make("local-draft-thread"),
+  });
+  initialDrafts.setPrompt(localDraft, "Local draft content");
+
+  const reveal = { observedKey: null, pendingKey: null };
+  const app = () => (
+    <AppAtomRegistryProvider>
+      <SidebarProvider>
+        <Sidebar routeReveal={reveal} />
+      </SidebarProvider>
+    </AppAtomRegistryProvider>
+  );
+  await using screen = await render(app());
+  const localRow = screen.getByText("Local results", { exact: true }).first();
+  const remoteRow = screen.getByText("Remote results", { exact: true }).first();
+  await expect.element(localRow).toBeVisible();
+  await expect.element(remoteRow).toBeVisible();
+  await userEvent.click(screen.getByLabelText("Projects", { exact: true }));
+  await userEvent.click(page.getByRole("option", { name: "Local project" }));
+  await expect.element(remoteRow).not.toBeInTheDocument();
+  const savedProjectScope = useUiStateStore.getState().sidebarProjectScopeKeys;
+  expect(savedProjectScope).toHaveLength(1);
+  await act(() => initialSelection.toggleThread(`${localId}:${localThread.id}`));
+
+  await userEvent.click(screen.getByRole("button", { name: "Filter threads by environment" }));
+  await userEvent.click(page.getByRole("menuitemradio", { name: "Remote Lab" }));
+  const selectedButton = screen.getByRole("button", {
+    name: "Filter threads by environment: Remote Lab",
+  });
+  await expect.element(selectedButton).toHaveAttribute("data-active", "true");
+  await expect.element(localRow).not.toBeInTheDocument();
+  await expect.element(remoteRow).toBeVisible();
+  await expect.element(screen.getByText("Local draft content")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Remote draft content")).toBeVisible();
+  expect(useThreadSelectionStore.getState().hasSelection()).toBe(false);
+  expect(useUiStateStore.getState().sidebarProjectScopeKeys).toEqual(savedProjectScope);
+  expect(shelfHooks.useOlderSettledShelf).toHaveBeenLastCalledWith(
+    expect.objectContaining({ scopes: [{ environmentId: remoteId, projectIds: null }] }),
+  );
+
+  const searchInput = screen.getByRole("combobox", { name: "Search threads" });
+  await userEvent.fill(searchInput, "results");
+  await expect.element(remoteRow).toBeVisible();
+  await expect.element(localRow).not.toBeInTheDocument();
+  expect(search).toHaveBeenLastCalledWith([remoteId], "results", {});
+  await userEvent.keyboard("{Escape}");
+
+  vi.mocked(openCommandPalette).mockClear();
+  await userEvent.click(screen.getByRole("button", { name: "New thread", exact: true }));
+  expect(openCommandPalette).toHaveBeenCalledExactlyOnceWith({ open: "new-thread-in" });
+  expect(handleNewThread).not.toHaveBeenCalled();
+  expect(localStorage.getItem(storageKey)).toBe(JSON.stringify(remoteId));
+
+  vi.mocked(useConnectedEnvironmentIds).mockReturnValue([localId]);
+  await screen.rerender(app());
+  await expect.element(selectedButton).toHaveAttribute("data-active", "true");
+  await expect.element(remoteRow).toBeVisible();
+  expect(search).toHaveBeenLastCalledWith([], "", {});
+  await userEvent.click(selectedButton);
+  await expect
+    .element(page.getByRole("menuitemradio", { name: "Remote Lab Offline" }))
+    .toHaveAttribute("aria-checked", "true");
+  await userEvent.keyboard("{Escape}");
+
+  const entries = new Map(catalog.entries);
+  entries.set(remoteId, { ...entries.get(remoteId)!, enabled: false });
+  await act(() => appAtomRegistry.set(catalogAtom, { ...catalog, entries }));
+  await expect.element(selectedButton).not.toBeInTheDocument();
+  await expect.element(localRow).toBeVisible();
+  await expect.element(remoteRow).not.toBeInTheDocument();
+  expect(localStorage.getItem(storageKey)).toBeNull();
+});
 
 describe("sidebar header new thread", () => {
   it.each([

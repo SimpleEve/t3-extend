@@ -22,6 +22,9 @@
     "会话": "\\bsessions?\\b"
   },
   "messages": {
+    "Filter threads by environment": "筛选环境",
+    "Filter threads by environment: {environment}": "筛选环境：{environment}",
+    "No threads in this environment yet": "此环境暂无对话",
     "Another t3x at {path} runs first in a new terminal. Remove it to use T3 Extend's.": "新终端会先运行 {path} 处的另一个 t3x。移除它才能使用 T3 Extend 的版本。",
     "Apply auto-settle defaults": "应用自动标为已处理的默认设置",
     "Auto-settle behavior": "自动标为已处理",
