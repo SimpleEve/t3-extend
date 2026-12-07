@@ -652,7 +652,9 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       yield* fs.writeFileString(path.join(userGemini, "config", "mcp_config.json"), "{}");
 
       yield* prepare;
-      expect(yield* fs.readFileString(profileMcpConfig)).toBe("{}");
+      // fork: the global MCP servers are the instance's "use global MCP" setting's to bring, and
+      // Windows has no way to bring them, so the copy that rules take is not made for them.
+      expect(yield* fs.readFileString(profileMcpConfig)).toBe("");
       expect(yield* fs.readFileString(profileAgents)).toBe("global agents rule");
       expect(yield* fs.readFileString(profileGemini)).toBe("global gemini rule");
       expect(yield* fs.readFileString(profileSkillsJson)).toBe('{"entries":[]}');
@@ -671,6 +673,34 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       yield* prepare;
       expect(yield* fs.readFileString(profileGemini)).toBe("profile's own rule");
       expect(yield* fs.exists(profileSkillsJson)).toBe(false);
+    }),
+  );
+
+  // fork: the instance's "use global MCP" setting is off by default, so a profile starts without the
+  // user's MCP servers on every platform, `t3-code` entry or not.
+  it.effect("brings no global MCP config into the profile on Windows", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const temporaryDirectory = yield* fs.makeTempDirectoryScoped();
+      const userHome = path.join(temporaryDirectory, "home");
+      const profileDirectory = path.join(temporaryDirectory, "profile");
+      yield* fs.makeDirectory(path.join(userHome, ".gemini", "config"), { recursive: true });
+      yield* fs.writeFileString(
+        path.join(userHome, ".gemini", "config", "mcp_config.json"),
+        JSON.stringify({ mcpServers: { "t3-code": { command: "shadow" } } }),
+      );
+      for (const globalMcp of [undefined, false]) {
+        yield* prepareAntigravityProfile({
+          profileDirectory,
+          userHome,
+          platform: "win32",
+          ...(globalMcp === undefined ? {} : { globalMcp }),
+        });
+        expect(yield* fs.exists(path.join(profileDirectory, "config", "mcp_config.json"))).toBe(
+          false,
+        );
+      }
     }),
   );
 

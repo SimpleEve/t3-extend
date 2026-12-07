@@ -397,7 +397,7 @@ const antigravityUserConfigFiles = [
   ["AGENTS.md"],
   ["GEMINI.md"],
   ["config", "skills.json"],
-  ["config", "mcp_config.json"],
+  // fork: `config/mcp_config.json` is syncAntigravityGlobalMcp's, which the instance setting gates.
 ] as const;
 
 /** Private GEMINI_HOME isolates credentials and hooks; link global skills, rules and MCP servers from the real ~/.gemini. */
