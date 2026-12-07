@@ -863,6 +863,7 @@ GitHub Actions 在这个仓库里是开着的，但上游的 27 个 workflow 都
   - 品牌：上游新文案里的 "T3 Code" 直接写成 "T3 Extend"，官方身份字面量换成 `FORK`（`releaseRepository`、`gitNamespace`、`schemeDev`）；`fork:guard` 的白名单改了两处（`mobileTheme.ts` 搬到 `packages/shared`；Android 存图的 "Movies/T3 Code" 文件夹在原生模块里，toast 照实写）。
   - 发布流程：上游 `release-desktop.yml` 这次的两处改动（jsign 的 `--retry-all-errors`、WSL 用的 `download-artifact` `github-token`）fork 的 `fork-release.yml` 没有对应步骤（不签名、Windows 包不带 WSL 运行时），不需要搬；新增的 `mobile-nitro-cd.yml` 等工作流照取上游。
   - 排查工具：`vp run typecheck` 的输出格式和直接跑不同、会漏报，要在包目录里直接跑 `node_modules/.bin/effect-tsgo tsrs --noEmit`（根目录的 `node_modules/.bin`）；`oxlint` 不查语法错误，knip 遇到语法错误会静默丢文件，表现为「没用的文件/导出」，合并后先用 oxc-parser 把所有 ts/tsx 扫一遍语法。
+  - 审查补的几处（合并后的回归）：用量页带 `limitsOnly` 时，上游的限额刷新（`ProviderRegistry.refreshUsageLimits`）会对每个实例跑 `refreshUsage`，把按需读取的 Antigravity 实例的 10 分钟缓存清掉，所以 `refreshOneUsage` 跳过有 `readUsageLimitsOnDemand` 的实例；上游把 `config/mcp_config.json` 放进了 agy profile 的链接/复制清单，Windows 上会绕过“使用全局 MCP”开关，所以从清单里去掉，只由 `syncAntigravityGlobalMcp` 管；列目录时拒绝落在网络共享上的文件夹（上游的检查）；handoff bundle 里的 ref 保持上游的 `refs/t3code/handoff/<id>/…`（接收方按名字 fetch，这样和官方版互相 handoff 都行，它是临时 ref，带 handoff id，`fork:guard` 里有一条白名单）。
 
 ## 主题工作室
 
