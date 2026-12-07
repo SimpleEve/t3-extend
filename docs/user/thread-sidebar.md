@@ -4,7 +4,7 @@ Use a separate thread for each task. Choose **New worktree** when a task needs i
 
 ## Start a thread
 
-- **Web and desktop**: **New thread** opens the project picker when you have multiple open projects (unless the sidebar is filtered to one project). `Shift`-click to start in the current project. To reuse an existing worktree, choose **New thread in this worktree** from the branch toolbar.
+- **Web and desktop**: **New thread** opens the project picker when you have multiple open projects (unless the sidebar is filtered to one project). When you filter by environment, the picker lets you choose a project from any environment. `Shift`-click to start in the current project. To reuse an existing worktree, choose **New thread in this worktree** from the branch toolbar.
 - **Mobile**: **New thread** uses the current, filtered, or last-opened project. Disable **Settings → General → Use last project** to pick every time.
 - **Defaults**: New threads inherit your last model and mode unless the project sets its own model default.
 
@@ -39,6 +39,10 @@ If a turn fails because its workspace folder is missing, T3 pauses sending and s
 - **Undo** (web/desktop): Unpinning, settling, snoozing, archiving, or discarding a draft shows a 5-second **Undo** toast (`mod+z`).
 - **Titles**: Choose **Regenerate title** from a thread's menu, or customize title style in **Settings → Threads → Text generation → Thread title instructions** (global or per-project).
 
+### Filter threads by environment
+
+With at least two environments enabled on web or desktop, use **Filter threads by environment** at the top of the sidebar. Pick an environment to narrow the thread list, search, and project filter. **All environments** brings back the combined list. Your choice is saved on this client and stays selected if the environment goes offline. An open thread stays open when you change the filter.
+
 ### Working section (beta)
 
 Enabled by default (**Settings → General → Working section**, per device). Unpinned threads that are actively running—or waiting on subagents, watched PRs, or monitors—collapse into a **Working** section below Active, and return to the top of Active when they finish, fail, or need input.
@@ -61,7 +65,7 @@ level in, under a thin guide line. A checkout is labeled with its branch, or the
 name; a main checkout with neither is labeled **Main checkout**, and its icon differs from a worktree's. Worktrees on different machines stay separate. A project whose
 threads are all in its main checkout lists them directly. Click a folder or a checkout to close
 it; it shows how many threads it holds, and a dot when one of them needs you. The thread you have
-open stays visible. Pinned threads stay above the folders, and Snoozed and Settled stay below
+open stays visible when it belongs to the selected environment. Pinned threads stay above the folders, and Snoozed and Settled stay below
 them. **New thread** behaves as above: with several projects it opens the project picker, and
 Shift-click starts in the current project. In this view you cannot drag threads, and
 the Working section is off. The view lists
