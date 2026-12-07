@@ -2153,6 +2153,101 @@ it.layer(
       }),
     );
 
+    // fork: an instance that reads its limits only on demand keeps its cache through a limits-only
+    // refresh; `refreshUsage` clears that cache, so the Usage page opening twice would read twice.
+    it.effect("a limits refresh leaves an instance that reads its limits on demand alone", () =>
+      Effect.gen(function* () {
+        const driver = ProviderDriverKind.make("antigravity");
+        const makeInstance = (name: string, onDemand: boolean) =>
+          Effect.gen(function* () {
+            const instanceId = ProviderInstanceId.make(name);
+            const provider = {
+              instanceId,
+              driver,
+              status: "ready",
+              enabled: true,
+              installed: true,
+              auth: { status: "authenticated" },
+              checkedAt: "2026-06-10T00:00:00.000Z",
+              version: "1.0.0",
+              models: [],
+              slashCommands: [],
+              skills: [],
+            } as const satisfies ServerProvider;
+            const usageRefreshes = yield* Ref.make(0);
+            const instance = {
+              instanceId,
+              driverKind: driver,
+              continuationIdentity: { driverKind: driver, continuationKey: `agy:instance:${name}` },
+              displayName: undefined,
+              enabled: true,
+              snapshot: {
+                getSnapshot: Effect.succeed(provider),
+                refresh: Effect.succeed(provider),
+                refreshUsage: Ref.update(usageRefreshes, (count) => count + 1),
+                streamChanges: Stream.empty,
+                applyUsageLimits: () => Effect.void,
+              },
+              ...(onDemand ? { readUsageLimitsOnDemand: () => Effect.void } : {}),
+              orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+              textGeneration: {} as ProviderInstance["textGeneration"],
+            } as unknown as ProviderInstance;
+            return { instance, usageRefreshes };
+          });
+        const onDemand = yield* makeInstance("agy_on_demand", true);
+        const polled = yield* makeInstance("agy_polled", false);
+        const instances = [onDemand.instance, polled.instance];
+        const layerInstanceRegistry = Layer.succeed(
+          ProviderInstanceRegistry.ProviderInstanceRegistry,
+          {
+            getInstance: (instanceId) =>
+              Effect.succeed(instances.find((instance) => instance.instanceId === instanceId)),
+            listInstances: Effect.succeed(instances),
+            listUnavailable: Effect.succeed([]),
+            streamChanges: Stream.empty,
+            subscribeChanges: Effect.flatMap(PubSub.unbounded<void>(), PubSub.subscribe),
+          },
+        );
+
+        yield* Effect.gen(function* () {
+          const registry = yield* ProviderRegistry.ProviderRegistry;
+          yield* registry.refreshUsageLimits();
+          yield* registry.refreshUsageLimits(onDemand.instance.instanceId);
+          assert.strictEqual(yield* Ref.get(onDemand.usageRefreshes), 0);
+          // Every other provider still refreshes.
+          assert.strictEqual(yield* Ref.get(polled.usageRefreshes), 1);
+        }).pipe(
+          Effect.provide(
+            ProviderRegistry.layer.pipe(
+              Layer.provideMerge(layerInstanceRegistry),
+              Layer.provideMerge(
+                Layer.succeed(ModelManifest.ModelManifest, {
+                  current: Effect.succeed(ModelManifest.BUNDLED_MODEL_MANIFEST),
+                  refresh: Effect.succeed(ModelManifest.BUNDLED_MODEL_MANIFEST),
+                  forceRefresh: Effect.succeed(ModelManifest.BUNDLED_MODEL_MANIFEST),
+                  refreshOnDemand: Effect.succeed(ModelManifest.BUNDLED_MODEL_MANIFEST),
+                  refreshInBackground: Effect.void,
+                }),
+              ),
+              Layer.provideMerge(
+                Layer.effect(
+                  ProviderLatestVersions.ProviderLatestVersions,
+                  ProviderLatestVersions.make([]),
+                ),
+              ),
+              Layer.provide(layerUnusedMutator),
+              Layer.provideMerge(
+                ServerConfig.layerTest(process.cwd(), {
+                  prefix: "t3-provider-registry-on-demand-limits-",
+                }),
+              ),
+              Layer.provideMerge(NodeServices.layer),
+            ),
+          ),
+        );
+      }),
+    );
+
     it.effect(
       "a second request for a cwd being scanned gets its result, even if the first leaves",
       () =>

@@ -1488,6 +1488,8 @@ export const layer = Layer.effect(
 
     const refreshOneUsage = Effect.fn("refreshOneUsage")(function* (instance: ProviderInstance) {
       if (!instance.enabled || !instance.snapshot.refreshUsage) return;
+      // fork: its limits are read on demand and cached; refreshUsage would clear that cache.
+      if (instance.readUsageLimitsOnDemand !== undefined) return;
       const providerSource = buildSnapshotSource(instance);
       const result = yield* instance.snapshot.refreshUsage.pipe(
         Effect.andThen(providerSource.getSnapshot),

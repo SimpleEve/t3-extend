@@ -1870,6 +1870,7 @@ it.effect(
       const requested = Effect.fnUntraced(function* (
         scopes: ReadonlyArray<AuthEnvironmentScope>,
         limitsRead: "view" | "refresh" | undefined,
+        limitsOnly = false,
       ) {
         const reads: Array<string> = [];
         let checkedAt = "2026-12-02T00:00:00.000Z";
@@ -1892,6 +1893,7 @@ it.effect(
           Layer.mock(ProviderRegistry.ProviderRegistry)({
             getProviders: Effect.sync(() => [providerAt()]),
             refresh: () => Effect.sync(() => [providerAt()]),
+            refreshUsageLimits: () => Effect.void,
           }),
           Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
             listInstances: Effect.succeed([
@@ -1952,7 +1954,10 @@ it.effect(
           _tag: "Request",
           id: RpcMessage.RequestId("limits"),
           tag: WS_METHODS.serverRefreshProviders,
-          payload: limitsRead === undefined ? {} : { limitsRead },
+          payload: {
+            ...(limitsOnly ? { limitsOnly: true } : {}),
+            ...(limitsRead === undefined ? {} : { limitsRead }),
+          },
           headers: Headers.empty,
         });
         const reply = (yield* Queue.take(responses)) as {
@@ -1979,6 +1984,15 @@ it.effect(
         checkedAt: published,
       });
       assert.deepEqual(yield* requested(manager, "refresh"), {
+        reads: ["refresh"],
+        checkedAt: published,
+      });
+      // The Usage page sends both flags; the read is still one, and still forced only for a manager.
+      assert.deepEqual(yield* requested(readOnly, "refresh", true), {
+        reads: ["view"],
+        checkedAt: published,
+      });
+      assert.deepEqual(yield* requested(manager, "refresh", true), {
         reads: ["refresh"],
         checkedAt: published,
       });
