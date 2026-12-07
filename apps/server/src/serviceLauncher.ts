@@ -12,7 +12,8 @@ import { RESTORE_OOMD_WATCH_SCRIPT } from "./cloud/userManagerOom.ts";
 import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
 import { isNoCopyOnWrite, markNoCopyOnWrite } from "./noCopyOnWrite.ts";
 import { FORK } from "@t3tools/shared/forkIdentity"; // fork: identity
-import { APP_RUNTIME_VERSION_ENV, detectAppRuntime, type AppRuntime } from "./fork/appRuntime.ts"; // fork: app runtime
+import { detectAppRuntime, type AppRuntime } from "./fork/appRuntime.ts"; // fork: app runtime
+import packageJson from "../package.json" with { type: "json" }; // fork: app runtime
 
 import type {
   PendingServiceUpdate,
@@ -741,11 +742,10 @@ async function replaceFileDurably(filePath: string, contents: string | Uint8Arra
   }
 }
 
-// fork: a service installed from the packaged app runs that app, so only its own version exists
-// (`t3x service install` records it; a different version means the app was replaced).
+// fork: a service installed from the packaged app runs that app, so only its own version exists.
 export interface LauncherAppRuntime {
   readonly runtime: AppRuntime;
-  readonly version: string | undefined;
+  readonly version: string;
 }
 
 async function readStateContents(statePath: string): Promise<string | undefined> {
@@ -763,9 +763,7 @@ async function installedRuntimeVersion(
 ): Promise<string | undefined> {
   // fork: a launcher the packaged app started has only that app's own version.
   if (app !== undefined) {
-    return app.version !== undefined && (await runtimeExists(baseDir, app.version, app))
-      ? app.version
-      : undefined;
+    return (await runtimeExists(baseDir, app.version, app)) ? app.version : undefined;
   }
   const unit =
     serviceUnit &&
@@ -818,6 +816,28 @@ async function recoverServiceState(
     }
     await writeServiceState(statePath, { protocol: SERVICE_LAUNCHER_PROTOCOL, activeVersion });
     return NodeFSP.readFile(statePath, "utf8");
+  } finally {
+    release();
+  }
+}
+
+// fork: the app was upgraded or rolled back since the state was written. The old version is gone,
+// so refusing it would fail every start; select the app that is there.
+async function followAppVersion(
+  statePath: string,
+  app: LauncherAppRuntime,
+): Promise<ServiceState | undefined> {
+  const release = await acquireServiceSelectionLock(statePath);
+  try {
+    const current = parseServiceState((await readStateContents(statePath)) ?? "");
+    if (current === undefined || current.update?.status === "pending") return current;
+    if (current.activeVersion === app.version) return current;
+    const next = { protocol: SERVICE_LAUNCHER_PROTOCOL, activeVersion: app.version };
+    await writeServiceState(statePath, next);
+    process.stderr.write(
+      `[service-launcher] The app changed from t3@${current.activeVersion} to t3@${app.version}; running the new one.\n`,
+    );
+    return next;
   } finally {
     release();
   }
@@ -1696,7 +1716,8 @@ export interface LauncherOptions {
   readonly appRuntime?: LauncherAppRuntime | undefined;
 }
 
-// fork: a launcher the packaged app's CLI started is itself the app runtime; the plist records its version.
+// fork: a launcher the packaged app's CLI started is itself the app runtime, at its own build's
+// version: a version written into the plist goes stale when the app is replaced.
 function launcherAppRuntime(): LauncherAppRuntime | undefined {
   /* oxlint-disable t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime. */
   const runtime = detectAppRuntime({
@@ -1705,9 +1726,7 @@ function launcherAppRuntime(): LauncherAppRuntime | undefined {
     argv: process.argv,
     env: process.env,
   });
-  return runtime === undefined
-    ? undefined
-    : { runtime, version: process.env[APP_RUNTIME_VERSION_ENV]?.trim() || undefined };
+  return runtime === undefined ? undefined : { runtime, version: packageJson.version };
   /* oxlint-enable t3code/no-global-process-runtime */
 }
 
@@ -1745,6 +1764,8 @@ export async function main(options: LauncherOptions = {}): Promise<void> {
       if (!(await runtimeExists(baseDir, state.activeVersion, appRuntime))) {
         throw new Error(`Selected t3@${state.activeVersion} runtime is missing or incomplete.`);
       }
+    } else if (appRuntime !== undefined) {
+      state = (await followAppVersion(statePath, appRuntime)) ?? state; // fork: app runtime
     }
     const logPath = await serviceLogPath(options, serviceUnit);
     if (logPath !== undefined) {

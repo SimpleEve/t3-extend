@@ -600,28 +600,41 @@ process.exit(0);
     }),
   );
 
-  it.effect("refuses to start the app as a version it is not", () =>
+  it.effect("starts an upgraded app instead of refusing the version it replaced", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-app-old-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-app-new-" });
       const entry = path.join(root, "app-entry.mjs");
-      yield* fs.writeFileString(entry, "process.exit(0);\n");
+      yield* fs.writeFileString(
+        entry,
+        `
+import { writeFileSync } from "node:fs";
+writeFileSync(new URL("./context", import.meta.url), process.env.T3_SERVICE_LAUNCHER_CONTEXT);
+process.exit(0);
+`,
+      );
       yield* fs.makeDirectory(path.join(root, "runtime"), { recursive: true });
       const statePath = path.join(root, "runtime", "service-state.json");
-      const contents = JSON.stringify({ protocol: 2, activeVersion: "0.9.0" });
-      yield* fs.writeFileString(statePath, contents);
-      const childCount = spawnedChildren.length;
+      yield* fs.writeFileString(
+        statePath,
+        JSON.stringify({ protocol: 4, activeVersion: "1.0.0-1.11" }),
+      );
 
       yield* Effect.promise(() =>
         expect(
           runLauncher(root, {
-            version: "1.0.0",
+            version: "1.0.0-1.11.1",
             runtime: { appPath: root, executable: process.execPath, entry, frpc: "/unused/frpc" },
           }),
-        ).rejects.toThrow("Selected t3@0.9.0 runtime is missing or incomplete."),
+        ).rejects.toThrow("Active child exited unexpectedly (0)."),
       );
-      assert.equal(spawnedChildren.length, childCount);
+
+      assert.include(
+        yield* fs.readFileString(path.join(root, "context")),
+        '"childVersion":"1.0.0-1.11.1"',
+      );
+      assert.include(yield* fs.readFileString(statePath), '"activeVersion": "1.0.0-1.11.1"');
     }),
   );
 

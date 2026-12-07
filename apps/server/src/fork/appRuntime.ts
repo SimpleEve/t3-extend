@@ -35,22 +35,21 @@ export function detectAppRuntime(input: {
   };
 }
 
-/** The plist records the app version it was installed from; the launcher runs the app only as that version. */
-export const APP_RUNTIME_VERSION_ENV = "T3X_APP_RUNTIME_VERSION";
-
 /** Only a plist with this variable is the app's own service; nothing else may be stopped for the app. */
 const APP_SERVICE_MARKER_ENV = "T3X_APP_SERVICE";
 
 /** What the service's plist adds so the launcher and the server it starts run as the app does. */
 export const appRuntimeEnvironment = (
   runtime: AppRuntime,
-  version: string,
 ): ReadonlyArray<readonly [name: string, value: string]> => [
   [APP_SERVICE_MARKER_ENV, "1"],
   ["ELECTRON_RUN_AS_NODE", "1"],
   ["T3X_FRPC_PATH", runtime.frpc],
-  [APP_RUNTIME_VERSION_ENV, version],
 ];
+
+/** Plists up to 0.1.14-1.11.15 also recorded the app version. Nothing reads it, so it is no drift. */
+export const withoutRecordedAppVersion = (plist: string): string =>
+  plist.replace(/\s*<key>T3X_APP_RUNTIME_VERSION<\/key>\s*<string>[^<]*<\/string>/, "");
 
 const isTransientPath = (path: string) =>
   path.includes("/AppTranslocation/") || path.startsWith("/Volumes/");

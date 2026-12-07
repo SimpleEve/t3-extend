@@ -165,7 +165,8 @@ it.layer(NodeServices.layer)("service installed from the desktop app", (it) => {
       expect(plist).toContain(`<key>T3X_APP_SERVICE</key>\n    <string>1</string>`);
       expect(plist).toContain(`<key>ELECTRON_RUN_AS_NODE</key>\n    <string>1</string>`);
       expect(plist).toContain(`<key>T3X_FRPC_PATH</key>\n    <string>${h.frpc}</string>`);
-      expect(plist).toContain(`<key>T3X_APP_RUNTIME_VERSION</key>\n    <string>1.2.3</string>`);
+      // Nothing version-specific: an app upgrade must not leave the plist stale.
+      expect(plist).not.toContain("1.2.3");
       expect(plist).toContain(`<key>T3CODE_HOME</key>\n    <string>${h.baseDir}</string>`);
       expect(
         JSON.parse(
@@ -205,6 +206,29 @@ it.layer(NodeServices.layer)("service installed from the desktop app", (it) => {
         running: true,
         installedVersion: "1.2.3",
         problems: [],
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    { change: "upgraded", version: "1.2.3-1.1" },
+    { change: "rolled back", version: "1.2.2" },
+  ])("stays current when the app is $change, old plist included", ({ version }) =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness();
+      yield* (yield* h.makeService()).install();
+      const plist = yield* h.fs.readFileString(h.plistPath);
+      yield* h.fs.writeFileString(
+        h.plistPath,
+        plist.replace(
+          "<key>T3X_APP_SERVICE</key>",
+          "<key>T3X_APP_RUNTIME_VERSION</key>\n    <string>1.2.3</string>\n    <key>T3X_APP_SERVICE</key>",
+        ),
+      );
+
+      expect(yield* (yield* h.makeService(version)).status).toMatchObject({
+        current: true,
+        installedVersion: version,
       });
     }).pipe(Effect.scoped),
   );

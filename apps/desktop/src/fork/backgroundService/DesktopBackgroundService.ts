@@ -17,6 +17,7 @@ import { bundledFrpcPath } from "../../selfHost/bundledFrpc.ts";
 import {
   type AppServicePlist,
   backgroundServiceState,
+  failedExitCode,
   launchAgentPlistPath,
   launchdServiceTarget,
   parseAppServicePlist,
@@ -207,8 +208,16 @@ export const make = Effect.fn("desktop.backgroundService.make")(function* (input
   }).pipe(Effect.withSpan("desktop.backgroundService.getState"));
 
   const pauseForApp = Effect.gen(function* () {
-    if (!available || !(yield* ownedService) || !(yield* isLoaded())) {
-      return { kind: "skipped" } as const;
+    if (!available || !(yield* ownedService)) return { kind: "skipped" } as const;
+    const printed = yield* launchctl(["print", target]);
+    if (printed.code !== 0) return { kind: "skipped" } as const;
+    // A crash loop still counts as loaded, so this is the one place the app can tell.
+    const lastExitCode = failedExitCode(printed.stdout);
+    if (lastExitCode !== undefined) {
+      yield* Effect.logWarning("the background service was failing while the app was closed", {
+        lastExitCode,
+        log: `${input.cli.baseDir}/userdata/logs/boot-service.log`,
+      });
     }
     const stopped = yield* launchctl(["bootout", "--wait", target], STOP_TIMEOUT);
     // Whatever bootout said, only a service that is gone has let go of the home.

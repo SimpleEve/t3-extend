@@ -17,8 +17,8 @@ does not quit the app, as before.
 - Turning the switch off removes the service. Your projects, threads, and
   settings are kept.
 - If you move or delete the app, the row says so. Turn it off and on again from
-  the app's new location. After you install a new version of the app, the row
-  offers **Repair**.
+  the app's new location. Installing another version of the app in the same
+  place needs nothing from you: the service runs the version that is there.
 - If the service cannot start when you quit, the next time you open the app a
   message says so and the setting shows why, with a **Retry** button. If the app
   cannot stop the service when it opens, it says so and quits instead of

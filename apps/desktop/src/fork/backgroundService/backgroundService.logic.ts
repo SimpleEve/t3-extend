@@ -81,6 +81,10 @@ export function backgroundServiceState(
     : { kind: "attention", problem: "resume-failed", reason: resumeFailure.reason };
 }
 
+/** The exit code `launchctl print` reports for a job that has been failing, if it has. */
+export const failedExitCode = (printed: string): string | undefined =>
+  /\blast exit code = ([1-9]\d*)/.exec(printed)?.[1];
+
 export const launchdServiceTarget = (uid: number) => `gui/${uid}/${FORK.bootServiceLabel}`;
 
 export const launchAgentPlistPath = (homeDirectory: string) =>

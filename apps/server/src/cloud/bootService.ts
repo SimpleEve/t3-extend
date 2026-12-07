@@ -57,6 +57,7 @@ import {
   appRuntimeEnvironment,
   detectAppRuntime,
   parseAppRuntimeUnit,
+  withoutRecordedAppVersion,
 } from "../fork/appRuntime.ts"; // fork: app runtime
 import { appRuntimeLocationProblem } from "../fork/appRuntimeLocation.ts"; // fork: app runtime
 
@@ -1099,7 +1100,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
             baseDir: input.baseDir,
             logPath,
             unitPath,
-            environment: appRuntimeEnvironment(appRuntime, input.cliVersion),
+            environment: appRuntimeEnvironment(appRuntime),
           };
     return { manager, unitPath, plan };
   };
@@ -1714,8 +1715,13 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       fs.readFileString(statePath).pipe(Effect.option),
     ]);
     const state = Option.isSome(stateText) ? parseServiceState(stateText.value) : undefined;
+    // fork: the app's launcher runs whichever version the app now is, so the recorded one is history.
+    const unitApp = parseAppRuntimeUnit(unit);
+    const followsApp = appRuntime !== undefined && unitApp !== undefined;
     const installedVersion = Option.isSome(stateText)
-      ? serviceStateActiveVersion(stateText.value)
+      ? followsApp && state !== undefined
+        ? input.cliVersion // fork: app runtime
+        : serviceStateActiveVersion(stateText.value)
       : undefined;
     const installedBaseDir = bootServiceBaseDirOf(unit);
     const otherBaseDir = yield* otherBaseDirOf(unit);
@@ -1725,7 +1731,6 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         ? unit.replaceAll(installedBaseDir, () => input.baseDir)
         : unit;
     // fork: a unit that runs the app has no runtime directory; its app must still be there.
-    const unitApp = parseAppRuntimeUnit(unit);
     const unitAppPresent = unitApp === undefined ? undefined : yield* fs.exists(unitApp.executable);
     const runtimeReady =
       unitApp === undefined
@@ -1768,10 +1773,12 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       current:
         problems.length === 0 &&
         !(manager.kind === "systemd" && systemdUnsafeValue(planForUnit(unit))) &&
-        normalizeUnit(thisHomeUnit) === normalizeUnit(manager.render(planForUnit(unit))) &&
+        normalizeUnit(withoutRecordedAppVersion(thisHomeUnit)) === // fork: app runtime
+          normalizeUnit(manager.render(planForUnit(unit))) &&
         runtimeReady &&
-        state?.activeVersion === input.cliVersion &&
-        state?.update?.status !== "pending",
+        installedVersion === input.cliVersion && // fork: app runtime
+        state !== undefined &&
+        state.update?.status !== "pending",
       unitPath,
       logPath,
     };
