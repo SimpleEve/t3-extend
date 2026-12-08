@@ -12,8 +12,8 @@ The fork's design details, identity table, and merge rules are in [FORK.md](../.
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Latest upstream commit merged    | `c0eed7328db2609e5a535be704e90638aef1c111` (2026-12-05, upstream release `v0.1.14`)                                                |
 | Position in upstream             | Release tag `v0.1.14`                                                                                                              |
-| T3 Extend desktop app and server | 0.1.12-1.9                                                                                                                         |
-| T3 Extend Android app (APK)      | 2.3.0-1.9                                                                                                                          |
+| T3 Extend desktop app and server | 0.1.14-1.12                                                                                                                        |
+| T3 Extend Android app (APK)      | 2.5.0-1.12                                                                                                                         |
 | iOS                              | Not published. Build it yourself with Xcode and your own Apple account; see [install.md](../user/install.md#ios-build-it-yourself) |
 
 A version is the upstream release it is built on, then the fork's own `major.minor`: `0.1.11-1.0` is upstream 0.1.11 and T3 Extend 1.0. The Android app puts the same suffix on upstream's mobile version (`2.3.0-1.0`). The fork's number keeps counting up across upstream syncs; it does not restart at each one.
