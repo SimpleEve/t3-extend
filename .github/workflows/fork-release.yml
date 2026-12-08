@@ -439,8 +439,18 @@ jobs:
           sparse-checkout-cone-mode: false
 
       # The Android build needs the room; the runner ships toolchains this job never uses.
-      - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost
+      # Since the v0.1.14 sync the build outgrew the stock runner: one run lost the runner with no log.
+      # Free more room, add swap, and log disk and memory so a starved runner shows what ran out.
+      - name: Free disk space and add swap
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/julia* /opt/az /usr/local/share/powershell
+          swapfile=/mnt/apk-swap
+          mountpoint -q /mnt || swapfile=/apk-swap
+          sudo fallocate -l 8G "$swapfile" && sudo chmod 600 "$swapfile"
+          sudo mkswap "$swapfile" >/dev/null && sudo swapon "$swapfile"
+          df -h /
+          free -h
 
       - name: Setup dependencies
         uses: ./.github/actions/setup-ci-deps
@@ -482,6 +492,11 @@ jobs:
           trap 'rm -f "$keystore"' EXIT
           (umask 077 && printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore")
           export T3EXTEND_ANDROID_KEYSTORE="$keystore"
+          # Four cores and 16 GB: fewer Gradle workers and native compile jobs at once.
+          export GRADLE_OPTS="-Dorg.gradle.workers.max=3" CMAKE_BUILD_PARALLEL_LEVEL=3
+          (while sleep 120; do echo "[resources] $(date -u +%T) disk $(df -h / | awk 'NR==2{print $4" free"}'), mem $(free -m | awk '/Mem/{print $7" MB available"}'), swap $(free -m | awk '/Swap/{print $3" MB used"}')"; done) &
+          monitor=$!
+          trap 'rm -f "$keystore"; kill "$monitor" 2>/dev/null || true' EXIT
           vp run fork:dist:android
 
       - name: Upload APK
