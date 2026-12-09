@@ -294,18 +294,35 @@ describe("provider installation routing", () => {
     },
     // Settings' Install managed runtime next to a compatible `agy` on PATH, which the script would keep.
     { kind: "antigravity", config: {}, agyOnPath: true, expected: "start" },
+    // fork: an `agy` this release cannot use is still the user's; the script would write over it.
+    { kind: "antigravity", config: {}, unusableAgy: true, expected: "start" },
   ] as const)(
     "installs $kind with $config through $expected",
-    ({ kind, config, managedRuntime, agyOnPath, vendorPhase, expected }) =>
+    ({ kind, config, managedRuntime, agyOnPath, unusableAgy, vendorPhase, expected }) =>
       Effect.gen(function* () {
         const id = ProviderInstanceId.make(kind);
+        // fork: the route looks for `agy` on PATH, so the machine running the test must not decide.
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const home = yield* fs.makeTempDirectoryScoped();
+        if (unusableAgy === true) {
+          yield* fs.writeFileString(path.join(home, "agy"), "#!/bin/sh\n");
+          yield* fs.chmod(path.join(home, "agy"), 0o755);
+        }
+        const environment = ["PATH", "HOME"].map((name) => ({
+          name,
+          value: home,
+          sensitive: false,
+        }));
         const harness = yield* makeHarness({
           managedRuntime: managedRuntime === true,
           agyOnPath: agyOnPath === true,
           vendorPhase,
           instance: instance(ProviderDriverKind.make(kind), id),
           settings: {
-            providerInstances: { [id]: { driver: ProviderDriverKind.make(kind), config } },
+            providerInstances: {
+              [id]: { driver: ProviderDriverKind.make(kind), config, environment },
+            },
           },
         });
         yield* harness.router.start({ instanceId: id });
