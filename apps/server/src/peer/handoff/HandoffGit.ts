@@ -1024,7 +1024,7 @@ const make = Effect.gen(function* () {
           "-p",
           tip,
           "-m",
-          `T3 Code handoff ${input.handoffId}`,
+          `T3 Extend handoff ${input.handoffId}`,
         ],
         { env },
       )).stdout.trim();
@@ -1061,7 +1061,7 @@ const make = Effect.gen(function* () {
         return null;
       return (yield* git(
         topLevel,
-        [...NO_HOOKS_ARGS, "commit-tree", tree, "-p", tip, "-m", `T3 Code handoff index`],
+        [...NO_HOOKS_ARGS, "commit-tree", tree, "-p", tip, "-m", `T3 Extend handoff index`],
         { env },
       )).stdout.trim();
     }).pipe(

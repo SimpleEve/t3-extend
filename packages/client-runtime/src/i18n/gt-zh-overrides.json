@@ -380,5 +380,5 @@
     "You can save up to {max} prompt shortcuts. Remove one to add another.": "最多可保存 {max} 个提示词快捷方式，请先删除一个。",
     "Your saved prompts are too large together. Shorten this one or remove another shortcut.": "已保存的提示词总量过大。请缩短这一条，或删除其他快捷方式。"
   },
-  "keepEnglish": ["DM Sans", "MesloLGS NF", "provider", "{environment} · {detail}"]
+  "keepEnglish": ["DM Sans", "MesloLGS NF", "provider", "{environment} · {detail}", "{speed}×"]
 }

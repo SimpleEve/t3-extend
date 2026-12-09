@@ -222,10 +222,6 @@ const ALLOWED: ReadonlyArray<Allowed> = [
     reason: "Launcher for the official `t3` npm package; the fork does not publish to npm.",
   },
   {
-    path: "scripts/lib/linux-arm64-sea.ts",
-    reason: "Comment linking an upstream workaround.",
-  },
-  {
     path: "scripts/mobile-showcase-environment.ts",
     line: "repositoryUrl",
     reason: "Screenshot fixture data.",
@@ -259,6 +255,17 @@ const BRAND_SKIPPED_FILE = /(?:^|\/)i18n\/(?:catalogs|translations)\//u;
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/u;
 
 const ALLOWED_BRAND: ReadonlyArray<Allowed> = [
+  {
+    path: "apps/mobile/src/features/threads/useFileChipShare.ts",
+    line: "Movies/T3 Code",
+    reason:
+      "Says where Android's native save puts the file; the folder is named in T3NativeControlsModule.kt, shared with official T3 Code.",
+  },
+  {
+    path: "apps/web/src/components/settings/ToolsSettingsPanel.tsx",
+    line: 'T context="',
+    reason: "Translator context, never shown; changing it would drop upstream's translations.",
+  },
   {
     path: "apps/mobile/src/state/mediaActions.ts",
     line: "Movies/T3 Code",

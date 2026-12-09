@@ -12109,7 +12109,7 @@
   "8b883c038d6b98a6": "Det gick inte att avvisa datorn",
   "d87189f4efe88d9a": "Försök igen om en stund.",
   "cd54512f1e4f9f95": "Datorer som väntar på att ansluta",
-  "d0f0ffdbc8828415": [
+  "ef635d37773b643b": [
     "Rapporterat: ",
     {
       "i": 1,
@@ -12120,7 +12120,7 @@
       "i": 2,
       "v": "v"
     },
-    ", T3 Code ",
+    ", T3 Extend ",
     {
       "i": 3,
       "v": "v"
@@ -18728,7 +18728,7 @@
   "a7ed9f047a895afc": "Hoppa över kodblock vid uppläsning",
   "c4bc14284dfb850e": "Förhandsvisning",
   "327315889483ee44": "Spelar upp ett kort exempel med den valda talleverantören.",
-  "184c28e16922152d": "Det här är T3 Code. Agentens svar är redo att läsas upp.",
+  "d164eee890deb79b": "Det här är T3 Extend. Agentens svar är redo att läsas upp.",
   "95be9183d2878d55": "Stoppa förhandsvisningen",
   "92d17671e6a4dff8": "Spela upp förhandsvisning",
   "41713934f94f2521": [
@@ -18774,7 +18774,7 @@
   "172bd168010e1783": "Ingen talmodell matchar.",
   "15cf1e5f6faf65ee": "Ingen röst matchar.",
   "add9fe899cdbb545": "Anslut till den här miljön för att byta namn på den.",
-  "b628f596e7e9e45d": "Uppdatera T3 Code i den här miljön för att byta namn på den.",
+  "1c9f21aa19f7f008": "Uppdatera T3 Extend i den här miljön för att byta namn på den.",
   "d9b307729a2ddeaf": "Datornamn",
   "7a5b4572ef7aeae7": "Byt namn på miljö",
   "5316e9d9a5da0eb9": [["value"], " s"],
