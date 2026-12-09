@@ -865,7 +865,7 @@ GitHub Actions 在这个仓库里是开着的，但上游的 27 个 workflow 都
   - 排查工具：`vp run typecheck` 的输出格式和直接跑不同、会漏报，要在包目录里直接跑 `node_modules/.bin/effect-tsgo tsrs --noEmit`（根目录的 `node_modules/.bin`）；`oxlint` 不查语法错误，knip 遇到语法错误会静默丢文件，表现为「没用的文件/导出」，合并后先用 oxc-parser 把所有 ts/tsx 扫一遍语法。
   - 审查补的几处（合并后的回归）：用量页带 `limitsOnly` 时，上游的限额刷新（`ProviderRegistry.refreshUsageLimits`）会对每个实例跑 `refreshUsage`，把按需读取的 Antigravity 实例的 10 分钟缓存清掉，所以 `refreshOneUsage` 跳过有 `readUsageLimitsOnDemand` 的实例；上游把 `config/mcp_config.json` 放进了 agy profile 的链接/复制清单，Windows 上会绕过“使用全局 MCP”开关，所以从清单里去掉，只由 `syncAntigravityGlobalMcp` 管；列目录时拒绝落在网络共享上的文件夹（上游的检查）；handoff bundle 里的 ref 保持上游的 `refs/t3code/handoff/<id>/…`（接收方按名字 fetch，这样和官方版互相 handoff 都行，它是临时 ref，带 handoff id，`fork:guard` 里有一条白名单）。
 - 12-09 同步（`v0.1.15`，`4a68c84103`，523 个上游提交，每个冲突读过两边手工解）的取舍：
-  - 环境改名：上游 #49799 删了客户端本地改名（registry `setLabel`），改成改服务器的 `environmentName`，客户端跟随服务器自报的名字。fork 的“设备列表里的电脑”（`t3x-device` profile）不跟随，仍显示设备列表里的名字（`registry.ts` 里 `followLabel` 带 `// fork:`；设备同步改用 `followServerLabel`，改名不再重连）；对这类电脑，上游的“重命名…”对话框禁用并指向“设置 → 你的服务器”。其他环境照上游。推送仍是“设备名 → 注册时的名字 → 服务器名字”。
+  - 环境改名：上游 #49799 删了客户端本地改名（registry `setLabel`），改成改服务器的 `environmentName`，客户端跟随服务器自报的名字（`followServerLabel`）。加入你服务器的电脑有两处存名字：registry 里的设备名，和它自己设置里的 `environmentName`。fork 把它们打通成一个名字，细则在“同一台电脑的两个名字”一节。设备列表里的电脑（`t3x-device` profile）在客户端仍显示设备列表里的名字（`registry.ts` 的 `followLabel` 带 `// fork:`，设备同步改用 `followServerLabel`，改名不再重连）；上游的“重命名…”对话框对它们照常可用，走同一条打通路径。其他环境照上游。推送用统一后的名字（设备名 → 注册时的名字 → 服务器名字）。
   - 侧栏数据的字段清单：上游新增 `OrchestrationV2ThreadShellPatch` 和 `THREAD_SHELL_WIRE_POLICY` 两张必须列全字段的表，fork 的 `lastErrorI18n`、`bookmarkCount`、`bookmarkPreviews` 要列在里面（增量结构会丢掉没列的字段）。以后给 thread shell 加字段，类型检查会在这两处报错。
   - 手机“按项目”：上游新做了文件夹视图（Boring sidebar）。fork 保留自己的分组视图，`use-thread-list-v2-shelf-preferences.ts` 里 `boringSidebarEnabled` 固定为 `false`，实验室里的开关接到 fork 的视图偏好。
   - Antigravity：上游改成 PATH 上的 `agy` 优先。fork 三处不跟：不对 PATH 上的 `agy` 提供一键 `agy update`（`AntigravityDriver.ts` 的 `OFFER_PATH_AGY_UPDATE`）；PATH 上已有任何 `agy`（哪怕版本太旧）时安装按钮装托管版，不跑 Google 脚本覆盖它（`providerInstallation.ts` 的 `hasOwnAgy`）；上游的 usage access 和自动读额度仍不接线。“外部 agy 有新版”按 Google 清单的版本（`installation.latestVersion`）算。
@@ -875,6 +875,31 @@ GitHub Actions 在这个仓库里是开着的，但上游的 27 个 workflow 都
   - `apps/mobile-nitro` 不再是“fork 完全不改”：这个客户端没做提示词快捷方式，`;` 会落到 `@` 提及的结果里，所以 `Composer.tsx` 忽略该触发（两处 `// fork:`），类型检查也因此干净了（纯上游本来就干净）。
   - 测试夹具：`apps/web/test/fakeEnvironment.ts` 卸载时不能清空配置订阅者，上游的用例靠仍存活的订阅收到下一份配置。
   - 品牌：上游新文案直接写 "T3 Extend"；`fork:guard` 白名单加了两条（Android 存图 toast 的 "Movies/T3 Code" 照实写；`ToolsSettingsPanel` 的翻译 context 不显示），删了一条过期的。
+
+## 同一台电脑的两个名字
+
+加入你服务器的电脑有两处存名字：registry 里的设备名（所有设备按它显示），和这台电脑自己设置里的 `environmentName`（它对外自报的名字，空就是机器名）。`apps/server/src/fork/deviceKeys/DeviceNameSync.ts` 让它们保持一个名字。
+
+**谁覆盖谁**：看哪一边在两边上次一致之后被人改过。上次一致的名字存在 `fork-device-aligned-name`（和成员信息放在一起）。
+
+| 情况                                    | 动作                                                           |
+| --------------------------------------- | -------------------------------------------------------------- |
+| registry 名 ≠ 上次一致的名字            | 把 registry 名写进本机 `environmentName`（等于机器名就清空它） |
+| 本机 `environmentName` ≠ 上次一致的名字 | 把它写进 registry                                              |
+| 两边都改过且不同                        | registry 优先，本机被覆盖                                      |
+| 一致                                    | 只更新“上次一致的名字”                                         |
+| 从没对齐过                              | 以 registry 名为准                                             |
+
+对齐发生在：改名当下，设置变化时（防抖 0.5 秒），以及每次设备列表同步后。别的电脑离线或没权限时，registry 先改，那台电脑上线后第一次同步就按上表对齐，界面会提示“那台电脑在下次与你的服务器同步后会显示新名字”。
+
+**入口**：
+
+- `devices.renameEverywhere`（改名）和 `devices.resetName`（恢复系统名）。改的是这台电脑自己时，本机设置当场改；改别的电脑时只改 registry，返回 `environment: "pending"`。
+- “恢复系统名”给 registry 的是真正的机器名（`resolveServerEnvironmentLabel`），不是环境名。只能对这台电脑自己做；别的电脑仍是读它自报的名字再改名。
+- 手机只能改自己的设备名（registry 拒绝别的），走 `PATCH /v1/devices/<id>`。电脑下次同步会把这个名字写进自己的 `environmentName`。
+- 本机把环境改成别的设备已经用的名字：registry 回 `name_taken`，本机的名字退回上次一致的那个，同步警告写进日志。人在界面里改名时会直接看到 `name_taken`。
+
+**限制**：registry 的设备名最长 40 个字符，上游的 `environmentName` 最长 64。本机设置里写超过 40 个字符的名字，registry 不会收，本机名字会被退回。
 
 ## 主题工作室
 

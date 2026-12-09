@@ -173,6 +173,20 @@ describe("one name per computer", () => {
     }).pipe(Effect.provide(layer)),
   );
 
+  it.effect(
+    "puts back a computer name the registry would not take, such as one over 40 characters",
+    () =>
+      Effect.gen(function* () {
+        const { fake, settings } = yield* start;
+        yield* joinThisComputer("Studio");
+        yield* DeviceNameSync.alignNow;
+        yield* settings.updateSettings({ environmentName: "x".repeat(41) });
+        yield* DeviceNameSync.alignNow;
+        assert.equal(yield* environmentName(settings), "Studio");
+        assert.equal(fake.callsTo("renameDevice"), 0);
+      }).pipe(Effect.provide(layer)),
+  );
+
   it.effect("resetting to the system name gives the registry the machine's name", () =>
     Effect.gen(function* () {
       const { service, settings } = yield* start;
