@@ -1441,6 +1441,43 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
     }),
   );
 
+  it.effect("stays current when an upgrade only changes the systemd unit's Description", () =>
+    Effect.gen(function* () {
+      const { service, fs } = yield* makeHarness();
+      const plan = yield* service.install();
+      const unit = yield* fs.readFileString(plan.unitPath);
+      expect(unit).toContain("Description=T3 Extend server");
+      // An older release wrote a different Description; it is cosmetic, not a repair.
+      yield* fs.writeFileString(
+        plan.unitPath,
+        unit.replace("Description=T3 Extend server", "Description=T3 Code server"),
+      );
+      expect((yield* service.status).current).toBe(true);
+    }),
+  );
+
+  it.effect("stays current when an upgrade only changes the Windows task's Description", () =>
+    Effect.gen(function* () {
+      const { service, fs, control } = yield* makeHarness("win32");
+      const plan = yield* service.install();
+      // A stopped launcher on its own makes the task not current; hold its lock for this check.
+      const launcher = new NodeSqlite.DatabaseSync(serviceLauncherLockPath(plan.baseDir));
+      launcher.exec("BEGIN EXCLUSIVE");
+      control.launcher = launcher;
+      const unit = decodeServiceUnit(yield* fs.readFile(plan.unitPath));
+      expect(unit).toContain("<Description>T3 Extend server</Description>");
+      yield* fs.writeFileString(
+        plan.unitPath,
+        unit.replace(
+          "<Description>T3 Extend server</Description>",
+          "<Description>T3 Code server</Description>",
+        ),
+      );
+      expect((yield* service.status).current).toBe(true);
+      launcher.close();
+    }),
+  );
+
   // regression: #17532
   it.effect("puts the runtime an update installs on the launch agent PATH", () =>
     Effect.gen(function* () {

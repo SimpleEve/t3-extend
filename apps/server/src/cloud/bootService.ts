@@ -1740,10 +1740,14 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
           Option.isSome(runtimeSentinel) &&
           runtimeSentinel.value.trim() === input.cliVersion
         : unitAppPresent === true;
+    // The Description is cosmetic: an older release's wording must not ask for a repair after an
+    // upgrade, so it is not compared.
     const normalizeUnit = (contents: string) =>
       manager.kind === "launchd"
         ? contents.replace(/(<key>PATH<\/key>\n\s*<string>)[^<]*(<\/string>)/, "$1$2")
-        : contents;
+        : manager.kind === "systemd"
+          ? contents.replace(/^Description=.*\n/m, "")
+          : contents.replace(/^\s*<Description>.*<\/Description>\n/m, "");
     const problems: BootServiceProblem[] =
       manager.kind === "systemd"
         ? [...(yield* readSystemdProblems(true))]
@@ -1764,6 +1768,8 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
             ),
           )
         : undefined;
+    const unitNow = normalizeUnit(withoutRecordedAppVersion(thisHomeUnit));
+    const unitNext = normalizeUnit(manager.render(planForUnit(unit)));
     return {
       supported: true,
       installed: true,
@@ -1775,8 +1781,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       current:
         problems.length === 0 &&
         !(manager.kind === "systemd" && systemdUnsafeValue(planForUnit(unit))) &&
-        normalizeUnit(withoutRecordedAppVersion(thisHomeUnit)) === // fork: app runtime
-          normalizeUnit(manager.render(planForUnit(unit))) &&
+        unitNow === unitNext && // fork: app runtime
         runtimeReady &&
         installedVersion === input.cliVersion && // fork: app runtime
         state !== undefined &&
