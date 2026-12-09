@@ -345,12 +345,13 @@ mobile（Android 和 iOS 的对话列表，Home 和平板侧栏共用）：
 
 - 共享：`threadGrouping.ts` 还提供 `groupThreadsByProject`（从 web 的 `Sidebar.logic.ts` 搬来，web 里 `groupSidebarThreadsByProject` 现在是它的 re-export）、`flattenProjectViewFolders` 和 `projectViewFolderThreadCount`。测试都在 `threadGrouping.test.ts`，两端不再各写一份。
 - 偏好：`threadListViewMode` 和 `threadListCollapsedGroups` 存在 mobile 偏好里（`mobile-preferences.ts`），折叠 key 和 web 相同（`sidebarGroupCollapseKey`）。hook 是 `apps/mobile/src/fork/threadListView.ts`。
-- 布局：`fork/threadListProjectView.ts` 只重排按状态布局里"置顶之后、第一个货架之前"的活跃行，先按发送时间排序，再复用 `buildProjectViewFolders`。不在项目列表里的项目的对话进末尾的"Other projects"组，不会消失。表头是列表项 `v2-group-header`（`threadListV2.ts`），组件是 `fork/ThreadListGroupHeader.tsx`。
+- 布局：`fork/threadListProjectView.ts` 只重排按状态布局里"置顶之后、第一个货架之前"的活跃行，先按发送时间排序，再复用 `buildProjectViewFolders`，然后套上游的预览：展开的项目按屏幕顺序（跨 worktree）只列前 6 行，其余收进“显示更多”（`showAllKeys`，点一下全展开，再点收回；打开着的对话不会被收起；一个 worktree 的行都被收起时，它的头也不画）。不在项目列表里的项目的对话进末尾的"Other projects"组（普通头，没有“+”，因为没有可建对话的项目）；置顶且没有对话的项目也保留，这样“+”仍在（`keepEmpty`）。项目头是上游的 `v2-project-folder`、“显示更多”行是 `v2-project-folder-more`，worktree 头是 fork 的 `v2-group-header`（`threadListV2.ts` 的 `projectViewListItems`，组件 `fork/ThreadListGroupHeader.tsx`）。项目下所有对话行用上游的 `folder` 样式。
 - 层级：worktree 头比项目行缩进一级（图标 `ps-7`），它下面的对话再缩进一级（`ps-12`，标题和头的标签对齐）。1px 引导线（`bg-sidebar-border`）从头的图标中心（x=35）画到该组最后一行的中线（`nested="last"`，手机同理），与下一个头之间留空，每组各自一条线：头的 `after:` 加上每行 `li` 的 `before:`（`SidebarThreadRow` 的 `nested`），行 `li` 用 `pb-px -mb-px` 盖住行间 1px 的 gap，不改变布局。主 checkout 没有徽标：标签是分支名，没有分支时是"Main checkout"，图标（分支 vs 文件夹）区分主 checkout 和 worktree。手机：`ThreadListV2NestedRow` 给 `nested` 行加缩进和引导线，头在 `hasRows` 时画一小段衔接。只有主 checkout 的项目不分组，对话直接挂在项目下。
 - 按项目视图下没有 Working 货架，也不能手动上下移动；搜索时仍按相关度平铺，清空搜索后恢复分组。
 - 入口：筛选菜单里的"对话分组"（Android `HomeHeader.android.tsx` 和平板侧栏 `ThreadNavigationSidebar.tsx`，菜单项在 `fork/threadListViewMenu.ts`；iOS 原生头部走 `buildHomeListFilterMenu`，iOS Home 的筛选条多一个胶囊）。
-- 状态点：`resolveSidebarFolderDot`、`resolveSidebarThreadStatus`、`hasUnseenCompletion` 现在在 `threadGrouping.ts`，web 的 `Sidebar.logic.ts` re-export，测试只在共享层。规则同 web：折叠的项目头说明它藏起来的对话，worktree 头永远说明自己的全部对话；`ThreadListV2GroupHeaderListItem.dot` 带它。
+- 状态点：`resolveSidebarFolderDot`（就是上游的 `resolveProjectFolderDot`）、`resolveSidebarThreadStatus`、`hasUnseenCompletion` 在 `threadGrouping.ts`，web 的 `Sidebar.logic.ts` re-export，测试只在共享层。折叠或被预览收起的项目头说明它藏起来的对话，worktree 头永远说明自己的全部对话。
 - 启动：偏好没读出来之前，Home 和平板侧栏什么都不画，不会先闪一下按状态视图。冷启动时启动画面本来就等偏好，所以默认视图的用户看不到额外延迟。读取失败时立刻显示默认视图（按项目）并 `console.warn`；超过 `VIEW_PREFERENCE_GRACE_MS`（1 秒）还没读出来也先显示默认视图，所以迟到的空偏好不会让列表重排，只有真正存过的值才会切换视图。偏好读出之前用户做的选择（切视图、折叠）先记在内存里（所有列表和菜单共用），界面照常反映；偏好读出后叠加在保存值之上并保存一次，用户的选择优先于迟到的保存值（折叠按目标状态记，不会因为保存值里已有该 key 而翻转）。读出时超过上限的折叠列表只留最新的 200 个（`persistence/mobile-preferences.ts`）。逻辑在 `fork/threadListViewState.ts` 和 `threadListCollapse.ts`，测试在同目录。
+- “新建对话”按钮的目标项目：`useThreadListProjectFolders` 的 `resolveNewThreadProject`（优先打开着的对话所在的项目，上游逻辑）。这个 hook 现在只管 scope、“显示更多”状态和“+”的目标，折叠和列表都由 `useThreadListV2` 的 `viewMode` 路径负责。
 - 折叠 key 不按项目列表清理：离线的环境没有加载项目，按列表清理会误删它们的折叠。改为只保留最近的 `MAX_COLLAPSED_GROUPS`（200）个，已删除项目的 key 会随新的折叠挤出去。
 - iOS 没有实机或模拟器验证。
 
@@ -867,14 +868,14 @@ GitHub Actions 在这个仓库里是开着的，但上游的 27 个 workflow 都
 - 12-09 同步（`v0.1.15`，`4a68c84103`，523 个上游提交，每个冲突读过两边手工解）的取舍：
   - 环境改名：上游 #49799 删了客户端本地改名（registry `setLabel`），改成改服务器的 `environmentName`，客户端跟随服务器自报的名字（`followServerLabel`）。加入你服务器的电脑有两处存名字：registry 里的设备名，和它自己设置里的 `environmentName`。fork 把它们打通成一个名字，细则在“同一台电脑的两个名字”一节。设备列表里的电脑（`t3x-device` profile）在客户端仍显示设备列表里的名字（`registry.ts` 的 `followLabel` 带 `// fork:`，设备同步改用 `followServerLabel`，改名不再重连）；上游的“重命名…”对话框对它们照常可用，走同一条打通路径。其他环境照上游。推送用统一后的名字（设备名 → 注册时的名字 → 服务器名字）。
   - 侧栏数据的字段清单：上游新增 `OrchestrationV2ThreadShellPatch` 和 `THREAD_SHELL_WIRE_POLICY` 两张必须列全字段的表，fork 的 `lastErrorI18n`、`bookmarkCount`、`bookmarkPreviews` 要列在里面（增量结构会丢掉没列的字段）。以后给 thread shell 加字段，类型检查会在这两处报错。
-  - 手机“按项目”：上游新做了文件夹视图（Boring sidebar）。fork 保留自己的分组视图，`use-thread-list-v2-shelf-preferences.ts` 里 `boringSidebarEnabled` 固定为 `false`，实验室里的开关接到 fork 的视图偏好。
+  - 手机“按项目”：上游新做了文件夹视图（Boring sidebar）。fork 不再并存两套：“按项目”就是上游的文件夹视图，只多一层 worktree 子分组。项目头、项目头上的“+”（在该项目新建对话）、前 6 行预览和“显示更多/更少”、状态点、文件夹行样式都是上游的组件和数据（`v2-project-folder`、`v2-project-folder-more`、`PROJECT_FOLDER_PREVIEW_COUNT`、`variant: "folder"`）；worktree 头、缩进和引导线、折叠状态仍是 fork 的。`boringSidebarEnabled` 不再固定为 `false`，它读 fork 的视图偏好（`viewMode === "project"`），实验室里的开关和筛选菜单读写同一个值。折叠只存一份：`threadListCollapsedGroups`（上游的 `threadListCollapsedProjectFolders` 不再被读写，旧值留在偏好里无害）。逐项对照在下面“侧边栏视图”的 mobile 部分。
   - Antigravity：上游改成 PATH 上的 `agy` 优先。fork 三处不跟：不对 PATH 上的 `agy` 提供一键 `agy update`（`AntigravityDriver.ts` 的 `OFFER_PATH_AGY_UPDATE`）；PATH 上已有任何 `agy`（哪怕版本太旧）时安装按钮装托管版，不跑 Google 脚本覆盖它（`providerInstallation.ts` 的 `hasOwnAgy`）；上游的 usage access 和自动读额度仍不接线。“外部 agy 有新版”按 Google 清单的版本（`installation.latestVersion`）算。
   - Antigravity 测试的 PATH：上游的 PATH 搜索会跳过不兼容的 `agy` 继续往后找，测试里带上本机 PATH 和 HOME 就会执行开发者自己的 `agy`。夹具只给 `root:/usr/bin:/bin` 和假 HOME；跑全量 server 测试时可以用 `sandbox-exec` 禁止执行 `~/.local/bin/agy`。
   - 清理原因：上游把天数分了单复数，模板表和 zh-Hans 目录要有 “1 day” 的四句。
   - 跨域响应头：上游给 `layerBrowserApiCors` 加了自己的 `exposedHeaders`（ETag），会整个替换路由设的值，所以 `httpCors.ts` 的列表里带上 `t3x-reason`，否则桌面端读不到设备登录被拒的原因。
   - `apps/mobile-nitro` 不再是“fork 完全不改”：这个客户端没做提示词快捷方式，`;` 会落到 `@` 提及的结果里，所以 `Composer.tsx` 忽略该触发（两处 `// fork:`），类型检查也因此干净了（纯上游本来就干净）。
   - 测试夹具：`apps/web/test/fakeEnvironment.ts` 卸载时不能清空配置订阅者，上游的用例靠仍存活的订阅收到下一份配置。
-  - 品牌：上游新文案直接写 "T3 Extend"；`fork:guard` 白名单加了两条（Android 存图 toast 的 "Movies/T3 Code" 照实写；`ToolsSettingsPanel` 的翻译 context 不显示），删了一条过期的。
+  - 品牌：上游新文案直接写 "T3 Extend"；`fork:guard` 白名单加了两条（Android 存图 toast 的 "Movies/T3 Code" 照实写；`ToolsSettingsPanel` 的翻译 context 不显示），删了一条过期的。上游以前就有的老文案也改了：server、CLI 和各 provider 包里指这个 app 的 "T3 Code"（比如“does not work with this T3 Code release”、服务和 CLI 的提示、`<provider> is disabled in T3 Extend settings`）。给模型看的提示词、发给别的服务的标识（git 作者、MCP 的 `client_name`、OpenCode 的会话标题、API key 名）和指官方 app 的地方不改。`fork:guard` 的品牌检查现在覆盖整个 `apps/server/src` 和各 provider、source-control 包，这些例外各有理由写在白名单里。
 
 ## 同一台电脑的两个名字
 
