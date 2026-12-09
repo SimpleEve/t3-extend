@@ -174,7 +174,7 @@ describe("FileBrowserPanel", () => {
     }
     findTreeRow("notes.txt")!.click();
     await vi.waitFor(() => expect(onOpenFile).toHaveBeenCalledTimes(1));
-    expect(onOpenFile).toHaveBeenCalledWith("notes.txt");
+    expect(onOpenFile).toHaveBeenCalledWith("notes.txt", "preview");
   });
 
   it("offers no way to open a broken or unresolved link, and treats a loop as a folder", async () => {

@@ -438,7 +438,7 @@ const publishSnapshots = () => {
   }
 };
 let vcsStatusSubscriber: Queue.Queue<VcsStatusStreamEvent> | null = null;
-let configSubscribers = new Set<Queue.Queue<ServerConfigStreamEvent>>();
+const configSubscribers = new Set<Queue.Queue<ServerConfigStreamEvent>>();
 let settingsPatches: Array<Record<string, unknown>> = [];
 
 const subscribe = <A>(first: ReadonlyArray<A>, register?: (queue: Queue.Queue<A>) => () => void) =>
@@ -683,7 +683,6 @@ export function installFakeEnvironment(
       baseServerConfig = makeServerConfig([CODEX_PROVIDER]);
       dispatched = [];
       settingsPatches = [];
-      configSubscribers = new Set();
       acceptCommands = false;
       projects = [project];
       holdCommand = () => false;

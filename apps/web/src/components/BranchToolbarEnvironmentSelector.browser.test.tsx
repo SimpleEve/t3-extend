@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   setPinnedSpy: vi.fn<(input: { environmentId: EnvironmentId; pinned: boolean }) => void>(),
 }));
 
+// fork: the mark reads app-wide device state, which this test replaces with its own.
+vi.mock("../fork/VisibilityMark", () => ({ LocalVisibilityMark: () => null }));
 vi.mock(import("~/state/server"), async () => {
   const { Atom } = await import("effect/reactivity");
   return {
