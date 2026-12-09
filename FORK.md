@@ -614,17 +614,17 @@ fork 只保留一处修复：**时钟偏差**。上游 `packages/client-runtime/
 
 workflow 先构建所有产物，全部传上去之后才把 release 从草稿改成正式发布并标为 latest。产物：
 
-| 产物                                                 | runner             | 说明                                                                                                           |
-| ---------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `t3-<版本>-darwin-arm64.tar.gz`                      | `macos-15`         | `t3x` 命令行，ad hoc 签名                                                                                      |
-| `t3-<版本>-linux-x64.tar.gz`                         | `ubuntu-24.04`     | 同上                                                                                                           |
-| `t3-<版本>-linux-arm64.tar.gz`                       | `ubuntu-24.04-arm` | 同上                                                                                                           |
-| `SHA256SUMS`                                         | release 任务       | 只含上面三个归档，格式 `<sha256>  <文件名>`                                                                    |
-| `T3-Extend-<版本>-arm64.dmg`（附 `.sha256`）         | `macos-26`         | `fork-dist-mac.ts` 的流程，用 fork 自己的自签名身份签名                                                        |
-| `T3-Extend-<版本>-arm64.zip`、`latest-mac.yml`       | `macos-26`         | 同一个已签名的 app 打成 zip（Squirrel.Mac 从它安装），`latest-mac.yml` 点名它；供桌面自更新，不是给人下载的    |
-| `T3-Extend-<版本>-x64.exe`（附 `.sha256`）           | `windows-2025`     | `fork-dist-win.ts` 的流程，NSIS 安装包，**不签名**（没有 Windows 证书）                                        |
-| `T3-Extend-<版本>-x64.exe.blockmap`、`latest.yml`    | `windows-2025`     | electron-builder 生成，桌面自更新用                                                                            |
-| `T3-Extend-<应用版本>-arm64-v8a.apk`（附 `.sha256`） | `ubuntu-24.04`     | `fork-build-android-release.ts` 的流程；文件名里是移动端应用版本（上游移动端版本加 fork 后缀，如 `2.3.0-1.0`） |
+| 产物                                                     | runner             | 说明                                                                                                                                                                                       |
+| -------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `t3-<版本>-darwin-arm64.tar.gz`                          | `macos-15`         | `t3x` 命令行，ad hoc 签名                                                                                                                                                                  |
+| `t3-<版本>-linux-x64.tar.gz`                             | `ubuntu-24.04`     | 同上                                                                                                                                                                                       |
+| `t3-<版本>-linux-arm64.tar.gz`                           | `ubuntu-24.04-arm` | 同上                                                                                                                                                                                       |
+| `SHA256SUMS`                                             | release 任务       | 只含上面三个归档，格式 `<sha256>  <文件名>`                                                                                                                                                |
+| `T3-Extend-<版本>-arm64.dmg`、`-x64.dmg`（附 `.sha256`） | `macos-26`         | `fork-dist-mac.ts` 的流程，用 fork 自己的自签名身份签名；x64（Intel）在同一种 Apple 芯片 runner 上交叉编译                                                                                 |
+| `T3-Extend-<版本>-{arm64,x64}.zip`、`latest-mac.yml`     | `macos-26`         | 同一个已签名的 app 打成 zip（Squirrel.Mac 从它安装）；两个任务各写一份清单，release 任务合成一份 `latest-mac.yml`，Intel 上的更新器会跳过名字带 arm64 的文件；供桌面自更新，不是给人下载的 |
+| `T3-Extend-<版本>-x64.exe`（附 `.sha256`）               | `windows-2025`     | `fork-dist-win.ts` 的流程，NSIS 安装包，**不签名**（没有 Windows 证书）                                                                                                                    |
+| `T3-Extend-<版本>-x64.exe.blockmap`、`latest.yml`        | `windows-2025`     | electron-builder 生成，桌面自更新用                                                                                                                                                        |
+| `T3-Extend-<应用版本>-arm64-v8a.apk`（附 `.sha256`）     | `ubuntu-24.04`     | `fork-build-android-release.ts` 的流程；文件名里是移动端应用版本（上游移动端版本加 fork 后缀，如 `2.3.0-1.0`）                                                                             |
 
 Windows 任务在 runner 上用 Rust 1.95.0 先编出 `t3-resource-monitor.exe`，再设 `T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR=true` 让打包脚本跳过它自己的 Visual Studio 探测（那个探测要 Spectre 库，runner 上不一定有）。release 任务要等 `exe` 也传完才建 release。
 
@@ -649,7 +649,7 @@ curl -fsSL https://raw.githubusercontent.com/SimpleEve/t3-extend/main/scripts/in
 两条命令，都可以直接重跑：
 
 ```bash
-vp run fork:dist:mac       # → release/fork-mac/T3-Extend-<版本>-arm64.dmg（附 .sha256）
+vp run fork:dist:mac       # → release/fork-mac/T3-Extend-<版本>-arm64.dmg（附 .sha256）；加 --arch x64 打 Intel 版（要先 rustup target add x86_64-apple-darwin）
 vp run fork:dist:android   # → release/fork-android/T3-Extend-<版本>-arm64-v8a.apk（附 .sha256）
 vp run fork:dist:win       # → release/fork-win/T3-Extend-<版本>-x64.exe（附 .sha256），要在 Windows 上跑
 ```
@@ -672,7 +672,7 @@ macOS 流水线（`scripts/fork-dist-mac.ts`）：
 1. `build-desktop-artifact.ts --target dir` 打出未签名（ad-hoc）的 `.app`。
 2. 把固定版本的 frpc 放进 `.app/Contents/Resources/bin/frpc`（桌面后端的 `T3X_FRPC_PATH` 指向这里；没有这个文件时 server 回落到 `<T3 home>/bin/frpc`）。frpc 由 `scripts/lib/fork-frpc.ts` 提供：默认走 shared 的 `fetchFrpc`（给它 `archiveCacheDir`，`t3x devices tunnel install` 用同一份代码、不给这个参数）。缓存的是下载下来的**归档**（`.tar.gz`），放在 `release/fork-cache/frp/v<版本>/<平台>-<架构>/`（已 gitignore，和官方 T3 Code 无关）。每次使用前都用 `forkFrp.ts` 里固定的归档 SHA-256 重新校验这个文件的字节，对得上才用，对不上就重新下载并校验；校验过的字节每次都重新解出 frpc（放在同目录的 `unpacked/`，上一次解出来的文件会被覆盖，不复用）。缓存目录里不存、也不信任任何自己记下的摘要，所以改写缓存目录里的文件换不进别的程序。离线时用 `--frpc-path <文件>` 指定一个本地 frpc：它只检查 `frpc -v` 恰好是固定版本，**由你提供，没有经过固定摘要校验**（日志里也这样写），文件的来源由你负责。镜像沿用 `T3X_FRP_BASE_URL`。`bin` 目录和 frpc 显式设成 0755，`--skip-build` 时同样放入。签名时 frpc 只开 hardened runtime，不带 entitlements（8.0 实测不需要）。
 3. `@electron/osx-sign` 由内向外签名：嵌套的二进制和原生模块、frameworks、helpers、主程序。开启 hardened runtime，不打时间戳（Apple 的时间戳服务只给 Apple 签发的证书加签）。osx-sign 自己查找身份时不带 `-p codesigning`，所以看不到自签名证书。脚本先自己解析出 SHA-1 再传给它，并关掉它的身份校验。
-4. 用 `hdiutil` 打出带 `/Applications` 链接的 UDZO DMG，再对 DMG 签名，然后挂载 DMG，校验里面的 app。签名后和挂载后各校验一次：用 `file` 找出 `.app` 里所有 Mach-O，逐个跑 `codesign --verify --strict`，并检查 Authority 是签名身份、带 runtime flag，有任何一个不满足就失败并列出文件；另外断言 `Contents/Resources/bin/frpc` 存在、在 Mach-O 清单里、文件和 `bin` 目录都是 755，并且 `frpc -v` 输出固定版本。每次开始前会删掉上一次的 `mac-arm64/`、DMG 和 `.sha256`（`--skip-build` 时保留 `mac-arm64/`）。没有上游 DMG 的背景图和窗口布局。
+4. 用 `hdiutil` 打出带 `/Applications` 链接的 UDZO DMG，再对 DMG 签名，然后挂载 DMG，校验里面的 app。签名后和挂载后各校验一次：用 `file` 找出 `.app` 里所有 Mach-O，逐个跑 `codesign --verify --strict`，并检查 Authority 是签名身份、带 runtime flag，有任何一个不满足就失败并列出文件；另外断言 `Contents/Resources/bin/frpc` 存在、在 Mach-O 清单里、文件和 `bin` 目录都是 755，并且 `frpc -v` 输出固定版本。每次开始前会删掉同一架构上一次的 `mac-arm64/`（x64 是 `mac/`）、DMG、zip 和 `.sha256`（`--skip-build` 时保留 app 目录）。没有上游 DMG 的背景图和窗口布局。
 
 Windows 流水线（`scripts/fork-dist-win.ts`）：调用 `build-desktop-artifact.ts --platform win --target nsis --arch x64`，不带 `--signed`。身份全来自已有的 fork 改动：`appId` 是 `com.simpleeve.t3extend`（NSIS 的卸载项 GUID 和 AUMID 都由它得出）、`productName` 是 `T3 Extend (Beta)`（安装目录、开始菜单、可执行文件名、“已安装的应用”里的名字）、Electron userData 是 `%APPDATA%\t3extend`、home 是 `~/.t3extend`、scheme 是 `t3extend`、开机服务的计划任务文件夹和任务名用 `FORK.bootServiceName`，这些都不会和官方重合。安装包文件名在 `createBuildConfig` 的 `artifactName` 里改成 `T3-Extend-${version}-${arch}.${ext}`（原来是 `T3-Code-…`）。frpc 由同一个脚本里的 `stageForkFrpc` 放进安装包：`fetchFrpc`（和 mac 一样，归档缓存在 `release/fork-cache/frp/`，SHA-256 对 `forkFrp.ts` 里 `win32-x64` 那一行）把 `frpc.exe` 解到 stage 的 `prod-resources/frpc/`，再作为 extraResource 落在 `resources/bin/frpc.exe`，正是 `bundledFrpcPath` 在 win32 上给 `T3X_FRPC_PATH` 的位置，后端和 `t3x` 的 `.cmd` 启动器都指向它。frpc 和 LICENSE、NOTICE 都只作为 extraResource 出现一次，`files` 里排除了它们在 stage 里的副本，否则会再被打进 `app.asar.unpacked` 一份（frpc 16 MB）。LICENSE 和 NOTICE 原来从没被复制进 stage 目录，`DESKTOP_EXTRA_RESOURCES` 里的 `from: "LICENSE"` 找不到文件就被静默跳过，所以之前的 macOS 包（实测 0.1.10 的 DMG）也没有它们；现在构建时先复制进 stage。上游的“打包后不超过 80 个文件”检查是按 Linux 交叉构建定的（交叉构建不生成 server compile cache），在 Windows 主机上会多出约 24 个 cache 文件，所以 fork 把上限放到 100（`FORK_WINDOWS_PAYLOAD_FILE_LIMIT`，实测 92）。`fetchFrpc` 在 Windows 上按绝对路径用 `System32\tar.exe`（bsdtar 能解 zip），因为 Git for Windows 的 bash 会把它自带的 GNU tar 放在 PATH 最前，那个解不了 zip。
 
@@ -697,7 +697,7 @@ Android 流水线（`scripts/fork-build-android-release.ts`）：`APP_VARIANT=pr
 
 - 自签名证书不能公证。拷到别的 Mac 上会被 Gatekeeper 拦下，要用上面的"仍要打开"或 `xattr`。本机关闭了 Gatekeeper 评估（`spctl --status` 显示 `assessments disabled`），所以本机上 `spctl -a -t exec -vv` 显示的是 `accepted` / `override=security disabled`，看不到拒绝。
 - passkey 和 Associated Domains 需要 Apple 签发的 provisioning profile，不可用。
-- macOS 只打 arm64，没有 universal 版本；Windows 只打 x64，没有 arm64；没有 Linux 的 fork 打包。
+- macOS 分别打 arm64 和 x64 两个包，没有 universal 版本；Intel Mac 没有 `t3x` 命令行（Node 单文件程序在 Intel Mac 上启动就崩，上游也不出）；Windows 只打 x64，没有 arm64；没有 Linux 的 fork 打包。
 - Windows 安装包没有签名：没有证书，所以每次下载都会被 SmartScreen 拦一下，Smart App Control 会直接拒绝。要消除它得买代码签名证书（或用 Azure Trusted Signing，上游的 `--signed` 路径就是它），那是以后的事。Windows 上的 frpc 没有“server 被杀就带走 frpc”的看守（见“自建连接”里已知限制）。
 
 ## 从 T3 Code 导入
@@ -844,7 +844,7 @@ GitHub Actions 在这个仓库里是开着的，但上游的 27 个 workflow 都
 
 上游已知问题的状态（这次同步后在这台 Mac 上实测）：这些失败在纯净的 `upstream/main`（`b9bbfda087`）上同样失败，不是合并引起的：`packages/shared` 的 `shell.test.ts`（"captures values when the profile replaces PATH…"）、`GitVcsDriver.test.ts`（4，checkpoint bulk staging ×3 和 hardlink 回退）、`pinnedRuntime`/`selfUpdate`（3，`/var` 符号链接）、`PeerLinks`（"nothing listening…"）、`ServerBrowser`（"title change without navigation"）、`Orchestrator.control-reads`、`ProjectionStore`（`statement.stat is not a function`）、`ManagedProjectFolders`（符号链接 Scratch）、`PortScanner`；`DesktopLinuxUrlHandler`（2）在合并前的 main 上也失败。之前就在清单上、这次的 server 全量里又见到但没有逐个重跑的：`AgentSessionScanner`、`ClaudeSkills`（2）、`UsageService`（3）、`externalLauncher`、`GitVcsDriverCore` 的短目录用例。浏览器测试 `ChatMarkdown.permissions`（2，`Shift+F10` 打开菜单）的测试和代码与上游一致，`app-toggle-diff-panel` 和 `warm up` 发的是 `Control+D` 而默认键是 `mod+d`（macOS 上是 Cmd），都是按代码推断的 macOS 环境问题，没在 main 上单独复跑；`renderScenarios` 要设 `T3CODE_RENDER_REPORT_DIR` 才能跑（设了之后 14 个通过）。`SidebarUpdatePill`、`TaskCancelNativeSubagent` 在整体负载下会超时，单独跑通过。`ChatView.browser.test.tsx` 的 “a shortcut conditioned on rightPanelOpen…” 整文件跑会超时、单独跑通过，原因在上游测试：文件里第一个测试加载的 server 配置留在共享的 atom registry 里，第二个测试装的自定义快捷键没有生效，生效的是默认的 `mod+t`（`rightPanel.new`），而测试按的是 Control+T；Linux 上 mod 就是 Ctrl，所以 CI 能过，macOS 上 mod 是 Cmd 过不了（已在 fork 里加日志确认两种情况下生效的快捷键不同，fork 对这块代码没有改动）。`SpawnWorker.test.ts`（`/private/var` 与 `/var` 符号链接）和 `ProjectSetupScriptRunner.test.ts`（退出码 1 而不是 2，`/bin/zsh` 的行为）同样失败，两个文件和它们的实现 fork 都没改过，与上游 `b9bbfda087` 逐字相同。`fork:selfhost:e2e` 17 个场景全部通过。**i18n：** 上游新增组件里的硬编码英文（158 处 JSX 文本、93 处对象属性，集中在 `UseInAnotherAppDialog`、`WelcomePage`、`VoiceSettingsPanel`、`TextGeneratorsSettings`、`DatabaseStorageNotice`）已整句翻译，夹着 `<code>` 的句子走 `interpolateNodes`，`vp run i18n:report` 的缺失、过期和两节 hard-coded 都是 0；报告扫不到的拼接文案（`Open from a computer to edit on…`、`resetCreditChoices` 的摘要）也已改。**仍欠：** ZIP 预览按文本读取、Android 没有命令面板快捷键、webhook 投递"in under a minute"的措辞没有重新核对。
 
-要出包时，先看上游有没有改 `build-desktop-artifact.ts` 里的 `renderMacPasskeyEntitlements`（以及 electron-builder 的 mac 配置）。新增的不依赖 team 的 entitlements 要同步到 `packaging/fork-macos/`：hardened runtime 缺了 entitlements，app 往往一启动就崩，而 `codesign --verify` 检查不出来。`fork-dist-mac.ts` 还依赖 `--target dir` 的产物位置（`<output-dir>/mac-arm64/*.app`）。所以同步之后的第一次打包，要真正把 app 启动起来验证一遍。
+要出包时，先看上游有没有改 `build-desktop-artifact.ts` 里的 `renderMacPasskeyEntitlements`（以及 electron-builder 的 mac 配置）。新增的不依赖 team 的 entitlements 要同步到 `packaging/fork-macos/`：hardened runtime 缺了 entitlements，app 往往一启动就崩，而 `codesign --verify` 检查不出来。`fork-dist-mac.ts` 还依赖 `--target dir` 的产物位置（arm64 是 `<output-dir>/mac-arm64/*.app`，x64 是 `<output-dir>/mac/*.app`）。所以同步之后的第一次打包，要真正把 app 启动起来验证一遍。
 
 `fork:guard`（`scripts/fork-identity-guard.ts`）除了身份字面量，还会拦住 Tailscale 默认端口写回 443、`refs/t3code/`、`refs/t3/review-guide`、`t3code/pr-`、`WORKTREE_BRANCH_PREFIX = "t3"` 和 `branchNamePrefix` 默认值写回 `t3`。它扫描 `apps/*/src`、`packages`、`scripts` 等代码路径，查找 `com.t3tools.t3code`、`t3code-v2`、`t3code-dev`、`t3code://`、`"\.t3"`、`pingdotgg/t3code`、官方 EAS 和 PostHog 地址。新出现的命中要么改成引用 `forkIdentity.ts`，要么在脚本的 `ALLOWED` 里加一条并写明理由。白名单条目不再命中时，守卫也会报错，提醒删掉它。
 

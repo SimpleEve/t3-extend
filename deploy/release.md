@@ -66,7 +66,7 @@ gh run watch <run-id> -R SimpleEve/t3-extend --exit-status
 ## 6. After it publishes
 
 1. `gh release view v<version> -R SimpleEve/t3-extend --json isDraft,isPrerelease,assets --jq '{isDraft,isPrerelease,assets:[.assets[].name]}'`. It must not be a draft or prerelease, and it must hold:
-   - `T3-Extend-<version>-arm64.dmg`, `.dmg.sha256`, `T3-Extend-<version>-arm64.zip`, `latest-mac.yml`
+   - `T3-Extend-<version>-arm64.dmg`, `.dmg.sha256`, `T3-Extend-<version>-arm64.zip`, the same three for `x64`, and one `latest-mac.yml` that lists both zips
    - `T3-Extend-<version>-x64.exe`, `.exe.sha256`, `.exe.blockmap`, `latest.yml`
    - `T3-Extend-<app version>-arm64-v8a.apk`, `.apk.sha256`
    - `t3-<version>-darwin-arm64.tar.gz`, `…-linux-x64.tar.gz`, `…-linux-arm64.tar.gz`, `SHA256SUMS`

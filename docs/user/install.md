@@ -64,10 +64,12 @@ Download from [GitHub Releases](https://github.com/pingdotgg/t3code/releases) or
 <!-- fork: T3 Extend only. Not part of upstream T3 Code. -->
 
 The downloads and package managers above install official T3 Code. T3 Extend is
-not published there. Download the disk image,
-`T3-Extend-<version>-arm64.dmg`, from the
-[T3 Extend releases page](https://github.com/SimpleEve/t3-extend/releases). It is
-for Macs with Apple silicon.
+not published there. Download the disk image for your Mac from the
+[T3 Extend releases page](https://github.com/SimpleEve/t3-extend/releases):
+`T3-Extend-<version>-arm64.dmg` for Apple silicon, or
+`T3-Extend-<version>-x64.dmg` for Intel. To check which one you have, choose
+**Apple menu → About This Mac** and look at **Chip** (Apple M…) or **Processor**
+(Intel). The `t3x` command-line download is for Apple silicon only.
 
 1. Open the disk image and drag **T3 Extend (Beta)** into **Applications**.
 2. Open it from Applications. The app is signed with its own certificate and is

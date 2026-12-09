@@ -40,8 +40,20 @@ const { values: flags } = NodeUtil.parseArgs({
     "create-identity": { type: "boolean", default: false },
     // Offline: a local frpc instead of the cached download. It must still print the pinned version.
     "frpc-path": { type: "string" },
+    // fork: x64 cross-builds the Intel app on an Apple silicon Mac; frpc -v then runs under Rosetta.
+    arch: { type: "string", default: "arm64" },
   },
 });
+if (flags.arch !== "arm64" && flags.arch !== "x64") {
+  throw new Error(`--arch must be arm64 or x64, not '${flags.arch}'.`);
+}
+const arch = flags.arch;
+/** electron-builder's `--target dir` output: `mac-arm64/` for arm64, plain `mac/` for x64. */
+const appDirName = arch === "arm64" ? "mac-arm64" : "mac";
+/** Files end in `-<arch>`; electron-updater on Intel skips any file whose name contains "arm64". */
+const artifactPrefix = `${FORK.appBaseName.replaceAll(" ", "-")}-`;
+/** fork-release.yml merges the x64 manifest into `latest-mac.yml` next to the arm64 one. */
+const updateManifestName = arch === "arm64" ? "latest-mac.yml" : "latest-mac-x64.yml";
 const identity = flags.identity;
 const outputDir = NodePath.resolve(repoRoot, flags["output-dir"]);
 
@@ -134,7 +146,7 @@ function buildApp(): void {
       "--target",
       "dir",
       "--arch",
-      "arm64",
+      arch,
       "--output-dir",
       outputDir,
     ],
@@ -143,7 +155,7 @@ function buildApp(): void {
 }
 
 function findApp(): string {
-  const appDir = NodePath.join(outputDir, "mac-arm64");
+  const appDir = NodePath.join(outputDir, appDirName);
   const apps = NodeFS.existsSync(appDir)
     ? NodeFS.readdirSync(appDir).filter((entry) => entry.endsWith(".app"))
     : [];
@@ -287,10 +299,7 @@ function plistValue(appPath: string, key: string): string {
 function buildDmg(appPath: string, identityHash: string): string {
   const productName = plistValue(appPath, "CFBundleName");
   const version = plistValue(appPath, "CFBundleShortVersionString");
-  const dmgPath = NodePath.join(
-    outputDir,
-    `${FORK.appBaseName.replaceAll(" ", "-")}-${version}-arm64.dmg`,
-  );
+  const dmgPath = NodePath.join(outputDir, `${artifactPrefix}${version}-${arch}.dmg`);
   const staging = NodeFS.mkdtempSync(NodePath.join(outputDir, ".dmg-"));
   try {
     // ditto keeps the signature's extended attributes and symlinks intact.
@@ -348,7 +357,7 @@ async function buildUpdateFeed(appPath: string): Promise<void> {
     return;
   }
   const version = plistValue(appPath, "CFBundleShortVersionString");
-  const zipName = `${FORK.appBaseName.replaceAll(" ", "-")}-${version}-arm64.zip`;
+  const zipName = `${artifactPrefix}${version}-${arch}.zip`;
   const zipPath = NodePath.join(outputDir, zipName);
   // The layout Squirrel.Mac and `ditto -x -k` agree on; it keeps the signature's symlinks and xattrs.
   run("ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", appPath, zipPath]);
@@ -360,10 +369,10 @@ async function buildUpdateFeed(appPath: string): Promise<void> {
     NodeFS.rmSync(scratch, { recursive: true, force: true });
   }
   NodeFS.writeFileSync(
-    NodePath.join(outputDir, "latest-mac.yml"),
+    NodePath.join(outputDir, updateManifestName),
     renderMacUpdateManifest({ version, zipPath, zipName, releaseDate: new Date() }),
   );
-  log(`Update feed: ${zipName} and latest-mac.yml`);
+  log(`Update feed: ${zipName} and ${updateManifestName}`);
 }
 
 function tryRun(command: string, args: ReadonlyArray<string>): boolean {
@@ -403,12 +412,12 @@ function sha256(filePath: string): string {
 /** Remove this script's own outputs so a rerun never sees a stale .app, DMG or checksum. */
 function cleanOutputs(): void {
   if (!NodeFS.existsSync(outputDir)) return;
-  const dmgPrefix = `${FORK.appBaseName.replaceAll(" ", "-")}-`;
   for (const entry of NodeFS.readdirSync(outputDir)) {
     const ours =
-      (!flags["skip-build"] && entry === "mac-arm64") ||
-      entry === "latest-mac.yml" ||
-      (entry.startsWith(dmgPrefix) && /-arm64\.(dmg(\.sha256)?|zip)$/u.test(entry));
+      (!flags["skip-build"] && entry === appDirName) ||
+      entry === updateManifestName ||
+      (entry.startsWith(artifactPrefix) &&
+        [".dmg", ".dmg.sha256", ".zip"].some((ext) => entry.endsWith(`-${arch}${ext}`)));
     if (ours) NodeFS.rmSync(NodePath.join(outputDir, entry), { recursive: true, force: true });
   }
 }
@@ -600,7 +609,7 @@ if (flags["create-identity"]) {
 
 const identityHash = preflight();
 // Before the long build, so an offline machine learns it needs --frpc-path straight away.
-const frpcSource = await resolveFrpc({ explicitPath: flags["frpc-path"], log });
+const frpcSource = await resolveFrpc({ explicitPath: flags["frpc-path"], arch, log });
 cleanOutputs();
 if (!flags["skip-build"]) buildApp();
 const appPath = findApp();

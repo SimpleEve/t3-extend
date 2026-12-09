@@ -36,6 +36,8 @@ export const frpcCacheDirectory = (
 export async function resolveFrpc(options: {
   readonly explicitPath?: string | undefined;
   readonly baseUrl?: string | undefined;
+  /** The app's architecture when it differs from this machine's (an Intel build on Apple silicon). */
+  readonly arch?: string | undefined;
   readonly log: (message: string) => void;
 }): Promise<string> {
   if (options.explicitPath !== undefined) {
@@ -50,7 +52,8 @@ export async function resolveFrpc(options: {
     return explicit;
   }
 
-  const directory = frpcCacheDirectory();
+  const arch = options.arch ?? HostProcess.Architecture.defaultValue();
+  const directory = frpcCacheDirectory(HostProcess.Platform.defaultValue(), arch);
   // Files an earlier version of this script left next to the archive: an unpacked frpc and a digest it
   // wrote for itself. Neither is used any more.
   for (const stale of ["frpc", "frpc.sha256"]) {
@@ -58,7 +61,7 @@ export async function resolveFrpc(options: {
   }
   const fetched = await fetchFrpc({
     platform: HostProcess.Platform.defaultValue(),
-    arch: HostProcess.Architecture.defaultValue(),
+    arch,
     destination: NodePath.join(directory, "unpacked"),
     archiveCacheDir: directory,
     baseUrl: options.baseUrl ?? process.env[FRP_MIRROR_ENV],

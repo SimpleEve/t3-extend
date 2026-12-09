@@ -66,7 +66,7 @@ gh run watch <run-id> -R SimpleEve/t3-extend --exit-status
 ## 6. 发布之后
 
 1. `gh release view v<版本> -R SimpleEve/t3-extend --json isDraft,isPrerelease,assets --jq '{isDraft,isPrerelease,assets:[.assets[].name]}'`。它不能是草稿或 prerelease，并且要有：
-   - `T3-Extend-<版本>-arm64.dmg`、`.dmg.sha256`、`T3-Extend-<版本>-arm64.zip`、`latest-mac.yml`
+   - `T3-Extend-<版本>-arm64.dmg`、`.dmg.sha256`、`T3-Extend-<版本>-arm64.zip`，`x64` 的同样三个，以及同时列出两个 zip 的一份 `latest-mac.yml`
    - `T3-Extend-<版本>-x64.exe`、`.exe.sha256`、`.exe.blockmap`、`latest.yml`
    - `T3-Extend-<应用版本>-arm64-v8a.apk`、`.apk.sha256`
    - `t3-<版本>-darwin-arm64.tar.gz`、`…-linux-x64.tar.gz`、`…-linux-arm64.tar.gz`、`SHA256SUMS`

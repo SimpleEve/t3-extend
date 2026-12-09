@@ -8,8 +8,8 @@ name: T3 Extend release
 #
 # Builds, all on GitHub-hosted runners:
 #   t3-<version>-<platform>-<arch>.tar.gz   t3x CLI for macOS arm64, Linux x64, Linux arm64, plus SHA256SUMS
-#   T3-Extend-<version>-arm64.dmg           macOS app, signed with the fork's self-signed identity
-#   T3-Extend-<version>-arm64.zip           the same app zipped for Squirrel.Mac, and latest-mac.yml naming it
+#   T3-Extend-<version>-{arm64,x64}.dmg     macOS app for Apple silicon and Intel, signed with the fork's self-signed identity
+#   T3-Extend-<version>-{arm64,x64}.zip     the same apps zipped for Squirrel.Mac, and one latest-mac.yml naming both
 #   T3-Extend-<version>-x64.exe             Windows app (NSIS installer), unsigned, with .blockmap and latest.yml
 #   T3-Extend-<app version>-arm64-v8a.apk   Android app, signed with the fork's release keystore
 # The release stays a draft until every asset is attached, so `t3x update` never sees half a release.
@@ -268,9 +268,19 @@ jobs:
           compression-level: 0
 
   dmg:
-    name: macOS DMG
+    name: macOS DMG (${{ matrix.arch }})
     needs: plan
     if: github.repository == 'SimpleEve/t3-extend'
+    strategy:
+      fail-fast: true
+      matrix:
+        # x64 cross-builds the Intel app on the same Apple silicon runner, as upstream's release.yml does.
+        # It has no t3x archive: Node single-executables crash on start on Intel Macs.
+        include:
+          - arch: arm64
+            rust_target: aarch64-apple-darwin
+          - arch: x64
+            rust_target: x86_64-apple-darwin
     # The Apple Speech helper needs the macOS 26 SDK (Xcode 26), which macos-15 does not have.
     runs-on: macos-26
     timeout-minutes: 60
@@ -290,7 +300,12 @@ jobs:
 
       # fork-dist-mac.ts compiles the resource monitor with this toolchain (sysinfo needs rustc 1.95).
       - name: Install Rust toolchain
-        run: rustup toolchain install 1.95.0 --profile minimal
+        run: rustup toolchain install 1.95.0 --profile minimal --target ${{ matrix.rust_target }}
+
+      # The x64 build runs its bundled Intel frpc under Rosetta to read its version.
+      - name: Check Rosetta (x64 only)
+        if: matrix.arch == 'x64'
+        run: arch -x86_64 /usr/bin/true || sudo softwareupdate --install-rosetta --agree-to-license
 
       # The identity goes into a throwaway keychain that is put on the search list, where fork-dist-mac.ts
       # looks for "T3 Extend Code Signing". Only codesign may use the key.
@@ -324,7 +339,7 @@ jobs:
         run: node scripts/update-release-package-versions.ts "${{ needs.plan.outputs.version }}"
 
       - name: Build, sign and verify the DMG
-        run: vp run fork:dist:mac
+        run: vp run fork:dist:mac --arch ${{ matrix.arch }}
 
       # A different certificate would make macOS ask users again for the Keychain items they allowed.
       - name: Check the signing identity of the DMG
@@ -354,12 +369,12 @@ jobs:
       - name: Upload DMG
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dmg
+          name: dmg-${{ matrix.arch }}
           path: |
             release/fork-mac/*.dmg
             release/fork-mac/*.dmg.sha256
             release/fork-mac/*.zip
-            release/fork-mac/latest-mac.yml
+            release/fork-mac/latest-mac*.yml
           if-no-files-found: error
           compression-level: 0
 
@@ -530,6 +545,8 @@ jobs:
           sparse-checkout: |
             package.json
             scripts/fork-check-update-feeds.ts
+            scripts/fork-merge-mac-update-feeds.ts
+            scripts/lib/update-manifest.ts
           sparse-checkout-cone-mode: false
 
       - name: Setup Node.js
@@ -550,11 +567,16 @@ jobs:
           merge-multiple: true
           path: release-assets
 
-      - name: Download DMG
+      - name: Download DMGs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dmg
+          pattern: dmg-*
+          merge-multiple: true
           path: release-assets
+
+      # An installed app reads one latest-mac.yml; electron-updater on Intel skips the files named arm64.
+      - name: Merge the macOS update manifests
+        run: node scripts/fork-merge-mac-update-feeds.ts --dir release-assets
 
       - name: Download Windows installer
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -599,6 +621,7 @@ jobs:
             echo "版本号里短横线前是所基于的上游 T3 Code 版本，后面是 T3 Extend 自己的版本号。The part before the dash is the upstream T3 Code release it is built on; the part after is T3 Extend's own."
             echo
             echo "- \`T3-Extend-*-arm64.dmg\`: macOS 应用（Apple 芯片），首次启动提示见 docs/user/install.md / macOS app (Apple silicon), first-launch prompts in docs/user/install.md."
+            echo "- \`T3-Extend-*-x64.dmg\`: macOS 应用（Intel 芯片），首次启动提示同上 / macOS app (Intel), same first-launch prompts."
             echo "- \`T3-Extend-*-x64.exe\`: Windows 安装包（x64，未签名，SmartScreen 会提示“未知发布者”）/ Windows installer (x64, unsigned; SmartScreen says \"Unknown publisher\")."
             echo "- \`T3-Extend-*-arm64-v8a.apk\`: Android 应用 / Android app."
             echo "- \`t3-${VERSION}-<platform>-<arch>.tar.gz\`, \`SHA256SUMS\`: \`t3x\` 命令行（macOS arm64、Linux x64、Linux arm64）/ the \`t3x\` command line for macOS arm64, Linux x64 and Linux arm64."
