@@ -87,6 +87,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   blockedOnThreadWait: { default: false },
   status: { default: "idle" },
   lastError: "null",
+  lastErrorI18n: "keep", // fork:
   lastErrorClass: "null",
   lastErrorCode: "null",
   usageLimitResetAt: "null",
@@ -123,6 +124,8 @@ export const THREAD_SHELL_WIRE_POLICY = {
   titleRegeneration: "null",
   lastTitleRegeneration: "null",
   deletedAt: "null",
+  bookmarkCount: "keep", // fork:
+  bookmarkPreviews: "keep", // fork:
 } as const satisfies ShellWirePolicy<ThreadShellEncoded, ThreadShellDerivedKey>;
 
 export const PROJECT_SHELL_WIRE_POLICY = {

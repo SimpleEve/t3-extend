@@ -2740,6 +2740,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   blockedOnThreadWait: OrchestrationV2ThreadShell.fields.blockedOnThreadWait,
   status: Schema.optionalKey(OrchestrationV2ThreadShell.fields.status),
   lastError: OrchestrationV2ThreadShell.fields.lastError,
+  lastErrorI18n: OrchestrationV2ThreadShell.fields.lastErrorI18n, // fork:
   lastErrorClass: OrchestrationV2ThreadShell.fields.lastErrorClass,
   lastErrorCode: OrchestrationV2ThreadShell.fields.lastErrorCode,
   usageLimitResetAt: OrchestrationV2ThreadShell.fields.usageLimitResetAt,
@@ -2780,6 +2781,9 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   titleRegeneration: OrchestrationV2ThreadShell.fields.titleRegeneration,
   lastTitleRegeneration: OrchestrationV2ThreadShell.fields.lastTitleRegeneration,
   deletedAt: Schema.optionalKey(OrchestrationV2ThreadShell.fields.deletedAt),
+  // fork: message bookmarks; a patch drops any field this struct does not name.
+  bookmarkCount: OrchestrationV2ThreadShell.fields.bookmarkCount,
+  bookmarkPreviews: OrchestrationV2ThreadShell.fields.bookmarkPreviews,
 } satisfies Record<Exclude<keyof typeof OrchestrationV2ThreadShell.fields, "id">, unknown>);
 export type OrchestrationV2ThreadShellPatch = typeof OrchestrationV2ThreadShellPatch.Type;
 
