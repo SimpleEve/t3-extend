@@ -9596,7 +9596,7 @@
   "cb675b95853cbb90": [["label"], "：不可用。"],
   "81665d075454d4f3": [["label"], "：受限。"],
   "c4c0a9a5a182aa6b": [["label"], "：未就绪。"],
-  "c77fb2068a5a56ec": "Agent provider",
+  "c77fb2068a5a56ec": "provider 设置",
   "3b205a1c17c06fbd": "收藏",
   "d567966a45ff32be": "子 Agent 工作",
   "4740c38b2edd194d": "只读。这些子 Agent 无法接收消息。",
@@ -20596,7 +20596,7 @@
       }
     }
   ],
-  "3d9a2f6b9c114039": "Agent provider",
+  "3d9a2f6b9c114039": "provider 设置",
   "f4baf8deafbb227d": "已跳过",
   "f938bb483eb3d189": "最后重启",
   "8cf07a42dac33bef": "请在该机器上更新 T3 Extend",

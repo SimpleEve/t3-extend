@@ -379,6 +379,7 @@
     "Write the prompt. Type $ for skills.": "输入提示词。用 $ 插入技能。",
     "You can save up to {max} prompt shortcuts. Remove one to add another.": "最多可保存 {max} 个提示词快捷方式，请先删除一个。",
     "Your saved prompts are too large together. Shorten this one or remove another shortcut.": "已保存的提示词总量过大。请缩短这一条，或删除其他快捷方式。",
+    "Providers": "provider 设置",
     "Agents reach HTTP MCP servers through T3 Extend, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.": "Agent 通过 T3 Extend 访问 HTTP MCP 服务器；登录由 T3 Extend 代办，agent 的配置里不会留下登录信息。在别处登录过的服务器需要在这里重新登录。打开着的对话会在其 agent 重启后切换过来。",
     "Eligible usage in T3 Extend uses your ChatGPT plan. Manage your shared usage and any credit settings in ChatGPT.": "在 T3 Extend 中，符合条件的用量会使用你的 ChatGPT 套餐。共享用量和额度设置请在 ChatGPT 中管理。",
     "We do not recommend managing multiple {providerName} accounts in T3 Extend.": "不建议在 T3 Extend 里管理多个 {providerName} 账号。"
