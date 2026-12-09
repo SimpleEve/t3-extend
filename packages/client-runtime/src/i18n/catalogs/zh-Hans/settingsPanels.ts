@@ -354,8 +354,8 @@ export default {
   "ChatGPT account to connect": "要连接的 ChatGPT 账户",
   "Continue with ChatGPT": "使用 ChatGPT 继续",
   "Manage usage": "管理用量",
-  "Eligible usage in T3 Code uses your ChatGPT plan. Manage your shared usage and any credit settings in ChatGPT.":
-    "T3 Code 中符合条件的用量会计入你的 ChatGPT 套餐。请在 ChatGPT 中管理共享用量和额度设置。",
+  "Eligible usage in T3 Extend uses your ChatGPT plan. Manage your shared usage and any credit settings in ChatGPT.":
+    "在 T3 Extend 中，符合条件的用量会使用你的 ChatGPT 套餐。共享用量和额度设置请在 ChatGPT 中管理。",
   "Could not read your PATH, so it was left unchanged.": "无法读取你的 PATH，所以没有改动它。",
   "Could not update your PATH.": "无法更新你的 PATH。",
   "Could not record {command} on your PATH, so it was left unchanged.":
