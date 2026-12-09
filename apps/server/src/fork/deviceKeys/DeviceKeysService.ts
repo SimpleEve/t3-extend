@@ -7,6 +7,7 @@ import {
   type DeviceVisibility,
   type DevicesInviteResult,
   type DevicesRemoveResult,
+  type DevicesRenameEverywhereResult,
   type DevicesRenameResult,
   type DevicesSignAssertionInput,
   type DevicesSignAssertionResult,
@@ -30,6 +31,7 @@ import type * as Stream from "effect/Stream";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as DeviceDirectory from "./DeviceDirectory.ts";
 import * as DeviceIdentity from "./DeviceIdentity.ts";
+import * as DeviceNameSync from "./DeviceNameSync.ts";
 import * as RegistryClient from "./RegistryClient.ts";
 
 /** A computer asks its own server for at most this many passes a minute (design Q3). */
@@ -89,6 +91,22 @@ export class DeviceKeysService extends Context.Service<
       name: string,
     ) => Effect.Effect<DevicesRenameResult, DeviceKeysError>;
     /**
+     * Renames a device in your server and, so the computer shows one name everywhere, sets that
+     * computer's own `environmentName` too. This computer's is set now; another computer's is
+     * left for its next sync with your server, and the result says so (`pending`).
+     */
+    readonly renameEverywhere: (
+      deviceId: string,
+      name: string,
+    ) => Effect.Effect<DevicesRenameEverywhereResult, DeviceKeysError>;
+    /**
+     * Goes back to the machine's own name: the computer's `environmentName` is cleared and your
+     * server gets the machine's name, not whatever the environment was called.
+     */
+    readonly resetToSystemName: (
+      deviceId: string,
+    ) => Effect.Effect<DevicesRenameEverywhereResult, DeviceKeysError>;
+    /**
      * Who may see this computer and sign in to it. The local file and the sessions change first, so
      * the setting holds whatever the registry answers; the returned status says whether the registry has it.
      */
@@ -137,6 +155,8 @@ const make = Effect.gen(function* () {
   });
 
   const resyncSoon = directory.sync.pipe(Effect.ignore);
+  // Absent where settings are not running (the CLI): the registry still takes every rename.
+  const names = yield* Effect.serviceOption(DeviceNameSync.DeviceNameSync);
 
   const join: DeviceKeysService["Service"]["join"] = Effect.fn("DeviceKeysService.join")(
     function* (input) {
@@ -307,6 +327,43 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError(fromRegistryError));
       yield* resyncSoon;
       return renamed;
+    }),
+    renameEverywhere: Effect.fn("DeviceKeysService.renameEverywhere")(function* (deviceId, name) {
+      const { target, membership } = yield* requireTarget;
+      const normalized = normalizeDeviceName(name);
+      if (normalized === null)
+        return yield* fail("invalid_input", "That device name is not allowed.");
+      const renamed = yield* registry
+        .renameDevice(target, deviceId, normalized)
+        .pipe(Effect.mapError(fromRegistryError));
+      yield* resyncSoon;
+      // Only this computer's own settings are reachable from here; another computer takes the
+      // registry's name the next time it syncs (DeviceNameSync.align, on that computer).
+      if (deviceId !== membership.deviceId || Option.isNone(names)) {
+        return { ...renamed, environment: "pending" as const };
+      }
+      yield* names.value.adoptRegistryName(renamed.name);
+      return { ...renamed, environment: "synced" as const };
+    }),
+    resetToSystemName: Effect.fn("DeviceKeysService.resetToSystemName")(function* (deviceId) {
+      const { target, membership } = yield* requireTarget;
+      if (deviceId !== membership.deviceId || Option.isNone(names)) {
+        return yield* fail(
+          "invalid_input",
+          "Only this computer can go back to its own system name from here.",
+        );
+      }
+      const machine = yield* names.value.machineName;
+      const normalized = normalizeDeviceName(machine);
+      if (normalized === null) {
+        return yield* fail("invalid_input", "This computer's system name is not allowed.");
+      }
+      const renamed = yield* registry
+        .renameDevice(target, deviceId, normalized)
+        .pipe(Effect.mapError(fromRegistryError));
+      yield* names.value.adoptRegistryName(null);
+      yield* resyncSoon;
+      return { ...renamed, environment: "synced" as const };
     }),
     setVisibility: Effect.fn("DeviceKeysService.setVisibility")(function* (input) {
       const { membership } = yield* requireTarget;

@@ -31,6 +31,10 @@ const makeFake = () => {
     cancelInvite: () => note("cancelInvite", undefined),
     remove: () => note("remove", { removedAt: 1, rev: 1, pendingComputers: [] }),
     rename: () => note("rename", { id: "d", name: "n" }),
+    renameEverywhere: () =>
+      note("renameEverywhere", { id: "d", name: "n", environment: "synced" as const }),
+    resetToSystemName: () =>
+      note("resetToSystemName", { id: "d", name: "n", environment: "synced" as const }),
     signAssertion: () => note("signAssertion", { assertion: "a", expiresAt: 1 }),
     setVisibility: () => note("setVisibility", status),
   });
@@ -58,6 +62,10 @@ const invoke = (handlers: Handlers, method: string) => {
       return handlers[M.remove]({ deviceId: "d" });
     case M.rename:
       return handlers[M.rename]({ deviceId: "d", name: "n" });
+    case M.renameEverywhere:
+      return handlers[M.renameEverywhere]({ deviceId: "d", name: "n" });
+    case M.resetName:
+      return handlers[M.resetName]({ deviceId: "d" });
     case M.refresh:
       return handlers[M.refresh]();
     case M.setVisibility:
@@ -108,6 +116,8 @@ describe("devices.* handlers", () => {
         "cancelInvite",
         "remove",
         "rename",
+        "renameEverywhere",
+        "resetToSystemName",
         "signAssertion",
         "setVisibility",
         "join",

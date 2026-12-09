@@ -40,6 +40,15 @@ export const makeDeviceRpcHandlers = Effect.fn("makeDeviceRpcHandlers")(function
     [M.remove]: ({ deviceId }: { readonly deviceId: string }) => guarded(service.remove(deviceId)),
     [M.rename]: ({ deviceId, name }: { readonly deviceId: string; readonly name: string }) =>
       guarded(service.rename(deviceId, name)),
+    [M.renameEverywhere]: ({
+      deviceId,
+      name,
+    }: {
+      readonly deviceId: string;
+      readonly name: string;
+    }) => guarded(service.renameEverywhere(deviceId, name)),
+    [M.resetName]: ({ deviceId }: { readonly deviceId: string }) =>
+      guarded(service.resetToSystemName(deviceId)),
     [M.refresh]: () => guarded(service.refresh),
     [M.setVisibility]: (input: DeviceVisibility) => guarded(service.setVisibility(input)),
     [M.signAssertion]: (input: {

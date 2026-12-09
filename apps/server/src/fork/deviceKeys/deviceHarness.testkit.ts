@@ -44,6 +44,8 @@ import * as DeviceAssertionAuth from "./DeviceAssertionAuth.ts";
 import * as DeviceDirectory from "./DeviceDirectory.ts";
 import * as DeviceIdentity from "./DeviceIdentity.ts";
 import * as DeviceKeysService from "./DeviceKeysService.ts";
+import type * as DeviceNameSync from "./DeviceNameSync.ts";
+import type * as RegistryClient from "./RegistryClient.ts";
 import {
   FAKE_ORIGIN,
   FAKE_REGISTRY_ID,
@@ -507,13 +509,8 @@ const memorySecrets = Layer.unwrap(
   }),
 );
 
-/**
- * The device services over in-memory storage and the given registry layer, without HTTP or sessions.
- * For tests whose every await has to belong to the clock (the sync loop) or that talk to a real registry.
- */
-export const layerMemoryWith = <ROut, E, R>(registry: Layer.Layer<ROut, E, R>) =>
-  DeviceKeysService.layer.pipe(
-    Layer.provideMerge(DeviceDirectory.layer),
+const baseMemory = <ROut, E, R>(registry: Layer.Layer<ROut, E, R>) =>
+  DeviceDirectory.layer.pipe(
     Layer.provideMerge(DeviceIdentity.layer),
     Layer.provideMerge(registry),
     Layer.provideMerge(memorySecrets),
@@ -531,3 +528,24 @@ export const layerMemoryWith = <ROut, E, R>(registry: Layer.Layer<ROut, E, R>) =
       }),
     ),
   );
+
+/**
+ * The device services over in-memory storage and the given registry layer, without HTTP or sessions.
+ * For tests whose every await has to belong to the clock (the sync loop) or that talk to a real registry.
+ */
+export const layerMemoryWith = <ROut, E, R>(registry: Layer.Layer<ROut, E, R>) =>
+  DeviceKeysService.layer.pipe(Layer.provideMerge(baseMemory(registry)));
+
+/** The same, with the computer's name sync built under the device service, which looks for it. */
+export const layerMemoryWithNames = <ROut, E, R, NE>(
+  registry: Layer.Layer<ROut, E, R>,
+  names: Layer.Layer<
+    DeviceNameSync.DeviceNameSync,
+    NE,
+    | DeviceDirectory.DeviceDirectory
+    | DeviceIdentity.DeviceIdentity
+    | ServerSecretStore.ServerSecretStore
+    | RegistryClient.RegistryClient
+  >,
+) =>
+  DeviceKeysService.layer.pipe(Layer.provideMerge(names), Layer.provideMerge(baseMemory(registry)));

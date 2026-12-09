@@ -35,6 +35,8 @@ export const FORK_DEVICE_KEYS_WS_METHODS = {
   cancelInvite: "devices.cancelInvite",
   remove: "devices.remove",
   rename: "devices.rename",
+  renameEverywhere: "devices.renameEverywhere",
+  resetName: "devices.resetName",
   refresh: "devices.refresh",
   signAssertion: "devices.signAssertion",
   setVisibility: "devices.setVisibility",
@@ -235,6 +237,24 @@ export type DevicesRenameInput = typeof DevicesRenameInput.Type;
 export const DevicesRenameResult = Schema.Struct({ id: Schema.String, name: Schema.String });
 export type DevicesRenameResult = typeof DevicesRenameResult.Type;
 
+/**
+ * Whether the computer's own `environmentName` now matches the name your server shows: `synced`
+ * when it was set in this call (the computer that asked, or one reached), `pending` when that
+ * computer will take it the next time it syncs with your server.
+ */
+export const DeviceOwnNameState = Schema.Literals(["synced", "pending"]);
+export type DeviceOwnNameState = typeof DeviceOwnNameState.Type;
+
+export const DevicesRenameEverywhereResult = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  environment: DeviceOwnNameState,
+});
+export type DevicesRenameEverywhereResult = typeof DevicesRenameEverywhereResult.Type;
+
+export const DevicesResetNameInput = Schema.Struct({ deviceId: Schema.String });
+export type DevicesResetNameInput = typeof DevicesResetNameInput.Type;
+
 export const DevicesSetVisibilityInput = DeviceVisibility;
 export type DevicesSetVisibilityInput = typeof DevicesSetVisibilityInput.Type;
 
@@ -312,6 +332,16 @@ const WsDevicesRenameRpc = Rpc.make(FORK_DEVICE_KEYS_WS_METHODS.rename, {
   success: DevicesRenameResult,
   error: DeviceRpcError,
 });
+const WsDevicesRenameEverywhereRpc = Rpc.make(FORK_DEVICE_KEYS_WS_METHODS.renameEverywhere, {
+  payload: DevicesRenameInput,
+  success: DevicesRenameEverywhereResult,
+  error: DeviceRpcError,
+});
+const WsDevicesResetNameRpc = Rpc.make(FORK_DEVICE_KEYS_WS_METHODS.resetName, {
+  payload: DevicesResetNameInput,
+  success: DevicesRenameEverywhereResult,
+  error: DeviceRpcError,
+});
 const WsDevicesRefreshRpc = Rpc.make(FORK_DEVICE_KEYS_WS_METHODS.refresh, {
   payload: Schema.Struct({}),
   success: DevicesStatus,
@@ -337,6 +367,8 @@ export const FORK_DEVICE_KEYS_RPCS = [
   WsDevicesCancelInviteRpc,
   WsDevicesRemoveRpc,
   WsDevicesRenameRpc,
+  WsDevicesRenameEverywhereRpc,
+  WsDevicesResetNameRpc,
   WsDevicesRefreshRpc,
   WsDevicesSignAssertionRpc,
   WsDevicesSetVisibilityRpc,
@@ -354,6 +386,8 @@ export const FORK_DEVICE_KEYS_GUARDED_RPC_SCOPES = {
   [FORK_DEVICE_KEYS_WS_METHODS.cancelInvite]: AuthAccessWriteScope,
   [FORK_DEVICE_KEYS_WS_METHODS.remove]: AuthAccessWriteScope,
   [FORK_DEVICE_KEYS_WS_METHODS.rename]: AuthAccessWriteScope,
+  [FORK_DEVICE_KEYS_WS_METHODS.renameEverywhere]: AuthAccessWriteScope,
+  [FORK_DEVICE_KEYS_WS_METHODS.resetName]: AuthAccessWriteScope,
   [FORK_DEVICE_KEYS_WS_METHODS.refresh]: AuthAccessWriteScope,
   [FORK_DEVICE_KEYS_WS_METHODS.signAssertion]: AuthAccessWriteScope,
   [FORK_DEVICE_KEYS_WS_METHODS.setVisibility]: AuthAccessWriteScope,
