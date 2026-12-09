@@ -13,7 +13,9 @@ export const browserApiCorsAllowedHeaders = [
   "if-modified-since",
   ORCHESTRATION_PROTOCOL_HEADER,
 ] as const;
-export const browserApiCorsExposedHeaders = ["etag"] as const;
+// fork: `t3x-reason` says why a device pass was refused (DeviceAssertionAuth); the CORS middleware
+// replaces the header that route sets, so it is listed here too.
+export const browserApiCorsExposedHeaders = ["etag", "t3x-reason"] as const;
 
 export const DESKTOP_RENDERER_ORIGINS = [
   `${FORK.scheme}://app`,

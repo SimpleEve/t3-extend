@@ -81,8 +81,7 @@ const scopesForDevice = (kind: "computer" | "phone"): ReadonlyArray<AuthEnvironm
     : AuthStandardClientScopes.filter((scope) => !PHONE_WITHHELD_SCOPES.has(scope));
 
 // Browsers hide non-safelisted response headers from cross-origin pages unless they are listed here.
-// The CORS middleware only sets its own keys, so this survives it; do not give `layerBrowserApiCors`
-// an `exposedHeaders` of its own without adding this name, or it will replace this value.
+// Behind `layerBrowserApiCors` the middleware writes its own list, which names this header too.
 const exposeReason = { "access-control-expose-headers": "t3x-reason" } as const;
 
 const withReason = (reason: AssertionRejection) =>
