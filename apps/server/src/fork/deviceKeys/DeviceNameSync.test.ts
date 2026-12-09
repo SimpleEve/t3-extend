@@ -48,6 +48,12 @@ const layer = layerMemoryWithNames(
   ),
 ).pipe(Layer.provideMerge(settingsLayer));
 
+// The machine-name probe failed on this computer: there is no machine name to fall back to.
+const layerUnknownMachineName = layerMemoryWithNames(
+  layerFakeRegistry,
+  DeviceNameSync.layer({ machineName: Effect.succeed(null) }).pipe(Layer.provide(settingsLayer)),
+).pipe(Layer.provideMerge(settingsLayer));
+
 const start = Effect.gen(function* () {
   yield* TestClock.setTime(NOW_MS);
   return {
@@ -210,6 +216,20 @@ describe("one name per computer", () => {
       yield* TestClock.adjust("2 seconds");
       assert.equal(yield* registryNameOfSelf, "Watched Mac");
     }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("leaves both names alone when the machine's own name could not be read", () =>
+    Effect.gen(function* () {
+      const { fake, settings } = yield* start;
+      yield* joinThisComputer("Studio");
+      yield* DeviceNameSync.alignNow;
+      // Clearing the environment name falls back to the machine's name, which is unknown here.
+      yield* settings.updateSettings({ environmentName: "" });
+      yield* DeviceNameSync.alignNow;
+      assert.equal(yield* environmentName(settings), "");
+      assert.equal(yield* registryNameOfSelf, "Studio");
+      assert.equal(fake.callsTo("renameDevice"), 0);
+    }).pipe(Effect.provide(layerUnknownMachineName)),
   );
 
   it.effect("does nothing for a computer that has not joined a server", () =>

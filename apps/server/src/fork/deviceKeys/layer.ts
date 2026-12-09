@@ -28,7 +28,8 @@ const layerNameSync = Layer.effect(
     const machineName = resolveServerEnvironmentLabel({ cwdBaseName: "" }).pipe(
       Effect.provide(ProcessRunner.layer),
       Effect.provide(context),
-      Effect.orElseSucceed(() => "T3 environment"),
+      // Unknown, not a made-up name: an empty `environmentName` then leaves the registry alone.
+      Effect.orElseSucceed(() => null),
     );
     return yield* DeviceNameSync.make({ machineName });
   }),

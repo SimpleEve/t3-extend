@@ -30,8 +30,8 @@ export interface DeviceNameSyncService {
    * and remembers it as the aligned name. Used right after the registry took a rename.
    */
   readonly adoptRegistryName: (name: string | null) => Effect.Effect<void, DeviceKeysError>;
-  /** What an empty `environmentName` shows: this computer's machine name. */
-  readonly machineName: Effect.Effect<string>;
+  /** What an empty `environmentName` shows: this computer's machine name, or null when unknown. */
+  readonly machineName: Effect.Effect<string | null>;
 }
 
 export class DeviceNameSync extends Context.Service<DeviceNameSync, DeviceNameSyncService>()(
@@ -59,7 +59,7 @@ const rejectedBy = (error: RegistryClient.RegistryClientError): DeviceKeysError 
       });
 
 export const make = Effect.fn("DeviceNameSync.make")(function* (options: {
-  readonly machineName: Effect.Effect<string>;
+  readonly machineName: Effect.Effect<string | null>;
 }) {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const settings = yield* ServerSettings.ServerSettingsService;
@@ -123,6 +123,9 @@ export const make = Effect.fn("DeviceNameSync.make")(function* (options: {
     if (Option.isNone(listed)) return;
     const aligned = yield* readAligned;
     const own = yield* ownName;
+    // The environment name is empty and the machine's own name could not be read: there is no
+    // name to align, so nothing is written here or pushed to the registry.
+    if (own === null) return;
     const machine = yield* options.machineName;
     const registryName = listed.value;
 
@@ -171,8 +174,9 @@ export const make = Effect.fn("DeviceNameSync.make")(function* (options: {
     lock.withPermits(1)(
       Effect.gen(function* () {
         const machine = yield* options.machineName;
-        yield* setOwn(name === null || name === machine ? null : name);
-        yield* writeAligned(name ?? machine);
+        yield* setOwn(name === null || (machine !== null && name === machine) ? null : name);
+        const alignedName = name ?? machine;
+        if (alignedName !== null) yield* writeAligned(alignedName);
       }),
     );
 
@@ -183,7 +187,7 @@ export const make = Effect.fn("DeviceNameSync.make")(function* (options: {
   });
 });
 
-export const layer = (options: { readonly machineName: Effect.Effect<string> }) =>
+export const layer = (options: { readonly machineName: Effect.Effect<string | null> }) =>
   Layer.effect(DeviceNameSync, make(options));
 
 /** Follows settings changes and the registry list; see `layerWatcher` in layer.ts for the loop. */
