@@ -16,7 +16,7 @@ import * as DeviceDirectory from "./DeviceDirectory.ts";
 import * as DeviceIdentity from "./DeviceIdentity.ts";
 import * as RegistryClient from "./RegistryClient.ts";
 
-export const ALIGNED_NAME_SECRET = "fork-device-aligned-name";
+const ALIGNED_NAME_SECRET = "fork-device-aligned-name";
 
 const StoredAlignedName = Schema.Struct({ v: Schema.Literal(1), name: Schema.String });
 const decodeAligned = Schema.decodeUnknownOption(Schema.fromJsonString(StoredAlignedName));
