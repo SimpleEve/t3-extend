@@ -101,6 +101,12 @@ describe("saving my own versions", () => {
     });
   });
 
+  it("takes canonically equivalent names as the same name", () => {
+    const saved = schemeCopyOf({ scheme: mine(), name: "Caf\u00e9", savedThemes: [] });
+    const name = "Cafe\u0301";
+    expect(uniqueSchemeLabel({ name, savedThemes: [saved] })).toBe(`${name} 2`);
+  });
+
   it("saves several versions of one preset side by side, without writing over another", () => {
     const first = schemeCopyOf({ scheme: withFont(mine()), name: "Night desk", savedThemes: [] });
     const second = schemeCopyOf({

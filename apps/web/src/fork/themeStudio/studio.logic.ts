@@ -11,10 +11,12 @@ const MAX_LABEL_LENGTH = 48;
 const FORK_SUFFIX = "-mine";
 
 function uniqueName(base: string, taken: ReadonlySet<string>, join: (n: number) => string): string {
-  if (!taken.has(base)) return base;
+  // Canonically equivalent spellings look the same, so they are the same name.
+  const used = new Set(Array.from(taken, (name) => name.normalize("NFC")));
+  if (!used.has(base.normalize("NFC"))) return base;
   for (let attempt = 2; ; attempt += 1) {
     const candidate = join(attempt);
-    if (!taken.has(candidate)) return candidate;
+    if (!used.has(candidate.normalize("NFC"))) return candidate;
   }
 }
 
