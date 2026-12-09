@@ -1152,18 +1152,22 @@ describe("project view list items", () => {
         ? item.item.thread.id
         : item.type === "v2-group-header"
           ? `${item.level}:${item.title}:${item.count}${item.collapsed ? ":folded" : ""}${item.dot ? `:${item.dot}` : ""}`
-          : item.type,
+          : item.type === "v2-project-folder"
+            ? `folder:${item.folderKey}${item.collapsed ? ":folded" : ""}${item.hiddenCount > 0 ? `:hides${item.hiddenCount}` : ""}${item.dot ? `:${item.dot}` : ""}`
+            : item.type === "v2-project-folder-more"
+              ? `more:${item.folderKey}:${item.hiddenCount}`
+              : item.type,
     );
 
   it("groups only the active threads, adds unlisted projects last, and leaves shelves in place", () => {
     expect(listItems([], null)).toEqual([
       "pinned",
-      "project:Alpha:2",
+      "folder:a",
       "worktree:Main checkout:1",
       "a-main",
       "worktree:feat:1",
       "a-wt",
-      "project:Beta:1",
+      "folder:b",
       "b-main",
       "project:Other projects:1",
       "orphan",
@@ -1212,20 +1216,27 @@ describe("project view list items", () => {
   it("nests the rows under a worktree header and leaves project rows flat", () => {
     const nesting = (collapsedKeys: string[], openThreadKey: string | null) =>
       buildItems(collapsedKeys, openThreadKey)
-        .filter((item) => item.type === "v2-thread" || item.type === "v2-group-header")
+        .filter(
+          (item) =>
+            item.type === "v2-thread" ||
+            item.type === "v2-group-header" ||
+            item.type === "v2-project-folder",
+        )
         .map((item) =>
           item.type === "v2-thread"
             ? `${item.item.thread.id}:${item.nested ?? "flat"}`
-            : `${item.title}:${item.hasRows ? "rows" : "no-rows"}`,
+            : item.type === "v2-project-folder"
+              ? `${item.folderKey}:folder`
+              : `${item.title}:${item.hasRows ? "rows" : "no-rows"}`,
         );
     expect(nesting([], null)).toEqual([
       "pinned:flat",
-      "Alpha:no-rows",
+      "a:folder",
       "Main checkout:rows",
       "a-main:last",
       "feat:rows",
       "a-wt:last",
-      "Beta:no-rows",
+      "b:folder",
       "b-main:flat",
       "Other projects:no-rows",
       "orphan:flat",
@@ -1243,10 +1254,143 @@ describe("project view list items", () => {
   it("folds a project to its open thread while counting every thread", () => {
     expect(listItems(["project:project:a"], `${environmentId}:a-wt`).slice(0, 4)).toEqual([
       "pinned",
-      "project:Alpha:2:folded",
+      "folder:a:folded:hides1",
       "a-wt",
-      "project:Beta:1",
+      "folder:b",
     ]);
+  });
+
+  describe("with the upstream folder preview", () => {
+    const many = buildThreadListV2Items({
+      threads: [
+        ...Array.from({ length: 9 }, (_, index) => thread(`a-${index}`, projectA)),
+        thread("b-main", projectB),
+      ],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+    });
+    const shape = (showAll: string[], openThreadKey: string | null = null) =>
+      buildThreadListV2ListItems({
+        items: many.items,
+        pendingTasks: [],
+        snoozedCount: many.snoozedCount,
+        snoozedShelfHeaderIndex: many.snoozedShelfHeaderIndex,
+        settledCount: many.settledCount,
+        settledShelfHeaderIndex: many.settledShelfHeaderIndex,
+        projectView: buildThreadListProjectRows({
+          items: many.items,
+          firstShelfIndex: many.snoozedShelfHeaderIndex ?? many.settledShelfHeaderIndex,
+          groups,
+          collapsedKeys: new Set(),
+          showAllKeys: new Set(showAll),
+          openThreadKey,
+          otherTitle: "Other projects",
+        }),
+      }).map((item) =>
+        item.type === "v2-thread"
+          ? item.item.thread.id
+          : item.type === "v2-group-header"
+            ? `${item.level}:${item.title}`
+            : item.type === "v2-project-folder"
+              ? `folder:${item.folderKey}`
+              : item.type === "v2-project-folder-more"
+                ? `more:${item.folderKey}:${item.hiddenCount}`
+                : item.type,
+      );
+
+    it("shows six rows of a project, then a row that says how many more there are", () => {
+      expect(shape([])).toEqual([
+        "folder:a",
+        "a-0",
+        "a-1",
+        "a-2",
+        "a-3",
+        "a-4",
+        "a-5",
+        "more:a:3",
+        "folder:b",
+        "b-main",
+      ]);
+    });
+
+    it("shows every row once Show more was pressed, and then offers Show less", () => {
+      expect(shape(["a"])).toEqual([
+        "folder:a",
+        "a-0",
+        "a-1",
+        "a-2",
+        "a-3",
+        "a-4",
+        "a-5",
+        "a-6",
+        "a-7",
+        "a-8",
+        "more:a:0",
+        "folder:b",
+        "b-main",
+      ]);
+    });
+
+    it("counts the six rows across worktrees and drops a worktree header with no row left", () => {
+      const split = buildThreadListV2Items({
+        threads: [
+          ...Array.from({ length: 4 }, (_, index) => thread(`m-${index}`, projectA)),
+          ...Array.from({ length: 3 }, (_, index) =>
+            thread(`w-${index}`, projectA, { worktreePath: "/w/feat", branch: "feat" }),
+          ),
+          ...Array.from({ length: 2 }, (_, index) =>
+            thread(`x-${index}`, projectA, { worktreePath: "/w/other", branch: "other" }),
+          ),
+        ],
+        environmentId: null,
+        searchQuery: "",
+        now: NOW,
+      });
+      const rows = buildThreadListV2ListItems({
+        items: split.items,
+        pendingTasks: [],
+        projectView: buildThreadListProjectRows({
+          items: split.items,
+          firstShelfIndex: null,
+          groups,
+          collapsedKeys: new Set(),
+          openThreadKey: null,
+          otherTitle: "Other projects",
+        }),
+      }).map((item) =>
+        item.type === "v2-thread"
+          ? item.item.thread.id
+          : item.type === "v2-group-header"
+            ? `${item.level}:${item.title}`
+            : item.type === "v2-project-folder-more"
+              ? `more:${item.hiddenCount}`
+              : item.type,
+      );
+      expect(rows.filter((row) => row.startsWith("worktree:"))).toEqual([
+        "worktree:Main checkout",
+        "worktree:feat",
+      ]);
+      expect(rows.at(-1)).toBe("more:3");
+    });
+
+    it("keeps a pinned project with no threads, so its new-thread button stays", () => {
+      const pinnedEmpty = buildThreadListProjectRows({
+        items: [],
+        firstShelfIndex: null,
+        groups: [{ ...groups[0]!, keepEmpty: true }, groups[1]!],
+        collapsedKeys: new Set(),
+        openThreadKey: null,
+        otherTitle: "Other projects",
+      });
+      expect(pinnedEmpty.rows.map((row) => row.kind)).toEqual(["project"]);
+    });
+
+    it("keeps the open thread in view when it is past the sixth row", () => {
+      const rows = shape([], `${environmentId}:a-8`);
+      expect(rows).toContain("a-8");
+      expect(rows).toContain("more:a:2");
+    });
   });
 
   it("marks a header with the most urgent state among the threads it hides", () => {
@@ -1265,7 +1409,7 @@ describe("project view list items", () => {
     });
     // A worktree speaks for all of its threads; an open project stays quiet.
     expect(listItems([], null, waiting)).toEqual([
-      "project:Alpha:2",
+      "folder:a",
       "worktree:Main checkout:1",
       "a-main",
       "worktree:feat:1:attention",
@@ -1273,7 +1417,7 @@ describe("project view list items", () => {
     ]);
     // A folded project speaks for the rows it hides.
     expect(listItems(["project:project:a"], `${environmentId}:a-main`, waiting)).toEqual([
-      "project:Alpha:2:folded:attention",
+      "folder:a:folded:hides1:attention",
       "a-main",
     ]);
   });

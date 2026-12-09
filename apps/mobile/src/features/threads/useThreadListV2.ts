@@ -1,7 +1,5 @@
 import {
-  buildBoringProjectFolderScopes,
   resolveProjectFolderNewThreadProject,
-  toProjectFolderGroups,
   type HomeProjectScope,
 } from "@t3tools/client-runtime/state/home-project-scopes";
 import type {
@@ -196,6 +194,7 @@ export function useThreadListV2(input: {
   // fork: thread list views
   readonly viewMode: SidebarViewMode;
   readonly collapsedGroupKeys: ReadonlySet<string>;
+  readonly showAllProjectKeys?: ReadonlySet<string>;
   readonly projectScopes: ReadonlyArray<HomeProjectScope>;
   readonly projectSortOrder: HomeProjectSortOrder;
 }) {
@@ -417,8 +416,19 @@ export function useThreadListV2(input: {
               projectKey: scope.key,
               title: scope.title,
               memberProjectRefs: scope.projectRefs,
+              keepEmpty:
+                input.projectRefs == null
+                  ? scope.pinned && !scope.archived
+                  : scope.projectRefs.some((ref) =>
+                      input.projectRefs?.some(
+                        (own) =>
+                          own.environmentId === ref.environmentId &&
+                          own.projectId === ref.projectId,
+                      ),
+                    ),
             })),
             collapsedKeys: input.collapsedGroupKeys,
+            showAllKeys: input.showAllProjectKeys ?? NO_KEYS,
             openThreadKey: input.selectedThreadKey,
             otherTitle: t("Other projects"),
           })
@@ -431,6 +441,8 @@ export function useThreadListV2(input: {
       input.pendingTasks,
       input.projectSortOrder,
       input.collapsedGroupKeys,
+      input.showAllProjectKeys,
+      input.projectRefs,
       input.selectedThreadKey,
       t,
     ],
@@ -489,6 +501,7 @@ export function useThreadListV2(input: {
   return { layout, items, contentOnlyThreadKeys, olderSettledShelf };
 }
 
+const NO_KEYS: ReadonlySet<string> = new Set();
 const EMPTY_PROJECT_SCOPES: ReadonlyMap<string, HomeProjectScope> = new Map();
 
 export function useThreadListProjectFolders(input: {
@@ -496,25 +509,17 @@ export function useThreadListProjectFolders(input: {
   readonly projectScopes: ReadonlyArray<HomeProjectScope>;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly filterScope: HomeProjectScope | null;
-  readonly collapsedKeys: ReadonlySet<string>;
   readonly selectedThreadKey: string | null;
 }) {
-  const { enabled, projectScopes, threads, filterScope, collapsedKeys, selectedThreadKey } = input;
+  // fork: thread list views. The folders are the project view's own rows, so this hook holds
+  // only what their headers need: scopes, the "show more" state, and the `+` target.
+  const { enabled, projectScopes, filterScope, threads, selectedThreadKey } = input;
   const [showAllKeys, setShowAllKeys] = useState<ReadonlySet<string>>(() => new Set());
   const scopeByKey = useMemo(() => {
     if (!enabled) return EMPTY_PROJECT_SCOPES;
     const scopes = filterScope !== null ? [filterScope] : projectScopes;
     return new Map(scopes.map((scope) => [scope.key, scope] as const));
   }, [enabled, projectScopes, filterScope]);
-  const projectFolders = useMemo((): ThreadListV2ProjectFolders | null => {
-    if (!enabled) return null;
-    const scopes = buildBoringProjectFolderScopes({ projectScopes, threads, filterScope });
-    return {
-      groups: toProjectFolderGroups(scopes, filterScope !== null),
-      collapsedKeys,
-      showAllKeys,
-    };
-  }, [enabled, projectScopes, threads, filterScope, collapsedKeys, showAllKeys]);
   const selectedThread =
     selectedThreadKey === null
       ? undefined
@@ -529,7 +534,7 @@ export function useThreadListProjectFolders(input: {
       return next;
     });
   return {
-    projectFolders,
+    showAllKeys,
     scopeByKey,
     preferredProjectKey: preferredProjectRef
       ? scopedProjectKey(preferredProjectRef.environmentId, preferredProjectRef.projectId)

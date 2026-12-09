@@ -130,6 +130,7 @@ import {
   ThreadListV2GroupHeader,
   ThreadListV2NestedRow,
 } from "../../fork/ThreadListGroupHeader"; // fork: thread list views
+import { projectCollapseKey } from "../../fork/threadListProjectView"; // fork: thread list views
 // fork: i18n
 import { deriveHomeEmptyState } from "./home-empty-state";
 import type { OpenThread } from "./HostPressurePill";
@@ -457,11 +458,9 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,
-    collapsedProjectFolderKeys,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
-    toggleProjectFolder,
   } = useThreadListV2ShelfPreferences();
   const {
     loaded: viewPreferencesLoaded,
@@ -470,7 +469,7 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleGroup,
   } = useThreadListViewPreferences(); // fork: thread list views
   const {
-    projectFolders,
+    showAllKeys: showAllProjectKeys,
     scopeByKey: folderScopeByKey,
     preferredProjectKey: preferredFolderProjectKey,
     toggleShowAll: toggleProjectFolderShowAll,
@@ -480,7 +479,6 @@ export function HomeScreen(props: HomeScreenProps) {
     projectScopes,
     threads: props.threads,
     filterScope: v2ScopedProjectGroup,
-    collapsedKeys: collapsedProjectFolderKeys,
     selectedThreadKey,
   });
   const now = useThreadListNow(props.threads);
@@ -510,6 +508,7 @@ export function HomeScreen(props: HomeScreenProps) {
   } = useThreadListV2({
     viewMode, // fork: thread list views
     collapsedGroupKeys: collapsedKeys, // fork: thread list views
+    showAllProjectKeys, // fork: thread list views
     projectScopes, // fork: thread list views
     projectSortOrder: props.projectSortOrder, // fork: thread list views
     threads: props.threads,
@@ -533,7 +532,6 @@ export function HomeScreen(props: HomeScreenProps) {
     shelfPreferencesLoaded,
     workingShelfEnabled,
     workingShelfExpanded,
-    projectFolders,
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
@@ -589,8 +587,7 @@ export function HomeScreen(props: HomeScreenProps) {
     threadListV2Layout.settledCount > 0 ||
     (boringSidebarEnabled &&
       (props.projects.some((project) => project.pinnedAt != null && project.archivedAt == null) ||
-        v2ScopedProjectGroup !== null ||
-        (threadListV2Layout.projectFolders?.length ?? 0) > 0));
+        v2ScopedProjectGroup !== null));
   const listPaddingBottom = Math.max(
     noticeClearance,
     Platform.OS === "ios"
@@ -694,7 +691,7 @@ export function HomeScreen(props: HomeScreenProps) {
             (id) => rowPermissionsByEnvironmentId.get(id)?.canOperateThread ?? false,
           ),
         onNewThreadInProject,
-        onToggle: toggleProjectFolder,
+        onToggle: (projectKey) => toggleGroup(projectCollapseKey(projectKey)), // fork: thread list views
         onToggleShowAll: toggleProjectFolderShowAll,
         pane: sidebarSurface ? "sidebar" : "screen",
       });

@@ -65,7 +65,10 @@ import {
   type PendingThreadOrder,
 } from "./threadOrder";
 import { getUiLocale, translatorFor, type Translator } from "@t3tools/client-runtime/i18n"; // fork: thread list views
-import type { ThreadListProjectRow } from "../../fork/threadListProjectView"; // fork: thread list views
+import {
+  OTHER_PROJECTS_GROUP_KEY,
+  type ThreadListProjectRow,
+} from "../../fork/threadListProjectView"; // fork: thread list views
 import {
   hasMainCheckoutBadge,
   resolveSidebarFolderDot,
@@ -693,6 +696,7 @@ export function buildThreadListV2ListItems(input: {
             input.items,
             threadItems,
             translatorFor(getUiLocale()),
+            shelfDisabled,
           ),
         ]
       : input.projectFolders != null
@@ -746,6 +750,7 @@ function projectViewListItems(
   items: ReadonlyArray<ThreadListV2Item>,
   threadItems: ReadonlyArray<ThreadListV2ListItem>,
   t: Translator,
+  disabled: boolean,
 ): ThreadListV2ListItem[] {
   const itemByThread = new Map(items.map((item, index) => [item.thread, threadItems[index]!]));
   // Rows after a worktree header sit one level under it; a project header ends that.
@@ -754,32 +759,71 @@ function projectViewListItems(
     if (row.kind === "thread") {
       const item = itemByThread.get(row.thread);
       if (!item) return [];
-      if (!underWorktree || item.type !== "v2-thread") return [item];
+      if (item.type !== "v2-thread") return [item];
+      // Upstream's folder look for every row under a project header.
+      const folderRow = { ...item, item: { ...item.item, variant: "folder" as const } };
+      if (!underWorktree) return [folderRow];
       const last = rows[index + 1]?.kind !== "thread";
-      return [{ ...item, nested: last ? "last" : "row" }];
+      return [{ ...folderRow, nested: last ? "last" : "row" }];
+    }
+    if (row.kind === "more") {
+      underWorktree = false;
+      return [
+        {
+          type: "v2-project-folder-more",
+          key: `v2-project-folder-more:${row.projectKey}`,
+          folderKey: row.projectKey,
+          hiddenCount: row.hiddenCount,
+        },
+      ];
     }
     underWorktree = row.kind === "worktree";
-    const worktree = row.kind === "worktree" ? row.worktree : null;
+    if (row.kind === "project" && row.group.projectKey === OTHER_PROJECTS_GROUP_KEY) {
+      // Threads of projects the catalog does not list have no project to open a thread in.
+      return [
+        {
+          type: "v2-group-header",
+          key: `v2-group:${row.collapseKey}`,
+          level: "project",
+          collapseKey: row.collapseKey,
+          title: row.group.title,
+          badge: null,
+          hasRows: false,
+          count: row.count,
+          collapsed: row.collapsed,
+          dot: resolveSidebarFolderDot(row.hiddenThreads),
+        },
+      ];
+    }
+    if (row.kind === "project") {
+      // Like upstream's folders: a dot for the rows the header hides, folded or past the preview.
+      const hidden = row.collapsed ? row.hiddenThreads : row.previewHidden;
+      return [
+        {
+          type: "v2-project-folder",
+          key: `v2-project-folder:${row.group.projectKey}`,
+          folderKey: row.group.projectKey,
+          collapsed: row.collapsed,
+          hiddenCount: hidden.length,
+          dot: resolveSidebarFolderDot(hidden),
+          disabled,
+        },
+      ];
+    }
+    const worktree = row.worktree;
     return [
       {
         type: "v2-group-header",
         key: `v2-group:${row.collapseKey}`,
-        level: worktree ? "worktree" : "project",
+        level: "worktree",
         collapseKey: row.collapseKey,
-        title: worktree ? (worktree.label ?? t("Main checkout")) : row.group.title,
-        badge:
-          worktree && hasMainCheckoutBadge(worktree)
-            ? t("Main", undefined, "worktree badge")
-            : null,
-        hasRows: worktree !== null && worktree.visibleThreads.length > 0,
+        title: worktree.label ?? t("Main checkout"),
+        badge: hasMainCheckoutBadge(worktree) ? t("Main", undefined, "worktree badge") : null,
+        hasRows: worktree.visibleThreads.length > 0,
         count: row.count,
         collapsed: row.collapsed,
-        // Like the web headers: a folded project says what its hidden rows need; a worktree
-        // always speaks for all of its threads.
-        dot:
-          row.kind === "worktree"
-            ? resolveSidebarFolderDot(row.worktree.threads)
-            : resolveSidebarFolderDot(row.hiddenThreads),
+        // A worktree header always speaks for all of its threads.
+        dot: resolveSidebarFolderDot(worktree.threads),
       },
     ];
   });

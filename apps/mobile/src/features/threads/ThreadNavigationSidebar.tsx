@@ -75,6 +75,7 @@ import {
   ThreadListV2GroupHeader,
   ThreadListV2NestedRow,
 } from "../../fork/ThreadListGroupHeader"; // fork: thread list views
+import { projectCollapseKey } from "../../fork/threadListProjectView"; // fork: thread list views
 import {
   buildHomeProjectScopes,
   homeProjectIconFallbacksByKey,
@@ -327,11 +328,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,
-    collapsedProjectFolderKeys,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
-    toggleProjectFolder,
   } = useThreadListV2ShelfPreferences();
   const {
     loaded: viewPreferencesLoaded,
@@ -341,7 +340,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     setViewMode,
   } = useThreadListViewPreferences(); // fork: thread list views
   const {
-    projectFolders,
+    showAllKeys: showAllProjectKeys,
     scopeByKey: folderScopeByKey,
     preferredProjectKey: preferredFolderProjectKey,
     toggleShowAll: toggleProjectFolderShowAll,
@@ -351,7 +350,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     projectScopes,
     threads: launchingThreads,
     filterScope: selectedProjectScope,
-    collapsedKeys: collapsedProjectFolderKeys,
     selectedThreadKey,
   });
   const now = useThreadListNow(threads);
@@ -381,6 +379,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   } = useThreadListV2({
     viewMode, // fork: thread list views
     collapsedGroupKeys: collapsedKeys, // fork: thread list views
+    showAllProjectKeys, // fork: thread list views
     projectScopes, // fork: thread list views
     projectSortOrder: options.projectSortOrder, // fork: thread list views
     threads: launchingThreads,
@@ -404,7 +403,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     shelfPreferencesLoaded,
     workingShelfEnabled,
     workingShelfExpanded,
-    projectFolders,
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
@@ -707,7 +705,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
               (id) => rowPermissionsByEnvironmentId.get(id)?.canOperateThread ?? false,
             ),
           onNewThreadInProject,
-          onToggle: toggleProjectFolder,
+          onToggle: (projectKey) => toggleGroup(projectCollapseKey(projectKey)), // fork: thread list views
           onToggleShowAll: toggleProjectFolderShowAll,
           pane: "sidebar",
         });

@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import { useMemo } from "react";
 
+import { useThreadListViewPreferences } from "../../fork/threadListView"; // fork: thread list views
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 
@@ -16,16 +16,9 @@ export function useThreadListV2ShelfPreferences() {
   const workingShelfEnabled = loaded && preferencesResult.value.workingShelfEnabled !== false;
   const workingShelfExpanded =
     loaded && preferencesResult.value.threadListWorkingShelfExpanded === true;
-  // fork: thread list views. "By project" (`fork/threadListView.ts`) is the grouped list here, with
-  // worktree groups; upstream's project folders stay off and its Labs switch sets that view.
-  const boringSidebarEnabled: boolean = false;
-  const collapsedFolders = loaded
-    ? preferencesResult.value.threadListCollapsedProjectFolders
-    : null;
-  const collapsedProjectFolderKeys = useMemo(
-    () => new Set(collapsedFolders ?? []),
-    [collapsedFolders],
-  );
+  // fork: thread list views. The "by project" choice (`fork/threadListView.ts`) is upstream's
+  // project folders with a worktree layer, so there is no second switch to read here.
+  const boringSidebarEnabled = useThreadListViewPreferences().viewMode === "project";
 
   // Transforms read optimistic state so same-frame presses toggle twice.
   const toggleSnoozedShelf = () => {
@@ -52,17 +45,6 @@ export function useThreadListV2ShelfPreferences() {
       }),
     });
   };
-  const toggleProjectFolder = (folderKey: string) => {
-    if (!loaded) return;
-    void savePreferences({
-      transform: (current) => {
-        const next = new Set(current.threadListCollapsedProjectFolders ?? []);
-        if (!next.delete(folderKey)) next.add(folderKey);
-        return { threadListCollapsedProjectFolders: [...next] };
-      },
-    });
-  };
-
   return {
     loaded,
     settledShelfExpanded,
@@ -70,10 +52,8 @@ export function useThreadListV2ShelfPreferences() {
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,
-    collapsedProjectFolderKeys,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
-    toggleProjectFolder,
   } as const;
 }
