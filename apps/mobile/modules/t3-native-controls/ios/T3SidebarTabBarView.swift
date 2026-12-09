@@ -43,6 +43,18 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
   var tabs = ["threads", "pullRequests", "issues", "usage", "settings"] {
     didSet { if tabs != oldValue { updateItems() } }
   }
+  /// One label per tab, in `tabs` order, already in the interface language. Empty means "use the
+  /// English names below", for an older JS bundle.
+  var labels: [String] = [] {
+    didSet { if labels != oldValue { updateItems() } }
+  }
+  var composeLabel = "" {
+    didSet {
+      if composeLabel != oldValue {
+        composeButton.accessibilityLabel = composeLabel.isEmpty ? "New chat" : composeLabel
+      }
+    }
+  }
   var selectedTab = "threads" { didSet { updateSelection() } }
   var selectedColor: UIColor = .systemBlue { didSet { tabBar.tintColor = selectedColor } }
   var compact = false {
@@ -132,6 +144,9 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
     tabBar.items = tabs.enumerated().compactMap { index, tab in
       guard let item = itemsByTab[tab] else { return nil }
       item.tag = index
+      if labels.indices.contains(index), !labels[index].isEmpty {
+        item.accessibilityLabel = labels[index]
+      }
       return item
     }
     updateSelection()

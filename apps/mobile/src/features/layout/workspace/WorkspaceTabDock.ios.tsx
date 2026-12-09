@@ -1,10 +1,12 @@
 import { selectedNavigationTab, visibleNavigationTabs } from "./navigation-tab-order";
 import { requireNativeView } from "expo";
+import { useMessages } from "gt-react-native";
 import { View, useWindowDimensions, type NativeSyntheticEvent, type ViewProps } from "react-native";
 import { useControlTheme } from "../../../components/ui/useControlTheme";
 import { nativeSidebarColumnWidth } from "../../../lib/layout";
 import { useDeviceType } from "../../../native/native-layout-metrics";
 import { useNavigationTabOrder, useHiddenNavigationTabs } from "./navigation-tabs";
+import { WORKSPACE_TAB_LABELS } from "./workspace-tab-labels";
 import { useWorkspaceTabs } from "./WorkspaceTabsContext";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 import { useFloatingWorkspaceTabs } from "./useSystemWorkspaceTabBar";
@@ -14,6 +16,9 @@ import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
 const NativeSidebarTabBar = requireNativeView<
   ViewProps & {
     tabs: readonly string[];
+    /** One label per tab, in the same order: a native bar cannot translate them itself. */
+    labels: readonly string[];
+    composeLabel: string;
     selectedTab: string;
     selectedColor: string;
     appearance: string;
@@ -42,6 +47,9 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
   // Floating tabs carry compose beside them, and keep its room when it's gone so the tabs hold still.
   const compact = useFloatingWorkspaceTabs();
   const onCompose = compact ? compose?.onPress : undefined;
+  const m = useMessages();
+  const labels = tabs.map((tab) => m(WORKSPACE_TAB_LABELS[tab]));
+  const composeLabel = compose?.label ?? "";
   const width =
     props.placement === "column"
       ? undefined
@@ -50,8 +58,9 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
         : layout.usesSplitView
           ? nativeSidebarColumnWidth(layout)
           : windowWidth;
-  // UIKit loses accessible names when updating nil-titled items in place.
-  const tabBarKey = tabs.join(":");
+  // UIKit loses accessible names when updating nil-titled items in place, and a new language
+  // rewrites every label: a fresh bar carries both.
+  const tabBarKey = [...tabs, ...labels].join(":");
   return (
     <View
       pointerEvents="box-none"
@@ -66,6 +75,8 @@ export function WorkspaceTabDock(props: { readonly placement: "column" | "window
       <NativeSidebarTabBar
         key={tabBarKey}
         tabs={tabs}
+        labels={labels}
+        composeLabel={composeLabel}
         selectedTab={selectedNavigationTab(
           order,
           workspace.state.selectedTab,

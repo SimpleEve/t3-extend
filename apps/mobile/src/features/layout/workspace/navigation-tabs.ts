@@ -1,9 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { msg } from "gt-react-native";
 import { AsyncResult } from "effect/reactivity";
-import { Platform } from "react-native";
 import {
-  NAVIGATION_TAB_LABELS,
   effectiveHiddenNavigationTabs,
   enabledNavigationTabs,
   type NavigationTab,
@@ -14,15 +11,7 @@ import { PullRequestGlyph } from "../../pull-requests/pullRequestGlyphs";
 import { useWorkspaceTabsSelector } from "./WorkspaceTabsContext";
 import { resolveWorkspaceTabOrder } from "./workspace-tabs-state";
 
-export const WORKSPACE_TAB_LABELS = {
-  ...NAVIGATION_TAB_LABELS,
-  ...(Platform.OS === "ios"
-    ? {
-        threads: msg({ context: "navigation tab, list of chat threads" })`Chats`,
-        pullRequests: msg({ context: "navigation tab, pull requests" })`PRs`,
-      }
-    : {}),
-};
+export { WORKSPACE_TAB_LABELS } from "./workspace-tab-labels";
 
 export const NAVIGATION_TAB_ICONS = {
   threads: "text.bubble",
