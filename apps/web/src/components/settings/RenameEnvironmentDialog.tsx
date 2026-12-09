@@ -4,10 +4,13 @@ import {
   type EnvironmentId,
   type ServerConfig,
 } from "@t3tools/contracts";
+import { managedDeviceEnvironment } from "@t3tools/client-runtime/fork/deviceKeys/DeviceKeyAuthorization"; // fork:
 import { useRef, useState } from "react";
 import { T, useGT } from "gt-react";
 
 import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
+import { useT } from "~/hooks/useT"; // fork:
+import { useEnvironment } from "~/state/environments"; // fork:
 import { useEnvironmentScope } from "~/state/session";
 import { Button } from "../ui/button";
 import {
@@ -41,14 +44,19 @@ function RenameEnvironmentForm({
   const gt = useGT();
   const { environmentId, serverConfig } = target;
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  // fork: a computer from your server shows the device list's name, so a rename here would not.
+  const t = useT();
+  const entry = useEnvironment(environmentId)?.entry;
   const blocked =
-    serverConfig === null
-      ? gt`Connect to this environment to rename it.`
-      : serverConfig.environment.capabilities.environmentName !== true
-        ? gt`Update T3 Code on this environment to rename it.`
-        : !canWriteSettings
-          ? gt`Your session on this environment cannot change its settings.`
-          : null;
+    entry !== undefined && managedDeviceEnvironment(entry) !== null
+      ? t("This computer is named by your server. Rename it in Settings → Your server.")
+      : serverConfig === null
+        ? gt`Connect to this environment to rename it.`
+        : serverConfig.environment.capabilities.environmentName !== true
+          ? gt`Update T3 Extend on this environment to rename it.`
+          : !canWriteSettings
+            ? gt`Your session on this environment cannot change its settings.`
+            : null;
   // Follows the live name until edited, so a rename from another device is not undone here.
   const [draft, setDraft] = useState<string | null>(null);
   const name = draft ?? target.label;

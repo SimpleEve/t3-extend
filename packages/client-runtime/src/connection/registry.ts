@@ -60,7 +60,10 @@ import {
   upsertRoute,
   type ReportedEndpoint,
 } from "./routes.ts";
-import { bindDeviceEnvironmentIndex } from "../fork/deviceKeys/DeviceKeyAuthorization.ts"; // fork: self-hosted devices
+import {
+  bindDeviceEnvironmentIndex,
+  managedDeviceEnvironment,
+} from "../fork/deviceKeys/DeviceKeyAuthorization.ts"; // fork: self-hosted devices
 
 const isSshConnectionProfile = Schema.is(SshConnectionProfile);
 
@@ -402,7 +405,16 @@ export const make = Effect.gen(function* () {
             // before an enabled, compatible environment starts connecting.
             initiallyDesired: entry.enabled && entry.unsupportedReason === undefined,
             learnRoutes: (input) => learnRoutes({ environmentId, ...input }),
-            followLabel: (label) => followServerLabel(environmentId, label),
+            // fork: a computer from your server keeps the name the device list gives it.
+            followLabel: (label) =>
+              SubscriptionRef.get(entries).pipe(
+                Effect.flatMap((current) => {
+                  const saved = current.get(environmentId);
+                  return saved !== undefined && managedDeviceEnvironment(saved) !== null
+                    ? Effect.succeed(Option.none<ConnectionCatalogEntry>())
+                    : followServerLabel(environmentId, label);
+                }),
+              ),
           }).pipe(
             Effect.provideService(Connectivity.Connectivity, connectivity),
             Effect.provideService(ConnectionDriver.ConnectionDriver, driver),

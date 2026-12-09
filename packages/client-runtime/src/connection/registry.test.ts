@@ -2085,6 +2085,35 @@ describe("EnvironmentRegistry routes", () => {
     const labelsOf = (entry: ConnectionCatalogEntry | undefined) =>
       (entry === undefined ? [] : connectionRoutes(entry)).map((saved) => saved.target.label);
 
+    it.effect("keeps the name your server gives it when the computer reports its own", () =>
+      Effect.gen(function* () {
+        const harness = yield* makeHarness(
+          [lan.target, tailnet.target, registryRoute.target],
+          [lan.profile, tailnet.profile, registryRoute.profile],
+          [],
+          {
+            configEvents: Stream.make({
+              version: 1 as const,
+              type: "snapshot" as const,
+              config: { environment: { label: "mac.local" } } as unknown as ServerConfig,
+            }),
+          },
+        );
+        yield* Effect.gen(function* () {
+          const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+          yield* registry.start;
+          yield* awaitConnectionState(
+            registry,
+            ENVIRONMENT,
+            (state) => state.phase === "connected",
+          );
+          yield* TestClock.adjust("1 second");
+          const entry = (yield* SubscriptionRef.get(registry.entries)).get(ENVIRONMENT);
+          expect(labelsOf(entry)).toEqual(Array.from({ length: 3 }, () => "Mac"));
+        }).pipe(Effect.provide(harness.layer), Effect.scoped);
+      }),
+    );
+
     it.effect("syncs a rename and a removal through the learned routes", () =>
       Effect.gen(function* () {
         const harness = yield* makeLearnedHarness();

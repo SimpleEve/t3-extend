@@ -88,7 +88,7 @@ const makeRig = Effect.fn("DeviceSyncRig.make")(function* (options?: {
         seenWhenStarting.push(index.get(entry.target.environmentId));
         return true;
       }),
-    setLabel: (environmentId: EnvironmentId, label: string) =>
+    followServerLabel: (environmentId: EnvironmentId, label: string) =>
       Ref.update(labelChanges, (all) => [...all, label]).pipe(
         Effect.andThen(
           SubscriptionRef.update(entries, (current) => {

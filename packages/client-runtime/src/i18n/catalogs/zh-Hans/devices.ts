@@ -209,4 +209,6 @@ export default {
     "{host} 使用 Expo Simulators 在云端启动 iOS 模拟器。",
   "{host} starts Android emulators in the cloud with Expo Simulators.":
     "{host} 使用 Expo Simulators 在云端启动 Android 模拟器。",
+  "This computer is named by your server. Rename it in Settings → Your server.":
+    "这台电脑的名字由你的服务器决定。请到“设置 → 你的服务器”里重命名。",
 };
