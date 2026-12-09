@@ -144,7 +144,7 @@ fork 自己的 `t()`（`packages/client-runtime/src/i18n/`，web 和 mobile 的 
 
 **语言入口**：web 和 mobile 都只留上游的位置（设置 → 通用里的语言行），fork 原来的「外观 → 语言」已删。
 
-**品牌**：上游 GT 文案里指这个 app 的 "T3 Code" 在源码里直接写成 "T3 Extend"（指本机 CLI 的 `t3` 写成 `t3x`），`fork:guard` 守着；指官方 app 或给模型看的文字按 `ALLOWED_BRAND` 放行。改源码会改变 GT 的 key（key 是原文的哈希），所以每次改完或同步上游后都要跑：
+**品牌**：上游 GT 文案里指这个 app 的 "T3 Code" 在源码里直接写成 "T3 Extend"（指本机 CLI 的 `t3` 写成 `t3x`），`fork:guard` 守着；指官方 app 或给模型看的文字按 `ALLOWED_BRAND` 放行。两处照旧写官方名字，因为它们说的不是这个 app：主题导入的 "Drop T3 Code or VS Code .json files" 指官方导出的主题文件；SnapShots 对话框里的 "T3 Code SnapShots" 是 GNOME 扩展自己的名字（`apps/desktop/gnome-extension/metadata.json`），Linux 打包身份还没改，改文案会让用户在扩展列表里找不到它。改源码会改变 GT 的 key（key 是原文的哈希），所以每次改完或同步上游后都要跑：
 
 ```bash
 vp run fork:i18n-sync   # 重新生成 en.json，把各语言旧 key 的译文搬到改过品牌的新 key，并套用中文覆盖层

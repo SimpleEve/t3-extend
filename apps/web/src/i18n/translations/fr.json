@@ -16571,7 +16571,7 @@
   "647aa17e2ff223b1": "Supprimer la connexion",
   "182883a609f139c2": "Continuer avec ChatGPT",
   "6b9b6ebc5d641bc1": "Votre forfait ChatGPT est connecté",
-  "8eadb8b01f860f30": "L’utilisation éligible dans T3 Code passe par votre forfait ChatGPT. Gérez votre utilisation partagée et vos paramètres de crédits dans ChatGPT.",
+  "07b34a82724a8664": "L’utilisation éligible dans T3 Extend passe par votre forfait ChatGPT. Gérez votre utilisation partagée et vos paramètres de crédits dans ChatGPT.",
   "9fab133b45263f32": [
     {
       "i": 1,
@@ -17897,7 +17897,7 @@
   "bb45f1f3e73b1a88": "Mixte",
   "1fdf38562bbcf86e": "Affiche un prochain message suggéré dans la zone de saisie vide après un tour Claude ou Codex. Tab l’utilise. Chaque suggestion est une requête en cache supplémentaire sur votre forfait. Nécessite Codex 0.165+. Les fils Claude se mettent à jour au redémarrage.",
   "ab8c13ed56c1c28b": "Suggérer le prochain prompt",
-  "4674823505f89562": "Les agents accèdent aux serveurs MCP HTTP via T3 Code, qui s'y connecte et garde la connexion hors de la configuration de l'agent. Les serveurs connectés ailleurs se reconnectent ici. Les fils ouverts basculent au redémarrage de leur agent.",
+  "ed5ce74307f3dd84": "Les agents accèdent aux serveurs MCP HTTP via T3 Extend, qui s'y connecte et garde la connexion hors de la configuration de l'agent. Les serveurs connectés ailleurs se reconnectent ici. Les fils ouverts basculent au redémarrage de leur agent.",
   "889c35cc22f62748": "Passerelle MCP",
   "a9a30551ce8c448f": "Hôtes d’appareils Simlock",
   "852caba091be79ab": "Sur Mac, clone les nouveaux worktrees depuis une copie en cache dans le dossier T3 home au lieu d’écrire chaque fichier. Utilise le checkout Git normal quand ce n’est pas possible. La désactivation supprime le cache.",
@@ -18181,13 +18181,13 @@
   "111dbc8f88feacff": "Aucune langue ne correspond.",
   "003aa9115365f752": "Trier par",
   "736406a96ddadcd8": "Téléchargés uniquement",
-  "3f2d35c74165d3fb": [
+  "4572655e8b478bb4": [
     "Nous déconseillons de gérer plusieurs comptes ",
     {
       "i": 1,
       "v": "v"
     },
-    " dans T3 Code.",
+    " dans T3 Extend.",
     " ",
     {
       "t": "a",

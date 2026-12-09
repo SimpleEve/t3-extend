@@ -201,10 +201,6 @@ const ALLOWED: ReadonlyArray<Allowed> = [
     reason: "Credits the upstream project.",
   },
   {
-    path: "apps/web/src/components/settings/MultipleAccountsNote.tsx",
-    reason: "Links to upstream user documentation.",
-  },
-  {
     path: "packages/contracts/src/environmentHttp.ts",
     reason: "Links to upstream T3 Connect troubleshooting documentation.",
   },
@@ -547,10 +543,6 @@ const ALLOWED_BRAND: ReadonlyArray<Allowed> = [
     reason: "T3 Connect account pages; the account service belongs to official T3 Code.",
   },
   {
-    path: "apps/web/src/components/settings/ChatGptWelcomeCoordinator.tsx",
-    reason: "OpenAI's ChatGPT plan terms name official T3 Code.",
-  },
-  {
     path: "packages/shared/src/usageLimits.ts",
     reason: "Message for a ChatGPT workspace admin, who knows the official product.",
   },
@@ -566,11 +558,6 @@ const ALLOWED_BRAND: ReadonlyArray<Allowed> = [
     path: "packages/shared/src/mobileTheme.ts",
     reason: "Name of the built-in theme preset.",
   },
-  {
-    path: "apps/web/src/components/settings/MultipleAccountsNote.tsx",
-    reason: "Links to upstream user documentation.",
-  },
-
   {
     path: "apps/web/src/components/settings/SnapShotSetupDialog.tsx",
     line: "T3 Code ",
