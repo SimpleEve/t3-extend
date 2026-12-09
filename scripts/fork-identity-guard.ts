@@ -184,9 +184,13 @@ const ALLOWED: ReadonlyArray<Allowed> = [
       "Telemetry defaults to off in the fork; this host is used only when explicitly enabled.",
   },
   {
-    path: "apps/server/src/triage/",
+    path: "apps/server/src/triage/triagePrompt.ts",
     reason:
       "Model-facing triage text about the upstream project; evals cover it, so it stays verbatim.",
+  },
+  {
+    path: "apps/server/src/triage/TriageService.ts",
+    reason: "The upstream repository the triage flow files issues against.",
   },
   {
     path: "apps/server/scripts/acp-mock-agent.ts",
@@ -281,14 +285,63 @@ const ALLOWED_BRAND: ReadonlyArray<Allowed> = [
     reason: "Recorded OpenCode session titles; the title text is what the driver produced.",
   },
   {
-    path: "apps/server/src/triage/",
+    path: "apps/server/src/triage/triagePrompt.ts",
     reason:
-      "The triage playbook and its prompts are written for the model and file issues upstream.",
+      "The triage playbook and its prompts are written for the model and file issues upstream; evals cover it.",
   },
   {
-    path: "apps/server/src/mcp/",
+    path: "apps/server/src/mcp/AcpMcpStdioBridge.ts",
+    reason: "Errors the MCP bridge returns to the agent's client.",
+  },
+  {
+    path: "apps/server/src/mcp/McpClientOAuth.ts",
+    line: "client_name",
     reason:
-      "Tool descriptions and credentials names that agents read; upstream's evals cover them.",
+      "Name the remote server shows for this app's OAuth client, shared with official T3 Code.",
+  },
+  {
+    path: "apps/server/src/mcp/McpGatewayHttp.ts",
+    reason: "Error the MCP gateway returns to the agent.",
+  },
+  {
+    path: "apps/server/src/mcp/McpHttpServer.ts",
+    reason: "Tool and error text the MCP server hands to agents; upstream's evals cover it.",
+  },
+  {
+    path: "apps/server/src/mcp/McpInvocationContext.ts",
+    reason: "Error the MCP server returns to agents that signed in outside a thread.",
+  },
+  {
+    path: "apps/server/src/mcp/WorktreeMcpService.ts",
+    reason: "Error the worktree MCP tools return to agents.",
+  },
+  {
+    path: "apps/server/src/mcp/toolkits/device/handlers.ts",
+    reason: "Device tool messages agents read; upstream's evals cover them.",
+  },
+  {
+    path: "apps/server/src/mcp/toolkits/feedback/tools.ts",
+    reason: "Feedback tool description agents read; upstream's evals cover it.",
+  },
+  {
+    path: "apps/server/src/mcp/toolkits/issues/tools.ts",
+    reason: "Issue tool description agents read; upstream's evals cover it.",
+  },
+  {
+    path: "apps/server/src/mcp/toolkits/project/tools.ts",
+    reason: "Project tool description agents read; upstream's evals cover it.",
+  },
+  {
+    path: "apps/server/src/mcp/toolkits/pullRequests/handlers.ts",
+    reason: "Pull request tool message agents read; upstream's evals cover it.",
+  },
+  {
+    path: "apps/server/src/mcp/toolkits/theme/tools.ts",
+    reason: "Theme tool descriptions agents read; upstream's evals cover them.",
+  },
+  {
+    path: "apps/server/src/mcp/toolkits/toolSearch/tools.ts",
+    reason: "Tool search description agents read; upstream's evals cover it.",
   },
   {
     path: "apps/server/src/policy/policyTemplates.ts",
