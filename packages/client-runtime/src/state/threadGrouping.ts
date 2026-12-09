@@ -3,6 +3,11 @@ import type { EnvironmentId } from "@t3tools/contracts";
 
 import type { EnvironmentThreadShell } from "./models.ts";
 import { sortWorkingThreadsBySend } from "./threadInbox.ts";
+import {
+  hasUnseenCompletion,
+  resolveThreadListRowStatus,
+  type ThreadListRowStatusInput,
+} from "./threadStatus.ts";
 
 /** "status" is the upstream Inbox; "project" folds active threads by project, then worktree. */
 export type SidebarViewMode = "status" | "project";
@@ -292,12 +297,27 @@ export function flattenProjectViewFolders<G, T>(
   return rows;
 }
 
+export type SidebarFolderDot = "attention" | "failed" | "unread" | "working";
+
 /**
- * The dot on a closed folder or worktree header: the most urgent state among its
- * threads. The fold is upstream's (`threadListV2.ts`); the fork's worktree headers
- * on web and mobile call it by this name.
+ * The dot on a closed folder or worktree header: the most urgent state among its threads.
+ * Same rule as upstream's `resolveProjectFolderDot` in `threadListV2.ts`, which cannot be
+ * imported here: that module is half of a require cycle, and reaching into it from a module
+ * the app loads first reads its exports before they exist (dev bundling does exactly that).
  */
-export {
-  resolveProjectFolderDot as resolveSidebarFolderDot,
-  type ProjectFolderDot as SidebarFolderDot,
-} from "./threadListV2.ts";
+export function resolveSidebarFolderDot(
+  threads: ReadonlyArray<ThreadListRowStatusInput>,
+): SidebarFolderDot | null {
+  let hasFailed = false;
+  let hasUnread = false;
+  let hasWorking = false;
+  for (const thread of threads) {
+    const status = resolveThreadListRowStatus(thread);
+    if (status === "input" || status === "approval" || status === "request" || status === "limited")
+      return "attention";
+    if (status === "failed") hasFailed = true;
+    else if (status === "ready" && hasUnseenCompletion(thread)) hasUnread = true;
+    else if (status === "working" || status === "preparing") hasWorking = true;
+  }
+  return hasFailed ? "failed" : hasUnread ? "unread" : hasWorking ? "working" : null;
+}

@@ -389,4 +389,43 @@ describe("resolveSidebarFolderDot", () => {
     expect(resolveSidebarFolderDot([working, unread])).toBe("unread");
     expect(resolveSidebarFolderDot([unread, limited])).toBe("attention");
   });
+
+  it("agrees with upstream's folder dot, which lives in the thread-list cycle", async () => {
+    const upstream = await import("./threadListV2.ts");
+    const idle = {
+      hasActionableProposedPlan: false,
+      hasPendingApprovals: false,
+      hasPendingUserInput: false,
+      interactionMode: "default" as const,
+      latestRun: completedRun,
+      lastVisitedAt: "2026-03-09T10:06:00.000Z",
+      runtime: null,
+    };
+    const runtime = {
+      status: "running" as const,
+      activeRunId: null,
+      providerInstanceId: ProviderInstanceId.make("codex"),
+      providerName: "Codex",
+      lastError: null,
+      updatedAt: "2026-03-09T10:00:00.000Z",
+    };
+    const failedRuntime = {
+      ...runtime,
+      status: "failed" as const,
+      lastError: "boom",
+    };
+    const unread = { ...idle, lastVisitedAt: "2026-03-09T10:04:00.000Z" };
+    const cases = [
+      [],
+      [idle],
+      [idle, { ...idle, runtime }],
+      [{ ...idle, runtime }, unread],
+      [unread, { ...idle, hasPendingUserInput: true }],
+      [{ ...idle, runtime: failedRuntime }],
+      [{ ...idle, runtime: { ...runtime, status: "preparing" as const } }],
+    ];
+    for (const threads of cases) {
+      expect(resolveSidebarFolderDot(threads)).toBe(upstream.resolveProjectFolderDot(threads));
+    }
+  });
 });
