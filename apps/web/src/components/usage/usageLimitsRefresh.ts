@@ -4,4 +4,4 @@
  * "refresh all accounts" that starts it.
  */
 export const usageLimitsRefreshInput = (automatic: boolean) =>
-  ({ limitsOnly: true, limitsRead: automatic ? "view" : "refresh" }) as const; // limitsOnly: upstream; limitsRead: fork
+  ({ limitsOnly: true, fresh: !automatic, limitsRead: automatic ? "view" : "refresh" }) as const; // limitsOnly, fresh: upstream; limitsRead: fork

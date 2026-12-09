@@ -1,3 +1,4 @@
+import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { getUiLocale, translatorFor } from "@t3tools/client-runtime/i18n"; // fork: thread list views
 import type { SidebarViewMode } from "@t3tools/client-runtime/state/thread-grouping"; // fork: thread list views
@@ -16,15 +17,19 @@ export interface HomeListFilterMenuEnvironment {
 }
 
 export function homeListFilterEnvironments(environments: ReadonlyArray<WorkspaceEnvironment>) {
-  return Arr.sort(
-    environments
-      .filter((environment) => environment.isEnabled)
-      .map((environment) => ({
-        environmentId: environment.environmentId,
-        label: environment.environmentLabel,
-        connectionState: environment.connectionState,
-      })),
-    Order.mapInput(Order.String, (environment: { readonly label: string }) => environment.label),
+  return orderPinnedEnvironmentsFirst(
+    Arr.sort(
+      environments
+        .filter((environment) => environment.isEnabled)
+        .map((environment) => ({
+          environmentId: environment.environmentId,
+          label: environment.environmentLabel,
+          connectionState: environment.connectionState,
+          isPinned: environment.isPinned,
+        })),
+      Order.mapInput(Order.String, (environment: { readonly label: string }) => environment.label),
+    ),
+    (environment) => environment.isPinned,
   );
 }
 
@@ -44,10 +49,21 @@ export function buildHomeListFilterMenuItems(
     // fork: thread list views
     readonly viewMode?: SidebarViewMode;
     readonly onViewModeChange?: (viewMode: SidebarViewMode) => void;
+    readonly onSelectThreads?: () => void;
   },
   resolve: MessageResolver = m,
 ): AppBarMenuItem[] {
   const items: AppBarMenuItem[] = [
+    ...(props.onSelectThreads
+      ? [
+          {
+            id: "select-threads",
+            title: resolve(msg("Select threads")),
+            icon: "checkmark.circle",
+            onPress: props.onSelectThreads,
+          },
+        ]
+      : []),
     {
       id: "environment",
       title: resolve(msg({ context: "filter menu heading" })`Environment`),

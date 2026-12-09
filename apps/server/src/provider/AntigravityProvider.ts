@@ -251,6 +251,7 @@ interface AntigravityProviderOptions {
   readonly snapshotInputChanges?: Stream.Stream<unknown>;
   // fork: whether a newer agy exists than the one T3 did not install. `null` says nothing applies.
   readonly externalUpdate?: Effect.Effect<AntigravityExternalUpdate | null>;
+  readonly canInstall?: boolean;
   readonly auth?: { readonly type: string; readonly label: string };
   // fork: the accounts an instance with several saved sign-ins offers, read each time a snapshot is built.
   readonly accounts?: Effect.Effect<ReadonlyArray<ServerProviderAccount>>;
@@ -266,7 +267,7 @@ interface AntigravityProviderOptions {
   // fork: the saved account in use, so one account's catalog is never taken for another's.
   // `undefined` when it cannot be read, which says nothing about a change of account.
   readonly currentAccount?: Effect.Effect<string | null | undefined>;
-  /** Last saved values, because the health check does not run a PATH agy and observes neither. */
+  /** Last saved values, because passive health checks do not open an ACP session to observe slash commands or unversioned overrides. */
   readonly rememberedMetadata?: Pick<ServerProvider, "version" | "slashCommands">;
 }
 
@@ -353,7 +354,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           : antigravityNotice("providerDisabled").message,
       },
     }),
-    setup: { canAuthenticate: true, canInstall: true },
+    setup: { canAuthenticate: true, canInstall: options.canInstall ?? true },
     supportsConversationRollback: true,
     supportsTextGeneration: false,
     workspaceSnapshots: [],
@@ -549,8 +550,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
                       ...unmanagedAdvisory,
                       message:
                         update.source === "override"
-                          ? `Version ${update.latestVersion} is out. ${FORK.appBaseName} runs the custom executable ${update.executablePath} and does not update it. Update that executable yourself, or clear the binary path to use a runtime ${FORK.appBaseName} manages.`
-                          : `Version ${update.latestVersion} is out. ${FORK.appBaseName} runs the agy found on your PATH (${update.executablePath}) and does not update it. Update it yourself, or install the managed runtime in Antigravity setup.`,
+                          ? `Version ${update.latestVersion} is out. ${FORK.appBaseName} runs the custom executable ${update.executablePath} and does not update it. Update that executable yourself, or clear the binary path.`
+                          : `Version ${update.latestVersion} is out. ${FORK.appBaseName} runs the agy found on your PATH (${update.executablePath}) and does not update it. Update it yourself.`,
                     }
                   : unmanagedAdvisory;
               const previous = state.draft.versionAdvisory;

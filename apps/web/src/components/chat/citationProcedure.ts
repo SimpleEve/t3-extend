@@ -27,6 +27,8 @@ export interface CitedThreadSnapshot {
   /** The loaded message the citation names; a bookmark can name the user's own message too. */
   readonly message: "assistant" | "user" | null; // fork: message bookmarks
   readonly hasMoreHistory: boolean;
+  /** Loaded deferred turn folds; a page that opens one made progress toward the response. */
+  readonly deferredTurnFolds: number;
   readonly loadFailed?: true;
 }
 
@@ -68,12 +70,18 @@ export async function loadCitedHistory(input: {
   readonly readThread: () => Promise<CitedThreadSnapshot | null>;
   readonly loadThrough: () => Promise<HistoryPageResult>;
 }): Promise<CitedHistoryOutcome> {
-  for (let attempts = 0; ; attempts += 1) {
+  let attempts = 0;
+  let folds = Number.POSITIVE_INFINITY;
+  while (true) {
     const thread = await input.readThread();
     if (thread === null || input.signal.aborted) return { _tag: "aborted" };
     if (thread.loadFailed) return COULD_NOT_LOAD;
     if (thread.message !== null) return { _tag: "found" }; // fork: message bookmarks
     if (!thread.hasMoreHistory) return UNAVAILABLE;
+    // A jump opens a couple of folds at a time, so newer folds would use up the budget. Steps
+    // that open folds only shrink the count and end on their own; only the rest count.
+    if (thread.deferredTurnFolds >= folds) attempts += 1;
+    folds = thread.deferredTurnFolds;
     if (attempts >= MAX_CITATION_PAGES) return COULD_NOT_LOAD;
     const result = await input.loadThrough();
     if (input.signal.aborted) return { _tag: "aborted" };
@@ -135,8 +143,11 @@ export function citedThreadSnapshot(input: {
 }): CitedThreadSnapshot | null {
   if (input.history.loading) return null;
   if (input.thread === null) {
-    if (input.status === "deleted") return { message: null, hasMoreHistory: false };
-    return input.error === null ? null : { message: null, hasMoreHistory: false, loadFailed: true };
+    if (input.status === "deleted")
+      return { message: null, hasMoreHistory: false, deferredTurnFolds: 0 };
+    return input.error === null
+      ? null
+      : { message: null, hasMoreHistory: false, deferredTurnFolds: 0, loadFailed: true };
   }
   // Older pages merge into the visible turn items, not the message list.
   const item = input.thread.projection.visibleTurnItems.find(
@@ -149,10 +160,17 @@ export function citedThreadSnapshot(input: {
         item.status === "completed" &&
         sentMessageFromToolItem(item) !== undefined),
   )?.item;
+  const deferredTurnFolds = input.thread.projection.visibleTurnItems.filter(
+    (row) => row.item.deferredWork?.deferredTurn === true,
+  ).length;
   return {
     message: item === undefined ? null : item.type === "user_message" ? "user" : "assistant", // fork: message bookmarks
-    // A message the thread lacks can also sit in a gap a jump left.
-    hasMoreHistory: input.history.hasMoreHistory || (input.history.gaps?.length ?? 0) > 0,
+    // A message the thread lacks can also sit in a gap a jump left or inside a deferred turn fold.
+    hasMoreHistory:
+      input.history.hasMoreHistory ||
+      (input.history.gaps?.length ?? 0) > 0 ||
+      deferredTurnFolds > 0,
+    deferredTurnFolds,
   };
 }
 

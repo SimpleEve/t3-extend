@@ -40,8 +40,8 @@ export function SelectionBookmarkButton({
   return (
     <Button
       type="button"
-      size="xs"
-      variant="glass"
+      size="sm"
+      variant="ghost"
       disabled={draft === null}
       aria-label={draft === null ? gt`Selection is too long to bookmark` : gt`Bookmark selection`}
       onClick={() => {
@@ -58,7 +58,7 @@ export function SelectionBookmarkButton({
         }
       }}
     >
-      <BookmarkIcon aria-hidden="true" className="size-3.5" />
+      <BookmarkIcon aria-hidden="true" />
       {gt`Bookmark`}
     </Button>
   );

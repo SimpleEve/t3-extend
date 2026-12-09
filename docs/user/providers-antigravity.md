@@ -1,6 +1,6 @@
 # Antigravity
 
-T3 Code runs Google's official Antigravity ACP agent on your selected environment.
+T3 Extend runs Google's official Antigravity ACP agent on your selected environment.
 T3 manages its own CLI installation, separate from your terminal or IDE. The default instance uses
 the same Google sign-in as the `agy` CLI on that machine, and other instances sign in on their own
 (see [Use your agy CLI sign-in](#use-your-agy-cli-sign-in)). Google controls which models and
@@ -8,13 +8,17 @@ account access are available through this agent.
 
 ## Set up Antigravity
 
-1. Open **Settings → Providers** (web or desktop), choose your environment, and enable **Antigravity**.
-2. Install the managed runtime (requires 1.25+ GiB free disk space; supports macOS Apple Silicon/Intel, Linux x64/ARM64 glibc/musl, and Windows x64/ARM64).
-3. Click **Sign in** and complete browser sign-in. Wait for T3 Code to confirm access and load models. (Once installed, you can also sign in from mobile.)
+Click **Set up** next to Antigravity on the Welcome page. It turns Antigravity on, installs Google's Antigravity CLI, then starts Google sign-in. If Google's installer fails or your platform has none, or the machine already has an `agy` this release cannot run, T3 Extend downloads its managed runtime instead and leaves your `agy` as it is.
 
-- **Remote sign-in**: Paste the temporary code (or full URL) from Google's completion page into T3 Code's code field.
-- **Manual binary**: Install [Antigravity CLI](https://antigravity.google/docs/getting-started) and set **Binary path** to `agy`. Leave blank to use the managed runtime (or `PATH`).
-- **Updates**: An outdated managed runtime updates with your other providers from the sidebar **Update** button (see [Updating](updating.md)), or from **Update Antigravity** in provider settings. T3 Code requires Antigravity **1.5.1+** (1.5.22+ recommended); running threads finish on their original runtime.
+To set it up from Settings:
+
+1. Open **Settings → Providers** (web or desktop), choose your environment, and enable **Antigravity**.
+2. If you do not already have a compatible `agy` on `PATH`, install the managed runtime (requires 1.25+ GiB free disk space; supports macOS Apple Silicon/Intel, Linux x64/ARM64 glibc/musl, and Windows x64/ARM64). Skip this step when a compatible `PATH` runtime is active.
+3. Click **Sign in** and complete browser sign-in. Wait for T3 Extend to confirm access and load models. (Once installed, you can also sign in from mobile.)
+
+- **Remote sign-in**: Paste the temporary code (or full URL) from Google's completion page into T3 Extend's code field.
+- **Manual binary**: T3 Extend prefers a compatible `agy` on `PATH` and falls back to the managed runtime. To pin a specific executable, install [Antigravity CLI](https://antigravity.google/docs/getting-started) and set **Binary path**.
+- **Updates**: Managed runtimes update with your other providers from the sidebar **Update** button (see [Updating](updating.md)) or provider settings. T3 Extend never updates an `agy` you installed yourself (on `PATH` or a custom path): it says when a newer release exists, and you update it. T3 Extend requires Antigravity **1.5.1+** (1.5.22+ recommended); running managed threads finish on their original runtime.
 
 If you already signed in with `agy` in a terminal on that machine, you do not need this step: the
 default instance picks that sign-in up by itself.
@@ -47,7 +51,7 @@ API keys are stored outside `settings.json`, and ambient `GEMINI_API_KEY` / Goog
 - **Project skills**: Loaded in priority order from `.gemini/skills`, `.agents/skills`, then `.agent/skills`.
 - **Global skills**: Loaded from `~/.gemini/config/skills` or `~/.gemini/antigravity-cli/skills` (list `~/.agents/skills` in `~/.gemini/config/skills.json` or `.agents/skills.json` to include it).
 - **Global MCP servers**: Servers in `~/.gemini/config/mcp_config.json` are available in Antigravity threads. A new session waits up to 5 seconds for them to start before the first turn, so a broken server delays it. While that file lists servers, Antigravity does not write titles or commit messages, so T3 Code uses another provider for them when one is ready.
-- **Attachments**: Images and audio go directly to the model; PDFs and text files load as documents; videos and other files pass a saved file path (supported videos go natively to Gemini models).
+- **Attachments**: Images go directly to the model; PDFs and text files load as documents; videos and other files pass a saved file path (supported videos go natively to Gemini models). Audio goes directly when your Antigravity version accepts audio input and the file is AAC, FLAC, MP3, M4A or MP4 audio, OGG, WAV, or WebM. Each audio file can be up to 20 MiB, and images, audio, and documents in one message share a 50 MiB limit. Audio that does not meet these limits passes a saved file path.
 
 ## Multiple accounts and removal
 

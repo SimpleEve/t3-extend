@@ -28,7 +28,11 @@ export async function refreshEnvironmentLimits(
         serverEnvironment.refreshProviders,
         {
           environmentId,
-          input: { limitsOnly: true, limitsRead: options.automatic ? "view" : "refresh" }, // fork: starts agy only on a manual refresh
+          input: {
+            limitsOnly: true,
+            fresh: options.automatic !== true,
+            limitsRead: options.automatic ? "view" : "refresh", // fork: starts agy only on a manual refresh
+          },
         },
         { reportFailure: false },
       ),

@@ -37,6 +37,7 @@ export class PreviewManager extends Context.Service<
         readonly automationOwner?: string;
         /** Opens the tab already headless, so the host's desktop window never takes it. */
         readonly headless?: boolean;
+        readonly openerTabId?: string;
         /** Runs before the `opened` event publishes, so subscribers find state keyed by the tab. */
         readonly beforePublish?: (snapshot: PreviewSessionSnapshot) => void;
       },
@@ -214,6 +215,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
           : {}),
         ...(input.reveal === undefined ? {} : { reveal: input.reveal }),
         ...(runtime === "server" && input.headless ? { headless: true } : {}),
+        ...(input.openerTabId === undefined ? {} : { openerTabId: input.openerTabId }),
         updatedAt,
       };
       yield* SynchronizedRef.modifyEffect(stateRef, (state) =>

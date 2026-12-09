@@ -28,6 +28,7 @@ import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { planAutoSettleSettingsSync, type AutoSettleSettings } from "./autoSettleSettingsSync";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
+import { useThreadListViewPreferences } from "../../fork/threadListView"; // fork: thread list views
 import {
   managedSettingReason,
   resolveMobileSettingsTargets,
@@ -37,6 +38,8 @@ import {
 export function SettingsLabsRouteScreen() {
   const gt = useGT();
   const insets = useSafeAreaInsets();
+  // fork: thread list views. The Labs switch and the list's "Group threads" menu set one choice.
+  const { viewMode, setViewMode } = useThreadListViewPreferences();
 
   return (
     <SettingsScreen title={gt`Labs`}>
@@ -47,6 +50,19 @@ export function SettingsLabsRouteScreen() {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
+        <View className="gap-3">
+          <SettingsSection title={gt`Sidebar`}>
+            <SettingsSwitchRow
+              icon="folder"
+              label={gt`Boring sidebar (group by project)`}
+              value={viewMode === "project"} // fork: thread list views
+              onValueChange={(value) => setViewMode(value ? "project" : "status")} // fork:
+            />
+          </SettingsSection>
+          <Text className="px-2 text-sm text-foreground-muted">
+            {gt`Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.`}
+          </Text>
+        </View>
         <MachineBetaSection
           title={gt`Linked environments`}
           icon="link"

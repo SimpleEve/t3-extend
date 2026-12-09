@@ -3,11 +3,6 @@ import type { EnvironmentId } from "@t3tools/contracts";
 
 import type { EnvironmentThreadShell } from "./models.ts";
 import { sortWorkingThreadsBySend } from "./threadInbox.ts";
-import {
-  hasUnseenCompletion,
-  resolveThreadListRowStatus,
-  type ThreadListRowStatusInput,
-} from "./threadStatus.ts";
 
 /** "status" is the upstream Inbox; "project" folds active threads by project, then worktree. */
 export type SidebarViewMode = "status" | "project";
@@ -297,31 +292,12 @@ export function flattenProjectViewFolders<G, T>(
   return rows;
 }
 
-export type SidebarFolderDot = "attention" | "failed" | "unread" | "working";
-
 /**
  * The dot on a closed folder or worktree header: the most urgent state among its
- * threads. Waiting threads stay quiet, like their rows. The statuses are upstream's
- * (`threadStatus.ts`); only this fold is shared by web and mobile.
+ * threads. The fold is upstream's (`threadListV2.ts`); the fork's worktree headers
+ * on web and mobile call it by this name.
  */
-export function resolveSidebarFolderDot(
-  threads: ReadonlyArray<ThreadListRowStatusInput>,
-): SidebarFolderDot | null {
-  const statuses = new Set(threads.map(resolveThreadListRowStatus));
-  if (
-    statuses.has("input") ||
-    statuses.has("approval") ||
-    statuses.has("request") ||
-    statuses.has("limited")
-  ) {
-    return "attention";
-  }
-  if (statuses.has("failed")) return "failed";
-  // Rows show Done only for ready threads, so the dot follows the same rule.
-  const hasUnread = threads.some(
-    (thread) => resolveThreadListRowStatus(thread) === "ready" && hasUnseenCompletion(thread),
-  );
-  if (hasUnread) return "unread";
-  if (statuses.has("working") || statuses.has("preparing")) return "working";
-  return null;
-}
+export {
+  resolveProjectFolderDot as resolveSidebarFolderDot,
+  type ProjectFolderDot as SidebarFolderDot,
+} from "./threadListV2.ts";

@@ -207,10 +207,10 @@ export function getProviderVersionAdvisoryPresentation(
     unmanaged && versionLabel
       ? unmanaged.source === "override"
         ? resolve(
-            msg`${{ version: versionLabel }} is out. This provider runs the custom executable ${{ path: unmanaged.path }}, and T3 Extend does not update it. Update that executable yourself, or clear the binary path and install the managed runtime.`,
+            msg`${{ version: versionLabel }} is out. This provider runs the custom executable ${{ path: unmanaged.path }}, and T3 Extend does not update it. Update that executable yourself, or clear the binary path.`,
           )
         : resolve(
-            msg`${{ version: versionLabel }} is out. This provider runs the agy found on your PATH (${{ path: unmanaged.path }}), and T3 Extend does not update it. Update it yourself, or install the managed runtime in the setup section.`,
+            msg`${{ version: versionLabel }} is out. This provider runs the agy found on your PATH (${{ path: unmanaged.path }}), and T3 Extend does not update it. Update it yourself.`,
           )
       : null;
 

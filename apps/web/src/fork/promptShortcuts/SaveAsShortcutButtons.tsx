@@ -70,8 +70,8 @@ export function SelectionShortcutButton({
   return (
     <Button
       type="button"
-      size="xs"
-      variant="glass"
+      size="sm"
+      variant="ghost"
       aria-label={gt`Save selection as shortcut`}
       onClick={() => {
         window.getSelection()?.removeAllRanges();
@@ -90,7 +90,7 @@ export function SelectionShortcutButton({
         }
       }}
     >
-      <ZapIcon aria-hidden="true" className="size-3.5" />
+      <ZapIcon aria-hidden="true" />
       {gt({ context: "button that saves the selected text as a prompt shortcut" })`Shortcut`}
     </Button>
   );
