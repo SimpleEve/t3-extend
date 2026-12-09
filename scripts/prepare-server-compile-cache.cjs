@@ -62,7 +62,10 @@ module.exports = async ({ appOutDir, electronPlatformName, arch, packager }) => 
       runner,
       `require(${JSON.stringify(helper)}).generatePreparedServerCache(${JSON.stringify(resources)}).then(()=>process.exit(0),e=>{console.error(e);process.exit(1)})`,
     );
-    result = spawnSync(executable, [runner], { env, encoding: "utf8", timeout: 120000 });
+    // fork: an x64 app translated by Rosetta on an Apple silicon CI runner needs far longer than
+    // the same app natively; 120 s was enough natively and timed out there.
+    const timeout = runsWithRosetta ? 600000 : 120000;
+    result = spawnSync(executable, [runner], { env, encoding: "utf8", timeout });
   } finally {
     fs.rmSync(state, { recursive: true, force: true });
   }
