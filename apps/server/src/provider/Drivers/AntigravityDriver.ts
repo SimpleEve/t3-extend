@@ -260,13 +260,13 @@ const resolveAntigravityPathMaintenance = Effect.fn(
       packageName: null,
       ...(installPath ? { installPath } : {}),
     });
-  if (!OFFER_PATH_AGY_UPDATE) return manual(input.executablePath); // fork:
   const realCommandPath = yield* input.fileSystem
     .realPath(input.executablePath)
     .pipe(Effect.orElseSucceed(() => null));
   if (realCommandPath === null) {
     return manual(input.executablePath);
   }
+  if (!OFFER_PATH_AGY_UPDATE) return manual(realCommandPath); // fork:
   const commandPaths = [input.executablePath, realCommandPath];
   if (
     commandPaths.some(isNixStoreCommandPath) ||

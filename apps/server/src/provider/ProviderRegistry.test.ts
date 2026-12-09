@@ -2231,7 +2231,7 @@ it.layer(
               snapshot: {
                 getSnapshot: Effect.succeed(provider),
                 refresh: Effect.succeed(provider),
-                refreshUsage: Ref.update(usageRefreshes, (count) => count + 1),
+                refreshUsage: () => Ref.update(usageRefreshes, (count) => count + 1),
                 streamChanges: Stream.empty,
                 applyUsageLimits: () => Effect.void,
               },

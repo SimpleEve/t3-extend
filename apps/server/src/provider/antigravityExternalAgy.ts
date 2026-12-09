@@ -18,7 +18,7 @@ import { buildAntigravityIsolatedSpawnInput } from "./antigravityIsolatedEnviron
 // fork: what T3 knows about an agy it did not install (a custom path or PATH). Its version is what
 // it reports in the ACP `initialize` handshake. A session already reads that and records it here;
 // only reading its limits may start it just to ask. T3 never updates it, it only says when a newer
-// release exists. This lives outside AntigravityInstallation.ts, which stays as upstream wrote it.
+// release exists. This lives outside AntigravityInstallation.ts, which keeps upstream's logic.
 
 const HANDSHAKE_TIMEOUT = "60 seconds";
 /** A handshake that failed is not tried again sooner, except by a refresh the user asked for. */
@@ -36,7 +36,7 @@ export interface AntigravityExternalUpdate {
 
 export type AntigravityInstallationReader = Pick<
   AntigravityInstallation["Service"],
-  "resolve" | "checkForUpdate" | "state"
+  "resolve" | "checkForUpdate" | "latestVersion"
 >;
 
 interface KnownVersion {
@@ -247,11 +247,9 @@ export const makeAntigravityExternalAgy = Effect.fn("makeAntigravityExternalAgy"
       },
     );
 
+    // The manifest's release, not the installer state: a managed build can pin that one higher.
     const latestRelease = shared.releaseGate.withPermit(
-      input.installation.checkForUpdate.pipe(
-        Effect.andThen(input.installation.state),
-        Effect.map((state) => state.version),
-      ),
+      input.installation.checkForUpdate.pipe(Effect.andThen(input.installation.latestVersion)),
     );
 
     const externalUpdate: AntigravityExternalAgy["externalUpdate"] = Effect.gen(function* () {

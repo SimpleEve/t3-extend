@@ -2,7 +2,6 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { ProviderDriverKind, type ProviderInstallState } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -22,18 +21,6 @@ import {
 
 const layer = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
 const windowsHost = HostProcess.Platform.defaultValue() === "win32";
-
-const idle: ProviderInstallState = {
-  driver: ProviderDriverKind.make("antigravity"),
-  operationId: null,
-  phase: "idle",
-  downloadedBytes: 0,
-  totalBytes: null,
-  version: null,
-  installedVersion: null,
-  canRemove: false,
-  message: null,
-};
 
 /** An installation whose manifest check marks itself done before it has the answer, as the real one. */
 const fakeInstallation = (options: {
@@ -66,7 +53,7 @@ const fakeInstallation = (options: {
         ),
       );
     }),
-    state: Effect.sync(() => ({ ...idle, version })),
+    latestVersion: Effect.sync(() => version),
   };
   return { installation, checks: () => checks };
 };

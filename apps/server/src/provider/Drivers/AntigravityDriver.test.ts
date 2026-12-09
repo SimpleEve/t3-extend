@@ -1174,7 +1174,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
   );
 
   it.effect.skipIf(windowsHost)(
-    "routes outdated standalone PATH agy updates through agy update even when an older managed runtime exists",
+    "leaves an outdated standalone PATH agy to the user even when an older managed runtime exists", // fork:
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1183,7 +1183,6 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         const standalonePath = path.join(fakeHome, ".local", "bin", "agy");
         yield* fs.makeDirectory(path.dirname(standalonePath), { recursive: true });
         yield* fs.writeFileString(standalonePath, "\x7fELF-fake-agy", { mode: 0o755 });
-        const realStandalonePath = yield* fs.realPath(standalonePath);
 
         const h = yield* makeHarness({
           environment: [{ name: "HOME", value: fakeHome }],
@@ -1208,24 +1207,13 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           status: "behind_latest",
           currentVersion: "1.5.11",
           latestVersion: "1.5.18",
-          canUpdate: true,
-          updateCommand: "agy update",
+          canUpdate: false,
+          updateCommand: null,
         });
+        expect(snapshot.versionAdvisory?.message).toContain("does not update it");
         const maintenance = yield* h.instance.snapshot.resolveMaintenance();
         expect(maintenance.managedUpdate).toBeUndefined();
-        expect(maintenance.latestVersion).toBeNull();
-        expect(maintenance.requireVerifiedLatestVersion).toBe(true);
-        expect(yield* maintenance.lookupLatestVersion ?? Effect.succeed(null)).toBe("1.5.18");
-        expect(maintenance.update).toMatchObject({
-          executable: realStandalonePath,
-          args: ["update"],
-          command: "agy update",
-        });
-        // Present as undefined so the runner's extendEnv spawn removes a host value.
-        expect(Object.hasOwn(maintenance.update?.env ?? {}, "AGY_CLI_DISABLE_AUTO_UPDATE")).toBe(
-          true,
-        );
-        expect(maintenance.update?.env?.AGY_CLI_DISABLE_AUTO_UPDATE).toBeUndefined();
+        expect(maintenance.update).toBeNull();
 
         // A PATH agy at the manifest version stays current even if a newer managed build pins
         // installer state.version above the manifest.
@@ -1316,7 +1304,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
             canUpdate: false,
             updateCommand: null,
           });
-          expect(snapshot.versionAdvisory?.message).toContain(expectedInstallPath);
+          expect(snapshot.versionAdvisory?.message).toContain(candidate); // fork: the PATH entry
           const maintenance = yield* h.instance.snapshot.resolveMaintenance();
           expect(maintenance.update).toBeNull();
           expect(maintenance.managedUpdate).toBeUndefined();
