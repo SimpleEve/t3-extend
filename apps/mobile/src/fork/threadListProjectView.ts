@@ -12,6 +12,9 @@ import { sortWorkingThreadsBySend } from "@t3tools/client-runtime/state/thread-i
 import { PROJECT_FOLDER_PREVIEW_COUNT } from "@t3tools/client-runtime/state/thread-list";
 import type { ScopedProjectRef } from "@t3tools/contracts";
 
+/** The default when the caller expands no folder, so a render does not allocate a new set. */
+const NO_SHOWN_KEYS: ReadonlySet<string> = new Set();
+
 /** Search lists matches by rank, so a search leaves the grouped layout until it is cleared. */
 export function isGroupedByProject(viewMode: SidebarViewMode, searchQuery: string): boolean {
   return viewMode === "project" && searchQuery.trim().length === 0;
@@ -107,7 +110,7 @@ export function buildThreadListProjectRows(input: {
     activeStart: start,
     rows: previewProjectRows(
       flattenProjectViewFolders(folders),
-      input.showAllKeys ?? new Set(),
+      input.showAllKeys ?? NO_SHOWN_KEYS,
       input.openThreadKey,
       threadKey,
     ),
