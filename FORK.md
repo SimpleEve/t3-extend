@@ -898,9 +898,9 @@ GitHub Actions 在这个仓库里是开着的，但上游的 27 个 workflow 都
 - `devices.renameEverywhere`（改名）和 `devices.resetName`（恢复系统名）。改的是这台电脑自己时，本机设置当场改；改别的电脑时只改 registry，返回 `environment: "pending"`。
 - “恢复系统名”给 registry 的是真正的机器名（`resolveServerEnvironmentLabel`），不是环境名。只能对这台电脑自己做；别的电脑仍是读它自报的名字再改名。
 - 手机只能改自己的设备名（registry 拒绝别的），走 `PATCH /v1/devices/<id>`。电脑下次同步会把这个名字写进自己的 `environmentName`。
-- 本机把环境改成别的设备已经用的名字：registry 回 `name_taken`，本机的名字退回上次一致的那个，同步警告写进日志。人在界面里改名时会直接看到 `name_taken`。
+- 本机把环境改成别的设备已经用的名字：registry 回 `name_taken`。环境「重命名…」对话框改走 `devices.renameEverywhere`，`name_taken` 和名字不合法的拒绝都直接显示在对话框里；只有绕过对话框直接写 `environmentName` 时，本机的名字才退回上次一致的那个，警告写进服务器日志。
 
-**限制**：registry 的设备名最长 40 个字符，上游的 `environmentName` 最长 64。本机设置里写超过 40 个字符的名字，registry 不会收，本机名字会被退回。
+**限制**：registry 的设备名最长 40 个字符（`packages/shared/src/forkDeviceKeys/subdomain.ts`），上游的 `environmentName` 最长 64。环境「重命名…」对话框对加入你服务器的电脑（包括这台电脑自己）把输入限制在 40，并改走 `devices.renameEverywhere`（清空则 `devices.resetName`），所以 registry 的 `invalid_input` / `name_taken` 会显示在对话框里，不会先报成功再被退回。绕过对话框直接写 `environmentName`（例如改设置文件或 CLI）仍由对齐循环兜底：registry 不收的名字退回上次一致的名字，只在服务器日志里留一条警告。
 
 ## 主题工作室
 

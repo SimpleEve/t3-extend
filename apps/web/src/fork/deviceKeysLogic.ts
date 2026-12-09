@@ -171,7 +171,7 @@ export function describeDevicesError(t: Translator, error: DeviceKeysError): str
   }
 }
 
-const DEVICE_NAME_MAX_CHARACTERS = 40;
+export const DEVICE_NAME_MAX_CHARACTERS = 40;
 
 /**
  * Keeps what the user types to the registry's limit. It counts characters (code points), like the
