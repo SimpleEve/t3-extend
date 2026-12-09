@@ -871,6 +871,9 @@ GitHub Actions 在这个仓库里是开着的，但上游的 27 个 workflow 都
   - Antigravity：上游改成 PATH 上的 `agy` 优先。fork 三处不跟：不对 PATH 上的 `agy` 提供一键 `agy update`（`AntigravityDriver.ts` 的 `OFFER_PATH_AGY_UPDATE`）；PATH 上已有任何 `agy`（哪怕版本太旧）时安装按钮装托管版，不跑 Google 脚本覆盖它（`providerInstallation.ts` 的 `hasOwnAgy`）；上游的 usage access 和自动读额度仍不接线。“外部 agy 有新版”按 Google 清单的版本（`installation.latestVersion`）算。
   - Antigravity 测试的 PATH：上游的 PATH 搜索会跳过不兼容的 `agy` 继续往后找，测试里带上本机 PATH 和 HOME 就会执行开发者自己的 `agy`。夹具只给 `root:/usr/bin:/bin` 和假 HOME；跑全量 server 测试时可以用 `sandbox-exec` 禁止执行 `~/.local/bin/agy`。
   - 清理原因：上游把天数分了单复数，模板表和 zh-Hans 目录要有 “1 day” 的四句。
+  - 跨域响应头：上游给 `layerBrowserApiCors` 加了自己的 `exposedHeaders`（ETag），会整个替换路由设的值，所以 `httpCors.ts` 的列表里带上 `t3x-reason`，否则桌面端读不到设备登录被拒的原因。
+  - `apps/mobile-nitro` 不再是“fork 完全不改”：这个客户端没做提示词快捷方式，`;` 会落到 `@` 提及的结果里，所以 `Composer.tsx` 忽略该触发（两处 `// fork:`），类型检查也因此干净了（纯上游本来就干净）。
+  - 测试夹具：`apps/web/test/fakeEnvironment.ts` 卸载时不能清空配置订阅者，上游的用例靠仍存活的订阅收到下一份配置。
   - 品牌：上游新文案直接写 "T3 Extend"；`fork:guard` 白名单加了两条（Android 存图 toast 的 "Movies/T3 Code" 照实写；`ToolsSettingsPanel` 的翻译 context 不显示），删了一条过期的。
 
 ## 主题工作室
