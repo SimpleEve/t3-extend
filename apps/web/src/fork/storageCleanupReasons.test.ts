@@ -99,7 +99,8 @@ const CLASSIFIED: ReadonlyArray<{ readonly match: RegExp; readonly why: string }
 /** `${…}` values that are numbers or text the server fills in; the template's placeholder takes any. */
 const DYNAMIC_VALUES: ReadonlyArray<{ readonly match: RegExp; readonly why: string }> = [
   {
-    match: /^(?:members\.length|files|settledDays|settings\.\w+Days|Math\.floor\(.*\))$/,
+    match:
+      /^(?:members\.length(?: \+ \w*[Ee]lsewhere)?|files|settledDays|settings\.\w+Days|Math\.floor\(.*\))$/,
     why: "a count or a number of days, read by the \\d+ placeholders",
   },
   { match: /^file$/, why: "a file name from git, shown as the server wrote it" },
@@ -160,7 +161,10 @@ function evaluate(
         const expression = node.expressions[index] as Node | undefined;
         if (!expression) return;
         const expressionText = code.slice(expression.start, expression.end);
-        const options = samples.get(expressionText);
+        // The server words one day and several days differently.
+        const options = expressionText.startsWith("formatDays(")
+          ? ["1 day", "7 days"]
+          : samples.get(expressionText);
         if (
           options === undefined &&
           !DYNAMIC_VALUES.some(({ match }) => match.test(expressionText))
