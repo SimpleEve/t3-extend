@@ -74,7 +74,7 @@ export class NoRunningServerError extends Schema.TaggedError<NoRunningServerErro
 ) {
   override get message(): string {
     return [
-      "No running T3 Code server found.",
+      "No running T3 Extend server found.",
       ...this.checkedStatePaths.map((statePath) => `  checked ${statePath}`),
       ...(this.inLinkedWorktree
         ? ["In a linked worktree, pass --base-dir to pair with a server outside it."]
@@ -94,7 +94,7 @@ export class IncompatibleServerProtocolError extends Schema.TaggedError<Incompat
 ) {
   override get message(): string {
     return [
-      `The running T3 Code server (${this.serverVersion}) speaks orchestration protocol ${String(this.serverProtocolVersion)}, but this CLI speaks protocol ${String(ORCHESTRATION_PROTOCOL_VERSION)}.`,
+      `The running T3 Extend server (${this.serverVersion}) speaks orchestration protocol ${String(this.serverProtocolVersion)}, but this CLI speaks protocol ${String(ORCHESTRATION_PROTOCOL_VERSION)}.`,
       `Pair with the matching CLI instead: \`${this.pairCommand}\`.`,
     ].join("\n");
   }
@@ -132,7 +132,7 @@ export class ServesOtherEnvironmentError extends Schema.TaggedError<ServesOtherE
   { servePort: Schema.Number },
 ) {
   override get message(): string {
-    return `Tailscale Serve on HTTPS port ${String(this.servePort)} already fronts a different T3 Code server. Pass --tailscale-serve-port to publish this one on another port.`;
+    return `Tailscale Serve on HTTPS port ${String(this.servePort)} already fronts a different T3 Extend server. Pass --tailscale-serve-port to publish this one on another port.`;
   }
 }
 
@@ -168,7 +168,7 @@ export class ServePortOccupiedError extends Schema.TaggedError<ServePortOccupied
   { servePort: Schema.Number },
 ) {
   override get message(): string {
-    return `HTTPS port ${String(this.servePort)} on the tailnet already serves something that is not a T3 Code server. Pass --tailscale-serve-port to publish this one on another port.`;
+    return `HTTPS port ${String(this.servePort)} on the tailnet already serves something that is not a T3 Extend server. Pass --tailscale-serve-port to publish this one on another port.`;
   }
 }
 
@@ -178,7 +178,7 @@ export class BaseUrlServesOtherEnvironmentError extends Schema.TaggedError<BaseU
   { origin: Schema.String },
 ) {
   override get message(): string {
-    return `${this.origin} answers as a different T3 Code server. Check where its tunnel or proxy points.`;
+    return `${this.origin} answers as a different T3 Extend server. Check where its tunnel or proxy points.`;
   }
 }
 
@@ -199,7 +199,7 @@ const resolveBaseUrlPairingBase = Effect.fn("pair.resolveBaseUrlPairingBase")(fu
   const notes: Array<string> = [];
   const origin = input.baseUrl.origin;
   if (input.baseUrl.pathname !== "/" || input.baseUrl.search !== "") {
-    notes.push(`T3 Code runs at the root of an address, so the link uses ${origin}.`);
+    notes.push(`T3 Extend runs at the root of an address, so the link uses ${origin}.`);
   }
   if (input.baseUrl.protocol === "http:" && !isLoopbackHost(input.baseUrl.hostname)) {
     notes.push(
@@ -215,7 +215,7 @@ const resolveBaseUrlPairingBase = Effect.fn("pair.resolveBaseUrlPairingBase")(fu
     notes.push(
       probed._tag === "unreachable"
         ? `${origin} did not answer from this machine. The link still works once the address reaches this server.`
-        : `${origin} answered, but not as a T3 Code server. Check where its tunnel or proxy points.`,
+        : `${origin} answered, but not as a T3 Extend server. Check where its tunnel or proxy points.`,
     );
   }
   return { baseUrl: `${origin}/`, notes };
@@ -589,7 +589,7 @@ export const pairCommand = Command.make("pair", {
   baseUrl: baseUrlFlag, // fork: `t3 pair --base-url`
 }).pipe(
   Command.withDescription(
-    "Mint a pairing token for a running T3 Code server and print it as a QR code.",
+    "Mint a pairing token for a running T3 Extend server and print it as a QR code.",
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {

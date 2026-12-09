@@ -128,7 +128,7 @@ export function resolveOmpLaunchArgs(launchArgs: string): PiLaunchArgsResolution
     if (RESERVED_ARGUMENTS.has(name)) {
       return {
         ok: false,
-        message: `omp launch argument '${name}' is controlled by T3 Code and cannot be overridden.`,
+        message: `omp launch argument '${name}' is controlled by T3 Extend and cannot be overridden.`,
       };
     }
     if (arg === "--" || !arg.startsWith("-")) {

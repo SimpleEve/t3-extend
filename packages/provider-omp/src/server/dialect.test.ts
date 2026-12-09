@@ -34,7 +34,7 @@ describe("omp launch arguments", () => {
   ])("keeps T3's own flag %s out of the settings", (launchArgs, flag) => {
     expect(resolveOmpLaunchArgs(launchArgs)).toEqual({
       ok: false,
-      message: `omp launch argument '${flag}' is controlled by T3 Code and cannot be overridden.`,
+      message: `omp launch argument '${flag}' is controlled by T3 Extend and cannot be overridden.`,
     });
   });
 
@@ -49,7 +49,7 @@ describe("omp launch arguments", () => {
   ])("sees T3's own flag through the short forms of %s", (launchArgs, flag) => {
     expect(resolveOmpLaunchArgs(launchArgs)).toEqual({
       ok: false,
-      message: `omp launch argument '${flag}' is controlled by T3 Code and cannot be overridden.`,
+      message: `omp launch argument '${flag}' is controlled by T3 Extend and cannot be overridden.`,
     });
   });
 

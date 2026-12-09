@@ -193,7 +193,7 @@ export const buildInitialOmpProviderSnapshot = Effect.fn(
           version: null,
           status: "warning",
           auth: { status: "unknown" },
-          message: "omp is disabled in T3 Code settings.",
+          message: "omp is disabled in T3 Extend settings.",
         },
   });
 });
@@ -224,7 +224,7 @@ export const checkOmpProviderStatus = Effect.fn("checkOmpProviderStatus")(functi
       version: null,
       status: "warning",
       auth: { status: "unknown" },
-      message: "omp is disabled in T3 Code settings.",
+      message: "omp is disabled in T3 Extend settings.",
     });
   }
 
@@ -274,7 +274,7 @@ export const checkOmpProviderStatus = Effect.fn("checkOmpProviderStatus")(functi
       version: null,
       status: "error",
       auth: { status: "unknown" },
-      message: `T3 Code could not determine the omp version. omp ${MINIMUM_OMP_VERSION} or newer is required.`,
+      message: `T3 Extend could not determine the omp version. omp ${MINIMUM_OMP_VERSION} or newer is required.`,
     });
   }
   if (compareSemverVersions(version, MINIMUM_OMP_VERSION) < 0) {
@@ -318,7 +318,7 @@ export const checkOmpProviderStatus = Effect.fn("checkOmpProviderStatus")(functi
       status: "ready",
       auth: { status: "unknown" },
       message:
-        "omp is available, but T3 Code could not refresh its models and commands. The live session will retry startup.",
+        "omp is available, but T3 Extend could not refresh its models and commands. The live session will retry startup.",
     });
   }
   const discovery = discoveryExit.value.value;

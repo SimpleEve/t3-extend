@@ -200,7 +200,7 @@ export function makeOmpTranslator(): OmpTranslator {
         id: `${id ?? "unknown"}:unreadable`,
         method: "notify",
         notifyType: "error",
-        message: `omp asked to allow ${tool ?? "a tool"} in a format T3 Code does not recognise (${
+        message: `omp asked to allow ${tool ?? "a tool"} in a format T3 Extend does not recognise (${
           Array.isArray(options)
             ? options.map((option) => (typeof option === "string" ? option : "?")).join(" / ")
             : "no choices"

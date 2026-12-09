@@ -233,9 +233,20 @@ const ALLOWED: ReadonlyArray<Allowed> = [
 // (`"T3 " + "Code"`) are out of scope. A line starting with `//`, `/*` or `*` is a comment.
 const BRAND_NAME = /T3\s+Code/gu;
 const BRAND_ROOTS = [
-  "apps/server/src/peer/PeerLinks.ts",
-  "apps/server/src/orchestration-v2/RestartContinuation.ts", // summaries shown in the timeline
-  "apps/server/src/device/EasDeviceHost.ts",
+  "apps/server/src",
+  "packages/provider-acp-registry/src",
+  "packages/provider-acp/src",
+  "packages/provider-core/src",
+  "packages/provider-cursor/src",
+  "packages/provider-fx/src",
+  "packages/provider-kiro/src",
+  "packages/provider-muse/src",
+  "packages/provider-omp/src",
+  "packages/provider-opencode/src",
+  "packages/provider-pi/src",
+  "packages/source-control-forgejo/src",
+  "packages/source-control-gitcafe/src",
+  "packages/source-control-tanstack-source/src",
   "apps/web/index.html",
   "apps/web/public/manifest.webmanifest",
   "apps/mobile/app.config.ts",
@@ -255,6 +266,160 @@ const BRAND_SKIPPED_FILE = /(?:^|\/)i18n\/(?:catalogs|translations)\//u;
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/u;
 
 const ALLOWED_BRAND: ReadonlyArray<Allowed> = [
+  {
+    path: "apps/server/src",
+    line: "official T3 Code",
+    reason: "Comments and fork markers that name the official app are the import and the guards.",
+  },
+  {
+    path: "apps/server/src/fork/T3CodeImport.ts",
+    reason:
+      "The import from official T3 Code names the app it reads; its log lines are for operators.",
+  },
+  {
+    path: "apps/server/src/textGeneration/OpenCode2TextGeneration.fixture.ts",
+    reason: "Recorded OpenCode session titles; the title text is what the driver produced.",
+  },
+  {
+    path: "apps/server/src/triage/",
+    reason:
+      "The triage playbook and its prompts are written for the model and file issues upstream.",
+  },
+  {
+    path: "apps/server/src/mcp/",
+    reason:
+      "Tool descriptions and credentials names that agents read; upstream's evals cover them.",
+  },
+  {
+    path: "apps/server/src/policy/policyTemplates.ts",
+    line: "T3Code",
+    reason: "Registry keys of the managed-policy templates, which name official T3 Code's policy.",
+  },
+  {
+    path: "apps/server/src/policy/policyTemplates.ts",
+    line: "displayName>T3 Code",
+    reason: "Template display name of official T3 Code's policy bundle.",
+  },
+  {
+    path: "apps/server/src/policy/policyTemplates.ts",
+    line: "Policies for T3 Code",
+    reason: "Template description of official T3 Code's policy bundle.",
+  },
+  {
+    path: "apps/server/src/provider/CodexProvider.ts",
+    line: "CODEX_CLIENT_NAME",
+    reason:
+      "Client name sent to Codex's app server; changing it changes how Codex lists the client.",
+  },
+  {
+    path: "apps/server/src/provider/CodexChatGptAuth.ts",
+    line: "agent_name_hint",
+    reason: "Hint sent to OpenAI's sign-in for the agent name.",
+  },
+  {
+    path: "apps/server/src/provider/acp/AntigravityAcpSupport.ts",
+    line: "clientInfo",
+    reason: "Client info sent over ACP; the agent keys its state on it.",
+  },
+  {
+    path: "apps/server/src/auth/McpOAuth.ts",
+    line: "resource_name",
+    reason: "OAuth metadata name that connected MCP clients show.",
+  },
+  {
+    path: "apps/server/src/peer/handoff/HandoffGit.ts",
+    reason: "Git identity of handoff commits, shared with the receiving app.",
+  },
+  {
+    path: "apps/server/src/vcs/GitVcsDriver.ts",
+    reason: "Git identity of the commits the app makes.",
+  },
+  {
+    path: "apps/server/src/cloud/cliAuthHtml.ts",
+    reason: "Names the official sign-in page's app, which the relay service serves.",
+  },
+  {
+    path: "apps/server/src/project/ManagedProjectFolders.ts",
+    line: "t3.codes",
+    reason: "Footer of README files created in managed folders, shared with official T3 Code.",
+  },
+  {
+    path: "apps/server/src/orchestration-v2/pullRequestWatch.ts",
+    reason: "Prompts addressed to the agent.",
+  },
+  {
+    path: "apps/server/src/orchestration-v2/PullRequestWatchReactor.ts",
+    reason: "Notices addressed to the agent.",
+  },
+  {
+    path: "apps/server/src/preview/PreviewBrowserHost.ts",
+    reason: "Comment in an AppArmor profile that `t3 browser setup` writes.",
+  },
+  {
+    path: "apps/server/src/feedback/FeedbackReport.ts",
+    reason: "Hidden in the fork (capabilities.agentFeedback is false).",
+  },
+  {
+    path: "apps/server/src/cli/feedback.ts",
+    reason: "Hidden in the fork (capabilities.agentFeedback is false).",
+  },
+  {
+    path: "apps/server/src/cli/triage.ts",
+    reason: "Names the upstream product its triage playbook files issues against.",
+  },
+  {
+    path: "apps/server/src/cli/theme.ts",
+    reason: "Themes exported from official T3 Code are accepted.",
+  },
+  {
+    path: "apps/server/src/peer/",
+    reason: "Names the linked peer, which can be official T3 Code.",
+  },
+  {
+    path: "apps/server/src/cloud/RelayClientLedger.ts",
+    reason: "Log line for operators.",
+  },
+  {
+    path: "packages/provider-core/src/server/",
+    reason: "Instructions and prompts written for the model, covered by upstream's evals.",
+  },
+  {
+    path: "packages/provider-acp/src/server/mcpOverAcpBridge.ts",
+    reason: "Errors the bridge returns to the agent's MCP client.",
+  },
+  {
+    path: "packages/provider-cursor/src/server/adapter.ts",
+    line: "name: `T3 Code",
+    reason: "Name of the agent in Cursor's account, shared with official T3 Code.",
+  },
+  {
+    path: "packages/provider-cursor/src/server/auth.ts",
+    line: "apiKeyName",
+    reason: "Name of the API key in the Cursor account; the driver looks it up by name.",
+  },
+  {
+    path: "packages/provider-muse/src/server/sdk.ts",
+    line: "clientInfo",
+    reason: "Client info sent to Muse.",
+  },
+  {
+    path: "packages/provider-opencode/src/server/",
+    line: "title:",
+    reason: "Session title sent to OpenCode, which the user's OpenCode lists.",
+  },
+  {
+    path: "packages/provider-opencode/src/server/",
+    line: "Effect.log",
+    reason: "Log lines for operators.",
+  },
+  {
+    path: "packages/provider-pi/src/server/mcpExtensionSource.ts",
+    reason: "Source of the extension Pi loads, which prints these lines inside Pi.",
+  },
+  {
+    path: "packages/provider-pi/src/server/adapter.ts",
+    reason: "Protocol error that names the Pi extension this package ships.",
+  },
   {
     path: "apps/mobile/src/features/threads/useFileChipShare.ts",
     line: "Movies/T3 Code",
@@ -352,11 +517,7 @@ const ALLOWED_BRAND: ReadonlyArray<Allowed> = [
     path: "apps/web/src/components/settings/MultipleAccountsNote.tsx",
     reason: "Links to upstream user documentation.",
   },
-  {
-    path: "apps/server/src/peer/PeerLinks.ts",
-    line: "T3 Code",
-    reason: "Names the linked peer, which can be official T3 Code, or a comment about it.",
-  },
+
   {
     path: "apps/web/src/components/settings/SnapShotSetupDialog.tsx",
     line: "T3 Code ",
