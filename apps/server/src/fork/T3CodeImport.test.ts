@@ -90,7 +90,7 @@ const withDatabase = <A, E>(
   effect: Effect.Effect<A, E, SqlClient.SqlClient>,
 ) => effect.pipe(Effect.provide(NodeSqliteClient.layer({ filename: databasePath })));
 
-const git = (cwd: string, args: ReadonlyArray<string>, input?: string) =>
+const git = (cwd: string, args: ReadonlyArray<string>, input?: string | Uint8Array) =>
   NodeChildProcess.execFileSync("git", [...args], {
     cwd,
     input,

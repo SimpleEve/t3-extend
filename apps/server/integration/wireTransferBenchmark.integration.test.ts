@@ -92,6 +92,11 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
+import * as ThreadRelationGraph from "../src/orchestration-v2/ThreadRelationGraph.ts"; // fork:
+import * as PushNotifier from "../src/fork/push/PushNotifier.ts"; // fork:
+import * as PushRegistrations from "../src/fork/push/PushRegistrations.ts"; // fork:
+import * as DeviceKeysService from "../src/fork/deviceKeys/DeviceKeysService.ts"; // fork:
+import * as T3CodeImport from "../src/fork/T3CodeImport.ts"; // fork:
 import * as AssetSigner from "../src/assets/AssetSigner.ts";
 import * as WorkspacePreviewRevisions from "../src/assets/WorkspacePreviewRevisions.ts";
 import * as EnvironmentAuth from "../src/auth/EnvironmentAuth.ts";
@@ -1308,6 +1313,11 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
 
       const layerUnusedServices = Layer.mergeAll(
         Layer.mock(BuiltInDrivers.SourceControlDrivers)({ kinds: [], loaded: () => [] }),
+        Layer.mock(ThreadRelationGraph.ThreadRelationGraph)({}), // fork: thread graph
+        Layer.mock(PushNotifier.PushNotifier)({}), // fork: UnifiedPush notifications
+        Layer.mock(PushRegistrations.PushRegistrations)({}), // fork: UnifiedPush notifications
+        Layer.mock(DeviceKeysService.DeviceKeysService)({}), // fork: self-hosted pairing
+        Layer.mock(T3CodeImport.T3CodeImport)({}), // fork: import from official T3 Code
         Layer.mock(DocumentText.DocumentText)({}),
         Layer.mock(ServerSecretStore.ServerSecretStore)({}),
         Layer.mock(SecretCheck.SecretCheck)({}),

@@ -116,7 +116,10 @@ describe("loadCitedHistory", () => {
   });
 
   it("finds a bookmarked user message like a response", async () => {
-    const history = scriptedHistory([notLoaded, { message: "user", hasMoreHistory: true }]);
+    const history = scriptedHistory([
+      notLoaded,
+      { message: "user", hasMoreHistory: true, deferredTurnFolds: 0 },
+    ]);
     await expect(history.run()).resolves.toEqual({ _tag: "found" });
   });
 

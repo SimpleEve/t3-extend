@@ -348,6 +348,10 @@ it("keeps list layout, resolvers, and unaffected rows stable across 12 hosts bec
       snoozedShelfExpanded: false,
       settledShelfExpanded: false,
       selectedThreadKey: null,
+      viewMode: "status", // fork: thread list views
+      collapsedGroupKeys: new Set(),
+      projectScopes: [],
+      projectSortOrder: "updated_at",
     });
     useLayoutEffect(() => {
       seen.push({ list, snoozePresets, providerResolver, firstProvider });
@@ -553,6 +557,10 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
       snoozedShelfExpanded: true,
       settledShelfExpanded: true,
       selectedThreadKey: null,
+      viewMode: "status", // fork: thread list views
+      collapsedGroupKeys: new Set(),
+      projectScopes: [],
+      projectSortOrder: "updated_at",
     });
     useLayoutEffect(() => {
       latest = result;

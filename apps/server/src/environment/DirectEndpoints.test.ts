@@ -399,6 +399,7 @@ describe("DirectEndpoints Tailscale Serve", () => {
                 HttpClient.HttpClient,
                 HttpClient.make((request) => Effect.succeed(serveProbeResponse(request, 200))),
               ),
+              PublicUrls.layerStatic([]), // fork: self-hosted public route
             ),
           ),
         );

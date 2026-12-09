@@ -15,7 +15,6 @@ const BRAND_MAX_FONT_SCALE = 1.4;
 const WORDMARK_SUFFIX = FORK.wordmarkSuffix; // fork: brand
 // fork: upstream draws the stage badge in English in every language; BrandMark's labels are translated.
 const STAGE_LABEL_MESSAGES: Record<MobileStageLabel, string | Msg> = {
-  Beta: msg({ context: "app release stage badge" })`Beta`,
   Dev: msg({ context: "app release stage badge" })`Dev`,
   Nightly: msg({ context: "app release stage badge" })`Preview`,
 };
@@ -35,9 +34,8 @@ export function CompactBrandTitle(
 ) {
   const gt = useGT();
   const m = useMessages(); // fork: see STAGE_LABEL_MESSAGES
-  const stageLabel = m(
-    STAGE_LABEL_MESSAGES[resolveMobileStageLabel(Constants.expoConfig?.extra?.appVariant)],
-  );
+  const stage = resolveMobileStageLabel(Constants.expoConfig?.extra?.appVariant);
+  const stageLabel = stage === null ? null : m(STAGE_LABEL_MESSAGES[stage]);
   const titleOffset = brandTitleOffset();
   const { scale } = useAndroidControlSizing();
   const [availableWidth, setAvailableWidth] = useState<number | null>(null);
