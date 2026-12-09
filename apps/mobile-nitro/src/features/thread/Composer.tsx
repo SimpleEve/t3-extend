@@ -166,6 +166,8 @@ type Selection = { readonly start: number; readonly end: number };
 function triggerAt(text: string, selection: Selection | null): ComposerTrigger | null {
   if (selection === null || selection.start !== selection.end) return null;
   const trigger = detectComposerTrigger(text, selection.end);
+  // fork: this client has no prompt shortcuts; the menu would answer `;` with mention results.
+  if (trigger?.kind === "prompt-shortcut") return null;
   return trigger !== null && !isInsideMarkdownCode(text, selection.end) ? trigger : null;
 }
 

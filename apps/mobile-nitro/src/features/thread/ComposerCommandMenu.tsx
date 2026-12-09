@@ -602,6 +602,8 @@ function groupLabel(
         : resolve(msg("Mentions"));
     case "pull-request":
       return resolve(msg("Pull requests"));
+    case "prompt-shortcut": // fork: never opens here, see `triggerAt` in Composer
+      return null;
   }
 }
 
