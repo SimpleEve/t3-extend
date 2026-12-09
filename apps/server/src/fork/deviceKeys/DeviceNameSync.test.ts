@@ -4,6 +4,8 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerSettings from "../../serverSettings.ts";
@@ -18,7 +20,27 @@ import { FakeRegistry, layerFakeRegistry } from "./registryFake.testkit.ts";
 const MACHINE_NAME = "Studio-MacBook";
 
 // One settings layer, so the sync and the test read and write the same settings.
-const settingsLayer = ServerSettings.layerTest();
+// The test settings do not announce changes, which the watcher listens for: this one does.
+const settingsLayer = Layer.effect(
+  ServerSettings.ServerSettingsService,
+  Effect.gen(function* () {
+    const real = yield* ServerSettings.ServerSettingsService;
+    const changes = yield* PubSub.unbounded<
+      ServerSettings.ServerSettingsService["Service"] extends {
+        getSettings: Effect.Effect<infer S, never | unknown>;
+      }
+        ? S
+        : never
+    >();
+    return ServerSettings.ServerSettingsService.of({
+      ...real,
+      updateSettings: (patch) =>
+        real.updateSettings(patch).pipe(Effect.tap((next) => PubSub.publish(changes, next))),
+      streamChanges: Stream.fromPubSub(changes),
+      subscribeChanges: Effect.succeed(Stream.fromPubSub(changes)),
+    });
+  }),
+).pipe(Layer.provide(ServerSettings.layerTest()));
 const layer = layerMemoryWithNames(
   layerFakeRegistry,
   DeviceNameSync.layer({ machineName: Effect.succeed(MACHINE_NAME) }).pipe(
@@ -160,6 +182,19 @@ describe("one name per computer", () => {
       yield* service.resetToSystemName(joined.deviceId ?? "");
       assert.equal(yield* environmentName(settings), "");
       assert.equal(yield* registryNameOfSelf, MACHINE_NAME);
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("the watcher lines names up by itself after a settings change", () =>
+    Effect.gen(function* () {
+      const { settings } = yield* start;
+      yield* joinThisComputer("Studio");
+      yield* DeviceNameSync.alignNow;
+      yield* Effect.forkScoped(DeviceNameSync.watch);
+      yield* TestClock.adjust("1 second");
+      yield* settings.updateSettings({ environmentName: "Watched Mac" });
+      yield* TestClock.adjust("2 seconds");
+      assert.equal(yield* registryNameOfSelf, "Watched Mac");
     }).pipe(Effect.provide(layer)),
   );
 

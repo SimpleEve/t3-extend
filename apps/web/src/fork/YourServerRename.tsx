@@ -1,5 +1,5 @@
-// fork: renaming a device on the user's own server (Settings → Your server). A name only lives in
-// the registry, so every device sees the new one at its next sync.
+// fork: renaming a device on the user's own server (Settings → Your server). The registry takes the
+// name and the computer's own environment name follows, so it reads the same everywhere.
 import { DeviceKeysError, type DeviceListEntry, type EnvironmentId } from "@t3tools/contracts";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import * as Schema from "effect/Schema";
@@ -8,7 +8,6 @@ import { useState } from "react";
 import { describeDevicesError, limitDeviceName, systemNameSource } from "~/fork/deviceKeysLogic";
 import { deviceSystemName, devicesCommands, refreshDevicesStatus } from "~/fork/deviceKeysStore";
 import { useT } from "~/hooks/useT";
-import { usePrimaryEnvironment } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../components/ui/button";
 import {
@@ -75,19 +74,20 @@ function RenameForm({
   readonly onClose: () => void;
 }) {
   const t = useT();
-  const rename = useAtomCommand(devicesCommands.rename, { reportFailure: false });
+  const rename = useAtomCommand(devicesCommands.renameEverywhere, { reportFailure: false });
+  const resetName = useAtomCommand(devicesCommands.resetName, { reportFailure: false });
   const readSystemName = useAtomCommand(deviceSystemName, { reportFailure: false });
-  // This computer's own server is already connected, so it names itself without a request.
-  const ownSystemName = usePrimaryEnvironment()?.serverConfig?.environment.label ?? null;
   const [name, setName] = useState(device.name);
   const [pending, setPending] = useState<"save" | "reset" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Another computer takes the new name when it next syncs; the dialog says so before it closes.
+  const [notice, setNotice] = useState<string | null>(null);
   const source = systemNameSource(
     device,
     registryOrigin === null ? null : { origin: registryOrigin, registryId: null },
   );
   const trimmed = name.trim();
-  const canSave = pending === null && trimmed !== "" && trimmed !== device.name;
+  const canSave = pending === null && notice === null && trimmed !== "" && trimmed !== device.name;
 
   const save = async (next: string, as: "save" | "reset") => {
     setPending(as);
@@ -96,28 +96,45 @@ function RenameForm({
     setPending(null);
     if (result._tag === "Success") {
       refreshDevicesStatus(environmentId);
+      if (result.value.environment === "pending") {
+        setNotice(t("Saved. That computer shows the new name once it syncs with your server."));
+        return;
+      }
       onClose();
       return;
     }
+    failWith(result);
+  };
+
+  function failWith(result: Parameters<typeof squashAtomCommandFailure>[0]) {
     const cause = squashAtomCommandFailure(result);
     setError(
       isDeviceKeysError(cause)
         ? describeDevicesError(t, cause)
         : t("Something went wrong. Try again."),
     );
-  };
+  }
 
   const reset = async () => {
     if (source.kind === "unavailable") return;
+    if (source.kind === "self") {
+      // This computer's server knows its machine name, and clears its own environment name too.
+      setPending("reset");
+      setError(null);
+      const result = await resetName({ environmentId, input: { deviceId: device.id } });
+      setPending(null);
+      if (result._tag === "Success") {
+        refreshDevicesStatus(environmentId);
+        onClose();
+        return;
+      }
+      failWith(result);
+      return;
+    }
     setPending("reset");
     setError(null);
-    let systemName: string | null = null;
-    if (source.kind === "self") {
-      systemName = ownSystemName;
-    } else {
-      const read = await readSystemName({ environmentId, input: source.httpBaseUrl });
-      systemName = read._tag === "Success" ? read.value : null;
-    }
+    const read = await readSystemName({ environmentId, input: source.httpBaseUrl });
+    const systemName = read._tag === "Success" ? read.value : null;
     if (systemName === null) {
       setPending(null);
       setError(t("Could not read this computer's system name. Is it online?"));
@@ -169,11 +186,12 @@ function RenameForm({
             )}
           </div>
           {error === null ? null : <p className="text-xs text-destructive">{error}</p>}
+          {notice === null ? null : <p className="text-xs text-muted-foreground">{notice}</p>}
         </div>
       </DialogPanel>
       <DialogFooter variant="bare">
         <Button variant="outline" disabled={pending !== null} onClick={onClose}>
-          {t("Cancel")}
+          {notice === null ? t("Cancel") : t("Close")}
         </Button>
         <Button disabled={!canSave} onClick={() => void save(trimmed, "save")}>
           {pending === "save" ? <Spinner size="sm" /> : null}

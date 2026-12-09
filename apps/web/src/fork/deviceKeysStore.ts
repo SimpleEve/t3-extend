@@ -92,6 +92,16 @@ export const devicesCommands = {
     tag: FORK_DEVICE_KEYS_WS_METHODS.rename,
     concurrency: serial,
   }),
+  renameEverywhere: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:devices:rename-everywhere",
+    tag: FORK_DEVICE_KEYS_WS_METHODS.renameEverywhere,
+    concurrency: serial,
+  }),
+  resetName: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:devices:reset-name",
+    tag: FORK_DEVICE_KEYS_WS_METHODS.resetName,
+    concurrency: serial,
+  }),
   setVisibility: createEnvironmentRpcCommand(connectionAtomRuntime, {
     label: "environment-data:devices:set-visibility",
     tag: FORK_DEVICE_KEYS_WS_METHODS.setVisibility,

@@ -44,19 +44,18 @@ function RenameEnvironmentForm({
   const gt = useGT();
   const { environmentId, serverConfig } = target;
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
-  // fork: a computer from your server shows the device list's name, so a rename here would not.
+  // fork: a computer from your server hands the new name to your server (DeviceNameSync).
   const t = useT();
   const entry = useEnvironment(environmentId)?.entry;
+  const fromYourServer = entry !== undefined && managedDeviceEnvironment(entry) !== null;
   const blocked =
-    entry !== undefined && managedDeviceEnvironment(entry) !== null
-      ? t("This computer is named by your server. Rename it in Settings → Your server.")
-      : serverConfig === null
-        ? gt`Connect to this environment to rename it.`
-        : serverConfig.environment.capabilities.environmentName !== true
-          ? gt`Update T3 Extend on this environment to rename it.`
-          : !canWriteSettings
-            ? gt`Your session on this environment cannot change its settings.`
-            : null;
+    serverConfig === null
+      ? gt`Connect to this environment to rename it.`
+      : serverConfig.environment.capabilities.environmentName !== true
+        ? gt`Update T3 Extend on this environment to rename it.`
+        : !canWriteSettings
+          ? gt`Your session on this environment cannot change its settings.`
+          : null;
   // Follows the live name until edited, so a rename from another device is not undone here.
   const [draft, setDraft] = useState<string | null>(null);
   const name = draft ?? target.label;
@@ -114,6 +113,11 @@ function RenameEnvironmentForm({
             autoFocus
           />
           {blocked !== null ? <p className="text-sm text-muted-foreground">{blocked}</p> : null}
+          {fromYourServer && blocked === null ? (
+            <p className="text-sm text-muted-foreground">
+              {t("Your server and every device that uses it will show the new name.")}
+            </p>
+          ) : null}
         </div>
       </DialogPanel>
       <DialogFooter>
