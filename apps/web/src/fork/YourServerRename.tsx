@@ -89,6 +89,15 @@ function RenameForm({
   const trimmed = name.trim();
   const canSave = pending === null && notice === null && trimmed !== "" && trimmed !== device.name;
 
+  const failWith = (result: Parameters<typeof squashAtomCommandFailure>[0]) => {
+    const cause = squashAtomCommandFailure(result);
+    setError(
+      isDeviceKeysError(cause)
+        ? describeDevicesError(t, cause)
+        : t("Something went wrong. Try again."),
+    );
+  };
+
   const save = async (next: string, as: "save" | "reset") => {
     setPending(as);
     setError(null);
@@ -105,15 +114,6 @@ function RenameForm({
     }
     failWith(result);
   };
-
-  function failWith(result: Parameters<typeof squashAtomCommandFailure>[0]) {
-    const cause = squashAtomCommandFailure(result);
-    setError(
-      isDeviceKeysError(cause)
-        ? describeDevicesError(t, cause)
-        : t("Something went wrong. Try again."),
-    );
-  }
 
   const reset = async () => {
     if (source.kind === "unavailable") return;
