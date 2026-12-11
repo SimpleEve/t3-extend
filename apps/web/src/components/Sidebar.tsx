@@ -277,7 +277,7 @@ import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrom
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { useSidebarEnvironmentScope } from "./sidebar/environmentScope";
-import { SidebarEnvironmentFilter } from "./sidebar/SidebarEnvironmentFilter";
+import { SidebarEnvironmentTabs } from "./sidebar/SidebarEnvironmentFilter";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
 import {
@@ -3333,6 +3333,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     openCommandPalette({ open: "new-thread-in" });
   };
 
+  const scopedEnvironmentLabel =
+    environments.find((entry) => entry.environmentId === environmentId)?.label ?? null;
   const newThreadUsesCurrentProject =
     environmentId === null &&
     shouldCreateNewThreadInCurrentProject(false, scopeGroups.length, projectGroups.length);
@@ -3363,14 +3365,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           <SidebarGroup className="z-[1]">
             <SidebarThreadHeader
               hasProjects={projects.length > 0}
-              environmentScope={
-                <SidebarEnvironmentFilter
-                  environments={environments}
-                  environmentId={environmentId}
-                  connectedEnvironmentIds={connectedEnvironmentIds}
-                  onEnvironmentChange={setEnvironmentId}
-                />
-              }
               projectScope={
                 <Combobox
                   items={projectScopeItems}
@@ -3416,12 +3410,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       <SidebarHeaderIconButton
                         label={
                           scopedProjectGroups.length > 0
-                            ? gt`Projects: ${{
-                                projects: scopedProjectGroups
-                                  .map((project) => project.displayName)
-                                  .join(", "),
-                              }}`
-                            : gt`Projects`
+                            ? scopedEnvironmentLabel === null
+                              ? gt`Projects: ${{
+                                  projects: scopedProjectGroups
+                                    .map((project) => project.displayName)
+                                    .join(", "),
+                                }}`
+                              : gt`Projects: ${{
+                                  projects: scopedProjectGroups
+                                    .map((project) => project.displayName)
+                                    .join(", "),
+                                }} · ${{ environment: scopedEnvironmentLabel }}`
+                            : scopedEnvironmentLabel === null
+                              ? gt`Projects`
+                              : gt`Projects · ${{ environment: scopedEnvironmentLabel }}`
                         }
                       />
                     }
@@ -3456,6 +3458,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           className="size-4"
                         />
                       </span>
+                    ) : scopedEnvironmentLabel !== null ? (
+                      <span className="relative grid size-4 place-items-center">
+                        <FolderIcon className="size-4" />
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-current ring-2 ring-sidebar"
+                        />
+                      </span>
                     ) : (
                       <FolderIcon className="size-4" />
                     )}
@@ -3468,6 +3478,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     finalFocus={(closeType) => closeType === "keyboard"}
                     render={<TooltipScrollDismissArea holdPositionOnExit />}
                   >
+                    <SidebarEnvironmentTabs
+                      environments={environments}
+                      environmentId={environmentId}
+                      connectedEnvironmentIds={connectedEnvironmentIds}
+                      onEnvironmentChange={setEnvironmentId}
+                    />
                     <ComboboxSearchInput
                       aria-label={gt`Search projects`}
                       placeholder={gt`Search projects...`}
