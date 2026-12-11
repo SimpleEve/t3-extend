@@ -3772,11 +3772,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   </button>
                 </>
               ) : environmentId !== null ? (
-                <T>No threads in this environment yet</T>
+                <>
+                  <span>
+                    <T>No threads in this environment yet</T>
+                  </span>
+                  {clearEnvironmentFilterButton}
+                </>
               ) : (
                 <T>No threads yet</T>
               )}
-              {clearEnvironmentFilterButton}
             </div>
           ) : null}
           {!isSearchingThreads ? (
