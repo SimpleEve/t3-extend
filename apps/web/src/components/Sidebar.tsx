@@ -277,7 +277,7 @@ import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrom
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { useSidebarEnvironmentScope } from "./sidebar/environmentScope";
-import { SidebarEnvironmentTabs } from "./sidebar/SidebarEnvironmentFilter";
+import { SidebarEnvironmentSelect } from "./sidebar/SidebarEnvironmentFilter";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
 import {
@@ -3478,7 +3478,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     finalFocus={(closeType) => closeType === "keyboard"}
                     render={<TooltipScrollDismissArea holdPositionOnExit />}
                   >
-                    <SidebarEnvironmentTabs
+                    <SidebarEnvironmentSelect
                       environments={environments}
                       environmentId={environmentId}
                       connectedEnvironmentIds={connectedEnvironmentIds}
