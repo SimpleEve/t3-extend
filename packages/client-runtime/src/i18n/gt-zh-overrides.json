@@ -44,8 +44,7 @@
     "Another Antigravity installation is already in progress. Try again.": "另一个 Antigravity 安装正在进行中，请稍后重试。",
     "Another installation published a different Antigravity release.": "另一个安装发布了不同的 Antigravity 版本。",
     "Another shortcut is already named ;{name}.": "已有快捷方式叫 ;{name}。",
-    "Filter threads by environment": "筛选环境",
-    "Filter threads by environment: {environment}": "筛选环境：{environment}",
+    "Filter threads by environment: {environment}": "按环境筛选对话：{environment}",
     "No threads in this environment yet": "此环境暂无对话",
     "Another t3x at {path} runs first in a new terminal. Remove it to use T3 Extend's.": "新终端会先运行 {path} 处的另一个 t3x。移除它才能使用 T3 Extend 的版本。",
     "Antigravity {version} no longer works with this T3 Extend release. Update it in Antigravity setup.": "Antigravity {version} 与当前 T3 Extend 版本不兼容。请在 Antigravity 设置中更新。",
@@ -387,11 +386,5 @@
     "Eligible usage in T3 Extend uses your ChatGPT plan. Manage your shared usage and any credit settings in ChatGPT.": "在 T3 Extend 中，符合条件的用量会使用你的 ChatGPT 套餐。共享用量和额度设置请在 ChatGPT 中管理。",
     "We do not recommend managing multiple {providerName} accounts in T3 Extend.": "不建议在 T3 Extend 里管理多个 {providerName} 账号。"
   },
-  "keepEnglish": [
-    "DM Sans",
-    "MesloLGS NF",
-    "provider",
-    "{environment} · {detail}",
-    "{speed}×"
-  ]
+  "keepEnglish": ["DM Sans", "MesloLGS NF", "provider", "{environment} · {detail}", "{speed}×"]
 }

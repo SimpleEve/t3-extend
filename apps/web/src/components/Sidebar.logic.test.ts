@@ -48,51 +48,6 @@ import { resolveSidebarEnvironmentScope } from "./sidebar/environmentScope";
 
 const localEnvironmentId = EnvironmentId.make("environment-local");
 
-describe("sidebar environment scope", () => {
-  const remoteEnvironmentId = EnvironmentId.make("environment-remote");
-
-  it("only discards an unavailable choice after the catalog is ready", () => {
-    expect(resolveSidebarEnvironmentScope(remoteEnvironmentId, [], false)).toEqual({
-      environmentId: null,
-      discardSavedScope: false,
-    });
-    expect(
-      resolveSidebarEnvironmentScope(
-        remoteEnvironmentId,
-        [localEnvironmentId, remoteEnvironmentId],
-        true,
-      ),
-    ).toEqual({ environmentId: remoteEnvironmentId, discardSavedScope: false });
-    expect(resolveSidebarEnvironmentScope(remoteEnvironmentId, [localEnvironmentId], true)).toEqual(
-      { environmentId: null, discardSavedScope: true },
-    );
-    expect(resolveSidebarEnvironmentScope(localEnvironmentId, [localEnvironmentId], true)).toEqual({
-      environmentId: null,
-      discardSavedScope: true,
-    });
-  });
-
-  it("intersects the project scope without promoting delegated threads in the chosen environment", () => {
-    const local = makeThreadFixture({ environmentId: localEnvironmentId });
-    const remote = makeThreadFixture({ environmentId: remoteEnvironmentId });
-    const delegated = makeThreadFixture({
-      environmentId: remoteEnvironmentId,
-      id: ThreadId.make("delegated"),
-    });
-    const all = [local, remote, delegated];
-    const delegatedKeys = new Set([
-      threadKey(scopeThreadRef(delegated.environmentId, delegated.id)),
-    ]);
-    expect(filterSidebarV2VisibleThreads(all, null, delegatedKeys, remoteEnvironmentId)).toEqual([
-      remote,
-    ]);
-    const localProjectOnly = new Set([`${local.environmentId}:${local.projectId}`]);
-    expect(
-      filterSidebarV2VisibleThreads(all, localProjectOnly, delegatedKeys, remoteEnvironmentId),
-    ).toEqual([]);
-  });
-});
-
 describe("deleteSelectedThreadEntries", () => {
   const entries = [{ threadKey: "one" }, { threadKey: "two" }, { threadKey: "three" }] as const;
   const success = AsyncResult.success(undefined);

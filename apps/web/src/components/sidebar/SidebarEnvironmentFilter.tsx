@@ -30,9 +30,10 @@ export function SidebarEnvironmentFilter({
   if (environments.length < 2) return null;
 
   const selected = environments.find((entry) => entry.environmentId === environmentId);
-  const label = selected
-    ? gt("Filter threads by environment: {environment}", { environment: selected.label })
-    : gt("Filter threads by environment");
+  const environment = selected?.label;
+  const label = environment
+    ? gt`Filter threads by environment: ${{ environment }}`
+    : gt`Filter threads by environment`;
 
   return (
     <Menu>
