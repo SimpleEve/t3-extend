@@ -5,7 +5,6 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   MIN_SCHEDULED_TASK_INTERVAL_MS,
-  ProviderInstanceId,
   reportedScheduledRunStatus,
   scheduledTaskThreadMode,
   type EnvironmentId,
@@ -18,6 +17,7 @@ import {
   type ScheduledTaskUpsertSchedule,
   type ThreadId,
 } from "@t3tools/contracts";
+import { resolveBotDefaultModel } from "@t3tools/shared/forkBotModel";
 import {
   ArrowLeftIcon,
   CalendarClockIcon,
@@ -57,13 +57,14 @@ import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { Switch } from "../../components/ui/switch";
 import { Textarea } from "../../components/ui/textarea";
 import { toastManager } from "../../components/ui/toast";
-import { useClientSettings } from "../../hooks/useSettings";
+import { readEnvironmentSettings, useClientSettings } from "../../hooks/useSettings";
 import { useT } from "../../hooks/useT";
 import { cn } from "../../lib/utils";
-import { useEnvironmentProviders } from "../../state/environments";
+import { readEnvironmentProviders } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { forkBoardCommands, refreshForkBotState, useBotScheduledTasks } from "../board/boardStore";
+import { BotModelPicker } from "./BotModelPicker";
 
 type BotScheduleMode = "fixed_time" | "interval" | "once";
 
@@ -111,10 +112,10 @@ interface DraftSchedule {
   readonly runAt: string;
   readonly threadMode: ScheduledTaskThreadMode;
   readonly boundThreadId: ThreadId | null;
-  readonly modelKey: string;
+  readonly modelSelection: ModelSelection | null;
 }
 
-function defaultDraft(defaultModelKey: string, activeThreadId: ThreadId | null): DraftSchedule {
+function defaultDraft(activeThreadId: ThreadId | null): DraftSchedule {
   return {
     editingId: null,
     title: "",
@@ -127,11 +128,11 @@ function defaultDraft(defaultModelKey: string, activeThreadId: ThreadId | null):
     runAt: defaultOnceInputValue(),
     threadMode: "new_thread",
     boundThreadId: activeThreadId,
-    modelKey: defaultModelKey,
+    modelSelection: null,
   };
 }
 
-function taskToDraft(task: ScheduledTask, fallbackModelKey: string): DraftSchedule {
+function taskToDraft(task: ScheduledTask): DraftSchedule {
   const mode: BotScheduleMode =
     task.schedule.type === "interval"
       ? "interval"
@@ -163,9 +164,7 @@ function taskToDraft(task: ScheduledTask, fallbackModelKey: string): DraftSchedu
         : defaultOnceInputValue(),
     threadMode: scheduledTaskThreadMode(task),
     boundThreadId: task.threadId,
-    modelKey: task.modelSelection.model
-      ? `${task.modelSelection.instanceId}::${task.modelSelection.model}`
-      : fallbackModelKey,
+    modelSelection: task.modelSelection,
   };
 }
 
@@ -186,7 +185,6 @@ export function ForkBotSchedulesDialog({
   const locale = useLocale();
   const messages = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const providersByEnv = useEnvironmentProviders();
   const { tasks, timeZone, loading, canOperate } = useBotScheduledTasks(
     masterEnvironmentId,
     bot?.projectId ?? null,
@@ -208,26 +206,6 @@ export function ForkBotSchedulesDialog({
     reportFailure: false,
   });
 
-  const hostProviders =
-    masterEnvironmentId === null ? [] : (providersByEnv.get(masterEnvironmentId) ?? []);
-  const modelOptions: Array<{ readonly key: string; readonly label: string }> = [];
-  for (const provider of hostProviders) {
-    if (!provider.enabled || !provider.installed) continue;
-    for (const model of provider.models) {
-      modelOptions.push({
-        key: `${provider.instanceId}::${model.slug}`,
-        label: `${provider.displayName ?? provider.instanceId} · ${model.name}`,
-      });
-    }
-  }
-
-  const preferredModelKey = bot?.modelSelection
-    ? `${bot.modelSelection.instanceId}::${bot.modelSelection.model}`
-    : (modelOptions[0]?.key ?? "");
-  const fallbackModelKey = modelOptions.some((option) => option.key === preferredModelKey)
-    ? preferredModelKey
-    : (modelOptions[0]?.key ?? preferredModelKey);
-
   const [syncedOpen, setSyncedOpen] = useState(open);
   const [draft, setDraft] = useState<DraftSchedule | null>(null);
   const [saving, setSaving] = useState(false);
@@ -242,7 +220,7 @@ export function ForkBotSchedulesDialog({
 
   const openNewDraft = (preset?: Partial<DraftSchedule>) => {
     setDraft({
-      ...defaultDraft(fallbackModelKey, activeThreadId),
+      ...defaultDraft(activeThreadId),
       ...preset,
     });
   };
@@ -288,15 +266,6 @@ export function ForkBotSchedulesDialog({
     }
   };
 
-  const parseModelSelection = (key: string): ModelSelection | null => {
-    const separator = key.indexOf("::");
-    if (separator <= 0) return null;
-    return {
-      instanceId: ProviderInstanceId.make(key.slice(0, separator)),
-      model: key.slice(separator + 2),
-    };
-  };
-
   const buildSchedule = (current: DraftSchedule): ScheduledTaskUpsertSchedule | null => {
     if (current.scheduleMode === "interval") {
       const minutes = Number(current.intervalMinutes);
@@ -324,7 +293,13 @@ export function ForkBotSchedulesDialog({
     const title = draft.title.trim();
     const prompt = draft.prompt.trim();
     const schedule = buildSchedule(draft);
-    const modelSelection = parseModelSelection(draft.modelKey);
+    const modelSelection =
+      draft.modelSelection ??
+      resolveBotDefaultModel(
+        readEnvironmentProviders(masterEnvironmentId) ?? [],
+        bot?.modelSelection ?? null,
+        readEnvironmentSettings(masterEnvironmentId).defaultModelSelection,
+      );
     if (!title || !prompt || schedule === null || modelSelection === null) {
       toastManager.add({ type: "warning", title: t("Please complete schedule settings") });
       return;
@@ -392,11 +367,6 @@ export function ForkBotSchedulesDialog({
     const next = exists ? draft.weekdays.filter((item) => item !== day) : [...draft.weekdays, day];
     setDraft({ ...draft, weekdays: next.length === 0 ? [day] : next });
   };
-
-  const selectedModelLabel =
-    draft === null
-      ? ""
-      : (modelOptions.find((option) => option.key === draft.modelKey)?.label ?? draft.modelKey);
 
   const scheduleModeLabel =
     draft?.scheduleMode === "interval"
@@ -586,23 +556,15 @@ export function ForkBotSchedulesDialog({
 
                 <div className="flex flex-col gap-1">
                   <span className="text-2xs text-muted-foreground">{t("Model")}</span>
-                  <Select
-                    value={draft.modelKey}
-                    onValueChange={(value) => {
-                      if (value) setDraft({ ...draft, modelKey: value });
-                    }}
-                  >
-                    <SelectTrigger size="compact">
-                      <SelectValue>{selectedModelLabel || t("Select a model")}</SelectValue>
-                    </SelectTrigger>
-                    <SelectPopup>
-                      {modelOptions.map((option) => (
-                        <SelectItem key={option.key} value={option.key}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectPopup>
-                  </Select>
+                  {masterEnvironmentId !== null ? (
+                    <BotModelPicker
+                      environmentId={masterEnvironmentId}
+                      botModel={bot?.modelSelection ?? null}
+                      value={draft.modelSelection}
+                      onChange={(modelSelection) => setDraft({ ...draft, modelSelection })}
+                      disabled={saving || !canOperate}
+                    />
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -748,7 +710,7 @@ export function ForkBotSchedulesDialog({
                               variant="ghost"
                               aria-label={t("Edit")}
                               disabled={busy}
-                              onClick={() => setDraft(taskToDraft(task, fallbackModelKey))}
+                              onClick={() => setDraft(taskToDraft(task))}
                             />
                           }
                           label={t("Edit")}
