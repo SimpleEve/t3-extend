@@ -1,11 +1,17 @@
 // fork: shared Master Bot topics state & lifecycle actions (draft, switch, rename, archive, restore, delete).
+import { useAtom, useAtomSet } from "@effect/atom-react";
+import {
+  botTopicDraftAtom,
+  botTopicSendingAtom,
+  emptyBotTopicDraft,
+} from "@t3tools/client-runtime/fork/board/botTopicDraft";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { isForkBotProjectId, type ThreadId } from "@t3tools/contracts";
+import { isForkBotProjectId, type ModelSelection, type ThreadId } from "@t3tools/contracts";
 import { useState } from "react";
 
 import { findForMessageMatch, openThreadFindOnQuery } from "../../components/chat/threadFindStore";
@@ -87,7 +93,8 @@ export function useBotTopics(options: { readonly loadArchived: boolean }) {
   const { archiveThread, unarchiveThread, deleteThread, confirmAndDeleteThread } =
     useThreadActions();
 
-  const [sendingDraft, setSendingDraft] = useState(false);
+  const setTopicDraft = useAtomSet(botTopicDraftAtom(masterEnvironmentId));
+  const [sendingDraft, setSendingDraft] = useAtom(botTopicSendingAtom(masterEnvironmentId));
   const [busyThreadId, setBusyThreadId] = useState<ThreadId | null>(null);
   const [pendingTopicId, setPendingTopicId] = useState<ThreadId | null>(null);
 
@@ -184,6 +191,8 @@ export function useBotTopics(options: { readonly loadArchived: boolean }) {
   };
 
   const startNewDraft = () => {
+    if (sendingDraft) return;
+    setTopicDraft((draft) => (draft.text.trim() ? draft : emptyBotTopicDraft));
     setPendingTopicId(null);
     setDraftMode(true);
   };
@@ -192,11 +201,12 @@ export function useBotTopics(options: { readonly loadArchived: boolean }) {
     setPendingTopicId(null);
     setSearchQuery("");
     setMasterEnvironmentId(environmentId);
-    setSelectedTopicId(null);
-    setDraftMode(false);
   };
 
-  const sendDraftMessage = async (rawMessage: string): Promise<boolean> => {
+  const sendDraftMessage = async (
+    rawMessage: string,
+    modelSelection: ModelSelection | null,
+  ): Promise<boolean> => {
     const initialMessage = rawMessage.trim();
     if (
       initialMessage.length === 0 ||
@@ -209,7 +219,7 @@ export function useBotTopics(options: { readonly loadArchived: boolean }) {
     setSendingDraft(true);
     const result = await newBotTopic({
       environmentId: masterEnvironmentId,
-      input: { initialMessage },
+      input: { initialMessage, ...(modelSelection ? { modelSelection } : {}) },
     });
     setSendingDraft(false);
     if (result._tag === "Success") {

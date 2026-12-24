@@ -153,7 +153,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       settingKeys={["defaultModelSelection"]}
       mixed={mixedModel}
       id="default-model"
-      title={gt`Model`}
+      title={gt`Default model`} // fork: match the settings search result.
       description={
         isProjectScope
           ? gt`Model for new threads in this project.`

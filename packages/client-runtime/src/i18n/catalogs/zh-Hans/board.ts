@@ -94,6 +94,10 @@ export default {
   "Master host": "主控主机",
   "Default model": "默认模型",
   "Use host default model": "跟随主机默认模型",
+  "Use Bot default model": "恢复 Bot 默认模型",
+  "New Bot topics use the host default model.": "新话题跟随主机默认模型。",
+  "Only applies to new Bot topics.": "只用于 Bot 新话题，不影响已有话题和项目对话。",
+  "Could not load Bot settings": "无法加载 Bot 设置",
   "Host offline": "主控主机未连接",
   "Start a conversation with Bot": "和 Bot 聊聊你想做什么",
   "Bot coordinates requirements, board cards, scheduled check-ins, and dispatches execution threads to your hosts.":

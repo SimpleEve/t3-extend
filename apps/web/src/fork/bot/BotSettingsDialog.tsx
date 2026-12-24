@@ -1,17 +1,12 @@
-// fork: settings dialog for the Master Bot profile, coordinator rules (AGENTS.md), model, and master host.
-import type { BoardEnvironmentInfo } from "@t3tools/client-runtime/fork/board/boardProjection";
+// fork: one profile editor for Settings and the Bot topic header.
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  ProviderInstanceId,
-  type EnvironmentId,
-  type ForkBotRecord,
-  type ModelSelection,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ForkBotUpdateProfileInput } from "@t3tools/contracts";
 import { useState } from "react";
 
+import { SettingsPageContainer, SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -29,108 +24,112 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../components/ui/select";
+import { Spinner } from "../../components/ui/spinner";
 import { Textarea } from "../../components/ui/textarea";
 import { toastManager } from "../../components/ui/toast";
 import { useT } from "../../hooks/useT";
-import { useEnvironmentProviders } from "../../state/environments";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { forkBoardCommands, refreshForkBotState } from "../board/boardStore";
+import {
+  forkBoardCommands,
+  refreshForkBotState,
+  useBoardEnvironments,
+  useBoardUiStore,
+  useCanOperateBoard,
+  useForkBotState,
+  useMasterBoardEnvironmentId,
+} from "../board/boardStore";
+import { BotModelPicker } from "./BotModelPicker";
 
-const DEFAULT_MODEL_OPTION = "__host_default__";
+export function BotSettingsPage() {
+  const t = useT();
+  const environmentId = useMasterBoardEnvironmentId();
+  const setMasterEnvironmentId = useBoardUiStore((state) => state.setMasterEnvironmentId);
+
+  return (
+    <SettingsPageContainer>
+      <SettingsSection id="bot-settings" title={t("Bot settings")}>
+        <BotProfileEditor
+          key={environmentId}
+          environmentId={environmentId}
+          onSelectMasterHost={setMasterEnvironmentId}
+        />
+      </SettingsSection>
+    </SettingsPageContainer>
+  );
+}
 
 export function BotSettingsDialog({
   open,
-  bot,
-  masterEnvironmentId,
-  environments,
   onSelectMasterHost,
   onOpenChange,
 }: {
   readonly open: boolean;
-  readonly bot: ForkBotRecord | null;
-  readonly masterEnvironmentId: EnvironmentId | null;
-  readonly environments: ReadonlyArray<BoardEnvironmentInfo>;
   readonly onSelectMasterHost: (environmentId: EnvironmentId) => void;
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const t = useT();
-  const providersByEnv = useEnvironmentProviders();
+  const environmentId = useMasterBoardEnvironmentId();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogPopup className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{t("Bot settings")}</DialogTitle>
+        </DialogHeader>
+        <BotProfileEditor
+          key={environmentId}
+          environmentId={environmentId}
+          onSelectMasterHost={onSelectMasterHost}
+          onClose={() => onOpenChange(false)}
+        />
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
+function BotProfileEditor({
+  environmentId,
+  onSelectMasterHost,
+  onClose,
+}: {
+  readonly environmentId: EnvironmentId | null;
+  readonly onSelectMasterHost: (environmentId: EnvironmentId) => void;
+  readonly onClose?: () => void;
+}) {
+  const t = useT();
+  const environments = useBoardEnvironments();
+  const host = environments.find((env) => env.environmentId === environmentId);
+  const canOperate = useCanOperateBoard();
+  const { state, loading } = useForkBotState(environmentId);
+  const bot = state?.bot;
   const updateProfile = useAtomCommand(forkBoardCommands.updateBotProfile, {
     reportFailure: false,
   });
-
-  const syncKey = open && bot ? `${bot.id}:${bot.updatedAt}` : "__closed__";
-  const [lastSyncKey, setLastSyncKey] = useState(syncKey);
-  const [name, setName] = useState(bot?.name ?? "");
-  const [description, setDescription] = useState(bot?.description ?? "");
-  const [systemPrompt, setSystemPrompt] = useState(bot?.systemPrompt ?? "");
-  const [modelKey, setModelKey] = useState<string>(
-    bot?.modelSelection
-      ? `${bot.modelSelection.instanceId}::${bot.modelSelection.model}`
-      : DEFAULT_MODEL_OPTION,
-  );
+  const [edits, setEdits] = useState<ForkBotUpdateProfileInput>({});
   const [saving, setSaving] = useState(false);
-
-  if (syncKey !== lastSyncKey) {
-    setLastSyncKey(syncKey);
-    if (bot) {
-      setName(bot.name);
-      setDescription(bot.description);
-      setSystemPrompt(bot.systemPrompt);
-      setModelKey(
-        bot.modelSelection
-          ? `${bot.modelSelection.instanceId}::${bot.modelSelection.model}`
-          : DEFAULT_MODEL_OPTION,
-      );
-    }
-  }
-
-  const hostProviders =
-    masterEnvironmentId === null ? [] : (providersByEnv.get(masterEnvironmentId) ?? []);
-  const modelOptions: Array<{ readonly key: string; readonly label: string }> = [];
-  for (const provider of hostProviders) {
-    if (!provider.enabled || !provider.installed) continue;
-    for (const model of provider.models) {
-      modelOptions.push({
-        key: `${provider.instanceId}::${model.slug}`,
-        label: `${provider.displayName ?? provider.instanceId} · ${model.name}`,
-      });
-    }
-  }
+  const name = edits.name ?? bot?.name ?? "";
+  const model =
+    edits.modelSelection === undefined ? (bot?.modelSelection ?? null) : edits.modelSelection;
+  const editable = !!host?.connected && canOperate && !!bot;
+  const dirty = Object.keys(edits).length > 0;
 
   const handleSave = async () => {
-    if (!bot || masterEnvironmentId === null || saving) return;
-    const trimmedName = name.trim();
-    if (!trimmedName) return;
-
-    let modelSelection: ModelSelection | null = null;
-    if (modelKey !== DEFAULT_MODEL_OPTION) {
-      const separator = modelKey.indexOf("::");
-      if (separator > 0) {
-        modelSelection = {
-          instanceId: ProviderInstanceId.make(modelKey.slice(0, separator)),
-          model: modelKey.slice(separator + 2),
-        };
-      }
-    }
-
+    if (!editable || !bot || environmentId === null || saving || !name.trim()) return;
     setSaving(true);
     const result = await updateProfile({
-      environmentId: masterEnvironmentId,
+      environmentId,
       input: {
         botId: bot.id,
-        name: trimmedName,
-        description: description.trim(),
-        systemPrompt,
-        modelSelection,
+        ...edits,
+        ...(edits.name !== undefined ? { name: name.trim() } : {}),
+        ...(edits.description !== undefined ? { description: edits.description.trim() } : {}),
       },
     });
     setSaving(false);
-
     if (result._tag === "Success") {
-      refreshForkBotState(masterEnvironmentId);
+      refreshForkBotState(environmentId);
+      setEdits({});
       toastManager.add({ type: "success", title: t("Profile saved") });
-      onOpenChange(false);
+      onClose?.();
       return;
     }
     if (!isAtomCommandInterrupted(result)) {
@@ -142,125 +141,129 @@ export function BotSettingsDialog({
     }
   };
 
-  const selectedMasterHostLabel =
-    environments.find((env) => env.environmentId === masterEnvironmentId)?.label ?? "";
-  const knownModelOption =
-    modelKey === DEFAULT_MODEL_OPTION
-      ? null
-      : (modelOptions.find((option) => option.key === modelKey) ?? null);
-  const preservedModelOption =
-    modelKey !== DEFAULT_MODEL_OPTION && knownModelOption === null
-      ? {
-          key: modelKey,
-          label: modelKey.includes("::") ? modelKey.replace("::", " · ") : modelKey,
-        }
-      : null;
-  const selectedModelLabel =
-    modelKey === DEFAULT_MODEL_OPTION
-      ? t("Use host default model")
-      : (knownModelOption?.label ?? preservedModelOption?.label ?? t("Use host default model"));
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup className="max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{t("Bot settings")}</DialogTitle>
-        </DialogHeader>
-        <DialogPanel>
-          <div className="flex flex-col gap-3.5">
-            {environments.length > 1 ? (
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-medium text-muted-foreground">
-                  {t("Master host")}
-                </label>
-                <Select
-                  value={masterEnvironmentId ?? ""}
-                  onValueChange={(value) => {
-                    if (value) onSelectMasterHost(value as EnvironmentId);
-                  }}
-                >
-                  <SelectTrigger size="sm">
-                    <SelectValue>{selectedMasterHostLabel}</SelectValue>
-                  </SelectTrigger>
-                  <SelectPopup>
-                    {environments.map((env) => (
-                      <SelectItem key={env.environmentId} value={env.environmentId}>
-                        {env.label}
-                      </SelectItem>
-                    ))}
-                  </SelectPopup>
-                </Select>
-              </div>
-            ) : null}
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-medium text-muted-foreground">{t("Bot name")}</label>
-                <Input value={name} onChange={(event) => setName(event.target.value)} />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-medium text-muted-foreground">
-                  {t("Default model")}
-                </label>
-                <Select
-                  value={modelKey}
-                  onValueChange={(value) => setModelKey(value ?? DEFAULT_MODEL_OPTION)}
-                >
-                  <SelectTrigger size="sm">
-                    <SelectValue>{selectedModelLabel}</SelectValue>
-                  </SelectTrigger>
-                  <SelectPopup>
-                    <SelectItem value={DEFAULT_MODEL_OPTION}>
-                      {t("Use host default model")}
-                    </SelectItem>
-                    {preservedModelOption !== null ? (
-                      <SelectItem value={preservedModelOption.key}>
-                        {preservedModelOption.label}
-                      </SelectItem>
-                    ) : null}
-                    {modelOptions.map((option) => (
-                      <SelectItem key={option.key} value={option.key}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectPopup>
-                </Select>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted-foreground">
-                {t("Bot description")}
-              </label>
-              <Input value={description} onChange={(event) => setDescription(event.target.value)} />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-muted-foreground">
-                {t("Coordinator rules")}
-              </label>
-              <Textarea
-                rows={10}
-                value={systemPrompt}
-                onChange={(event) => setSystemPrompt(event.target.value)}
-              />
-            </div>
-          </div>
-        </DialogPanel>
-        <DialogFooter>
-          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
-            {t("Cancel")}
-          </Button>
-          <Button
-            size="sm"
-            disabled={saving || name.trim().length === 0 || !bot}
-            onClick={() => void handleSave()}
+  const fields = (
+    <div className="flex flex-col gap-4">
+      {environments.length > 1 ? (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">{t("Master host")}</span>
+          <Select
+            value={environmentId}
+            disabled={saving}
+            onValueChange={(value) => {
+              if (value) onSelectMasterHost(value);
+            }}
           >
-            {t("Save changes")}
-          </Button>
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
+            <SelectTrigger size="sm" aria-label={t("Master host")}>
+              <SelectValue>{host?.label}</SelectValue>
+            </SelectTrigger>
+            <SelectPopup>
+              {environments.map((env) => (
+                <SelectItem key={env.environmentId} value={env.environmentId}>
+                  {env.label}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        </div>
+      ) : null}
+
+      {!host?.connected || environmentId === null ? (
+        <p className="text-sm text-muted-foreground">{t("Host offline")}</p>
+      ) : !canOperate ? (
+        <p className="text-sm text-muted-foreground">
+          {t("Board is read-only on this connection.")}
+        </p>
+      ) : loading ? (
+        <Spinner size="sm" />
+      ) : !bot ? (
+        <p className="text-sm text-muted-foreground">{t("Could not load Bot settings")}</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-40 flex-1 flex-col gap-1">
+              <span className="text-sm font-medium">{t("Default model")}</span>
+              <span className="text-xs text-muted-foreground">
+                {model === null
+                  ? t("New Bot topics use the host default model.")
+                  : t("Only applies to new Bot topics.")}
+              </span>
+            </div>
+            <BotModelPicker
+              environmentId={environmentId}
+              value={model}
+              onChange={(modelSelection) => setEdits({ ...edits, modelSelection })}
+              disabled={saving}
+            />
+          </div>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">{t("Bot name")}</span>
+            <Input
+              value={name}
+              disabled={saving}
+              maxLength={80}
+              onChange={(event) => setEdits({ ...edits, name: event.target.value })}
+            />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">
+              {t("Bot description")}
+            </span>
+            <Input
+              value={edits.description ?? bot.description}
+              disabled={saving}
+              maxLength={400}
+              onChange={(event) => setEdits({ ...edits, description: event.target.value })}
+            />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">
+              {t("Coordinator rules")}
+            </span>
+            <Textarea
+              rows={10}
+              value={edits.systemPrompt ?? bot.systemPrompt}
+              disabled={saving}
+              maxLength={12000}
+              onChange={(event) => setEdits({ ...edits, systemPrompt: event.target.value })}
+            />
+          </label>
+        </>
+      )}
+    </div>
+  );
+  const actions = (
+    <>
+      {onClose || dirty ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={saving}
+          onClick={onClose ?? (() => setEdits({}))}
+        >
+          {t("Cancel")}
+        </Button>
+      ) : null}
+      {editable ? (
+        <Button
+          size="sm"
+          disabled={saving || !dirty || !name.trim()}
+          onClick={() => void handleSave()}
+        >
+          {t("Save changes")}
+        </Button>
+      ) : null}
+    </>
+  );
+  return onClose ? (
+    <>
+      <DialogPanel>{fields}</DialogPanel>
+      <DialogFooter>{actions}</DialogFooter>
+    </>
+  ) : (
+    <div className="space-y-5 p-4">
+      {fields}
+      {editable ? <div className="flex justify-end gap-2">{actions}</div> : null}
+    </div>
   );
 }

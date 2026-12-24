@@ -265,7 +265,8 @@ export const useBoardUiStore = create<BoardUiStoreState>()(
       botSelectedTopicId: null,
       botDraftMode: false,
       botSidebarOpen: true,
-      setMasterEnvironmentId: (masterEnvironmentId) => set({ masterEnvironmentId }),
+      setMasterEnvironmentId: (masterEnvironmentId) =>
+        set({ masterEnvironmentId, botSelectedTopicId: null, botDraftMode: false }),
       setProjectKey: (projectKey) => set({ projectKey }),
       setFilterEnvironmentId: (filterEnvironmentId) => set({ filterEnvironmentId }),
       setThreadGroupId: (threadGroupId) => set({ threadGroupId }),

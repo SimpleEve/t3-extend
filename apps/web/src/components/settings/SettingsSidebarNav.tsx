@@ -13,6 +13,7 @@ import {
   ArchiveIcon,
   FlaskConicalIcon,
   BotIcon,
+  BotMessageSquareIcon, // fork: Bot settings
   PlugIcon,
   createLucideIcon,
   CalendarClockIcon,
@@ -120,6 +121,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/providers": BotIcon,
   "/settings/tools": PlugIcon,
   "/settings/threads": MessagesSquareIcon,
+  "/settings/bot": BotMessageSquareIcon, // fork: Bot settings
   "/settings/browser": GlobeIcon,
   "/settings/devices": SmartphoneIcon,
   "/settings/scheduled-tasks": CalendarClockIcon,

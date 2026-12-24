@@ -37,6 +37,7 @@ export type SettingsPath =
   | "/settings/providers"
   | "/settings/tools"
   | "/settings/threads"
+  | "/settings/bot" // fork: Bot settings
   | "/settings/browser"
   | "/settings/devices"
   | "/settings/scheduled-tasks"
@@ -121,6 +122,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/snap-shot": msg("SnapShots"),
   "/settings/providers": msg("Providers"),
   "/settings/threads": msg("Threads"),
+  "/settings/bot": msg("Bot settings"), // fork: Bot settings
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
@@ -174,6 +176,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/providers",
       "/settings/tools",
       "/settings/threads",
+      "/settings/bot", // fork: Bot settings
       "/settings/browser",
       "/settings/devices",
       "/settings/scheduled-tasks",
@@ -1433,6 +1436,16 @@ export const SETTINGS_SEARCH_ITEMS = [
     providerSettingsOnly: true,
   },
   {
+    // fork: Bot settings apply to the master host, independently of the project filter.
+    id: "bot-settings",
+    title: msg("Bot default model"),
+    to: "/settings/bot",
+    searchTerms: [
+      "Bot settings master host new topic name description coordinator rules",
+      "Bot 设置 机器人 默认模型 主控主机 新话题 名称 简介 工作规则",
+    ],
+  },
+  {
     id: "scheduled-tasks",
     title: msg("Scheduled tasks"),
     to: "/settings/scheduled-tasks",
@@ -1906,6 +1919,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/pet": null, // fork: desktop pet
   "/settings/providers": null,
   "/settings/threads": null,
+  "/settings/bot": null, // fork: Bot settings
   "/settings/browser": null,
   "/settings/devices": null,
   "/settings/source-control": "environment-defaults",

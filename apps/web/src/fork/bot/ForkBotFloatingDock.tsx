@@ -379,9 +379,10 @@ function ForkBotFloatingDockContent({
             />
           ) : (
             <BotDraftPane
+              key={topics.masterEnvironmentId}
+              environmentId={topics.masterEnvironmentId}
               compact
               botDisplayName={topics.botDisplayName}
-              botDescription={topics.bot?.description}
               canOperate={topics.canOperate}
               hostOffline={topics.masterEnvironmentId === null || !topics.masterEnv?.connected}
               sending={topics.sendingDraft}
@@ -439,9 +440,6 @@ function ForkBotFloatingDockContent({
 
       <BotSettingsDialog
         open={settingsOpen}
-        bot={topics.bot}
-        masterEnvironmentId={topics.masterEnvironmentId}
-        environments={topics.environments}
         onSelectMasterHost={topics.selectMasterHost}
         onOpenChange={setSettingsOpen}
       />

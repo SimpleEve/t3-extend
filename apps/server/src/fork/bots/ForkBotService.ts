@@ -14,11 +14,10 @@ import {
   type ForkBotState,
   type ForkBotUpdateProfileInput,
   type ManagedPolicySummary,
-  type ModelSelection,
   type OrchestrationV2ThreadShell,
-  type ServerProvider,
 } from "@t3tools/contracts";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
+import { resolveBotDefaultModel } from "@t3tools/shared/forkBotModel";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -112,35 +111,6 @@ function resolveBotRuntimeMode(input: {
       supported[0] ??
       "approval-required");
   return clampManagedRuntimeMode(input.managedPolicy, compatible, supported) ?? "approval-required";
-}
-
-function pickFallbackModelSelection(
-  providers: ReadonlyArray<ServerProvider>,
-  preferred: ModelSelection | null,
-): ModelSelection | null {
-  if (preferred !== null) {
-    const provider = providers.find((entry) => entry.instanceId === preferred.instanceId);
-    if (provider && provider.enabled && provider.installed) {
-      return preferred;
-    }
-  }
-  const available = providers.find(
-    (entry) =>
-      entry.enabled &&
-      entry.installed &&
-      entry.status === "ready" &&
-      entry.auth.status !== "unauthenticated" &&
-      entry.models.length > 0,
-  );
-  if (available) {
-    const model = available.models.find((entry) => entry.slug)?.slug ?? available.models[0]!.slug;
-    return { instanceId: available.instanceId, model };
-  }
-  const anyWithModel = providers.find((entry) => entry.models.length > 0);
-  if (anyWithModel) {
-    return { instanceId: anyWithModel.instanceId, model: anyWithModel.models[0]!.slug };
-  }
-  return preferred;
 }
 
 export class ForkBotService extends Context.Service<
@@ -447,9 +417,10 @@ export const layer = Layer.effect(
         ]);
         const selection =
           input?.modelSelection ??
-          pickFallbackModelSelection(
+          resolveBotDefaultModel(
             availableProviders,
-            ready.modelSelection ?? settings?.defaultModelSelection ?? null,
+            ready.modelSelection,
+            settings?.defaultModelSelection ?? null,
           );
         if (selection === null) {
           return yield* new ForkBoardError({

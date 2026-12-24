@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./forkBotModel": "./src/forkBotModel.ts",
     "./forkIdentity": {
       "types": "./src/forkIdentity.ts",
       "import": "./src/forkIdentity.ts"

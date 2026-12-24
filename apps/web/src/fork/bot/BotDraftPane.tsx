@@ -1,6 +1,11 @@
 // fork: zero-side-effect draft composer for starting a new Master Bot topic only on first send.
+import { useAtom } from "@effect/atom-react";
+import {
+  botTopicDraftAtom,
+  emptyBotTopicDraft,
+} from "@t3tools/client-runtime/fork/board/botTopicDraft";
+import type { EnvironmentId, ModelSelection } from "@t3tools/contracts";
 import { ArrowUpIcon, BotIcon } from "lucide-react";
-import { useState } from "react";
 
 import { Button } from "../../components/ui/button";
 import {
@@ -14,10 +19,12 @@ import { Spinner } from "../../components/ui/spinner";
 import { Textarea } from "../../components/ui/textarea";
 import { useT } from "../../hooks/useT";
 import { cn } from "../../lib/utils";
+import { useForkBotState } from "../board/boardStore";
+import { BotModelPicker } from "./BotModelPicker";
 
 export function BotDraftPane({
   botDisplayName,
-  botDescription,
+  environmentId,
   canOperate,
   hostOffline,
   sending,
@@ -25,17 +32,18 @@ export function BotDraftPane({
   onSend,
 }: {
   readonly botDisplayName: string;
-  readonly botDescription?: string | undefined;
+  readonly environmentId: EnvironmentId | null;
   readonly canOperate: boolean;
   readonly hostOffline: boolean;
   readonly sending: boolean;
   readonly compact?: boolean;
-  readonly onSend: (message: string) => Promise<boolean>;
+  readonly onSend: (message: string, modelSelection: ModelSelection | null) => Promise<boolean>;
 }) {
   const t = useT();
-  const [draft, setDraft] = useState("");
+  const { state, loading } = useForkBotState(environmentId);
+  const [draft, setDraft] = useAtom(botTopicDraftAtom(environmentId));
 
-  if (hostOffline || !canOperate) {
+  if (environmentId === null || hostOffline || !canOperate) {
     return (
       <Empty className="flex-1">
         <EmptyHeader>
@@ -51,13 +59,22 @@ export function BotDraftPane({
     );
   }
 
-  const trimmed = draft.trim();
+  if (loading) {
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <Spinner size="sm" />
+      </div>
+    );
+  }
+
+  const bot = state?.bot;
+  const trimmed = draft.text.trim();
 
   const handleSubmit = async () => {
     if (trimmed.length === 0 || sending) return;
-    const sent = await onSend(trimmed);
+    const sent = await onSend(trimmed, draft.modelSelection);
     if (sent) {
-      setDraft("");
+      setDraft(emptyBotTopicDraft);
     }
   };
 
@@ -78,22 +95,22 @@ export function BotDraftPane({
             {t("Start a conversation with Bot")}
           </h2>
           <p className="max-w-md text-xs text-muted-foreground">
-            {botDescription?.trim() ||
+            {bot?.description.trim() ||
               t(
                 "Bot coordinates requirements, board cards, scheduled check-ins, and dispatches execution threads to your hosts.",
               )}
           </p>
         </div>
 
-        <div className="flex flex-col rounded-xl border border-border/80 bg-card/60 p-2.5 text-sm shadow-xs/5 transition-colors focus-within:border-ring/45 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring/15 [&_textarea]:resize-none">
+        <div className="@container flex flex-col rounded-xl border border-border/80 bg-card/60 p-2.5 text-sm shadow-xs/5 transition-colors focus-within:border-ring/45 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring/15 [&_textarea]:resize-none">
           <Textarea
             unstyled
             autoFocus
             rows={compact ? 3 : 4}
             disabled={sending}
-            value={draft}
+            value={draft.text}
             placeholder={t("Ask Bot anything…")}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => setDraft({ ...draft, text: event.target.value })}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
@@ -102,7 +119,14 @@ export function BotDraftPane({
             }}
           />
           <div className="mt-1.5 flex items-center justify-between gap-2 px-1">
-            <span className="text-2xs text-muted-foreground/75">
+            <BotModelPicker
+              environmentId={environmentId}
+              botModel={bot?.modelSelection ?? null}
+              value={draft.modelSelection}
+              onChange={(modelSelection) => setDraft({ ...draft, modelSelection })}
+              disabled={sending}
+            />
+            <span className="ms-auto hidden shrink-0 text-2xs text-muted-foreground/75 @[30rem]:inline">
               {t("Enter to send · Shift+Enter for new line")}
             </span>
             <Button

@@ -71,6 +71,7 @@ export const SETTINGS_DEVICE_ONLY_PATHS: ReadonlySet<string> = new Set([
   "/settings/connections",
   // Access picks its environment on the page itself.
   "/settings/access",
+  "/settings/bot", // fork: Bot picks its own master host.
   "/settings/about",
   // fork: prompt shortcuts live in one machine's settings and pick that machine on the page.
   "/settings/prompt-shortcuts",

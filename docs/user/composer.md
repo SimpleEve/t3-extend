@@ -57,7 +57,8 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 
 ## Custom models and defaults
 
-- **Remembered defaults**: T3 Code remembers your last provider, model, and options for new threads. A project's configured model overrides this. Leaving reasoning level or service tier unset uses the provider's default.
+- In **Settings → Threads → New threads → Default model**, choose the model for new threads. Select a project at the top to override the environment default for that project. With no configured default, T3 Code can reuse your last selection. Leaving reasoning level or service tier unset uses the provider's default.
+- On web and desktop, **Settings → Bot settings → Default model** sets the model for new Bot topics. Use the reset arrow and save to follow the master host again. To choose a model for just one topic, pick it below the message box before sending your first message.
 - **Custom models**: Add unlisted models in **Settings → Providers → Models** (web and desktop; not supported for Antigravity, which uses its account catalog).
 - **Rename a built-in model across all clients**: Add an entry in the server's `userdata/settings.json`:
 
