@@ -462,6 +462,7 @@ export function BoardArchiveSheet({
   open,
   archivedCards,
   olderDoneCards,
+  onArchiveTask,
   projectVisualsByKey,
   masterEnvironmentId,
   canOperate,
@@ -471,6 +472,7 @@ export function BoardArchiveSheet({
   readonly open: boolean;
   readonly archivedCards: ReadonlyArray<BoardCard>;
   readonly olderDoneCards: ReadonlyArray<BoardCard>;
+  readonly onArchiveTask: (taskId: string) => Promise<boolean>;
   readonly projectVisualsByKey: ReadonlyMap<string, BoardProjectVisual>;
   readonly masterEnvironmentId: EnvironmentId | null;
   readonly canOperate: boolean;
@@ -479,7 +481,6 @@ export function BoardArchiveSheet({
 }) {
   const t = useT();
   const restoreTask = useAtomCommand(forkBoardCommands.restoreTask, { reportFailure: false });
-  const archiveTask = useAtomCommand(forkBoardCommands.archiveTask, { reportFailure: false });
   const deleteTask = useAtomCommand(forkBoardCommands.deleteTask, { reportFailure: false });
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
 
@@ -503,22 +504,9 @@ export function BoardArchiveSheet({
   };
 
   const handleArchiveOlderDone = async (taskId: string) => {
-    if (masterEnvironmentId === null || !canOperate) return;
     setBusyTaskId(taskId);
-    const result = await archiveTask({
-      environmentId: masterEnvironmentId,
-      input: { taskId },
-    });
+    await onArchiveTask(taskId);
     setBusyTaskId(null);
-    if (result._tag === "Success") {
-      toastManager.add({ type: "success", title: t("Task archived") });
-    } else if (!isAtomCommandInterrupted(result)) {
-      const failure = squashAtomCommandFailure(result);
-      toastManager.add({
-        type: "error",
-        title: failure instanceof Error ? failure.message : String(failure),
-      });
-    }
   };
 
   const handleDelete = async (taskId: string) => {

@@ -180,6 +180,17 @@ function boardThreadKey(environmentId: EnvironmentId, threadId: ThreadId): strin
   return `${environmentId}:${threadId}`;
 }
 
+function collectLinkedThreadKeys(tasks: ReadonlyArray<ForkBoardTask>): ReadonlySet<string> {
+  const keys = new Set<string>();
+  // Archived tasks still own their links, so those chats must not resurface as ordinary cards.
+  for (const task of tasks) {
+    for (const link of task.links) {
+      keys.add(boardThreadKey(link.environmentId, link.threadId));
+    }
+  }
+  return keys;
+}
+
 export function boardProjectMemberKey(environmentId: EnvironmentId, projectId: ProjectId): string {
   return `${environmentId}:${projectId}`;
 }
@@ -604,14 +615,12 @@ export function countBoardNeedsYou(input: CountBoardNeedsYouInput): number {
     }
   }
 
-  const activeLinkedThreadKeys = new Set<string>();
   let count = 0;
 
   for (const task of input.tasks) {
     if (task.stage === "archived") continue;
     const linkedThreads = task.links.map((link) => {
       const key = boardThreadKey(link.environmentId, link.threadId);
-      activeLinkedThreadKeys.add(key);
       return buildLinkedThreadView(
         link,
         threadByKey.get(key) ?? null,
@@ -637,10 +646,11 @@ export function countBoardNeedsYou(input: CountBoardNeedsYouInput): number {
   }
 
   if (input.includeOrdinaryThreads) {
+    const linkedThreadKeys = collectLinkedThreadKeys(input.tasks);
     const movedCopies = movedThreadCopyKeys(input.threads);
     for (const thread of input.threads) {
       const key = boardThreadKey(thread.environmentId, thread.id);
-      if (activeLinkedThreadKeys.has(key)) continue;
+      if (linkedThreadKeys.has(key)) continue;
       if (
         movedCopies.has(threadKey({ environmentId: thread.environmentId, threadId: thread.id }))
       ) {
@@ -713,7 +723,6 @@ export function projectBoard(input: ProjectBoardInput): BoardProjectionResult {
   const doneCutoffMs =
     input.nowMs !== undefined ? input.nowMs - DONE_WINDOW_MS[input.filters.doneWindow] : null;
 
-  const linkedThreadKeys = new Set<string>();
   const allActiveCards: Array<BoardCard> = [];
   const archivedCards: Array<BoardCard> = [];
   const olderDoneCards: Array<BoardCard> = [];
@@ -722,9 +731,6 @@ export function projectBoard(input: ProjectBoardInput): BoardProjectionResult {
     const isArchived = task.stage === "archived";
     const linkedThreads = task.links.map((link) => {
       const key = boardThreadKey(link.environmentId, link.threadId);
-      if (!isArchived) {
-        linkedThreadKeys.add(key);
-      }
       return buildLinkedThreadView(
         link,
         threadByKey.get(key) ?? null,
@@ -888,6 +894,7 @@ export function projectBoard(input: ProjectBoardInput): BoardProjectionResult {
   }
 
   if (input.filters.includeOrdinaryThreads) {
+    const linkedThreadKeys = collectLinkedThreadKeys(input.tasks);
     const movedCopies = movedThreadCopyKeys(input.threads);
     for (const thread of input.threads) {
       const key = boardThreadKey(thread.environmentId, thread.id);

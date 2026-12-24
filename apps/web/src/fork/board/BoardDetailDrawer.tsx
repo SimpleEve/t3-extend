@@ -130,6 +130,7 @@ interface BoardDetailDrawerProps {
   readonly projectVisualsByKey: ReadonlyMap<string, BoardProjectVisual>;
   readonly canOperate: boolean;
   readonly onClose: () => void;
+  readonly onArchiveTask: (taskId: string) => Promise<boolean>;
   readonly onJumpToThread: (environmentId: EnvironmentId, threadId: ThreadId) => void;
   readonly onOpenMasterBot: () => void;
   readonly onPromoted: (taskId: string) => void;
@@ -144,6 +145,7 @@ export function BoardDetailDrawer({
   projectVisualsByKey,
   canOperate,
   onClose,
+  onArchiveTask,
   onJumpToThread,
   onOpenMasterBot,
   onPromoted,
@@ -158,7 +160,6 @@ export function BoardDetailDrawer({
 
   const updateTask = useAtomCommand(forkBoardCommands.updateTask, { reportFailure: false });
   const moveStage = useAtomCommand(forkBoardCommands.moveStage, { reportFailure: false });
-  const archiveTask = useAtomCommand(forkBoardCommands.archiveTask, { reportFailure: false });
   const deleteTask = useAtomCommand(forkBoardCommands.deleteTask, { reportFailure: false });
   const unlinkThread = useAtomCommand(forkBoardCommands.unlinkThread, { reportFailure: false });
   const promoteThread = useAtomCommand(forkBoardCommands.promoteThread, { reportFailure: false });
@@ -492,17 +493,7 @@ export function BoardDetailDrawer({
   };
 
   const handleArchive = async () => {
-    if (!task || masterEnvironmentId === null || !canOperate) return;
-    const result = await archiveTask({
-      environmentId: masterEnvironmentId,
-      input: { taskId: task.id },
-    });
-    if (result._tag === "Success") {
-      toastManager.add({ type: "success", title: t("Task archived") });
-      onClose();
-    } else {
-      toastCommandFailure(result);
-    }
+    if (task && (await onArchiveTask(task.id))) onClose();
   };
 
   const handleDelete = async () => {

@@ -1,7 +1,13 @@
 // fork: restrained Linear-style board card with hover-only icon actions and zero decorative clutter.
 import type { BoardCard as BoardCardModel } from "@t3tools/client-runtime/fork/board/boardProjection";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import {
+  AuthOrchestrationOperateScope,
+  type EnvironmentId,
+  type ThreadId,
+} from "@t3tools/contracts";
+import {
+  ArchiveIcon,
   ArrowUpRightIcon,
   CheckCheckIcon,
   CheckIcon,
@@ -11,7 +17,7 @@ import {
   PlusIcon,
   RotateCcwIcon,
 } from "lucide-react";
-import type { DragEvent, MouseEvent } from "react";
+import { useState, type DragEvent, type MouseEvent } from "react";
 
 import { ThreadGroupIcon } from "../../components/ProjectFavicon";
 import { ProviderInstanceIcon } from "../../components/chat/ProviderInstanceIcon";
@@ -20,6 +26,7 @@ import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { useT } from "../../hooks/useT";
 import { cn } from "../../lib/utils";
 import { useEnvironmentProviders } from "../../state/environments";
+import { useEnvironmentScope } from "../../state/session";
 import { BoardProjectBadge, type BoardProjectVisual } from "./BoardProjectBadge";
 import { BoardTaskKindBadge } from "./BoardTaskKindBadge";
 
@@ -33,9 +40,46 @@ interface BoardCardProps {
   readonly onPromoteOrdinary?: (card: BoardCardModel) => void;
   readonly onStartChat?: (card: BoardCardModel) => void;
   readonly onConfirmDone?: (card: BoardCardModel) => void;
+  readonly onArchive: (card: BoardCardModel) => Promise<void>;
   readonly onMarkThreadRead?: (card: BoardCardModel) => void;
   readonly onRetryEnrichment?: ((card: BoardCardModel) => void) | undefined;
   readonly onDragStart?: (card: BoardCardModel, event: DragEvent<HTMLDivElement>) => void;
+}
+
+function BoardArchiveButton({ card, onArchive }: Pick<BoardCardProps, "card" | "onArchive">) {
+  const t = useT();
+  const [pending, setPending] = useState(false);
+  const thread = card.ordinaryThread;
+  const canOperateThread = useEnvironmentScope(
+    thread?.environmentId ?? null,
+    AuthOrchestrationOperateScope,
+  );
+  if (thread && (!canOperateThread || !threadRuntimeCanArchive(thread.runtime))) return null;
+
+  const label = thread ? t("Archive thread") : t("Archive");
+  const handleArchive = async (event: MouseEvent) => {
+    event.stopPropagation();
+    setPending(true);
+    await onArchive(card);
+    setPending(false);
+  };
+
+  return (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          aria-label={label}
+          size="icon-xs"
+          variant="ghost"
+          disabled={pending}
+          onClick={(event) => void handleArchive(event)}
+        />
+      }
+      label={label}
+    >
+      <ArchiveIcon className="size-3.5" />
+    </SharedTooltipTrigger>
+  );
 }
 
 export function BoardCard({
@@ -48,6 +92,7 @@ export function BoardCard({
   onPromoteOrdinary,
   onStartChat,
   onConfirmDone,
+  onArchive,
   onMarkThreadRead,
   onRetryEnrichment,
   onDragStart,
@@ -260,6 +305,9 @@ export function BoardCard({
           >
             <ArrowUpRightIcon className="size-3.5" />
           </SharedTooltipTrigger>
+        ) : null}
+        {card.lane === "done" && canOperate ? (
+          <BoardArchiveButton card={card} onArchive={onArchive} />
         ) : null}
       </div>
 

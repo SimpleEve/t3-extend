@@ -18,6 +18,7 @@ import {
 } from "@t3tools/client-runtime/fork/board/boardProjection";
 import {
   isAtomCommandInterrupted,
+  settlePromise,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type {
@@ -27,6 +28,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
+import { useGT } from "gt-react";
 import { ArchiveIcon, LayoutGridIcon, PlusIcon, Rows3Icon, Settings2Icon } from "lucide-react";
 import { useState } from "react";
 
@@ -46,7 +48,10 @@ import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { SidebarInset } from "../../components/ui/sidebar";
 import { toastManager } from "../../components/ui/toast";
 import { isElectron } from "../../env";
+import { useClientSettings } from "../../hooks/useSettings";
 import { useT } from "../../hooks/useT";
+import { useThreadActions } from "../../hooks/useThreadActions";
+import { ensureLocalApi } from "../../localApi";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -149,6 +154,7 @@ function toastCommandFailure(
 
 export function BoardPage() {
   const t = useT();
+  const gt = useGT();
   const navigate = useNavigate();
   const {
     masterEnvironmentId,
@@ -190,6 +196,9 @@ export function BoardPage() {
   const setBotDockOpen = useBoardUiStore((state) => state.setBotDockOpen);
 
   const moveStage = useAtomCommand(forkBoardCommands.moveStage, { reportFailure: false });
+  const archiveTask = useAtomCommand(forkBoardCommands.archiveTask, { reportFailure: false });
+  const { archiveThread } = useThreadActions();
+  const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const updateTask = useAtomCommand(forkBoardCommands.updateTask, { reportFailure: false });
   const setManualNeedsYou = useAtomCommand(forkBoardCommands.setManualNeedsYou, {
     reportFailure: false,
@@ -357,6 +366,35 @@ export function BoardPage() {
     } else {
       toastCommandFailure(result);
     }
+  };
+
+  const handleArchiveTask = async (taskId: string) => {
+    if (masterEnvironmentId === null || !canOperate) return false;
+    const result = await archiveTask({ environmentId: masterEnvironmentId, input: { taskId } });
+    if (result._tag === "Success") {
+      toastManager.add({ type: "success", title: t("Task archived") });
+      return true;
+    }
+    toastCommandFailure(result);
+    return false;
+  };
+
+  const handleArchiveCard = async (card: BoardCard) => {
+    if (card.lane !== "done" || !canOperate) return;
+    if (card.task) {
+      await handleArchiveTask(card.task.id);
+      return;
+    }
+    const thread = card.ordinaryThread;
+    if (!thread) return;
+    if (confirmThreadArchive) {
+      const confirmed = await settlePromise(() =>
+        ensureLocalApi().dialogs.confirm(gt`Archive thread "${{ title: thread.title }}"?`),
+      );
+      if (confirmed._tag === "Failure" || !confirmed.value) return;
+    }
+    const result = await archiveThread(scopeThreadRef(thread.environmentId, thread.id));
+    toastCommandFailure(result);
   };
 
   const handleRetryEnrichment = async (card: BoardCard) => {
@@ -738,6 +776,7 @@ export function BoardPage() {
               onPromoteOrdinary={(card) => void handlePromoteOrdinary(card)}
               onStartChat={handleStartChatForCard}
               onConfirmDone={(card) => void handleConfirmDone(card)}
+              onArchive={handleArchiveCard}
               onMarkThreadRead={handleMarkThreadRead}
               onRetryEnrichment={(card) => void handleRetryEnrichment(card)}
               onQuickCreate={(stage) => openCreateDialog(stage)}
@@ -814,6 +853,7 @@ export function BoardPage() {
                       onPromoteOrdinary={(card) => void handlePromoteOrdinary(card)}
                       onStartChat={handleStartChatForCard}
                       onConfirmDone={(card) => void handleConfirmDone(card)}
+                      onArchive={handleArchiveCard}
                       onMarkThreadRead={handleMarkThreadRead}
                       onRetryEnrichment={(card) => void handleRetryEnrichment(card)}
                       onDropCard={(cardKey, targetLane) =>
@@ -839,6 +879,7 @@ export function BoardPage() {
         projectVisualsByKey={projectVisualsByKey}
         canOperate={canOperate}
         onClose={handleCloseDrawer}
+        onArchiveTask={handleArchiveTask}
         onJumpToThread={handleJumpToThread}
         onOpenMasterBot={() => setBotDockOpen(true)}
         onPromoted={handleSelectTaskId}
@@ -864,6 +905,7 @@ export function BoardPage() {
         masterEnvironmentId={masterEnvironmentId}
         canOperate={canOperate}
         onOpenChange={setArchiveSheetOpen}
+        onArchiveTask={handleArchiveTask}
         onSelectCard={handleSelectCard}
       />
 

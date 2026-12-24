@@ -160,6 +160,7 @@ it("routes blockers, unseen completions, running work, and legacy idea tasks int
   const tBg = ThreadId.make("t-bg");
   const tUnseenDone = ThreadId.make("t-unseen-done");
   const tSeenDone = ThreadId.make("t-seen-done");
+  const tArchivedTask = ThreadId.make("t-archived-task");
   const tBot = ThreadId.make("t-bot");
 
   const tasks: ReadonlyArray<ForkBoardTask> = [
@@ -213,6 +214,15 @@ it("routes blockers, unseen completions, running work, and legacy idea tasks int
       title: "Archived task",
       stage: "archived",
       archivedAt: "2026-12-20T10:30:00.000Z",
+      links: [
+        {
+          taskId: "task-archived",
+          environmentId: envMini,
+          threadId: tArchivedTask,
+          role: "primary",
+          createdAt: "2026-12-20T09:30:00.000Z",
+        },
+      ],
     }),
   ];
 
@@ -268,6 +278,11 @@ it("routes blockers, unseen completions, running work, and legacy idea tasks int
         providerInstanceId: ProviderInstanceId.make("codex"),
         model: "gpt-6.3-astra",
       } as never,
+    }),
+    makeThread({
+      id: tArchivedTask,
+      environmentId: envMini,
+      hasPendingUserInput: true,
     }),
     makeThread({
       id: tBot,

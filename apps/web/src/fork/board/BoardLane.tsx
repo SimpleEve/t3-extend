@@ -26,6 +26,7 @@ interface BoardLaneProps {
   readonly onPromoteOrdinary: (card: BoardCardModel) => void;
   readonly onStartChat: (card: BoardCardModel) => void;
   readonly onConfirmDone: (card: BoardCardModel) => void;
+  readonly onArchive: (card: BoardCardModel) => Promise<void>;
   readonly onMarkThreadRead: (card: BoardCardModel) => void;
   readonly onRetryEnrichment?: ((card: BoardCardModel) => void) | undefined;
   readonly onQuickCreate?: (stage: ForkBoardActiveStage) => void;
@@ -44,6 +45,7 @@ export function BoardLane({
   onPromoteOrdinary,
   onStartChat,
   onConfirmDone,
+  onArchive,
   onMarkThreadRead,
   onRetryEnrichment,
   onQuickCreate,
@@ -153,6 +155,7 @@ export function BoardLane({
               onPromoteOrdinary={onPromoteOrdinary}
               onStartChat={onStartChat}
               onConfirmDone={onConfirmDone}
+              onArchive={onArchive}
               onMarkThreadRead={onMarkThreadRead}
               onRetryEnrichment={onRetryEnrichment}
             />
