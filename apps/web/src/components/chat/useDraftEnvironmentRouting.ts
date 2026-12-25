@@ -48,6 +48,7 @@ import { vcsEnvironment } from "../../state/vcs";
 import { readInitialBranchRefs } from "../../state/queries";
 import { resolveDefaultWorktreeBaseBranch } from "../BranchToolbar.logic";
 import { seedDraftModelSelection } from "../../lib/seedDraftModelSelection";
+import { rememberProjectMachine } from "../../fork/projectPicks"; // fork: per-project choices
 import { draftFanoutSelectionsAtom } from "./chatViewSend";
 
 interface DraftEnvironmentRoutingInput {
@@ -493,6 +494,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
         .map(({ environmentId }) => environmentId),
     );
     const draft = getDraftSession(draftId);
+    if (draft && !activeProjectIsScratch) rememberProjectMachine(draft.logicalProjectKey, null); // fork: unpin on Auto
     setDraftThreadContext(draftId, {
       environmentSelection: "auto",
       loadBalancedEnvironmentId: null,
@@ -623,6 +625,10 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
           },
         );
       } else {
+        rememberProjectMachine(
+          deriveLogicalProjectKeyFromSettings(destination, projectGroupingSettings),
+          projectRef,
+        ); // fork: only after a successful switch
         setDraftThreadContext(draftId, {
           projectRef,
           environmentSelection: "manual",

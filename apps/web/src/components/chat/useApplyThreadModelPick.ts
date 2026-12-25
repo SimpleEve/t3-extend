@@ -11,6 +11,7 @@ import { useContext } from "react";
 
 import { type ComposerThreadTarget, useComposerDraftStore } from "../../composerDraftStore";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
+import { rememberProjectModel } from "../../fork/projectPicks"; // fork: per-project choices
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
@@ -22,13 +23,22 @@ export function useApplyThreadModelPick() {
     label: "change model",
   });
   return async (target: ComposerThreadTarget) => {
-    if (typeof target === "string") return;
     const store = useComposerDraftStore.getState();
-    const draft = store.draftsByThreadKey[scopedThreadKey(target)];
+    const draft = store.getComposerDraft(target); // fork: manual model and trait changes also apply to unsent drafts
     if (!draft?.modelSelectionExplicit || !draft.activeProvider) return;
     const pick = draft.modelSelectionByProvider[draft.activeProvider];
+    if (!pick) return;
+    if (typeof target === "string") {
+      const session = store.getDraftSession(target);
+      if (session) rememberProjectModel(session, pick);
+      return;
+    }
     const thread = registry.get(environmentThreadShells.threadShellAtom(target));
-    if (!pick || !thread || store.draftThreadsByThreadKey[scopedThreadKey(target)]) return;
+    if (!thread || store.draftThreadsByThreadKey[scopedThreadKey(target)]) return;
+    rememberProjectModel(
+      { environmentId: target.environmentId, projectId: thread.projectId },
+      pick,
+    ); // fork: per-project choices
     // Another instance replaces the live session, which may hold an open question; that pick
     // still waits for a sent message.
     if (pick.instanceId !== thread.modelSelection.instanceId) return;

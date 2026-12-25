@@ -298,10 +298,10 @@ export function useOpenBoardTaskChat() {
       return { opened: false, reason: "missing_project" };
     }
     const opened = await openNewThreadAsPicked(() =>
-      openNewThread(
-        projectRef,
-        input.starterPrompt !== undefined ? { prompt: input.starterPrompt } : undefined,
-      ),
+      openNewThread(projectRef, {
+        ...(input.starterPrompt !== undefined ? { prompt: input.starterPrompt } : {}),
+        explicitMachine: input.override !== undefined || input.task.preferredEnvironmentId !== null,
+      }),
     );
     if (opened === null) {
       return { opened: false, reason: "failed" };

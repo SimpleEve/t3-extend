@@ -56,6 +56,8 @@ import {
   newChatDraftAtom,
 } from "../../state/newChat.ts";
 import { serverEnvironment } from "../../state/server.ts";
+import { readPreferences, savePreferences } from "../../state/preferences.ts"; // fork: per-project choices
+import { withProjectModel } from "@t3tools/client-runtime/fork/projectPicks";
 import {
   type ComposerSettings,
   composerSettingsAtom,
@@ -719,6 +721,13 @@ function ModelPickerContent() {
         target.onSelectModel(next);
       } else {
         selectThreadModel(target, next);
+        if (threadPicks.projectId) {
+          // fork: chat picks only, not scheduled tasks or prompt links
+          const ref = { environmentId: target.environmentId, projectId: threadPicks.projectId };
+          void savePreferences({
+            projectPicks: withProjectModel(readPreferences().projectPicks, ref, next),
+          });
+        }
       }
     };
     actionsRef.current = {

@@ -38,6 +38,7 @@ import {
 } from "../lib/addProjectToMachine";
 import { formatBytes } from "../lib/formatBytes";
 import { seedDraftModelSelection } from "../lib/seedDraftModelSelection";
+import { rememberProjectMachine } from "../fork/projectPicks"; // fork: per-project choices
 import { newProjectId } from "../lib/utils";
 import { readProject, subscribeProject, useProject } from "../state/entities";
 import { useEnvironments } from "../state/environments";
@@ -218,6 +219,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
       draft.projectId === request.projectRef.projectId &&
       pastedSecretReferenceFiles(drafts.getComposerDraft(draftId)?.prompt ?? "").length === 0
     ) {
+      rememberProjectMachine(draft.logicalProjectKey, targetRef); // fork: per-project choices
       drafts.setDraftThreadContext(draftId, {
         projectRef: targetRef,
         environmentSelection: "manual",
@@ -226,7 +228,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
       seedDraftModelSelection(draftId, targetRef);
       return;
     }
-    void handleNewThread(targetRef);
+    void handleNewThread(targetRef, { explicitMachine: true }); // fork: stay on the new machine
   };
 
   const submit = async () => {

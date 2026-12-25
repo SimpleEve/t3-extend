@@ -1,3 +1,7 @@
+import { rememberedProjectMachine } from "@t3tools/client-runtime/fork/projectPicks"; // fork: per-project choices
+import { useAtomValue } from "@effect/atom-react";
+import { projectPicksAtom } from "../../fork/projectPicks"; // fork: per-project choices
+
 import { isDraftThreadRoute } from "./thread-route-state";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react-native";
@@ -175,6 +179,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const projects = useProjects();
   const [searchText, setSearchText] = useState("");
   const { projectScopes, selectedEnvironmentId, setProject } = useNewTaskFlow();
+  const picks = useAtomValue(projectPicksAtom); // fork: per-project choices
   const { state: catalogState } = useWorkspaceState();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
@@ -543,11 +548,15 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
             >
               {visibleScopes.map((scope, scopeIndex) => {
                 const hasMultipleProjects = scope.projects.length > 1;
-                const selectionTarget = getProjectScopeSelectionTarget(
-                  scope,
-                  selectedEnvironmentId,
-                  connectedEnvironmentIds,
-                );
+                const selectionTarget =
+                  rememberedProjectMachine(picks, scope.key, scope.projects, (id) =>
+                    connectedEnvironmentIds.has(id),
+                  ) ?? // fork: per-project choices
+                  getProjectScopeSelectionTarget(
+                    scope,
+                    selectedEnvironmentId,
+                    connectedEnvironmentIds,
+                  );
                 if (Platform.OS === "android") {
                   return (
                     <NavigationRow

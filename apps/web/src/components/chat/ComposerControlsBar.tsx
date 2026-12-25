@@ -151,13 +151,14 @@ export function ComposerControlsBar(props: {
   const gt = useGT();
   const m = useMessages();
   const applyThreadModelPick = useApplyThreadModelPick();
-  const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));
+  const applyRouteThreadModelPick = useStableCallback(() =>
+    applyThreadModelPick(routeKind === "draft" && draftId ? draftId : routeThreadRef),
+  ); // fork: per-project choices
   const traitsInput = resolveComposerTraitsInput({
     provider: selectedProvider,
     instanceId: selectedInstanceId,
-    ...(routeKind === "server"
-      ? { threadRef: routeThreadRef, onDraftModelOptionsChange: applyRouteThreadModelPick }
-      : {}),
+    onDraftModelOptionsChange: applyRouteThreadModelPick, // fork: remember draft traits with the model
+    ...(routeKind === "server" ? { threadRef: routeThreadRef } : {}),
     ...(routeKind === "draft" && draftId ? { draftId } : {}),
     model: selectedModel,
     models: selectedProviderModels,

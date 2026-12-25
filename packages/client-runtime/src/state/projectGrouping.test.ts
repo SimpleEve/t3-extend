@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { EnvironmentProject } from "./models.ts";
 import { chooseLoadBalancedEnvironment } from "../load-balancing.ts";
+import { preferredNewThreadProject, withProjectMachine } from "../fork/projectPicks.ts"; // fork: per-project choices
 import {
   buildProjectGroups,
   derivePhysicalProjectKey,
@@ -278,6 +279,36 @@ describe("buildProjectGroups", () => {
       "remote-root",
     );
     expect(resolveGroupDefaultProject(archivedTool, all, settings("separate")).id).toBe("old-tool");
+
+    // fork: never redirect a new draft to an offline machine or a checkout that left its group.
+    const groupKey = buildProjectGroups({ projects: all, settings: settings("repository") })[0]!
+      .key;
+    const picks = withProjectMachine(undefined, groupKey, {
+      environmentId: remoteEnvironmentId,
+      projectId: remoteRoot.id,
+    });
+    const requested = { environmentId, projectId: root.id };
+    const target = (projects: typeof all, connected = true) =>
+      preferredNewThreadProject(
+        picks,
+        requested,
+        projects,
+        settings("repository"),
+        () => connected,
+      );
+    expect(target(all)).toBe(remoteRoot);
+    expect(target(all, false)).toBeUndefined();
+    expect(target([root, { ...remoteRoot, repositoryIdentity: null }])).toBeUndefined();
+    expect(target([root, { ...remoteRoot, archivedAt: archivedRoot.archivedAt }])).toBeUndefined();
+    expect(
+      preferredNewThreadProject(
+        withProjectMachine(picks, groupKey, null),
+        requested,
+        all,
+        settings("repository"),
+        () => true,
+      ),
+    ).toBeUndefined();
   });
 
   it("groups UNC checkouts against git's forward-slash UNC repository root", () => {

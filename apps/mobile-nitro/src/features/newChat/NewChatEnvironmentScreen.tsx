@@ -1,4 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
+import { withProjectMachine } from "@t3tools/client-runtime/fork/projectPicks"; // fork: per-project choices
+import { deriveLogicalProjectKeyFromSettings } from "@t3tools/client-runtime/state/project-grouping";
+import { readPreferences, savePreferences } from "../../state/preferences.ts";
 import { readRefExists } from "@t3tools/client-runtime/state/vcs";
 import { type EnvironmentId, resolveEnvironmentMachineKind } from "@t3tools/contracts";
 import { msg } from "gt-i18n";
@@ -169,6 +172,20 @@ function EnvironmentPicker(props: { readonly draft: NewChatDraft }) {
         baseBranch: base,
         repositories: null,
       });
+      if (match && !match.isScratch) {
+        // fork: remember only a manual machine choice
+        const prefs = readPreferences();
+        const group = deriveLogicalProjectKeyFromSettings(match, {
+          sidebarProjectGroupingMode: prefs.projectGroupingMode,
+          sidebarProjectGroupingOverrides: {},
+        });
+        void savePreferences({
+          projectPicks: withProjectMachine(prefs.projectPicks, group, {
+            environmentId: chosen,
+            projectId: match.id,
+          }),
+        });
+      }
       if (match !== undefined && base !== null) {
         void readRefExists(appAtomRegistry, vcsEnvironment.readRefs, {
           environmentId: chosen,

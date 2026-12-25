@@ -1,3 +1,5 @@
+import { ProjectPicks, emptyProjectPicks } from "@t3tools/client-runtime/fork/projectPicks"; // fork: per-project choices
+
 import {
   DEFAULT_THREAD_SWIPES,
   ThreadSwipePreferences,
@@ -241,6 +243,7 @@ const NavigationTabSchema = Schema.Literals(NAVIGATION_TAB_ORDER);
 const ThreadRowLayoutSchema = Schema.Record(Schema.String, Schema.Array(Schema.String));
 
 const Preferences = Schema.Struct({
+  projectPicks: ProjectPicks, // fork: per-project choices
   /** The client `language` setting: a locale code or "system", as apps/mobile saves it. */
   language: Schema.String,
   theme: ThemePreference,
@@ -316,6 +319,7 @@ export type Preferences = typeof Preferences.Type;
 
 /** The RN app's defaults, so both clients start out alike. */
 export const DEFAULT_PREFERENCES: Preferences = {
+  projectPicks: emptyProjectPicks, // fork: per-project choices
   language: "en",
   theme: "auto",
   lightThemeId: "t3-code",
@@ -446,6 +450,7 @@ export function decodePreferences(raw: string | undefined): Preferences {
       ? normalizeCodeFontSize(rawCodeSize)
       : null;
   return {
+    projectPicks: fieldOr(ProjectPicks, record.projectPicks, emptyProjectPicks), // fork: per-project choices
     language: stringOr(record.language, DEFAULT_PREFERENCES.language),
     theme: fieldOr(ThemePreference, record.theme, DEFAULT_PREFERENCES.theme),
     lightThemeId: fieldOr(ThemeId, record.lightThemeId, DEFAULT_PREFERENCES.lightThemeId),

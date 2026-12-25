@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { rememberedProjectMachine } from "@t3tools/client-runtime/fork/projectPicks"; // fork: per-project choices
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   buildHomeProjectScopes,
@@ -138,6 +139,7 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
   const threads = useAtomValue(environmentThreadShells.navigationThreadShellsAtom);
   const serverConfigs = useAtomValue(environmentServerConfigsAtom);
   const projectGroupingMode = useAtomValue(preferencesAtom, (p) => p.projectGroupingMode);
+  const picks = useAtomValue(preferencesAtom, (p) => p.projectPicks); // fork: per-project choices
   const [query, setQuery] = useState("");
   // A scratch folder still being created must not land after another choice or after leaving.
   const pendingScratchRef = useRef<AbortController | null>(null);
@@ -314,7 +316,11 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
         ) : (
           <GroupedSection key="projects">
             {visible.map((scope) => {
-              const project = selectionTarget(scope, environmentId, connected);
+              const project =
+                rememberedProjectMachine(picks, scope.key, scope.projects, (id) =>
+                  connected.has(id),
+                ) ?? // fork: per-project choices
+                selectionTarget(scope, environmentId, connected);
               return (
                 <PickerRow
                   key={scope.key}

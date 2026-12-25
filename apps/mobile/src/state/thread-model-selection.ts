@@ -15,6 +15,7 @@ import { scopedThreadKey } from "../lib/scopedEntities";
 import * as Dialog from "../components/ui/Dialog";
 import { type M, msg } from "gt-react-native";
 import { appAtomRegistry } from "./atom-registry";
+import { rememberProjectModel } from "../fork/projectPicks"; // fork: per-project choices
 import { activeComposerDraftKey, getQueuedRunEdit, isQueuedRunEditSaving } from "./queued-run-edit";
 import { readEnvironmentScope } from "./session";
 import { environmentThreadShells, threadEnvironment } from "./threads";
@@ -45,6 +46,11 @@ export function selectThreadModel(
   updateComposerDraftSettings(draftKey, { modelSelection });
   if (draftKey !== threadKey) return;
   const thread = appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref));
+  if (thread)
+    rememberProjectModel(
+      { environmentId: ref.environmentId, projectId: thread.projectId },
+      modelSelection,
+    ); // fork: per-project choices
   // Another instance replaces the live session, which may hold an open question; that pick
   // still waits for a sent message.
   if (

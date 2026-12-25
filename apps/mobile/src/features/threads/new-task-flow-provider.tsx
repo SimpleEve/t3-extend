@@ -91,6 +91,13 @@ import {
   type HomeProjectScope,
 } from "../home/homeThreadList";
 import { useMobileProjectGroupingSettings } from "../../state/project-grouping";
+import { deriveLogicalProjectKeyFromSettings } from "@t3tools/client-runtime/state/project-grouping"; // fork: per-project choices
+import { rememberedProjectModel } from "@t3tools/client-runtime/fork/projectPicks"; // fork: per-project choices
+import {
+  projectPicksAtom,
+  rememberProjectMachine,
+  rememberProjectModel,
+} from "../../fork/projectPicks"; // fork: per-project choices
 import {
   resolveNewTaskDraftWorkspace,
   resolveNewTaskBranchWorktreePath,
@@ -374,6 +381,11 @@ export function NewTaskFlowProvider(
 
   const linkedEnvironments = useLinkedEnvironments(selectedProject?.environmentId ?? null);
   const storedStickyModelSelection = useStickyComposerModelSelection();
+  const projectPicks = useAtomValue(projectPicksAtom); // fork: per-project choices
+  const projectRef = selectedProject && {
+    environmentId: selectedProject.environmentId,
+    projectId: selectedProject.id,
+  };
   const modelSelectionNow = useNowMinuteMs();
   const projectDefaults = useNewTaskProjectDefaults(selectedProject);
   const isScratchDraft = projectDefaults.isScratch;
@@ -481,7 +493,9 @@ export function NewTaskFlowProvider(
   );
   const projectDefaultModelSelection = resolveDefaultableModelSelection(
     selectedEnvironmentServerConfig,
-    projectSettings.settings.defaultModelSelection,
+    (projectRef &&
+      rememberedProjectModel(projectPicks, projectRef, selectedEnvironmentServerConfig)) ?? // fork: per-project choices
+      projectSettings.settings.defaultModelSelection,
     selectedProject?.id ?? null,
   );
   const stickyModelSelection = resolveDefaultableModelSelection(
@@ -548,6 +562,7 @@ export function NewTaskFlowProvider(
     rememberModelOptions(selection.instanceId, selection.model, selection.options ?? []);
     updateComposerDraftSettings(selectedProjectDraftKey, { modelSelection: selection });
     setStickyComposerModelSelection(selection);
+    if (projectRef) rememberProjectModel(projectRef, selection); // fork: per-project choices
   };
   const setSelectedModelOptions = (options: ReadonlyArray<ProviderOptionSelection> | undefined) => {
     if (!selectedModel || !selectedProjectDraftKey) {
@@ -564,6 +579,7 @@ export function NewTaskFlowProvider(
       modelSelection: nextSelection,
     });
     setStickyComposerModelSelection(nextSelection);
+    if (projectRef) rememberProjectModel(projectRef, nextSelection); // fork: per-project choices
   };
 
   const providerGroups = groupByProvider(modelOptions);
@@ -613,6 +629,19 @@ export function NewTaskFlowProvider(
     const current = readFlow().draftKey;
     if (current !== null && isNewTaskDraftKey(current)) {
       retargetNewTaskDraft(current, target, options);
+      // fork: a pick from a different project must not mask this project's remembered model.
+      if (
+        !options &&
+        (projectRef?.environmentId !== target.environmentId ||
+          projectRef.projectId !== target.projectId)
+      ) {
+        const remembered = rememberedProjectModel(
+          projectPicks,
+          target,
+          serverConfigs.get(target.environmentId),
+        );
+        if (remembered) updateComposerDraftSettings(current, { modelSelection: remembered });
+      }
       return current;
     }
     return createNewTaskDraft(target);
@@ -631,6 +660,13 @@ export function NewTaskFlowProvider(
       projects.filter((project) => project.environmentId === environmentId),
       selectedProject,
     );
+    if (match) {
+      // fork: remember only a user-selected machine, never an automatic move
+      rememberProjectMachine(deriveLogicalProjectKeyFromSettings(match, groupingSettings), {
+        environmentId: match.environmentId,
+        projectId: match.id,
+      });
+    }
     const draftKey = match
       ? carryDraftContentTo(match, {
           // A name or title match may be another repository, which must not receive the PR checkout.

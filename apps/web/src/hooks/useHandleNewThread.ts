@@ -62,6 +62,12 @@ import { readUnloadedThreadCount } from "../state/olderSettledShelf";
 import { resolveProjectDefaultProviderModelSelection } from "../providerInstances";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 
+import {
+  rememberedProjectMachine,
+  rememberedProjectModel,
+} from "@t3tools/client-runtime/fork/projectPicks"; // fork: per-project choices
+import { readProjectPicks } from "../fork/projectPicks"; // fork: per-project choices
+
 export const LAST_USED_PROJECT_STORAGE_KEY = "t3code:last-used-project:v1";
 export const lastUsedProjectKeySchema = Schema.NullOr(Schema.String);
 
@@ -106,13 +112,14 @@ export function createNewThreadHandler(router: AnyRouter) {
   };
 
   return (
-    projectRef: ScopedProjectRef,
+    requestedRef: ScopedProjectRef, // fork: resolve the remembered machine before reading settings
     options?: {
       branch?: string | null;
       worktreePath?: string | null;
       envMode?: DraftThreadEnvMode;
       startFromOrigin?: boolean;
       replace?: boolean;
+      explicitMachine?: boolean; // fork: a specified host takes precedence over project memory
       /** Composer text for the draft, set before it shows. A draft with user text keeps it. */
       prompt?: string;
       /**
@@ -124,10 +131,44 @@ export function createNewThreadHandler(router: AnyRouter) {
   ): Promise<{ draftId: DraftId; threadId: ThreadId } | null> => {
     const projects = readProjects();
     const projectGroupingSettings = selectProjectGroupingSettings(getClientSettings());
+    // fork: a branch, group, or explicit destination belongs to the requested checkout.
+    const requestedProject = projects.find(
+      (candidate) =>
+        candidate.id === requestedRef.projectId &&
+        candidate.environmentId === requestedRef.environmentId,
+    );
+    const logicalProjectKey = requestedProject
+      ? deriveLogicalProjectKeyFromSettings(requestedProject, projectGroupingSettings)
+      : scopedProjectKey(requestedRef);
+    const picks = readProjectPicks();
+    const fixedMachine =
+      options?.explicitMachine ||
+      options?.branch !== undefined ||
+      options?.worktreePath !== undefined ||
+      options?.group !== undefined;
+    const remembered =
+      fixedMachine || !requestedProject || requestedProject.isScratch
+        ? undefined
+        : rememberedProjectMachine(
+            picks,
+            logicalProjectKey,
+            projects,
+            (id) =>
+              appAtomRegistry.get(environmentSummaries.connectedEnvironmentIdsAtom).includes(id),
+            projectGroupingSettings,
+          );
+    const project = remembered ?? requestedProject;
+    const projectRef = remembered
+      ? scopeProjectRef(remembered.environmentId, remembered.id)
+      : requestedRef;
+    const machineChoice =
+      remembered || options?.explicitMachine
+        ? { environmentSelection: "manual" as const, loadBalancedEnvironmentId: null }
+        : {};
     // Read at call time; status pushes replace the config map and would recreate every sidebar handler.
     const environmentServerConfigs = appAtomRegistry.get(environmentServerConfigsAtom);
-    const targetServerSettings =
-      environmentServerConfigs.get(projectRef.environmentId)?.settings ?? DEFAULT_SERVER_SETTINGS;
+    const targetConfig = environmentServerConfigs.get(projectRef.environmentId);
+    const targetServerSettings = targetConfig?.settings ?? DEFAULT_SERVER_SETTINGS;
     const {
       getComposerDraft,
       getDraftSessionByLogicalProjectKey,
@@ -174,29 +215,27 @@ export function createNewThreadHandler(router: AnyRouter) {
       carrySourceShell?.interactionMode ??
       carrySourceDraft?.interactionMode ??
       null;
-    const project = projects.find(
-      (candidate) =>
-        candidate.id === projectRef.projectId &&
-        candidate.environmentId === projectRef.environmentId,
-    );
     const projectSettings = resolveProjectSettings(
       targetServerSettings,
       project?.id ?? null,
       project,
     );
-    const configuredDefaultModelSelection = projectSettings.settings.defaultModelSelection ?? null;
+    const configuredDefaultModelSelection =
+      rememberedProjectModel(picks, projectRef, targetConfig) ?? // fork: per-project choices
+      projectSettings.settings.defaultModelSelection ??
+      null;
     const fallbackResolution = resolveNewThreadModelSelection({
       defaultSelection:
         configuredDefaultModelSelection ??
         (carryModelSelection || useComposerDraftStore.getState().stickyActiveProvider !== null
           ? null
           : resolveProjectDefaultProviderModelSelection(
-              environmentServerConfigs.get(projectRef.environmentId)?.providers ?? [],
+              targetConfig?.providers ?? [],
               targetServerSettings,
               projectRef.projectId,
             )),
       fallbackSelection: targetServerSettings.fallbackModelSelection ?? null,
-      providers: environmentServerConfigs.get(projectRef.environmentId)?.providers ?? [],
+      providers: targetConfig?.providers ?? [],
       settings: targetServerSettings,
       projectId: projectRef.projectId,
       now: Date.now(),
@@ -222,7 +261,7 @@ export function createNewThreadHandler(router: AnyRouter) {
           projectFile,
         ),
         workspaceRoot: project?.workspaceRoot ?? null,
-        newProjectsRoot: environmentServerConfigs.get(projectRef.environmentId)?.newProjectsRoot,
+        newProjectsRoot: targetConfig?.newProjectsRoot,
         projectHasThreads:
           readThreadShells().some(
             (thread) =>
@@ -269,9 +308,6 @@ export function createNewThreadHandler(router: AnyRouter) {
       };
       return { envMode, applyProjectFile };
     };
-    const logicalProjectKey = project
-      ? deriveLogicalProjectKeyFromSettings(project, projectGroupingSettings)
-      : scopedProjectKey(projectRef);
     const hasBranchOption = options?.branch !== undefined;
     const hasWorktreePathOption = options?.worktreePath !== undefined;
     const hasEnvModeOption = options?.envMode !== undefined;
@@ -350,6 +386,7 @@ export function createNewThreadHandler(router: AnyRouter) {
           emptyStoredDraftThread.draftId,
           {
             threadId: emptyStoredDraftThread.threadId,
+            ...machineChoice, // fork: keep manual routing when reusing an empty draft
             ...workspaceContext,
             ...(!isDraftAlreadyOpen ? { runtimeMode: defaultRuntimeMode } : {}),
             ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
@@ -398,6 +435,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       }
       setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, currentRouteTarget.draftId, {
         threadId: latestActiveDraftThread.threadId,
+        ...machineChoice, // fork: per-project choices
         createdAt: latestActiveDraftThread.createdAt,
         runtimeMode: latestActiveDraftThread.runtimeMode,
         interactionMode: latestActiveDraftThread.interactionMode,
@@ -419,6 +457,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, draftId, {
         threadId,
         createdAt,
+        ...machineChoice, // fork: per-project choices
         branch: options?.branch ?? null,
         worktreePath: options?.worktreePath ?? null,
         envMode: initialEnvMode,

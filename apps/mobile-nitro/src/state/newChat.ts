@@ -1,4 +1,8 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import {
+  preferredNewThreadProject,
+  rememberedProjectModel,
+} from "@t3tools/client-runtime/fork/projectPicks"; // fork: per-project choices
 import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import {
@@ -43,6 +47,7 @@ import { serverEnvironment } from "./server.ts";
 import { takeReviewComments, waitForReviewCommentsLoaded } from "./reviewComments.ts";
 import {
   enqueueNewChat,
+  readEnvironmentReady, // fork: per-project choices
   pendingTasksAtom as queuedTasksAtom,
   startThreadOutbox,
   threadPendingMessageAtom,
@@ -223,9 +228,23 @@ export function beginNewChat(): void {
       : previous !== null
         ? { environmentId: previous.environmentId, projectId: previous.projectId }
         : undefined;
+  // fork: only apply the machine preference when opening a fresh draft.
+  const preferred =
+    seed?.environmentId &&
+    seed.projectId &&
+    preferredNewThreadProject(
+      preferences.projectPicks,
+      { environmentId: seed.environmentId, projectId: seed.projectId },
+      appAtomRegistry.get(environmentProjects.projectsAtom),
+      {
+        sidebarProjectGroupingMode: preferences.projectGroupingMode,
+        sidebarProjectGroupingOverrides: {},
+      },
+      readEnvironmentReady,
+    );
   appAtomRegistry.set(newChatDraftAtom, {
     ...freshDraft(),
-    ...(seed === undefined ? {} : seed),
+    ...(preferred ? { environmentId: preferred.environmentId, projectId: preferred.id } : seed),
   });
 }
 
@@ -254,6 +273,18 @@ export function updateNewChat(patch: Partial<Omit<NewChatDraft, "threadId">>): v
   const sameProject =
     (patch.environmentId === undefined || patch.environmentId === current.environmentId) &&
     (patch.projectId === undefined || patch.projectId === current.projectId);
+  // fork: the same composer can move between projects on one machine.
+  if (!sameProject && patch.projectId && patch.environmentId) {
+    const ref = { environmentId: patch.environmentId, projectId: patch.projectId };
+    if (readPreferences().projectPicks?.models[`${ref.environmentId}:${ref.projectId}`]) {
+      const atom = composerSettingsAtom({
+        environmentId: ref.environmentId,
+        threadId: current.threadId,
+      });
+      const { modelSelection, ...other } = appAtomRegistry.get(atom);
+      if (modelSelection) appAtomRegistry.set(atom, other);
+    }
+  }
   appAtomRegistry.set(newChatDraftAtom, {
     ...rest,
     ...(sameProject && pullRequestReference !== undefined ? { pullRequestReference } : {}),
@@ -280,12 +311,20 @@ export function defaultNewThreadModel(
 ): ModelSelection | null {
   const settings = projectSettingsOf(config, project);
   const options = buildModelOptions(config, null, project?.id ?? null);
+  const remembered =
+    project &&
+    rememberedProjectModel(
+      readPreferences().projectPicks, // fork: per-project choices
+      { environmentId: project.environmentId, projectId: project.id },
+      config,
+    );
   const projectDefault = settings.defaultModelSelection ?? null;
   const usableDefault =
     projectDefault !== null && findModelOption(config, options, projectDefault) !== null
       ? projectDefault
       : null;
   const defaultSelection =
+    (remembered && findModelOption(config, options, remembered) ? remembered : null) ?? // fork: per-project choices
     usableDefault ??
     options.find((option) => option.isDefault)?.selection ??
     options[0]?.selection ??

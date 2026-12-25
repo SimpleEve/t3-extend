@@ -6,6 +6,7 @@ import type { Dispatch } from "react";
 import type { ComposerThreadTarget, DraftSessionState } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
+import { rememberProjectModel } from "../../fork/projectPicks"; // fork: per-project choices
 import {
   type EnvironmentId,
   type ModelSelection,
@@ -198,7 +199,11 @@ export function useComposerSelection(input: ComposerSelectionInput) {
         shownSelection.model === resolvedModel)
     ) {
       // Re-picking the shown model keeps its options and saves it again if that save failed.
-      if (resolvedModel && !isLocalDraftThread) applyThreadModelPick(composerDraftTarget);
+      if (resolvedModel) {
+        // fork: choosing the visible default also counts as a pick
+        rememberProjectModel({ environmentId, projectId: activeThread.projectId }, shownSelection);
+        if (!isLocalDraftThread) applyThreadModelPick(composerDraftTarget);
+      }
       if (options?.focusComposer !== false) scheduleComposerFocus();
       return;
     }
@@ -247,7 +252,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       replaceOptions: true,
     });
     setStickyComposerModelSelection(nextModelSelection);
-    if (!isLocalDraftThread) applyThreadModelPick(composerDraftTarget);
+    applyThreadModelPick(composerDraftTarget); // fork: remember manual picks on drafts too
     if (options?.focusComposer !== false) scheduleComposerFocus();
   };
   const onProviderModelSelectStable = useStableCallback(onProviderModelSelect);

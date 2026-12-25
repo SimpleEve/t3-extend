@@ -21,6 +21,8 @@ import { primaryServerKeybindingsAtom } from "~/state/server";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
 import { moveDraftToProject } from "~/lib/moveDraftToProject";
+import { readProjectPicks } from "~/fork/projectPicks"; // fork: per-project choices
+import { preferredNewThreadProject } from "@t3tools/client-runtime/fork/projectPicks";
 import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
 import { useScratchProject } from "~/hooks/useScratchProject";
 import { textDirection } from "~/textDirection";
@@ -164,9 +166,22 @@ export function DraftHeroHeadline({
       return;
     }
     pendingScratchRef.current = null;
-    if (!moveDraftToProject(draftId, project)) {
-      const projectRef = scopeProjectRef(project.environmentId, project.id);
-      const group = useComposerDraftStore.getState().getDraftSession(draftId)?.group;
+    const projectRef = scopeProjectRef(project.environmentId, project.id);
+    const group = useComposerDraftStore.getState().getDraftSession(draftId)?.group;
+    // fork: a draft with content moves in place without going through the new-thread handler.
+    const preferred = group
+      ? undefined
+      : preferredNewThreadProject(
+          readProjectPicks(),
+          projectRef,
+          projects,
+          projectGroupingSettings,
+          (id) =>
+            environments.some(
+              (env) => env.environmentId === id && env.connection.phase === "connected",
+            ),
+        );
+    if (!moveDraftToProject(draftId, preferred ?? project, { manualMachine: !!preferred })) {
       return group ? openProjectDraft(projectRef, { group }) : openProjectDraft(projectRef);
     }
   };

@@ -1447,7 +1447,8 @@ function ChatsContent() {
         if (scope === undefined) continue;
         const targetProject = resolveProjectFolderNewThreadProject({
           scope,
-          preferredProjectRef: preferredFolderProjectRef,
+          preferredProjectRef:
+            preferences.projectPicks.machines[scope.key] ?? preferredFolderProjectRef, // fork: per-project choices
           canOperate: (environmentId) => operateScopes.get(environmentId)?.canOperate ?? false,
         });
         listRows.push({
@@ -1559,6 +1560,7 @@ function ChatsContent() {
     operateScopes,
     folderScopeByKey,
     preferredFolderProjectRef,
+    preferences.projectPicks.machines, // fork: per-project choices
     toggleProjectFolder,
     toggleThreadGroup,
     toggleProjectFolderShowAll,

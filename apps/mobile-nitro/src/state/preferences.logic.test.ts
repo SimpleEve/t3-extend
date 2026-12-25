@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ProviderInstanceId } from "@t3tools/contracts"; // fork: per-project choices
 
 import {
   decodePreferences,
@@ -60,6 +60,15 @@ describe("decodePreferences", () => {
       reviewDefaultSection: "latest-turn",
       composerEnterBehavior: "newline",
       projectGroupingMode: "repository_path",
+      projectPicks: {
+        // fork: per-project choices
+        machines: {
+          demo: { environmentId: EnvironmentId.make("env-1"), projectId: ProjectId.make("proj-1") },
+        },
+        models: {
+          "env-1:proj-1": { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+        },
+      },
       sidebarThreadGroupTint: true,
       threadListFilters: { environmentId: null, projectKey: "repo:github.com/t3/code" },
       threadSearchHistory: ["flaky deploy", "sidebar"],

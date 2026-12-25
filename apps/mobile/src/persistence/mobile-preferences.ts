@@ -1,5 +1,6 @@
 import { ThreadSwipePreferences } from "@t3tools/client-runtime/state/thread-list";
 import { ReadAloudSettings } from "@t3tools/contracts";
+import { ProjectPicks } from "@t3tools/client-runtime/fork/projectPicks"; // fork: per-project choices
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -137,8 +138,10 @@ const ThreadProject = Schema.Struct({
   projectId: Schema.NonEmptyString,
 });
 const isThreadProject = Schema.is(ThreadProject);
+const isProjectPicks = Schema.is(ProjectPicks); // fork: per-project choices
 
 export interface Preferences {
+  readonly projectPicks?: ProjectPicks; // fork: per-project choices
   readonly readAloud?: ReadAloudSettings;
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
@@ -286,6 +289,7 @@ const isPullRequestMergeMethod = Schema.is(PullRequestMergeMethod);
 
 function sanitizePreferences(parsed: Preferences): Preferences {
   const preferences: {
+    projectPicks?: ProjectPicks; // fork: per-project choices
     readAloud?: ReadAloudSettings;
     navigationTabOrder?: readonly string[];
     hiddenNavigationTabs?: readonly string[];
@@ -371,6 +375,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     );
   }
 
+  if (isProjectPicks(parsed.projectPicks)) preferences.projectPicks = parsed.projectPicks; // fork: per-project choices
   if (Array.isArray(parsed.navigationTabOrder)) {
     preferences.navigationTabOrder = parsed.navigationTabOrder.filter(
       (tab): tab is string => typeof tab === "string",

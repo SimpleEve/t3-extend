@@ -13,6 +13,8 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { useLocale, useMessages } from "gt-react-native";
+import { useAtomValue } from "@effect/atom-react";
+import { projectPicksAtom } from "../../fork/projectPicks"; // fork: per-project choices
 import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
@@ -506,6 +508,7 @@ export function useThreadListProjectFolders(input: {
   // fork: thread list views. The folders are the project view's own rows, so this hook holds
   // only what their headers need: scopes, the "show more" state, and the `+` target.
   const { enabled, projectScopes, filterScope, threads, selectedThreadKey } = input;
+  const machines = useAtomValue(projectPicksAtom, (picks) => picks?.machines); // fork: per-project choices
   const [showAllKeys, setShowAllKeys] = useState<ReadonlySet<string>>(() => new Set());
   const scopeByKey = useMemo(() => {
     if (!enabled) return EMPTY_PROJECT_SCOPES;
@@ -536,6 +539,10 @@ export function useThreadListProjectFolders(input: {
       scope: HomeProjectScope,
       canOperate: (environmentId: EnvironmentId) => boolean,
     ): EnvironmentProject | undefined =>
-      resolveProjectFolderNewThreadProject({ scope, preferredProjectRef, canOperate }),
+      resolveProjectFolderNewThreadProject({
+        scope,
+        preferredProjectRef: machines?.[scope.key] ?? preferredProjectRef,
+        canOperate,
+      }), // fork: per-project choices
   };
 }

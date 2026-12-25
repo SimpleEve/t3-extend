@@ -25,7 +25,12 @@ import { seedDraftModelSelection } from "./seedDraftModelSelection";
  * no active dictation, the caller should open the project's own draft to avoid replacing it
  * and stranding browser tabs on it.
  */
-export function moveDraftToProject(draftId: DraftId, project: EnvironmentProject): boolean {
+export function moveDraftToProject(
+  draftId: DraftId,
+  project: EnvironmentProject,
+  options?: { manualMachine: boolean },
+): boolean {
+  // fork: per-project choices
   const store = useComposerDraftStore.getState();
   const session = store.getDraftSession(draftId);
   const draft = store.getComposerDraft(draftId);
@@ -49,6 +54,9 @@ export function moveDraftToProject(draftId: DraftId, project: EnvironmentProject
     ),
     projectRef,
     draftId,
+    options?.manualMachine
+      ? { environmentSelection: "manual", loadBalancedEnvironmentId: null }
+      : undefined, // fork: per-project choices
   );
   if (session.environmentId !== project.environmentId || session.projectId !== project.id) {
     const current = { envMode: session.envMode, startFromOrigin: session.startFromOrigin };
@@ -63,6 +71,6 @@ export function moveDraftToProject(draftId: DraftId, project: EnvironmentProject
       })),
     );
   }
-  seedDraftModelSelection(draftId, projectRef);
+  seedDraftModelSelection(draftId, projectRef, { changedProject: true }); // fork: per-project choices
   return true;
 }

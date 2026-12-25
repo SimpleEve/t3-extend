@@ -146,6 +146,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
 
   const openDraft = async (project: EnvironmentProject, extraPrompt?: string) => {
     const opened = await handleNewThread(scopeProjectRef(project.environmentId, project.id), {
+      explicitMachine: true, // fork: keep the link's destination
       replace: true,
     }).catch(() => null);
     if (opened === null) {

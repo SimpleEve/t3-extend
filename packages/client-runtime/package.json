@@ -912,6 +912,10 @@
       "types": "./src/fork/usageCollapse/*.ts",
       "default": "./src/fork/usageCollapse/*.ts"
     },
+    "./fork/projectPicks": {
+      "types": "./src/fork/projectPicks.ts",
+      "default": "./src/fork/projectPicks.ts"
+    },
     "./fork/threadMarkdown": {
       "types": "./src/fork/threadMarkdown.ts",
       "default": "./src/fork/threadMarkdown.ts"
