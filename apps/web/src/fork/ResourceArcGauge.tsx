@@ -13,8 +13,6 @@ const CY = 55;
 const RADIUS = 44;
 const START_DEG = 135;
 const SWEEP_DEG = 270;
-const THRESHOLD_PERCENT = 80;
-const TICK_COUNT = 9;
 
 function polarToCartesian(cx: number, cy: number, radius: number, angleDeg: number) {
   const rad = (angleDeg * Math.PI) / 180;
@@ -39,17 +37,6 @@ function describeArc(
 
 const TRACK_PATH = describeArc(CX, CY, RADIUS, START_DEG, START_DEG + SWEEP_DEG);
 
-const OUTER_TICKS = Array.from({ length: TICK_COUNT }, (_, index) => {
-  const angle = START_DEG + (index / (TICK_COUNT - 1)) * SWEEP_DEG;
-  const inner = polarToCartesian(CX, CY, 52, angle);
-  const outer = polarToCartesian(CX, CY, 55.5, angle);
-  return { index, inner, outer };
-});
-
-const THRESHOLD_ANGLE = START_DEG + (THRESHOLD_PERCENT / 100) * SWEEP_DEG;
-const THRESHOLD_INNER = polarToCartesian(CX, CY, 39.5, THRESHOLD_ANGLE);
-const THRESHOLD_OUTER = polarToCartesian(CX, CY, 50.5, THRESHOLD_ANGLE);
-
 function gaugeStrokeColor(tone: HostMetricSeverity): string {
   if (tone === "danger") return "var(--destructive)";
   if (tone === "warning") return "var(--warning)";
@@ -61,7 +48,6 @@ export function ResourceArcGauge({
   label,
   tone = "ok",
   primaryCaption,
-  secondaryCaption,
   primaryCaptionClassName,
   onClick,
   ariaLabel,
@@ -71,7 +57,6 @@ export function ResourceArcGauge({
   readonly label: string;
   readonly tone?: HostMetricSeverity;
   readonly primaryCaption: ReactNode;
-  readonly secondaryCaption?: ReactNode;
   readonly primaryCaptionClassName?: string;
   readonly onClick?: () => void;
   readonly ariaLabel?: string;
@@ -93,21 +78,8 @@ export function ResourceArcGauge({
 
   const content = (
     <>
-      <div className="relative h-13 w-16 shrink-0">
+      <div className="relative h-16 w-20 shrink-0">
         <svg viewBox="0 0 120 96" className="size-full overflow-visible" aria-hidden>
-          {OUTER_TICKS.map((tick) => (
-            <line
-              key={tick.index}
-              x1={tick.inner.x.toFixed(2)}
-              y1={tick.inner.y.toFixed(2)}
-              x2={tick.outer.x.toFixed(2)}
-              y2={tick.outer.y.toFixed(2)}
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              className="text-foreground/22"
-            />
-          ))}
           <path
             d={TRACK_PATH}
             fill="none"
@@ -125,43 +97,28 @@ export function ResourceArcGauge({
               strokeLinecap="round"
             />
           ) : null}
-          <line
-            x1={THRESHOLD_INNER.x.toFixed(2)}
-            y1={THRESHOLD_INNER.y.toFixed(2)}
-            x2={THRESHOLD_OUTER.x.toFixed(2)}
-            y2={THRESHOLD_OUTER.y.toFixed(2)}
-            stroke="var(--destructive)"
-            strokeWidth="2"
-            strokeLinecap="round"
-            opacity="0.82"
-          />
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pt-1">
           <span
             className={cn(
-              "text-2xs font-semibold leading-none tracking-tight tabular-nums",
+              "text-sm font-semibold leading-none tracking-tight tabular-nums",
               tone === "ok" ? "text-foreground" : FOOTER_TONE_CLASS[tone],
             )}
           >
             {formatGaugePercent(clamped)}
           </span>
-          <span className="mt-0.5 text-3xs leading-none text-muted-foreground">{label}</span>
+          <span className="mt-0.5 text-2xs leading-none text-muted-foreground">{label}</span>
         </div>
       </div>
       <div className="flex min-w-0 max-w-full flex-col items-center text-center">
         <span
           className={cn(
-            "max-w-full truncate text-3xs leading-tight text-muted-foreground tabular-nums",
+            "max-w-full truncate text-2xs leading-tight text-muted-foreground tabular-nums",
             primaryCaptionClassName,
           )}
         >
           {primaryCaption}
         </span>
-        {secondaryCaption ? (
-          <span className="max-w-full truncate text-3xs leading-tight text-muted-foreground/75 tabular-nums">
-            {secondaryCaption}
-          </span>
-        ) : null}
       </div>
     </>
   );

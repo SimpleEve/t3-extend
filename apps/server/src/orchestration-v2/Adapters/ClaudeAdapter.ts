@@ -1866,6 +1866,13 @@ export const makeClaudeQueryRunner = (
       const spawnProcess =
         options.spawnClaudeCodeProcess ??
         ((spawnOptions: ClaudeSpawnOptions) => {
+          // fork: record the CLI even when a job object or systemd scope manages its descendants.
+          const register = (pid: number) =>
+            agentScope.processes?.register(
+              pid,
+              "claude",
+              input.untracked ? undefined : input.threadId,
+            );
           if (platform !== "win32") {
             // Node can report "exit" before it has read the stderr the CLI wrote.
             let stderrDone = () => {};
@@ -1881,17 +1888,18 @@ export const makeClaudeQueryRunner = (
               stopScope,
               appendStderr,
               stderrDone,
-              providerProcesses.register,
+              (pid) => {
+                const forget = providerProcesses.register?.(pid);
+                const unregister = register(pid);
+                return () => {
+                  unregister?.();
+                  forget?.();
+                };
+              },
               launchChild,
             );
             if (unit === undefined) {
               const track = (pid: number) => {
-                const unregister = agentScope.processes?.register(
-                  pid,
-                  "claude",
-                  input.untracked ? undefined : input.threadId,
-                );
-                if (unregister) child.once("exit", unregister);
                 const tracker = trackDescendants(pid, `${CLAUDE_CLI_MARKER_ENV}=${cliId}`);
                 child.once("exit", () => runFork(tracker.stop));
                 descendants = tracker;
@@ -1909,10 +1917,17 @@ export const makeClaudeQueryRunner = (
           });
           if (unit !== undefined && stopScope !== undefined) {
             // The job holds what the CLI starts, including work whose shell has exited.
-            const hold = (pid: number) => runFork(agentScope.hold(unit, pid));
+            let unregister: (() => void) | undefined; // fork:
+            const hold = (pid: number) => {
+              unregister = register(pid);
+              runFork(agentScope.hold(unit, pid));
+            };
             if (child.pid !== undefined) hold(child.pid);
             else child.once("spawn", () => child.pid !== undefined && hold(child.pid));
-            child.once("exit", stopScope);
+            child.once("exit", () => {
+              unregister?.();
+              stopScope();
+            });
           }
           child.stderr.setEncoding("utf8").on("data", (chunk: string) => options.stderr?.(chunk));
           return child;

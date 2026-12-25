@@ -13,25 +13,24 @@ import {
   type EnvironmentId,
   type HostPressure,
 } from "@t3tools/contracts";
-import { FORK } from "@t3tools/shared/forkIdentity";
 import { useNavigate } from "@tanstack/react-router";
-import * as DateTime from "effect/DateTime";
-import { useMessages } from "gt-react";
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  ChevronDownIcon,
+  ChevronLeftIcon,
   ChevronRightIcon,
   CpuIcon,
+  FolderIcon,
   HardDriveIcon,
+  ChartLineIcon,
+  XIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { Toggle, ToggleGroup } from "../components/ui/toggle-group";
 import { Button } from "../components/ui/button";
 import { PopoverClose } from "../components/ui/popover";
 import { RefreshIcon } from "../components/ui/refresh-icon";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
-import { useNowMinute } from "../hooks/useNowMinute";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useT } from "../hooks/useT";
 import { formatBytes } from "../lib/formatBytes";
 import { cn } from "../lib/utils";
@@ -39,21 +38,15 @@ import { environmentHostPressureAtom } from "../state/presentation";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
 import { useEnvironmentScope } from "../state/session";
-import { formatRelativeTimeLabel } from "../timestampFormat";
 import { FOOTER_TONE_CLASS, FooterChip } from "./FooterChip";
 import { type FooterChipSize, type FooterDensity, footerChipSize } from "./footerDensity.logic";
 import { FooterEnvironmentSwitcher } from "./FooterEnvironmentSwitcher";
 import type { FooterLimitEnvironment } from "./footerLimits.logic";
-import {
-  type FooterResourceRow,
-  type FooterResourceSummary,
-  footerHostResourcesLabels,
-  formatCpuPercent,
-  summarizeResources,
-} from "./footerResources.logic";
+import { type FooterResourceSummary, footerHostResourcesLabels } from "./footerResources.logic";
 import { HostResourceTrendChart } from "./HostResourceTrendChart";
 import { ResourceArcGauge } from "./ResourceArcGauge";
-import { useEnvironmentRuntimeSnapshot } from "./runtime/runtimeStore";
+import { refreshForkRuntimeEnvironment } from "./runtime/runtimeStore";
+import { ProjectResources } from "./ProjectResources";
 import { useHeldValue } from "./useHeldValue";
 import { useWindowVisible } from "./useWindowVisible";
 
@@ -71,11 +64,6 @@ export interface FooterResourcesData {
   readonly refresh: () => void;
 }
 
-/**
- * Host CPU, memory, disk free space, network, load, uptime, trend history, and T3 process totals
- * for one environment. Rides slow 60s / background streams while the panel is closed, drops all
- * subscriptions when the window is hidden, and switches to the 15s / live streams while open.
- */
 export function useFooterResources(
   environmentId: EnvironmentId | null,
   panelOpen: boolean,
@@ -86,7 +74,6 @@ export function useFooterResources(
   const hostEnvironmentId = environmentId !== null && canReadHost ? environmentId : null;
   const diagEnvironmentId = environmentId !== null && canReadDiagnostics ? environmentId : null;
   const hostSubscribed = hostEnvironmentId !== null && visible;
-  const diagSubscribed = diagEnvironmentId !== null && visible;
 
   const backgroundHost = useEnvironmentQuery(
     hostSubscribed && !panelOpen
@@ -102,53 +89,42 @@ export function useFooterResources(
     hostEnvironmentId === null ? undefined : pressures.get(hostEnvironmentId),
   );
 
-  const backgroundDiag = useEnvironmentQuery(
-    diagSubscribed && !panelOpen
+  const hostQuery = panelOpen ? liveHost : backgroundHost;
+  const heldHost = useHeldValue(hostEnvironmentId, hostQuery.data);
+  // Only older or unavailable hosts need process totals for the collapsed chip.
+  const fallback = useEnvironmentQuery(
+    visible &&
+      diagEnvironmentId !== null &&
+      heldHost === null &&
+      (hostQuery.error !== null || !canReadHost)
       ? serverEnvironment.resourceTelemetry({
           environmentId: diagEnvironmentId,
           input: { cadence: "background" },
         })
       : null,
   );
-  const liveDiag = useEnvironmentQuery(
-    diagSubscribed && panelOpen
-      ? serverEnvironment.resourceTelemetry({ environmentId: diagEnvironmentId, input: {} })
-      : null,
+  const total = useHeldValue(
+    heldHost === null ? diagEnvironmentId : null,
+    fallback.data?.groups.allT3 ?? null,
   );
-
-  const rawHost = liveHost.data ?? backgroundHost.data;
-  const heldHost = useHeldValue(hostEnvironmentId, rawHost);
-  const rawDiag = liveDiag.data ?? backgroundDiag.data;
-  const heldProcesses = useHeldValue(
-    diagEnvironmentId,
-    rawDiag === null ? null : summarizeResources(rawDiag),
-  );
-
   if (hostEnvironmentId === null && diagEnvironmentId === null) return null;
   const host = heldHost === null ? null : summarizeHostResourcesOverview(heldHost, pressure);
-  if (host === null && heldProcesses === null) return null;
-
-  // Streaming `resourceTelemetry` stays `waiting` for the lifetime of the subscription, so only
-  // the request-response host query drives the refresh button's busy state.
-  const isPending = panelOpen ? liveHost.isPending : backgroundHost.isPending;
+  if (host === null && total === null) return null;
 
   const refresh = () => {
-    if (hostEnvironmentId !== null) {
-      if (panelOpen) liveHost.refresh();
-      else backgroundHost.refresh();
-    }
-    if (diagEnvironmentId !== null) {
-      if (panelOpen) liveDiag.refresh();
-      else backgroundDiag.refresh();
-    }
+    if (hostEnvironmentId !== null) hostQuery.refresh();
+    if (total !== null) fallback.refresh();
   };
 
   return {
     host,
     pressure,
-    processes: heldProcesses,
+    processes:
+      total === null
+        ? null
+        : { cpuPercent: total.currentCpuPercent, rssBytes: total.currentRssBytes },
     tone: host?.worstTone ?? "ok",
-    isPending,
+    isPending: hostQuery.isPending,
     refresh,
   };
 }
@@ -195,33 +171,6 @@ function diskBarColor(usedPercent: number): string {
   if (usedPercent >= 92) return "var(--destructive)";
   if (usedPercent >= 80) return "var(--warning)";
   return "var(--primary)";
-}
-
-function ResourceRowView(props: { readonly row: FooterResourceRow }) {
-  const { row } = props;
-  const t = useT();
-  const name =
-    row.kind === "agent"
-      ? (row.label ?? "")
-      : row.kind === "terminal"
-        ? t("Terminal")
-        : row.kind === "t3"
-          ? FORK.appBaseName
-          : t("Other");
-  return (
-    <div className="flex items-baseline justify-between gap-2 text-2xs text-muted-foreground">
-      <span className="truncate text-foreground/85">{name}</span>
-      <span className="shrink-0 tabular-nums">
-        {row.processCount === 1
-          ? t("{count} process", { count: row.processCount })
-          : t("{count} processes", { count: row.processCount })}
-        {" · "}
-        {formatCpuPercent(row.cpuPercent)}
-        {" · "}
-        {formatBytes(row.rssBytes)}
-      </span>
-    </div>
-  );
 }
 
 function DiskVolumeRow({ disk }: { readonly disk: HostDiskViewEntry }) {
@@ -319,7 +268,7 @@ function DiskGaugeTooltip({
             </div>
           ))}
           <span className="pt-0.5 text-3xs text-muted-foreground/80">
-            {t("Click to toggle all disks")}
+            {t("View all disks in host details")}
           </span>
         </div>
       ) : null}
@@ -344,12 +293,7 @@ function ResourcesPanel(props: {
     onSelectEnvironment,
   } = props;
   const t = useT();
-  const m = useMessages();
   const navigate = useNavigate();
-  const now = Date.parse(`${useNowMinute()}Z`);
-  const [disksExpanded, setDisksExpanded] = useState(false);
-  const [processesExpanded, setProcessesExpanded] = useState(false);
-
   const activeEnvironmentId =
     pickedEnvironmentId !== null &&
     environments.some((env) => env.environmentId === pickedEnvironmentId)
@@ -362,333 +306,362 @@ function ResourcesPanel(props: {
 
   const host = activeData?.host ?? null;
   const pressure = activeData?.pressure;
-  const processes = activeData?.processes ?? null;
-  const isRefreshing = activeData?.isPending ?? switchedEnvironment;
-
-  const updatedLabel =
-    host !== null
-      ? formatRelativeTimeLabel(DateTime.formatIso(DateTime.makeUnsafe(host.sampledAt)), now, m)
-      : null;
-
   const disk = host?.disk ?? null;
   const hasMultipleDisks = disk !== null && disk.disks.length > 1;
-  const totalProcessCount = processes?.rows.reduce((sum, row) => sum + row.processCount, 0) ?? 0;
-  const runtimeSnapshot = useEnvironmentRuntimeSnapshot(activeEnvironmentId, true);
-  const safeWorktrees = runtimeSnapshot?.worktrees.filter((wt) => wt.status === "safe") ?? [];
-  const safeCaches = runtimeSnapshot?.caches?.filter((cache) => cache.status === "safe") ?? [];
-  const reclaimableWorktreeBytes = safeWorktrees.reduce((sum, wt) => sum + (wt.bytes ?? 0), 0);
-  const reclaimableCacheBytes = safeCaches.reduce((sum, cache) => sum + cache.bytes, 0);
-  const totalReclaimableBytes = reclaimableWorktreeBytes + reclaimableCacheBytes;
-  const hasQuickReclaimable = safeWorktrees.length > 0 || safeCaches.length > 0;
-
+  const narrow = useMediaQuery({ max: 720 });
+  const [detail, setDetail] = useState<"projects" | "host" | null>(null);
+  const [pinned, setPinned] = useState(false);
+  const [diskTab, setDiskTab] = useState(false);
+  const [hours, setHours] = useState(24);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const focusDetail = useRef(false);
+  const restoreFocus = useRef(false);
+  const timer = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const cancel = () => {
+    if (timer.current !== null) globalThis.clearTimeout(timer.current);
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancel pending pointer previews on unmount
+  useEffect(
+    () => () => {
+      if (timer.current !== null) globalThis.clearTimeout(timer.current);
+    },
+    [],
+  );
+  const show = (next: typeof detail, lock = false) => {
+    cancel();
+    setDetail(next);
+    setPinned(lock);
+  };
+  const close = () => {
+    show(null);
+    restoreFocus.current = true;
+  };
+  const preview = (next: typeof detail) => {
+    cancel();
+    if (!narrow && !pinned) timer.current = globalThis.setTimeout(() => show(next), 140);
+  };
+  const canDiagnose = useEnvironmentScope(activeEnvironmentId, AuthDiagnosticsReadScope);
+  const title = detail === "projects" ? t("Project usage") : t("Host details");
+  const card = cn(
+    "flex max-h-(--available-height) max-w-[calc(100vw-2rem)] shrink-0 flex-col",
+    POPOVER_CARD_CLASS,
+  );
   return (
-    <div className={cn("flex w-68 max-w-[calc(100vw-2rem)] shrink-0 flex-col", POPOVER_CARD_CLASS)}>
-      {/* Header matching FooterUsageLimits */}
-      <div className="flex shrink-0 items-center justify-between gap-1 border-b border-border/50 px-2 py-1">
-        <div className="flex min-w-0 flex-1 items-center gap-1">
-          <span className="shrink-0 font-semibold text-foreground text-xs">
-            {t("Resource usage")}
-          </span>
+    <div
+      className="flex items-end gap-1.5"
+      ref={(node) => {
+        if (node && restoreFocus.current) {
+          trigger.current?.focus({ preventScroll: true });
+          restoreFocus.current = false;
+        }
+      }}
+      onPointerLeave={() => preview(null)}
+      onPointerEnter={cancel}
+      onKeyDownCapture={(event) => {
+        if (event.key === "Escape" && detail) {
+          event.stopPropagation();
+          event.preventDefault();
+          close();
+        }
+      }}
+    >
+      <div className={cn(card, "w-76", narrow && detail !== null && "hidden")}>
+        <div
+          className="flex min-h-10 shrink-0 items-center gap-1.5 border-b border-border/50 px-2.5"
+          onMouseEnter={() => preview(null)}
+        >
+          <span className="shrink-0 text-xs font-semibold">{t("Resource usage")}</span>
           <FooterEnvironmentSwitcher
             environments={environments}
             activeEnvironmentId={activeEnvironmentId}
             scopeEnvironmentId={scopeEnvironmentId}
             fallbackLabel={machineLabel}
-            onSelectEnvironment={(environmentId) => {
-              onSelectEnvironment(environmentId);
-              setDisksExpanded(false);
+            onSelectEnvironment={(id) => {
+              show(null);
+              onSelectEnvironment(id);
             }}
           />
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {updatedLabel !== null ? (
-            <span className="text-3xs text-muted-foreground tabular-nums">
-              {t("Updated {time}", { time: updatedLabel })}
-            </span>
-          ) : null}
-          {activeEnvironmentId !== null && activeData !== null ? (
+          <div className="ms-auto shrink-0">
             <Button
               size="icon-xs"
               variant="ghost-muted"
               aria-label={t("Refresh resources")}
-              aria-busy={isRefreshing}
-              disabled={isRefreshing}
-              onClick={activeData.refresh}
+              aria-busy={activeData?.isPending}
+              disabled={activeData === null || activeData.isPending}
+              onClick={() => {
+                activeData?.refresh();
+                if (activeEnvironmentId !== null && detail === "projects")
+                  refreshForkRuntimeEnvironment(activeEnvironmentId);
+              }}
             >
-              <RefreshIcon size="xs" refreshing={isRefreshing} />
+              <RefreshIcon size="xs" refreshing={activeData?.isPending ?? false} />
             </Button>
-          ) : null}
+          </div>
+        </div>
+        <div onMouseEnter={() => preview(null)}>
+          {host ? (
+            <div className="grid grid-cols-3 gap-0.5 px-2 py-3">
+              <SharedTooltipTrigger
+                render={
+                  <div className="min-w-0">
+                    <ResourceArcGauge
+                      percent={host.cpuPercent}
+                      label={t("CPU")}
+                      tone={host.cpuTone}
+                      primaryCaption={t("{count} cores", { count: host.cpuCount })}
+                    />
+                  </div>
+                }
+                label={
+                  <div className="flex flex-col gap-0.5 text-2xs tabular-nums">
+                    <span className="font-medium text-foreground">
+                      {t("CPU")} · {formatGaugePercent(host.cpuPercent)}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {t("{count} cores", { count: host.cpuCount })}
+                    </span>
+                    {pressure?.cpu === "severe" || pressure?.cpu === "elevated" ? (
+                      <span className={FOOTER_TONE_CLASS[host.cpuTone]}>
+                        {t("Some tasks are waiting for a free CPU.")}
+                      </span>
+                    ) : null}
+                  </div>
+                }
+              />
+
+              <SharedTooltipTrigger
+                render={
+                  <div className="min-w-0">
+                    <ResourceArcGauge
+                      percent={host.memoryPercent}
+                      label={t("Memory")}
+                      tone={host.memoryTone}
+                      primaryCaption={t("{available} free", {
+                        available: formatBytes(host.memoryAvailableBytes),
+                      })}
+                    />
+                  </div>
+                }
+                label={
+                  <div className="flex flex-col gap-0.5 text-2xs tabular-nums">
+                    <span className="font-medium text-foreground">
+                      {t("Memory")} · {formatGaugePercent(host.memoryPercent)}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {formatBytes(host.memoryUsedBytes)} / {formatBytes(host.memoryTotalBytes)}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {t("{available} available", {
+                        available: formatBytes(host.memoryAvailableBytes),
+                      })}
+                    </span>
+                  </div>
+                }
+              />
+
+              <SharedTooltipTrigger
+                render={
+                  <div className="min-w-0">
+                    <ResourceArcGauge
+                      percent={disk?.primary.usedPercent ?? null}
+                      label={t("Disk")}
+                      tone={host.diskTone}
+                      primaryCaption={
+                        disk !== null
+                          ? t("{free} free", { free: formatBytes(disk.primary.freeBytes) })
+                          : "-"
+                      }
+                      primaryCaptionClassName={cn(
+                        "font-medium",
+                        host.diskTone === "ok"
+                          ? "text-foreground"
+                          : FOOTER_TONE_CLASS[host.diskTone],
+                      )}
+                      {...(hasMultipleDisks
+                        ? {
+                            onClick: () => show("host", true),
+                            ariaLabel: t("View all disks in host details"),
+                            ariaExpanded: detail === "host",
+                          }
+                        : {})}
+                    />
+                  </div>
+                }
+                label={<DiskGaugeTooltip host={host} pressure={pressure} />}
+              />
+            </div>
+          ) : (
+            <div className="px-3 py-5 text-center text-xs text-muted-foreground">
+              {activeData?.processes ? t("Host metrics unavailable") : t("Loading resource usage…")}
+            </div>
+          )}
+        </div>
+        <div className="flex flex-col gap-0.5 border-t border-border/50 p-1">
+          {(["projects", "host"] as const).map((key) => {
+            const Icon = key === "host" ? ChartLineIcon : FolderIcon;
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-expanded={detail === key}
+                className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-start text-xs outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-expanded:bg-primary/10 aria-expanded:font-medium"
+                onPointerEnter={(event) => {
+                  if (event.pointerType === "mouse") preview(key);
+                }}
+                onFocus={(event) => {
+                  if (
+                    !restoreFocus.current &&
+                    !narrow &&
+                    event.currentTarget.matches(":focus-visible")
+                  ) {
+                    trigger.current = event.currentTarget;
+                    show(key);
+                  }
+                }}
+                onClick={(event) => {
+                  trigger.current = event.currentTarget;
+                  const shouldOpen = !pinned || detail !== key;
+                  focusDetail.current = shouldOpen && (event.detail === 0 || narrow);
+                  show(shouldOpen ? key : null, shouldOpen);
+                }}
+              >
+                <Icon
+                  className={cn(
+                    "size-3.5",
+                    detail === key ? "text-primary" : "text-muted-foreground",
+                  )}
+                  aria-hidden
+                />
+                {key === "host" ? t("Host details") : t("Project usage")}
+                <ChevronRightIcon className="ms-auto size-3.5 text-muted-foreground" aria-hidden />
+              </button>
+            );
+          })}
         </div>
       </div>
-
-      {/* Main dashboard body */}
-      {host !== null ? (
-        <div className="flex flex-col">
-          {/* Top 3 arc gauges: CPU, Memory, Disk (with prominent free space) */}
-          <div className="grid grid-cols-3 gap-0.5 px-1.5 py-1">
-            <SharedTooltipTrigger
-              render={
-                <div className="min-w-0">
-                  <ResourceArcGauge
-                    percent={host.cpuPercent}
-                    label={t("CPU")}
-                    tone={host.cpuTone}
-                    primaryCaption={t("{count} cores", { count: host.cpuCount })}
-                  />
-                </div>
-              }
-              label={
-                <div className="flex flex-col gap-0.5 text-2xs tabular-nums">
-                  <span className="font-medium text-foreground">
-                    {t("CPU")} · {formatGaugePercent(host.cpuPercent)}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {t("{count} cores", { count: host.cpuCount })}
-                  </span>
-                  {pressure?.cpu === "severe" || pressure?.cpu === "elevated" ? (
-                    <span className={FOOTER_TONE_CLASS[host.cpuTone]}>
-                      {t("Some tasks are waiting for a free CPU.")}
-                    </span>
+      {detail !== null && (
+        <div
+          className={cn(card, "w-96 overflow-hidden")}
+          onMouseEnter={cancel}
+          onFocus={cancel}
+          ref={(node) => {
+            if (node && focusDetail.current) {
+              node
+                .querySelector<HTMLButtonElement>("button[aria-pressed=true]")
+                ?.focus({ preventScroll: true });
+              focusDetail.current = false;
+            }
+          }}
+        >
+          <div className="flex min-h-10 shrink-0 items-center gap-1.5 border-b border-border/50 px-2.5">
+            {narrow ? (
+              <Button size="icon-xs" variant="ghost-muted" aria-label={t("Back")} onClick={close}>
+                <ChevronLeftIcon />
+              </Button>
+            ) : null}
+            <span className="me-auto truncate text-xs font-semibold">{title}</span>
+            {detail === "projects" ? (
+              <ToggleGroup
+                aria-label={title}
+                value={[diskTab ? "disk" : "run"]}
+                onValueChange={(values) => {
+                  if (values[0]) setDiskTab(values[0] === "disk");
+                }}
+              >
+                <Toggle value="run">{t("Running")}</Toggle>
+                <Toggle value="disk">{t("Disk")}</Toggle>
+              </ToggleGroup>
+            ) : (
+              <ToggleGroup
+                aria-label={t("Time range")}
+                value={[String(hours)]}
+                onValueChange={(values) => {
+                  if (values[0]) setHours(Number(values[0]));
+                }}
+              >
+                <Toggle value="1">{t("1 hour")}</Toggle>
+                <Toggle value="24">{t("24 hours")}</Toggle>
+              </ToggleGroup>
+            )}
+            {!narrow ? (
+              <Button size="icon-xs" variant="ghost-muted" aria-label={t("Close")} onClick={close}>
+                <XIcon />
+              </Button>
+            ) : null}
+          </div>
+          {detail === "projects" && activeEnvironmentId !== null ? (
+            <ProjectResources
+              key={activeEnvironmentId}
+              environmentId={activeEnvironmentId}
+              cpuCount={host?.cpuCount ?? 0}
+              disk={diskTab}
+            />
+          ) : (
+            <div className="min-h-0 overflow-y-auto">
+              {host ? (
+                <div className="space-y-2.5 px-3 py-2.5">
+                  <HostResourceTrendChart key={hours} history={host.history} hours={hours} />
+                  <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1.5 border-t border-border/50 pt-2.5 text-2xs tabular-nums">
+                    {[
+                      [
+                        t("Memory used"),
+                        formatBytePair(host.memoryUsedBytes, host.memoryTotalBytes),
+                      ],
+                      [
+                        t("Disk used"),
+                        disk
+                          ? formatBytePair(disk.primary.usedBytes, disk.primary.totalBytes)
+                          : null,
+                      ],
+                      [t("Download"), formatRate(host.networkRxBytesPerSecond)],
+                      [t("Upload"), formatRate(host.networkTxBytesPerSecond)],
+                      [t("Load 1/5/15"), host.loadAverageText],
+                      [t("Uptime"), formatUptime(host.uptime, t)],
+                    ].map(([label, value]) =>
+                      value && value !== "-" ? (
+                        <div key={label} className="contents">
+                          <dt className="text-muted-foreground">{label}</dt>
+                          <dd className="text-end">{value}</dd>
+                        </div>
+                      ) : null,
+                    )}
+                  </dl>
+                  {hasMultipleDisks ? (
+                    <div className="space-y-2 border-t border-border/50 pt-2">
+                      {disk.disks.map((volume) => (
+                        <DiskVolumeRow key={volume.mount} disk={volume} />
+                      ))}
+                    </div>
                   ) : null}
                 </div>
-              }
-            />
-
-            <SharedTooltipTrigger
-              render={
-                <div className="min-w-0">
-                  <ResourceArcGauge
-                    percent={host.memoryPercent}
-                    label={t("Memory")}
-                    tone={host.memoryTone}
-                    primaryCaption={formatBytePair(host.memoryUsedBytes, host.memoryTotalBytes)}
-                    secondaryCaption={t("{available} available", {
-                      available: formatBytes(host.memoryAvailableBytes),
-                    })}
-                  />
+              ) : (
+                <div className="p-4 text-center text-xs text-muted-foreground">
+                  {t("Host metrics unavailable")}
                 </div>
-              }
-              label={
-                <div className="flex flex-col gap-0.5 text-2xs tabular-nums">
-                  <span className="font-medium text-foreground">
-                    {t("Memory")} · {formatGaugePercent(host.memoryPercent)}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {formatBytes(host.memoryUsedBytes)} / {formatBytes(host.memoryTotalBytes)}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {t("{available} available", {
-                      available: formatBytes(host.memoryAvailableBytes),
-                    })}
-                  </span>
-                </div>
-              }
-            />
-
-            <SharedTooltipTrigger
-              render={
-                <div className="min-w-0">
-                  <ResourceArcGauge
-                    percent={disk?.primary.usedPercent ?? null}
-                    label={t("Disk")}
-                    tone={host.diskTone}
-                    primaryCaption={
-                      disk !== null
-                        ? t("{free} free", { free: formatBytes(disk.primary.freeBytes) })
-                        : "-"
-                    }
-                    primaryCaptionClassName={cn(
-                      "font-medium",
-                      host.diskTone === "ok" ? "text-foreground" : FOOTER_TONE_CLASS[host.diskTone],
-                    )}
-                    secondaryCaption={
-                      disk !== null
-                        ? hasMultipleDisks
-                          ? `${formatBytePair(disk.primary.usedBytes, disk.primary.totalBytes)} · ${t("{count} disks", { count: disk.disks.length })}`
-                          : formatBytePair(disk.primary.usedBytes, disk.primary.totalBytes)
-                        : undefined
-                    }
-                    {...(hasMultipleDisks
-                      ? {
-                          onClick: () => setDisksExpanded((open) => !open),
-                          ariaLabel: t("Toggle disk list"),
-                          ariaExpanded: disksExpanded,
-                        }
-                      : {})}
-                  />
-                </div>
-              }
-              label={<DiskGaugeTooltip host={host} pressure={pressure} />}
-            />
-          </div>
-
-          {/* Expandable multi-disk breakdown */}
-          {hasMultipleDisks && disksExpanded ? (
-            <div className="flex flex-col gap-1.5 border-t border-border/50 bg-muted/15 px-2.5 py-1.5">
-              {disk.disks.map((entry) => (
-                <DiskVolumeRow key={entry.mount} disk={entry} />
-              ))}
-            </div>
-          ) : null}
-
-          {/* Middle 4-column system telemetry strip: Download, Upload, Load 1/5/15, Uptime */}
-          {host.hasSystemStats ? (
-            <div className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1.45fr)_minmax(0,0.85fr)] gap-x-1 border-t border-border/50 px-2 py-1">
-              <div className="flex min-w-0 flex-col">
-                <span className="inline-flex items-center gap-0.5 text-3xs leading-tight text-muted-foreground">
-                  <ArrowDownIcon className="size-2.5 shrink-0" aria-hidden />
-                  <span className="truncate">{t("Download")}</span>
-                </span>
-                <span className="truncate text-3xs font-medium leading-tight text-foreground tabular-nums">
-                  {formatRate(host.networkRxBytesPerSecond)}
-                </span>
-              </div>
-              <div className="flex min-w-0 flex-col">
-                <span className="inline-flex items-center gap-0.5 text-3xs leading-tight text-muted-foreground">
-                  <ArrowUpIcon className="size-2.5 shrink-0" aria-hidden />
-                  <span className="truncate">{t("Upload")}</span>
-                </span>
-                <span className="truncate text-3xs font-medium leading-tight text-foreground tabular-nums">
-                  {formatRate(host.networkTxBytesPerSecond)}
-                </span>
-              </div>
-              <div className="flex min-w-0 flex-col">
-                <span className="truncate text-3xs leading-tight text-muted-foreground">
-                  {t("Load 1/5/15")}
-                </span>
-                <span className="truncate text-3xs font-medium leading-tight text-foreground tabular-nums">
-                  {host.loadAverageText ?? "-"}
-                </span>
-              </div>
-              <div className="flex min-w-0 flex-col">
-                <span className="truncate text-3xs leading-tight text-muted-foreground">
-                  {t("Uptime")}
-                </span>
-                <span className="truncate text-3xs font-medium leading-tight text-foreground tabular-nums">
-                  {formatUptime(host.uptime, t)}
-                </span>
-              </div>
-            </div>
-          ) : null}
-
-          {/* Bottom trend chart: CPU % and Memory % */}
-          {host.history.length > 0 ? (
-            <div className="border-t border-border/50 px-2 py-1">
-              <HostResourceTrendChart history={host.history} />
-            </div>
-          ) : null}
-
-          {/* Collapsible T3 process breakdown */}
-          {processes !== null ? (
-            <div className="border-t border-border/50">
-              <button
-                type="button"
-                aria-expanded={processesExpanded}
-                onClick={() => setProcessesExpanded((open) => !open)}
-                className="flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1 text-start text-3xs text-muted-foreground transition-colors outline-none hover:bg-muted/35 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-              >
-                <span className="inline-flex min-w-0 items-center gap-1 font-medium">
-                  {processesExpanded ? (
-                    <ChevronDownIcon className="size-3 shrink-0" aria-hidden />
-                  ) : (
-                    <ChevronRightIcon className="size-3 shrink-0" aria-hidden />
-                  )}
-                  <span className="truncate">
-                    {t("{app} processes", { app: FORK.appBaseName })}
-                  </span>
-                </span>
-                <span className="shrink-0 tabular-nums">
-                  {totalProcessCount === 1
-                    ? t("{count} process", { count: totalProcessCount })
-                    : t("{count} processes", { count: totalProcessCount })}
-                  {" · "}
-                  {formatCpuPercent(processes.cpuPercent)}
-                  {" · "}
-                  {formatBytes(processes.rssBytes)}
-                </span>
-              </button>
-              {processesExpanded ? (
-                <div className="flex flex-col gap-1 border-t border-border/40 bg-muted/15 px-2.5 py-1.5">
-                  {processes.rows.map((row) => (
-                    <ResourceRowView key={row.id} row={row} />
-                  ))}
-                </div>
+              )}
+              {canDiagnose && activeEnvironmentId !== null ? (
+                <PopoverClose
+                  onClick={() =>
+                    void navigate({
+                      to: "/settings/diagnostics",
+                      search: { machine: activeEnvironmentId },
+                    })
+                  }
+                  render={
+                    <button
+                      type="button"
+                      className="flex w-full cursor-pointer items-center justify-between border-t border-border/50 px-3 py-2 text-2xs text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                    />
+                  }
+                >
+                  {t("Diagnostics & processes")}
+                  <ChevronRightIcon className="size-3" aria-hidden />
+                </PopoverClose>
               ) : null}
             </div>
-          ) : null}
-        </div>
-      ) : processes !== null ? (
-        <div className="flex flex-col gap-1 px-2.5 py-2">
-          {processes.rows.map((row) => (
-            <ResourceRowView key={row.id} row={row} />
-          ))}
-        </div>
-      ) : (
-        <div className="flex min-h-20 items-center justify-center px-2.5 py-4 text-center text-2xs text-muted-foreground">
-          {t("Loading resource usage…")}
+          )}
         </div>
       )}
-
-      {/* Reclaimable worktree & cache summary shortcut */}
-      {hasQuickReclaimable && activeEnvironmentId !== null ? (
-        <div className="border-t border-border/50 p-0.5">
-          <PopoverClose
-            onClick={() =>
-              void navigate({
-                to: "/runtime",
-                search: { tab: "quick", env: activeEnvironmentId },
-              })
-            }
-            render={
-              <button
-                type="button"
-                className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-3xs transition-colors outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-              />
-            }
-          >
-            <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
-              <span className="size-1.5 shrink-0 rounded-full bg-success" aria-hidden />
-              <span className="truncate font-medium text-success">
-                {[
-                  safeWorktrees.length > 0
-                    ? t("{count} merged WT", { count: safeWorktrees.length })
-                    : null,
-                  safeCaches.length > 0 ? t("{count} caches", { count: safeCaches.length }) : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-              {totalReclaimableBytes > 0 ? (
-                <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
-                  · {formatBytes(totalReclaimableBytes)}
-                </span>
-              ) : null}
-            </span>
-            <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-          </PopoverClose>
-        </div>
-      ) : null}
-
-      {/* Bottom footer link matching FooterUsageLimits */}
-      <div className="border-t border-border/50 p-0.5">
-        <PopoverClose
-          onClick={() =>
-            void navigate({
-              to: "/settings/diagnostics",
-              ...(activeEnvironmentId !== null ? { search: { machine: activeEnvironmentId } } : {}),
-            })
-          }
-          render={
-            <button
-              type="button"
-              className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-0.5 text-3xs text-muted-foreground transition-colors outline-none hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            />
-          }
-        >
-          <span>{t("Diagnostics & processes")}</span>
-          <ChevronRightIcon className="size-3 shrink-0" aria-hidden />
-        </PopoverClose>
-      </div>
     </div>
   );
 }

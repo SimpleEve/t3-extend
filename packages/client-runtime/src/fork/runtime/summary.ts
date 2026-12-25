@@ -169,7 +169,7 @@ export function shortenHomePath(rawPath: string): string {
   return rawPath.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~");
 }
 
-function makeProjectKey(
+export function makeProjectKey(
   environmentId: EnvironmentId,
   projectId: string | null,
   fallbackPath: string,
@@ -386,7 +386,7 @@ function normalizeSummaryPath(rawPath: string): string {
   return normalized || "/";
 }
 
-function makeWorktreeDiskKey(environmentId: EnvironmentId, worktreePath: string): string {
+export function makeWorktreeDiskKey(environmentId: EnvironmentId, worktreePath: string): string {
   return `${environmentId}:${normalizeSummaryPath(worktreePath)}`;
 }
 

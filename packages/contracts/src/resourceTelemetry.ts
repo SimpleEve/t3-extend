@@ -611,6 +611,10 @@ export const ResourceTelemetryProcess = Schema.Struct({
   command: Schema.String,
   status: Schema.String,
   category: ResourceTelemetryProcessCategory,
+  // fork: only registered roots carry ownership. A shared provider has no single thread.
+  agentRoot: Schema.optionalKey(
+    Schema.Struct({ agent: TrimmedNonEmptyString, threadId: Schema.NullOr(ThreadId) }),
+  ),
   electronType: Schema.optionalKey(DesktopElectronProcessType),
   electronServiceName: Schema.optionalKey(Schema.String),
   cpuPercent: Schema.Number,

@@ -7,6 +7,7 @@ import {
   type ProjectId,
   type ThreadId,
 } from "@t3tools/contracts";
+import { diskProjects, runningProjects } from "../hostResources/projects.ts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -172,6 +173,75 @@ const makeSnapshot = (): ForkRuntimeSnapshot => ({
 });
 
 describe("fork runtime summary", () => {
+  it("charges each process once to the closest known owner, never to another environment or a shared parent", () => {
+    const proc = (pid: number, ppid: number, bytes: number, cpu = 0) => ({
+      identity: { pid, startTimeMs: 1000 },
+      ppid,
+      name: "node",
+      residentBytes: bytes,
+      cpuPercent: cpu,
+      category: "server-child" as const,
+    });
+    const threadId = "th-1" as ThreadId;
+    const runtime = makeSnapshot();
+    const rows = runningProjects({
+      environmentId: ENV_LOCAL,
+      cpuCount: 4,
+      providers: [],
+      sort: "cpu",
+      descending: true,
+      projects: [
+        { environmentId: ENV_LOCAL, id: "p1", title: "Site" },
+        { environmentId: ENV_LOCAL, id: "p2", title: "API" },
+      ],
+      threads: [
+        { environmentId: ENV_LOCAL, id: threadId, projectId: "p1", title: "UI" },
+        { environmentId: ENV_LOCAL, id: "th-2", projectId: "p2", title: "Tests" },
+        { environmentId: ENV_VPS, id: threadId, projectId: "p2", title: "Foreign" },
+      ],
+      processes: [
+        { ...proc(1, 0, 200), category: "server" },
+        { ...proc(2, 1, 100), agentRoot: { agent: "codex", threadId: null } },
+        proc(4, 3, 50),
+        proc(3, 2, 90, 20),
+        proc(5, 1, 80),
+        { ...proc(6, 1, 45, 60), agentRoot: { agent: "claude", threadId: "th-2" as ThreadId } },
+        proc(7, 6, 50),
+        proc(8, 5, 10),
+        proc(9, 10, 10),
+        proc(10, 9, 20),
+      ],
+      terminals: [{ threadId, pid: 5, status: "running", label: "dev" }],
+      servers: [
+        {
+          pid: 3,
+          processName: "vite",
+          host: "localhost",
+          port: 5173,
+          url: "http://localhost:5173",
+          agent: { threadId },
+          terminal: null,
+        },
+      ],
+      runtime: {
+        scannedAt: runtime.scannedAt,
+        headlessBrowsers: [
+          { ...runtime.headlessBrowsers[0]!, pid: 8, threadId, engine: "playwright" },
+        ],
+      },
+    });
+    expect(rows.map((p) => [p.title, p.cpu, p.bytes, p.count])).toEqual([
+      ["API", 15, 95, 2],
+      ["Site", 5, 230, 4],
+      [null, 0, 330, 4],
+    ]);
+    expect(rows[1]?.details.map((d) => [d.source, d.bytes, d.context])).toEqual([
+      ["service", 140, "UI"],
+      ["browser", 10, "UI"],
+      ["terminal", 80, "UI"],
+    ]);
+  });
+
   it("collects, sorts, groups, and summarizes worktrees, branches, browsers, and orphan ports", () => {
     const envs = [
       { environmentId: ENV_LOCAL, label: "MacBook Pro", isLocal: true },
@@ -335,6 +405,19 @@ describe("fork runtime summary", () => {
       caches: withNested,
     });
     expect(projectsWithNested[0]?.totalBytes).toBe(3_250_000);
+    const disk = diskProjects({
+      environmentId: ENV_LOCAL,
+      projects: [],
+      runtime: { worktrees: items.worktrees, caches: withNested },
+    });
+    expect(disk.map((p) => [p.title, p.bytes])).toEqual([
+      ["t3-extend", 3_250_000],
+      [null, 3_000_000],
+    ]);
+    expect(disk[0]?.details.map((d) => [d.source, d.bytes])).toEqual([
+      ["worktree", 3_000_000],
+      ["workspace", 250_000],
+    ]);
     const overviewWithNested = summarizeRuntimeOverview({
       worktrees: items.worktrees,
       orphanBranches: items.orphanBranches,

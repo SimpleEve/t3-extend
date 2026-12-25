@@ -107,8 +107,10 @@ function merge(input: {
   readonly desktop?: DesktopHostTelemetrySnapshot;
   readonly previous?: MergeProcessesResult;
   readonly sidecarPid?: number;
+  readonly agentRoots?: Parameters<typeof mergeProcesses>[0]["agentRoots"]; // fork:
 }): MergeProcessesResult {
   return mergeProcesses({
+    agentRoots: input.agentRoots, // fork:
     serverPid: SERVER_PID,
     sidecarPid: Option.fromUndefinedOr(input.sidecarPid),
     fallbackSampledAtMs: input.native.sampledAtUnixMs,
@@ -134,6 +136,21 @@ describe("resource telemetry process model", () => {
       name: "node",
       footprintBytes: 100,
     });
+    // fork: only current roots are transmitted. Shared roots remain explicit ownership boundaries.
+    const sample = merge({
+      agentRoots: roots,
+      native: nativeSnapshot(
+        BASE_TIME_MS,
+        [2, 3, 4].map((pid) =>
+          processSample({ pid, ppid: SERVER_PID, startTimeMs: pid === 4 ? 2000 : 1000 }),
+        ),
+      ),
+    });
+    expect(sample.processes.map((p) => p.agentRoot)).toEqual([
+      { agent: "claude", threadId: "thread" },
+      { agent: "codex", threadId: null },
+      undefined,
+    ]);
     expect(
       macAgentUsage(roots, [
         row(1, 0),

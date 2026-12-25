@@ -111,15 +111,18 @@ export function useEnvironmentRuntimeSnapshot(
   environmentId: EnvironmentId | null,
   enabled: boolean,
 ): ForkRuntimeSnapshot | null {
+  return useEnvironmentRuntimeQuery(enabled ? environmentId : null).data;
+}
+
+export function useEnvironmentRuntimeQuery(environmentId: EnvironmentId | null) {
   const visible = useWindowVisible();
   const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
-  const activeEnvId = enabled && visible && canRead ? environmentId : null;
-  const query = useEnvironmentQuery(
+  const activeEnvId = visible && canRead ? environmentId : null;
+  return useEnvironmentQuery(
     activeEnvId !== null
       ? forkRuntimeSnapshotAtom({ environmentId: activeEnvId, input: {} })
       : null,
   );
-  return query.data ?? null;
 }
 
 /** Lightweight aggregate badge counts across connected environments for the sidebar utility icon. */

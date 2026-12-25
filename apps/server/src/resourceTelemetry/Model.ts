@@ -106,6 +106,7 @@ export interface ProcessDelta {
 }
 
 export interface MergeProcessesInput {
+  readonly agentRoots?: ReadonlyMap<number, AgentProcess> | undefined; // fork:
   readonly serverPid: number;
   readonly sidecarPid: Option.Option<number>;
   readonly fallbackSampledAtMs: number;
@@ -586,7 +587,17 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
       : previous && elapsedMs > 0 && elapsedMs <= MAX_DELTA_INTERVAL_MS
         ? (cpuTimeDelta / elapsedMs) * 100
         : finiteNonNegative(process.cpuPercent);
+    // fork: PID reuse after registration must not charge a new process to the old session.
+    const root = input.agentRoots?.get(process.pid);
     const normalizedProcess: ResourceTelemetryProcess = {
+      ...(root && process.startTimeMs > 0 && process.startTimeMs <= root.registeredAt
+        ? {
+            agentRoot: {
+              agent: root.agent,
+              threadId: root.threadId === undefined ? null : ThreadId.make(root.threadId),
+            },
+          }
+        : {}),
       identity: {
         pid: process.pid,
         startTimeMs: process.startTimeMs,

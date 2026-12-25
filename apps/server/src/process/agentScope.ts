@@ -130,25 +130,21 @@ function makeWindows(): AgentScopeShape {
 
 export const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
-  if (platform === "win32") return makeWindows();
-  if (platform === "darwin") {
-    const clock = yield* Clock.Clock;
-    const roots = new Map<number, AgentProcess>();
-    return {
-      ...AgentScope.defaultValue(),
-      processes: {
-        roots,
-        register(pid, agent, threadId) {
-          const entry = { agent, threadId, registeredAt: clock.currentTimeMillisUnsafe() };
-          roots.set(pid, entry);
-          return () => {
-            if (roots.get(pid) === entry) roots.delete(pid);
-          };
-        },
-      },
-    } satisfies AgentScopeShape;
-  }
-  if (platform !== "linux") return AgentScope.defaultValue();
+  // fork: telemetry uses the same live roots across platforms, including hosts without systemd.
+  const clock = yield* Clock.Clock;
+  const roots = new Map<number, AgentProcess>();
+  const processes = {
+    roots,
+    register(pid, agent, threadId) {
+      const entry = { agent, threadId, registeredAt: clock.currentTimeMillisUnsafe() };
+      roots.set(pid, entry);
+      return () => {
+        if (roots.get(pid) === entry) roots.delete(pid);
+      };
+    },
+  } satisfies NonNullable<AgentScopeShape["processes"]>;
+  if (platform === "win32") return { ...makeWindows(), processes };
+  if (platform !== "linux") return { ...AgentScope.defaultValue(), processes };
 
   const runner = yield* ProcessRunner.ProcessRunner;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -533,6 +529,7 @@ export const make = Effect.gen(function* () {
   });
 
   return {
+    processes, // fork:
     wrap: Effect.fn("AgentScope.wrap")(function* ({
       command,
       args,

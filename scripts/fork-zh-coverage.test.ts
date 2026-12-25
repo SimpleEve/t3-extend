@@ -14,6 +14,7 @@ const FEATURES: Readonly<Record<string, ReadonlyArray<string>>> = {
   "footer ports": ["apps/web/src/fork/FooterPorts.tsx"],
   "footer resources": [
     "apps/web/src/fork/FooterResources.tsx",
+    "apps/web/src/fork/ProjectResources.tsx",
     "apps/web/src/fork/FooterEnvironmentSwitcher.tsx",
     "apps/web/src/fork/HostResourceTrendChart.tsx",
     "apps/web/src/fork/ResourceArcGauge.tsx",

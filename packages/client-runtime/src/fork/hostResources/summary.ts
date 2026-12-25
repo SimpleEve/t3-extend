@@ -203,6 +203,13 @@ function summarizeHostDisks(
   return null;
 }
 
+export function hostTrendWindow(history: readonly HostResourceHistoryPoint[], hours: number) {
+  const latest = history.at(-1);
+  if (!latest) return [];
+  const start = latest.sampledAt - hours * 3_600_000;
+  return history.filter((point) => point.sampledAt >= start);
+}
+
 export function formatTrendWindowSpan(
   history: readonly HostResourceHistoryPoint[],
 ): HostTrendSpan | null {
@@ -236,14 +243,19 @@ export function trendSpansMultipleDays(firstTimestampMs: number, lastTimestampMs
  * Formats an x-axis tick timestamp for the host trend chart: `MM/DD` when the series spans across
  * midnight and the tick lands on a new day near midnight, otherwise `HH:mm`.
  */
-export function formatTrendTickLabel(timestampMs: number, spansMultipleDays: boolean): string {
+export function formatTrendTickLabel(
+  timestampMs: number,
+  spansMultipleDays: boolean,
+  includeSeconds = false,
+): string {
   const parts = DateTime.toParts(
     DateTime.setZone(DateTime.makeUnsafe(timestampMs), DateTime.zoneMakeLocal()),
   );
   if (spansMultipleDays && parts.hour === 0 && parts.minute < 30) {
     return `${pad2(parts.month)}/${pad2(parts.day)}`;
   }
-  return `${pad2(parts.hour)}:${pad2(parts.minute)}`;
+  const time = `${pad2(parts.hour)}:${pad2(parts.minute)}`;
+  return includeSeconds ? `${time}:${pad2(parts.second)}` : time;
 }
 
 export function formatGaugePercent(value: number | null): string {

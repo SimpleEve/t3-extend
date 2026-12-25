@@ -7,6 +7,7 @@ import type {
   ResourceTelemetryRetryResult,
   ResourceTelemetrySnapshot,
 } from "@t3tools/contracts";
+import { AgentScope } from "@t3tools/shared/AgentScope"; // fork:
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -156,6 +157,7 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
   const nativeClient = yield* NativeTelemetryClient.NativeTelemetryClient;
   const desktopReceiver = yield* DesktopTelemetryReceiver.DesktopTelemetryReceiver;
   const attribution = yield* ResourceAttribution.ResourceAttribution;
+  const agentRoots = (yield* AgentScope).processes?.roots; // fork:
   const mutex = yield* Semaphore.make(1);
   const changes = yield* PubSub.sliding<ResourceTelemetrySnapshot>(8);
   const initialReadAt = yield* DateTime.now;
@@ -300,6 +302,7 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
           ),
         );
         const merged = mergeProcesses({
+          agentRoots, // fork:
           serverPid: process.pid,
           sidecarPid: Option.map(nativeHealth.hello, (hello) => hello.sidecarPid),
           fallbackSampledAtMs: DateTime.toEpochMillis(current.latest.readAt),
