@@ -1,5 +1,5 @@
 import { providerPlanLabel } from "@t3tools/client-runtime/fork/subscriptionPlan"; // fork:
-import { PlanBadge } from "../../fork/PlanBadge.tsx"; // fork:
+import { ProviderNameWithPlan } from "../../fork/PlanBadge.tsx"; // fork:
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -447,18 +447,7 @@ function ProviderAccountSummary(props: {
     >
       <ProviderIcon driver={props.provider.driver} iconUrl={props.provider.iconUrl} size={22} />
       <View layout={{ flex: 1, gap: 4 }}>
-        <View layout={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Text
-            fontSize={17}
-            color={theme.foreground}
-            numberOfLines={1}
-            iosRenderer="core-text"
-            layout={{ flexShrink: 1 }}
-          >
-            {props.name}
-          </Text>
-          <PlanBadge plan={props.plan} />
-        </View>
+        <ProviderNameWithPlan name={props.name} plan={props.plan} />
         <Text fontSize={14} color={theme.secondary} numberOfLines={0} lineHeight={19}>
           {props.email
             ? `${props.status} · ${revealed ? props.email : "••••••@••••••"}`

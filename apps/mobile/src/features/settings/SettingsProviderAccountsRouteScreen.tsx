@@ -1,5 +1,5 @@
 import { providerPlanLabel } from "@t3tools/client-runtime/fork/subscriptionPlan"; // fork:
-import { PlanBadge } from "../../fork/PlanBadge"; // fork:
+import { ProviderNameWithPlan } from "../../fork/PlanBadge"; // fork:
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { serverNoticeText } from "@t3tools/client-runtime/fork/antigravityAccounts/notices"; // fork:
 import { T, useGT, useMessages, Var } from "gt-react-native";
@@ -598,12 +598,7 @@ function ProviderAccountSummary({
   const [revealed, setRevealed] = useState(false);
   const content = (
     <>
-      <View className="flex-row items-center gap-1.5">
-        <Text textRole="body" className="min-w-0 shrink text-foreground" numberOfLines={1}>
-          {name}
-        </Text>
-        <PlanBadge plan={plan} textRole="footnote" />
-      </View>
+      <ProviderNameWithPlan name={name} plan={plan} />
       <Text accessibilityLiveRegion="polite" textRole="footnote" className="text-foreground-muted">
         {email ? `${status} · ${revealed ? email : "••••••@••••••"}` : status}
       </Text>

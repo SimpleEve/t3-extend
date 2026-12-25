@@ -196,6 +196,7 @@ export function UsageAccountScreen() {
 
   return (
     <ScrollPage
+      lazy // fork: let the native list inset the account and plan below the navigation bar.
       gap={20}
       paddingTop={20}
       paddingBottom={20}

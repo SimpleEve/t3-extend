@@ -213,12 +213,12 @@ export function AntigravityAccounts({
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setRevealed((current) => (current === row.id ? null : row.id))}
-                className="min-w-0 shrink grow gap-0.5"
+                className="min-h-[44px] min-w-0 shrink grow justify-center gap-0.5"
               >
                 <View className="flex-row items-center gap-1.5">
                   <Text
                     textRole="body"
-                    className="min-w-0 shrink text-foreground"
+                    className="min-w-0 flex-1 text-foreground"
                     numberOfLines={1}
                   >
                     {shown(row)}

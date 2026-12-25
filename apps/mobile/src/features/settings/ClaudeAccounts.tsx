@@ -1,3 +1,5 @@
+import { providerPlanLabel } from "@t3tools/client-runtime/fork/subscriptionPlan"; // fork:
+import { ProviderNameWithPlan } from "../../fork/PlanBadge"; // fork:
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useMessages, useGT } from "gt-react-native";
 import type { MenuAction } from "@react-native-menu/menu";
@@ -129,9 +131,7 @@ export function ClaudeAccount({
       <View className="min-h-16 flex-row items-center gap-3 px-4 py-3">
         <ProviderIcon provider={provider.driver} size={22} />
         <View className="min-w-0 shrink grow gap-0.5">
-          <Text textRole="body" className="text-foreground" numberOfLines={1}>
-            {name}
-          </Text>
+          <ProviderNameWithPlan name={name} plan={providerPlanLabel(provider)} />
           <Text textRole="footnote" className="text-foreground-muted" numberOfLines={2}>
             {[name === "Claude" ? null : "Claude", status, configDir || gt`Default config folder`]
               .filter(Boolean)

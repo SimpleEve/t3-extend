@@ -1,3 +1,5 @@
+import { providerPlanLabel } from "@t3tools/client-runtime/fork/subscriptionPlan"; // fork:
+import { ProviderNameWithPlan } from "../../fork/PlanBadge.tsx"; // fork:
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -120,9 +122,7 @@ export function ClaudeAccount(props: {
       >
         <ProviderIcon driver={provider.driver} size={22} />
         <View layout={{ flex: 1, gap: 2 }}>
-          <Text fontSize={17} color={theme.foreground} numberOfLines={1} iosRenderer="label">
-            {name}
-          </Text>
+          <ProviderNameWithPlan name={name} plan={providerPlanLabel(provider)} />
           <Text fontSize={14} color={theme.secondary} numberOfLines={2}>
             {[
               name === "Claude" ? null : "Claude",

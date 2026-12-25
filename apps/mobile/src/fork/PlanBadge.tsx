@@ -34,3 +34,20 @@ export function PlanBadge({
     </View>
   );
 }
+
+export function ProviderNameWithPlan({
+  name,
+  plan,
+}: {
+  readonly name: string;
+  readonly plan: string | undefined;
+}) {
+  return (
+    <View className="min-w-0 flex-row flex-wrap items-center gap-x-1.5 gap-y-0.5">
+      <Text textRole="body" className="max-w-full text-foreground" numberOfLines={1}>
+        {name}
+      </Text>
+      <PlanBadge plan={plan} textRole="footnote" />
+    </View>
+  );
+}

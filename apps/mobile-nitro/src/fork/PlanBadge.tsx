@@ -20,3 +20,35 @@ export function PlanBadge({ plan }: { readonly plan: string | undefined }) {
     </View>
   );
 }
+
+export function ProviderNameWithPlan({
+  name,
+  plan,
+}: {
+  readonly name: string;
+  readonly plan: string | undefined;
+}) {
+  const theme = useTheme();
+  return (
+    <View
+      layout={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignItems: "center",
+        columnGap: 6,
+        rowGap: 2,
+      }}
+    >
+      <Text
+        fontSize={17}
+        color={theme.foreground}
+        numberOfLines={1}
+        iosRenderer="core-text"
+        layout={{ flexShrink: 1 }}
+      >
+        {name}
+      </Text>
+      <PlanBadge plan={plan} />
+    </View>
+  );
+}
