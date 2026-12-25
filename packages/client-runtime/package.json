@@ -912,6 +912,7 @@
       "types": "./src/fork/usageCollapse/*.ts",
       "default": "./src/fork/usageCollapse/*.ts"
     },
+    "./fork/subscriptionPlan": "./src/fork/subscriptionPlan.ts",
     "./fork/projectPicks": {
       "types": "./src/fork/projectPicks.ts",
       "default": "./src/fork/projectPicks.ts"

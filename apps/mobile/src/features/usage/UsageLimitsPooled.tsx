@@ -1,3 +1,8 @@
+import {
+  accountPlanLabel,
+  subscriptionPlanLabel,
+} from "@t3tools/client-runtime/fork/subscriptionPlan"; // fork:
+import { PlanBadge } from "../../fork/PlanBadge"; // fork:
 import { usageLimitsShowUsedAtom } from "../../state/preferences";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
@@ -232,7 +237,9 @@ function PoolWindowRow({
   const [barWidth, setBarWidth] = useState(0);
   // Each segment needs room for its account, percent and reset to label itself.
   const segmentWidth = barWidth / Math.max(pool.columns.length, 1);
-  const inlineLabels = wide && segmentWidth >= 96;
+  // fork: keep the legend when the segment would have to fit a plan badge too.
+  const inlineLabels =
+    wide && segmentWidth >= 96 && !pool.columns.some(({ account }) => accountPlanLabel(account));
   const inlineReset = wide && segmentWidth >= 150;
   const inlineName = wide && segmentWidth >= 220;
   const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
@@ -445,6 +452,8 @@ function PoolWindowRow({
         const credits = account.limits.resetCredits?.availableCount ?? 0;
         const reset = resetLabels(window, now, m);
         const resetsIn = reset?.full;
+        const plan = accountPlanLabel(account); // fork:
+        const accessibleName = [accountName(account, m), plan].filter(Boolean).join(", ");
         return (
           <Pressable
             key={account.key}
@@ -452,7 +461,7 @@ function PoolWindowRow({
             accessibilityLabel={
               showUsed
                 ? resetsIn && credits
-                  ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used, ${{ resetsIn }}, ${plural(
+                  ? gt`Segment ${{ index: index + 1 }}, ${{ account: accessibleName }}, ${{ used }}% used, ${{ resetsIn }}, ${plural(
                       { credits },
                       {
                         one: part`${{ credits }} reset credit banked`,
@@ -460,18 +469,18 @@ function PoolWindowRow({
                       },
                     )}`
                   : resetsIn
-                    ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used, ${{ resetsIn }}`
+                    ? gt`Segment ${{ index: index + 1 }}, ${{ account: accessibleName }}, ${{ used }}% used, ${{ resetsIn }}`
                     : credits
-                      ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used, ${plural(
+                      ? gt`Segment ${{ index: index + 1 }}, ${{ account: accessibleName }}, ${{ used }}% used, ${plural(
                           { credits },
                           {
                             one: part`${{ credits }} reset credit banked`,
                             other: part`${{ credits }} reset credits banked`,
                           },
                         )}`
-                      : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used`
+                      : gt`Segment ${{ index: index + 1 }}, ${{ account: accessibleName }}, ${{ used }}% used`
                 : resetsIn && credits
-                  ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left, ${{ resetsIn }}, ${plural(
+                  ? gt`Segment ${{ index: index + 1 }}, ${{ account: accessibleName }}, ${{ remaining }}% left, ${{ resetsIn }}, ${plural(
                       { credits },
                       {
                         one: part`${{ credits }} reset credit banked`,
@@ -479,16 +488,16 @@ function PoolWindowRow({
                       },
                     )}`
                   : resetsIn
-                    ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left, ${{ resetsIn }}`
+                    ? gt`Segment ${{ index: index + 1 }}, ${{ account: accessibleName }}, ${{ remaining }}% left, ${{ resetsIn }}`
                     : credits
-                      ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left, ${plural(
+                      ? gt`Segment ${{ index: index + 1 }}, ${{ account: accessibleName }}, ${{ remaining }}% left, ${plural(
                           { credits },
                           {
                             one: part`${{ credits }} reset credit banked`,
                             other: part`${{ credits }} reset credits banked`,
                           },
                         )}`
-                      : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left`
+                      : gt`Segment ${{ index: index + 1 }}, ${{ account: accessibleName }}, ${{ remaining }}% left`
             }
             accessibilityHint={gt`Show account details`}
             onPress={() => openAccount(account)}
@@ -504,12 +513,12 @@ function PoolWindowRow({
                 {index + 1}
               </Text>
             </View>
-            <Text
-              numberOfLines={1}
-              className="min-w-0 flex-1 text-sm font-t3-medium text-foreground"
-            >
-              {accountName(account, m)}
-            </Text>
+            <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <Text numberOfLines={1} className="max-w-full text-sm font-t3-medium text-foreground">
+                {accountName(account, m)}
+              </Text>
+              <PlanBadge plan={plan} />
+            </View>
             <Text className="text-sm font-t3-medium tabular-nums text-foreground">
               {usageLimitDisplayPercent(remainingPercent(window), showUsed)}%
             </Text>
@@ -604,7 +613,15 @@ function CodexCustomEndpointCard({
       <View className="flex-row items-center gap-2.5">
         <ProviderIcon provider="codex" size={20} />
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-base font-t3-medium text-foreground">{item.displayName}</Text>
+          <View className="flex-row items-center gap-1.5">
+            <Text
+              className="min-w-0 shrink text-base font-t3-medium text-foreground"
+              numberOfLines={1}
+            >
+              {item.displayName}
+            </Text>
+            <PlanBadge plan={subscriptionPlanLabel(item.plan)} />
+          </View>
           {item.email ? (
             <Text numberOfLines={1} className="text-xs text-foreground-muted">
               {showEnvironment ? `${item.email} · ${item.environmentLabel}` : item.email}
@@ -731,8 +748,10 @@ export function UsageLimitsSection({
           count > 0
             ? gt`${plural({ count }, { one: part`${{ count }} reset credit banked`, other: part`${{ count }} reset credits banked` })}`
             : undefined;
+        const plan = single && accountPlanLabel(single); // fork:
         const accountLabel = [
           provider,
+          plan,
           account === provider ? null : account,
           currentLabel,
           readAgo,
@@ -754,7 +773,15 @@ export function UsageLimitsSection({
             <FoldChevron open={!folded} />
             <ProviderIcon provider={pool.driver} size={20} />
             <View className="min-w-0 flex-1">
-              <Text className="text-base font-t3-medium text-foreground">{provider}</Text>
+              <View className="flex-row items-center gap-1.5">
+                <Text
+                  className="min-w-0 shrink text-base font-t3-medium text-foreground"
+                  numberOfLines={1}
+                >
+                  {provider}
+                </Text>
+                <PlanBadge plan={plan} />
+              </View>
               {currentEmail ? (
                 <View className="flex-row items-center gap-1.5">
                   <AccountChip email={currentEmail} />
@@ -904,6 +931,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
       : new Map([...presentations].filter(([id]) => selectedIds.has(id)));
   const accounts = collectLimitAccounts(selected);
   const account = accounts.find((candidate) => candidate.key === accountKey);
+  const plan = account && accountPlanLabel(account); // fork:
   const pool = collectLimitPools(accounts, now)
     .find((candidate) => candidate.driver === account?.driver)
     ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
@@ -948,7 +976,11 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                   </Text>
                 </Pressable>
               ) : null}
-              {account.plan ? (
+              {plan ? (
+                <View className="flex-row">
+                  <PlanBadge plan={plan} />
+                </View>
+              ) : account.plan ? (
                 <Text selectable className="text-sm text-foreground-muted">
                   {account.plan}
                 </Text>

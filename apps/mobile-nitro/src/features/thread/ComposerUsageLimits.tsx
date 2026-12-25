@@ -1,3 +1,5 @@
+import { accountPlanLabel } from "@t3tools/client-runtime/fork/subscriptionPlan"; // fork:
+import { PlanBadge } from "../../fork/PlanBadge.tsx"; // fork:
 import { useAtomValue } from "@effect/atom-react";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -148,6 +150,7 @@ function AccountLimits(props: {
     ? account.displayName?.trim() ||
       (String(account.instanceId) !== String(account.driver) ? account.instanceId : driverLabel)
     : account.label;
+  const plan = accountPlanLabel(account); // fork:
   const notice = limitsNotice(account.limits, m);
   const resetCreditInput =
     account.resetCreditInput ??
@@ -160,7 +163,9 @@ function AccountLimits(props: {
           {driverLabel}
         </Text>
         {instanceLabel !== driverLabel ? <InstanceLabel value={instanceLabel} /> : null}
-        {account.plan ? (
+        {plan ? (
+          <PlanBadge plan={plan} />
+        ) : account.plan ? (
           <Text
             fontSize={14}
             color={theme.secondary}

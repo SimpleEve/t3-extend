@@ -1,3 +1,5 @@
+import { providerPlanLabel } from "@t3tools/client-runtime/fork/subscriptionPlan"; // fork:
+import { PlanBadge } from "../../fork/PlanBadge.tsx"; // fork:
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -262,6 +264,7 @@ function ProviderAccount(props: {
             : [providerName, status].filter(Boolean).join(" · ")
         }
         email={email}
+        plan={active ? undefined : providerPlanLabel(provider)} // fork:
       />
       {needsExternalSetup && provider.setup?.documentationUrl ? (
         <View layout={{ marginLeft: 18, marginRight: 18, marginBottom: 10 }}>
@@ -426,6 +429,7 @@ function ProviderAccountSummary(props: {
   readonly name: string;
   readonly status: string | null | undefined;
   readonly email: string | undefined;
+  readonly plan: string | undefined; // fork:
 }) {
   const theme = useTheme();
   const [revealed, setRevealed] = useState(false);
@@ -443,9 +447,18 @@ function ProviderAccountSummary(props: {
     >
       <ProviderIcon driver={props.provider.driver} iconUrl={props.provider.iconUrl} size={22} />
       <View layout={{ flex: 1, gap: 4 }}>
-        <Text fontSize={17} color={theme.foreground} numberOfLines={1} iosRenderer="core-text">
-          {props.name}
-        </Text>
+        <View layout={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Text
+            fontSize={17}
+            color={theme.foreground}
+            numberOfLines={1}
+            iosRenderer="core-text"
+            layout={{ flexShrink: 1 }}
+          >
+            {props.name}
+          </Text>
+          <PlanBadge plan={props.plan} />
+        </View>
         <Text fontSize={14} color={theme.secondary} numberOfLines={0} lineHeight={19}>
           {props.email
             ? `${props.status} · ${revealed ? props.email : "••••••@••••••"}`

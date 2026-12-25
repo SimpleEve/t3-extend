@@ -1,3 +1,5 @@
+import { providerPlanLabel } from "@t3tools/client-runtime/fork/subscriptionPlan"; // fork:
+import { PlanBadge } from "../../fork/PlanBadge"; // fork:
 import type {
   EnvironmentId,
   ProviderAuthState,
@@ -579,9 +581,14 @@ export function SetupAgentRow({
       phase === "signIn" || phase === "terminalSignIn"
         ? gt`Installed · up next`
         : gt({ context: "agent setup status" })`Up next`;
+    const plan = providerPlanLabel(provider); // fork:
     const detail =
       state === "ready" ? (
-        provider.auth.label
+        plan ? (
+          <PlanBadge plan={plan} />
+        ) : (
+          provider.auth.label
+        )
       ) : installing ? (
         <InstallProgressText install={install} />
       ) : phase === "done" ? (

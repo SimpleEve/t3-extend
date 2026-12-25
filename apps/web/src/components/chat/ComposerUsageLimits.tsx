@@ -1,3 +1,5 @@
+import { accountPlanLabel } from "@t3tools/client-runtime/fork/subscriptionPlan"; // fork:
+import { PlanBadge } from "../../fork/PlanBadge"; // fork:
 import type { EnvironmentId, UsageLimitsReport } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
@@ -28,6 +30,7 @@ function accountLabel(account: UsageLimitsReport["accounts"][number]): string {
 function AccountSummary({ account }: { readonly account: UsageLimitsReport["accounts"][number] }) {
   const gt = useGT();
   const label = accountLabel(account);
+  const plan = accountPlanLabel(account); // fork:
   return (
     <>
       {label.includes("@") ? (
@@ -42,7 +45,13 @@ function AccountSummary({ account }: { readonly account: UsageLimitsReport["acco
       ) : (
         label
       )}
-      {account.plan ? ` · ${account.plan}` : null}
+      {plan ? (
+        <span className="ms-1.5 inline-flex align-middle">
+          <PlanBadge plan={plan} />
+        </span>
+      ) : account.plan ? (
+        ` · ${account.plan}`
+      ) : null}
     </>
   );
 }

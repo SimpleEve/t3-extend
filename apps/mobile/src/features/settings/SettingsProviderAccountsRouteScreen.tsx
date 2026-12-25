@@ -1,3 +1,5 @@
+import { providerPlanLabel } from "@t3tools/client-runtime/fork/subscriptionPlan"; // fork:
+import { PlanBadge } from "../../fork/PlanBadge"; // fork:
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { serverNoticeText } from "@t3tools/client-runtime/fork/antigravityAccounts/notices"; // fork:
 import { T, useGT, useMessages, Var } from "gt-react-native";
@@ -464,6 +466,7 @@ function ProviderAccount({
                 : [providerName, status].filter(Boolean).join(" · ")
             }
             email={email}
+            plan={active ? undefined : providerPlanLabel(provider)} // fork:
           />
         </View>
         {trailing}
@@ -584,18 +587,23 @@ function ProviderAccountSummary({
   name,
   status,
   email,
+  plan, // fork:
 }: {
   readonly name: string;
   readonly status: string | null | undefined;
   readonly email: string | undefined;
+  readonly plan: string | undefined; // fork:
 }) {
   const gt = useGT();
   const [revealed, setRevealed] = useState(false);
   const content = (
     <>
-      <Text textRole="body" className="text-foreground" numberOfLines={1}>
-        {name}
-      </Text>
+      <View className="flex-row items-center gap-1.5">
+        <Text textRole="body" className="min-w-0 shrink text-foreground" numberOfLines={1}>
+          {name}
+        </Text>
+        <PlanBadge plan={plan} textRole="footnote" />
+      </View>
       <Text accessibilityLiveRegion="polite" textRole="footnote" className="text-foreground-muted">
         {email ? `${status} · ${revealed ? email : "••••••@••••••"}` : status}
       </Text>
@@ -605,7 +613,7 @@ function ProviderAccountSummary({
     return (
       <View
         accessible
-        accessibilityLabel={[name, status].filter(Boolean).join(", ")}
+        accessibilityLabel={[name, plan, status].filter(Boolean).join(", ")}
         className="min-w-0 shrink grow gap-0.5"
       >
         {content}
@@ -615,7 +623,7 @@ function ProviderAccountSummary({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[name, status, revealed ? email : null].filter(Boolean).join(", ")}
+      accessibilityLabel={[name, plan, status, revealed ? email : null].filter(Boolean).join(", ")}
       accessibilityHint={revealed ? gt`Hides the account email` : gt`Reveals the account email`}
       onPress={() => setRevealed((value) => !value)}
       className="min-w-0 shrink grow gap-0.5"

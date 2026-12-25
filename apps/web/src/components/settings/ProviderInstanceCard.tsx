@@ -1,3 +1,5 @@
+import { providerPlanLabel } from "@t3tools/client-runtime/fork/subscriptionPlan"; // fork:
+import { PlanBadge } from "../../fork/PlanBadge"; // fork:
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { Spinner } from "~/components/ui/spinner";
 
@@ -878,6 +880,7 @@ export function ProviderInstanceCard({
   const summary = enabled
     ? getProviderSummary(effectiveProvider, m)
     : { headline: gt({ context: "provider status" })`Disabled`, detail: null };
+  const plan = providerPlanLabel(effectiveProvider); // fork:
   const authEmail = liveProvider?.auth.email?.trim();
   const isAuthenticated = enabled && liveProvider?.auth.status === "authenticated";
   const authLabel =
@@ -1107,6 +1110,9 @@ export function ProviderInstanceCard({
         ? gt`Unsupported`
         : gt`Limited support`
     : summary.detail;
+  // fork: the subscription badge replaces the long plan name in both status rows.
+  const statusHeadline =
+    plan && isAuthenticated && statusKey === "ready" ? gt`Authenticated` : summary.headline;
   const editorStatusNode =
     isAuthenticated && authEmail ? (
       <>
@@ -1119,7 +1125,7 @@ export function ProviderInstanceCard({
             </Var>
           </T>
         </span>
-        {authLabel ? <span>· {authLabel}</span> : null}
+        {plan ? <PlanBadge plan={plan} /> : authLabel ? <span>· {authLabel}</span> : null}
         {inlineStatusDetail ? (
           <span className="min-w-0 [overflow-wrap:anywhere]">· {inlineStatusDetail}</span>
         ) : null}
@@ -1127,7 +1133,8 @@ export function ProviderInstanceCard({
     ) : (
       <>
         {statusDotNode}
-        <span>{summary.headline}</span>
+        <span>{statusHeadline}</span>
+        <PlanBadge plan={plan} />
         {inlineStatusDetail ? (
           <span className="min-w-0 [overflow-wrap:anywhere]">· {inlineStatusDetail}</span>
         ) : null}
@@ -1277,7 +1284,12 @@ export function ProviderInstanceCard({
                     gt`Updating · ${{ progress: updateProgress }}`
                   ) : (
                     <>
-                      {summary.headline}
+                      {statusHeadline}
+                      {plan ? (
+                        <span className="ms-1.5 inline-flex align-middle">
+                          <PlanBadge plan={plan} />
+                        </span>
+                      ) : null}
                       {needsAttention && inlineStatusDetail ? ` · ${inlineStatusDetail}` : null}
                     </>
                   )}

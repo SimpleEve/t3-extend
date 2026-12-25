@@ -1,3 +1,4 @@
+import { subscriptionPlanLabel } from "@t3tools/client-runtime/fork/subscriptionPlan"; // fork:
 import {
   USAGE_WINDOW_KIND_ORDER,
   usageWindowSummary,
@@ -151,7 +152,8 @@ function providerAccountMetadata(
       : undefined);
   const email = active?.email ?? provider.auth?.email;
   const plan =
-    active?.plan ?? resolvedLimits?.plan ?? provider.usageLimits?.plan ?? provider.auth?.label;
+    active?.plan ??
+    subscriptionPlanLabel(provider.auth?.label, provider.driver, resolvedLimits?.windows);
   const otherAccounts: FooterLimitOtherAccount[] = accounts
     .filter((account) => account !== active)
     .map((account) => {
@@ -164,7 +166,7 @@ function providerAccountMetadata(
       return {
         id: account.id,
         email: account.email,
-        plan: account.plan ?? limits?.plan,
+        plan: account.plan,
         remaining,
         severity: remaining === null || stale ? "ok" : footerLimitSeverity(remaining),
         stale,

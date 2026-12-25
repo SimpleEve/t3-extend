@@ -26,6 +26,7 @@ const badgeVariants = cva(
         destructive: "bg-destructive text-white [button&,a&]:hover:bg-destructive/90",
         error: "bg-destructive/8 text-destructive-foreground dark:bg-destructive/16",
         gold: "bg-gold text-gold-foreground dark:bg-gold/20", // fork: gold plan badge
+        tint: "bg-[light-dark(var(--tint-light),var(--tint-dark))] text-[color:light-dark(var(--tint-dark),var(--tint-light))]", // fork: paired badge colors
         info: "bg-info/8 text-info-foreground dark:bg-info/16",
         outline:
           "border-input bg-background text-foreground dark:bg-input/32 [button&,a&]:hover:bg-accent/50 dark:[button&,a&]:hover:bg-input/48",

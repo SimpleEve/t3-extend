@@ -1,3 +1,8 @@
+import {
+  accountPlanLabel,
+  subscriptionPlanLabel,
+} from "@t3tools/client-runtime/fork/subscriptionPlan"; // fork:
+import { PlanBadge } from "../../fork/PlanBadge.tsx"; // fork:
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { minuteTick } from "@t3tools/client-runtime/clock";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
@@ -371,16 +376,28 @@ function PoolWindowRow(props: {
                 </Text>
               </View>
               {account.email ? <AccountChip email={account.email} /> : null}
-              <Text
-                fontSize={14}
-                fontWeight="medium"
-                color={theme.foreground}
-                numberOfLines={1}
-                iosRenderer="label"
-                layout={{ flex: 1 }}
+              <View
+                layout={{
+                  flex: 1,
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  columnGap: 6,
+                  rowGap: 2,
+                }}
               >
-                {accountName(account, m)}
-              </Text>
+                <Text
+                  fontSize={14}
+                  fontWeight="medium"
+                  color={theme.foreground}
+                  numberOfLines={1}
+                  iosRenderer="label"
+                  layout={{ flexShrink: 1 }}
+                >
+                  {accountName(account, m)}
+                </Text>
+                <PlanBadge plan={accountPlanLabel(account)} />
+              </View>
               <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
                 {`${usageLimitDisplayPercent(remainingPercent(window), showUsed)}%`}
               </Text>
@@ -421,9 +438,18 @@ const LimitPoolCard = memo(function LimitPoolCard(props: {
     <View layout={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
       <ProviderIcon driver={pool.driver} size={20} />
       <View layout={{ flex: 1, gap: 2 }}>
-        <Text fontSize={16} fontWeight="medium" color={theme.foreground} numberOfLines={2}>
-          {label}
-        </Text>
+        <View layout={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Text
+            fontSize={16}
+            fontWeight="medium"
+            color={theme.foreground}
+            numberOfLines={2}
+            layout={{ flexShrink: 1 }}
+          >
+            {label}
+          </Text>
+          <PlanBadge plan={single && accountPlanLabel(single)} />
+        </View>
         {single?.displayName && single.displayName !== label ? (
           <Text fontSize={13} color={theme.secondary} numberOfLines={1}>
             {single.displayName}
@@ -560,9 +586,18 @@ const CodexCustomEndpointCard = memo(function CodexCustomEndpointCard(props: {
         <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <ProviderIcon driver="codex" size={20} />
           <View layout={{ flex: 1, gap: 2 }}>
-            <Text fontSize={16} fontWeight="medium" color={theme.foreground} numberOfLines={1}>
-              {item.displayName}
-            </Text>
+            <View layout={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Text
+                fontSize={16}
+                fontWeight="medium"
+                color={theme.foreground}
+                numberOfLines={1}
+                layout={{ flexShrink: 1 }}
+              >
+                {item.displayName}
+              </Text>
+              <PlanBadge plan={subscriptionPlanLabel(item.plan)} />
+            </View>
             {item.email ? (
               <Text fontSize={12} color={theme.secondary} numberOfLines={1}>
                 {showEnvironment ? `${item.email} · ${item.environmentLabel}` : item.email}

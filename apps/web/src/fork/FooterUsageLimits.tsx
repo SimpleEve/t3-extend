@@ -109,23 +109,6 @@ function providerLabel(provider: ServerProvider): string {
   return presentation?.label ?? provider.driver;
 }
 
-function shortPlanLabel(plan: string | undefined): string | null {
-  if (!plan) return null;
-  const trimmed = plan.trim();
-  if (
-    !trimmed ||
-    trimmed.toLowerCase() === "google account" ||
-    trimmed.toLowerCase() === "chatgpt"
-  ) {
-    return null;
-  }
-  const stripped = trimmed
-    .replace(/^ChatGPT\s+/i, "")
-    .replace(/\s+Subscription$/i, "")
-    .trim();
-  return stripped || trimmed;
-}
-
 function barFillColor(color: string, tone: "ok" | "warning" | "danger"): string {
   if (tone === "danger") return "var(--destructive)";
   if (tone === "warning") return "var(--warning)";
@@ -911,7 +894,7 @@ function OtherSavedAccountRow({
   const readAgoMs = account.checkedAt ? Math.max(0, now - Date.parse(account.checkedAt)) : null;
   const readAgo =
     readAgoMs !== null && Number.isFinite(readAgoMs) ? formatReadAgo(readAgoMs, m) : null;
-  const plan = shortPlanLabel(account.plan);
+  const plan = account.plan;
   const failure = account.usageProbeFailure;
   const failureText =
     failure === undefined
@@ -1054,7 +1037,6 @@ function ReadyDetailFlyout({
   const t = useT();
   const m = useMessages();
   const color = normalizeProviderAccentColor(entry.accentColor) ?? barColor(entry.driver);
-  const plan = shortPlanLabel(entry.plan);
   const refreshController = useAccountUsageRefresh();
   const [expandedAccountIds, setExpandedAccountIds] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -1100,7 +1082,7 @@ function ReadyDetailFlyout({
             iconClassName="size-3.5 text-foreground/85"
           />
           <span className="truncate font-semibold text-foreground text-xs">{entry.label}</span>
-          <PlanBadge plan={plan} />
+          <PlanBadge plan={entry.plan} />
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <span className="text-3xs text-muted-foreground tabular-nums">
@@ -1209,7 +1191,6 @@ function CodexCustomEndpointFlyout({
   readonly environmentId: EnvironmentId | null;
 }) {
   const t = useT();
-  const plan = shortPlanLabel(item.plan);
   const { canManage, isEnabling, enable } = useEnableCodexCustomEndpointLimits(environmentId);
   const enabling = environmentId !== null && isEnabling(environmentId, item.instanceId);
 
@@ -1227,7 +1208,7 @@ function CodexCustomEndpointFlyout({
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-semibold text-foreground text-xs">{item.label}</span>
-            <PlanBadge plan={plan} />
+            <PlanBadge plan={item.plan} />
           </div>
           {item.email ? (
             <span className="truncate text-3xs text-muted-foreground">{item.email}</span>
@@ -1270,7 +1251,6 @@ function UnavailableFlyout({
 }) {
   const m = useMessages();
   const t = useT();
-  const plan = shortPlanLabel(item.plan);
   const notice = limitsNotice(item.limits, m);
   const external = item.limits.externalUsage;
 
@@ -1288,7 +1268,7 @@ function UnavailableFlyout({
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-semibold text-foreground text-xs">{item.label}</span>
-            <PlanBadge plan={plan} />
+            <PlanBadge plan={item.plan} />
           </div>
           {item.email ? (
             <span className="truncate text-3xs text-muted-foreground">{item.email}</span>
@@ -1516,10 +1496,7 @@ function LimitsPanel(props: {
           ) : (
             panels.map((item) => {
               const isSelected = activePanel?.instanceId === item.instanceId;
-              const plan =
-                item.kind === "limits"
-                  ? shortPlanLabel(item.entry.plan)
-                  : shortPlanLabel(item.plan);
+              const plan = item.kind === "limits" ? item.entry.plan : item.plan;
               const groups =
                 item.kind === "limits" && item.driver === "antigravity"
                   ? antigravityQuotaSummaries(item.entry.windows, now)
@@ -1553,22 +1530,15 @@ function LimitsPanel(props: {
                   <span
                     className={cn(
                       "flex min-w-0 flex-1",
-                      groups.length > 0 ? "flex-col" : "items-baseline gap-1",
+                      groups.length > 0
+                        ? "flex-col items-start gap-0.5"
+                        : "flex-wrap items-center gap-x-1 gap-y-0.5",
                     )}
                   >
-                    <span
-                      className={cn(
-                        "text-xs font-medium",
-                        groups.length > 0 ? "truncate" : "shrink-0",
-                      )}
-                    >
+                    <span className="min-w-0 max-w-full truncate text-xs font-medium">
                       {item.label}
                     </span>
-                    {plan ? (
-                      <span className="min-w-0 truncate text-3xs text-muted-foreground">
-                        {groups.length > 0 ? plan : `· ${plan}`}
-                      </span>
-                    ) : null}
+                    <PlanBadge plan={plan} />
                   </span>
                   {item.kind === "limits" ? (
                     <span className="flex shrink-0 items-center gap-1.5">
