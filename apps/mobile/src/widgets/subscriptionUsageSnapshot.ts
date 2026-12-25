@@ -286,7 +286,7 @@ function subscriptionUsageProps(
           windows: fresh
             ? selectedWindows.map((window) => ({
                 kind: window.kind,
-                label: usageWindowLabel(window.label, resolve), // fork:
+                label: usageWindowLabel(window, resolve), // fork:
                 remaining: Math.round(window.remainingPercent),
                 reset: window.resets[0]
                   ? isUpcoming(window.resets[0])

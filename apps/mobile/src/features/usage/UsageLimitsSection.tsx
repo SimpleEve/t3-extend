@@ -108,9 +108,7 @@ function WindowRow(props: {
   return (
     <View className="gap-1">
       <View className="flex-row items-baseline justify-between gap-3">
-        <Text className="text-sm text-foreground">
-          {usageWindowLabel(window.label, m) /* fork: */}
-        </Text>
+        <Text className="text-sm text-foreground">{usageWindowLabel(window, m) /* fork: */}</Text>
         <Text className="text-sm font-t3-medium tabular-nums text-foreground">
           {showUsed ? (
             <T>

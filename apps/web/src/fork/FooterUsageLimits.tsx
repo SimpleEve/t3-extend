@@ -305,7 +305,7 @@ function WindowRingTile({
   const hasFutureReset = Boolean(window.resetsAt && !reset && Number.isFinite(resetsAtMs));
   const timeLeft = !stale && !reset ? paceRemainingPercent(window, now) : null;
   const paceMark = timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed);
-  const translated = usageWindowLabel(window.label, m);
+  const translated = usageWindowLabel(window, m);
   const { family, period } = splitUsageWindowLabel(translated);
   // Keep the full translated label in tooltip/aria-label; drop the redundant "(shared)" suffix on tight tiles.
   const compactFamily = family?.replace(/\s*(?:\(shared\)|（共用）)$/u, "") ?? null;
@@ -473,7 +473,7 @@ function WindowBarRow({
   const [barRef, paceMark] = usePaceMark(
     timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed),
   );
-  const translated = usageWindowLabel(window.label, m);
+  const translated = usageWindowLabel(window, m);
   const compactLabel = translated.replace(/\s*(?:\(shared\)|（共用）)/gu, "");
   const resetsIn = reset
     ? t("resets now")
@@ -653,7 +653,7 @@ function WindowMeters({
       if (!forecast?.willRunOutEarly) return null;
       const prefix =
         windows.length > 1
-          ? usageWindowLabel(window.label, m).replace(/\s*(?:\(shared\)|（共用）)/gu, "")
+          ? usageWindowLabel(window, m).replace(/\s*(?:\(shared\)|（共用）)/gu, "")
           : null;
       return { id: window.id, forecast, prefix };
     })

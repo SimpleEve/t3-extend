@@ -438,7 +438,7 @@ function SingleAccountWindowMeter({
   const resetsAt = window.resetsAt
     ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)
     : null;
-  const title = label === null ? null : (label ?? usageWindowLabel(pool.label, m));
+  const title = label === null ? null : (label ?? usageWindowLabel(window, m));
   const payload: SegmentPayload = { account, window, reset, redeem };
   const toneClass =
     tone === "danger"
@@ -495,7 +495,7 @@ function SingleAccountWindowMeter({
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <div className="flex min-w-0 items-baseline justify-between gap-2 text-xs">
               <span className="min-w-0 truncate font-medium text-foreground">
-                {title ?? usageWindowLabel(pool.label, m)}
+                {title ?? usageWindowLabel(window, m)}
               </span>
               <SharedTooltipTrigger
                 render={
@@ -533,7 +533,7 @@ function SingleAccountWindowMeter({
   return (
     <div className="col-span-full grid grid-cols-subgrid items-center gap-y-1">
       <span className="max-w-32 truncate text-xs text-muted-foreground">
-        {title ?? usageWindowLabel(pool.label, m)}
+        {title ?? usageWindowLabel(window, m)}
       </span>
 
       <PopoverTrigger
@@ -777,9 +777,7 @@ function MultiAccountPoolView({
             const details =
               pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined;
             const title =
-              details?.label === null
-                ? null
-                : (details?.label ?? usageWindowLabel(window.label, m));
+              details?.label === null ? null : (details?.label ?? usageWindowLabel(window, m));
             const nextRefill = window.resets.find(
               (reset) => reset.at > now && reset.restoresPercent > 0,
             );
@@ -802,7 +800,7 @@ function MultiAccountPoolView({
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <div className="flex items-center gap-1.5 text-xs">
                       <span className="min-w-0 truncate font-medium text-foreground">
-                        {title ?? usageWindowLabel(window.label, m)}
+                        {title ?? usageWindowLabel(window, m)}
                       </span>
                       {window.pace ? <PaceIcon pace={window.pace} /> : null}
                     </div>
@@ -826,7 +824,7 @@ function MultiAccountPoolView({
                 className="col-span-full grid grid-cols-subgrid items-center"
               >
                 <span className="max-w-32 truncate text-xs text-muted-foreground">
-                  {title ?? usageWindowLabel(window.label, m)}
+                  {title ?? usageWindowLabel(window, m)}
                 </span>
                 <div className="relative h-1 w-full overflow-hidden rounded-full bg-foreground/10">
                   {displayed > 0 ? (
@@ -938,7 +936,7 @@ function MultiAccountPoolView({
                         className="col-span-full flex items-center justify-between gap-2 rounded-md border border-dashed border-border/70 px-2.5 py-1.5 text-xs text-muted-foreground"
                       >
                         <span className="truncate">
-                          {details?.label ?? usageWindowLabel(window.label, m)}
+                          {details?.label ?? usageWindowLabel(window, m)}
                         </span>
                         <span className="shrink-0 font-medium">{gt`$0 cap`}</span>
                       </div>
@@ -1388,7 +1386,7 @@ export function UsageLimitsPooled({
                     const tone = meterTone(remaining);
                     const fill = meterFillColor(remaining, "var(--primary)");
                     const reset = formatResetsIn(window, now, m);
-                    const windowTitle = usageWindowLabel(window.label, m);
+                    const windowTitle = usageWindowLabel(window, m);
                     if (style === "ring") {
                       return (
                         <div

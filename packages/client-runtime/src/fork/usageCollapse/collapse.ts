@@ -1,5 +1,6 @@
 import {
   displayLimitWindows,
+  usageWindowName,
   remainingPercent,
   type LimitPool,
   type LimitPoolMember,
@@ -60,7 +61,7 @@ export function tightestUsage(
 export function poolUsageSummary(pool: LimitPool): UsageSummary | null {
   return tightestUsage(
     displayLimitWindows(pool).map((window) => ({
-      label: window.label,
+      label: usageWindowName(window),
       remaining: window.remainingPercent,
     })),
   );
@@ -75,7 +76,7 @@ export function accountRowsUsageSummary(
       cells.flatMap((cell) =>
         cell === null
           ? []
-          : [{ label: cell.window.label, remaining: remainingPercent(cell.window) }],
+          : [{ label: usageWindowName(cell.window), remaining: remainingPercent(cell.window) }],
       ),
     ),
   );

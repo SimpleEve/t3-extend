@@ -1,3 +1,4 @@
+import { usageWindowLabel } from "@t3tools/shared/usageLimitsCopy"; // fork:
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   collectLimitAccounts,
@@ -303,7 +304,7 @@ function subscriptionUsageProps(
           windows: fresh
             ? selectedWindows.map((window) => ({
                 kind: window.kind,
-                label: window.label,
+                label: usageWindowLabel(window, resolve), // fork:
                 remaining: Math.round(window.remainingPercent),
                 reset: window.resets[0]
                   ? isUpcoming(window.resets[0])

@@ -711,6 +711,29 @@ export interface LimitPoolWindow {
   }>;
 }
 
+// fork: "session" can cover different periods. A pooled label must be true for every member.
+export function usageWindowName(
+  window:
+    | Pick<ServerProviderUsageWindow, "kind" | "label" | "windowDurationMins">
+    | LimitPoolWindow,
+): string {
+  if (window.kind !== "session" || !/(?:^| )session$/i.test(window.label)) return window.label;
+  if ("members" in window) {
+    const first = window.members[0];
+    if (!first) return window.label;
+    const name = usageWindowName(first.window);
+    return window.members.every((member) => usageWindowName(member.window) === name)
+      ? name
+      : window.label;
+  }
+  const minutes = window.windowDurationMins;
+  if (!minutes) return window.label;
+  const period =
+    minutes === 300 ? "5-hour" : minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`;
+  const family = window.label.replace(/(?: · | )?session$/i, "");
+  return family ? `${family} · ${period}` : period;
+}
+
 export interface LimitPool {
   readonly driver: ServerProvider["driver"];
   readonly accounts: readonly LimitAccount[];
@@ -934,7 +957,13 @@ function poolMember(account: LimitAccount, original: ServerProviderUsageWindow, 
   return {
     account,
     // Suppression is not session spending, so it has no session pace clock.
-    window: { ...reported, usedPercent: 100, resetsAt, windowDurationMins: undefined },
+    window: {
+      ...reported,
+      label: usageWindowName(reported),
+      usedPercent: 100,
+      resetsAt,
+      windowDurationMins: undefined,
+    }, // fork: keep the period when disabling the pace clock
     refillPercent,
   };
 }

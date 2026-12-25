@@ -106,12 +106,12 @@ function PoolWindowRow({
   const timeLeft = paceIsMeaningful(single.account, now)
     ? paceRemainingPercent(single.window, now)
     : null; // fork: stale snapshots have no pace
-  const windowLabel = label === null ? null : (label ?? usageWindowLabel(pool.label, m));
+  const windowLabel = label === null ? null : (label ?? usageWindowLabel(pool, m));
   const quotaLabel = showUsed
     ? gt`${{ used: usageLimitDisplayPercent(pool.remainingPercent, true) }}% used`
     : gt`${{ remaining: pool.remainingPercent }}% left`;
   const summary = (
-    <View className="gap-1.5">
+    <View className="gap-1">
       <View className="flex-row items-center gap-2">
         {windowLabel !== null ? (
           <Text className="min-w-0 flex-1 text-base font-t3-medium text-foreground">
@@ -310,7 +310,7 @@ export function UsageLimitsSection({
                 return (
                   <View key={window.id} className="flex-row justify-between gap-3">
                     <Text className="shrink text-sm text-foreground-muted">
-                      {usageWindowLabel(window.label, m) /* fork: */}
+                      {usageWindowLabel(window, m) /* fork: */}
                     </Text>
                     <Text className="text-sm text-foreground-muted">
                       {showUsed
@@ -378,6 +378,9 @@ export function UsageLimitsSection({
                   {provider}
                 </Text>
                 <PlanBadge plan={plan} />
+                {accountCount ? (
+                  <Text className="text-xs tabular-nums text-foreground-muted">{accountCount}</Text>
+                ) : null}
               </View>
               {currentEmail ? (
                 <View className="flex-row items-center gap-1.5">
@@ -394,8 +397,6 @@ export function UsageLimitsSection({
                 <Text numberOfLines={1} className="text-sm text-foreground-muted">
                   {account}
                 </Text>
-              ) : accountCount ? (
-                <Text className="text-xs tabular-nums text-foreground-muted">{accountCount}</Text>
               ) : null}
             </View>
             {count > 0 ? (
@@ -420,7 +421,7 @@ export function UsageLimitsSection({
         return (
           <View
             key={pool.driver}
-            className="gap-4 rounded-[24px] border-continuous bg-grouped-card p-4"
+            className="gap-2 rounded-[24px] border-continuous bg-grouped-card px-4 py-2"
           >
             {heading}
             {!folded && listed ? (
@@ -602,7 +603,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
             </View>
             <View className="gap-3 rounded-[24px] border-continuous bg-grouped-card p-4">
               <Text className="text-sm font-t3-medium text-foreground">
-                {usageWindowLabel(window.label, m) /* fork: */}
+                {usageWindowLabel(window, m) /* fork: */}
               </Text>
               <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
                 {showUsed ? (

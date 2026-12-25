@@ -496,7 +496,7 @@ function LimitRow({
           time: formatUpcomingTimestamp(resetsAt, timestampFormat, now, undefined, m),
         }
       : null;
-  const label = usageWindowLabel(window.label, m); // fork: translated window name
+  const label = usageWindowLabel(window, m); // fork: translated window name
   const timing = [
     pace && timeLeft !== null
       ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`

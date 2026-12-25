@@ -2,6 +2,7 @@ import type { AntigravityQuotaGroup } from "@t3tools/contracts";
 import { antigravityWindowQuotaGroup } from "@t3tools/shared/fork/antigravityQuotaGroups";
 import {
   displayLimitWindows,
+  usageWindowName,
   type LimitAccount,
   type LimitPool,
   type LimitPoolMember,
@@ -97,7 +98,11 @@ export function accountUsageRows(
   readonly sections: ReadonlyArray<AccountUsageSection>;
 } {
   const windows = displayLimitWindows(pool);
-  const columns = windows.map(({ id, kind, label }) => ({ id, kind, label }));
+  const columns = windows.map((window) => ({
+    id: window.id,
+    kind: window.kind,
+    label: usageWindowName(window),
+  }));
   const unordered = pool.accounts.map((account, position): AccountUsageRow => {
     const unread = account.limits.windows.length === 0;
     return {

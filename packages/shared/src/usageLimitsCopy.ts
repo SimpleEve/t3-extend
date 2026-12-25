@@ -14,6 +14,7 @@ import {
   collectExternalUsageLinks as collectExternalUsageLinksWith,
   cursorUsageWindowDetails as cursorUsageWindowDetailsBase,
   type LimitPool,
+  usageWindowName, // fork:
   type LimitPresentations,
   providersWithLimits,
   type ResetCreditChoice,
@@ -79,7 +80,11 @@ const USAGE_WINDOW_COPY: ReadonlyMap<string, string | Msg> = new Map([
  * fork: a window label, or a "Family · Window" part of one, in the UI language.
  * @public
  */
-export function usageWindowLabel(label: string, resolve: M = mSource): string {
+export function usageWindowLabel(
+  window: string | Parameters<typeof usageWindowName>[0],
+  resolve: M = mSource,
+): string {
+  const label = typeof window === "string" ? window : usageWindowName(window);
   return label
     .split(" · ")
     .map((part) => {

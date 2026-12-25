@@ -148,7 +148,7 @@ function WindowBar({
   const resetsAt = window.resetsAt
     ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)
     : null;
-  const label = usageWindowLabel(window.label, m);
+  const label = usageWindowLabel(window, m);
   const summary = showUsed
     ? timeLeft === null
       ? resetsIn
@@ -256,9 +256,7 @@ export function LimitWindows({
         return (
           <Fragment key={window.id}>
             <span className="flex min-w-0 items-center gap-2 text-xs">
-              <span className="truncate text-muted-foreground">
-                {usageWindowLabel(window.label, m)}
-              </span>
+              <span className="truncate text-muted-foreground">{usageWindowLabel(window, m)}</span>
               <span className="ms-auto shrink-0 font-medium text-foreground tabular-nums">
                 {showUsed
                   ? gt`${{ used: usageLimitDisplayPercent(remainingPercent(window), true) }}% used`

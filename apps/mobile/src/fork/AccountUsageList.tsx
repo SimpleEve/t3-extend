@@ -117,7 +117,7 @@ function FamilyGroup({
   readonly children: ReactNode;
 }) {
   return (
-    <View className={cn("gap-1", muted && "opacity-50")}>
+    <View className={muted ? "opacity-50" : undefined}>
       {family ? (
         <Text numberOfLines={1} className="text-xs text-foreground-muted">
           {family}
@@ -137,9 +137,11 @@ function AccountCell({
   color,
   now,
   onOpen,
+  heading,
   accountLabel,
 }: {
   readonly accountLabel: string;
+  readonly heading: ReactNode;
   readonly row: AccountUsageRow;
   readonly window: NonNullable<AccountUsageRow["cells"][number]>["window"];
   readonly refillPercent: number;
@@ -171,36 +173,42 @@ function AccountCell({
         .join(", ")}
       accessibilityHint={gt`Show account details`}
       onPress={onOpen}
-      className="min-h-[44px] flex-row items-center gap-2 active:opacity-60"
+      className={cn(
+        "min-h-[44px] justify-center active:opacity-60",
+        heading ? "gap-0.5 pt-1.5" : "pb-1",
+      )}
     >
-      <Text numberOfLines={1} className="w-16 text-xs text-foreground-muted">
-        {name}
-      </Text>
-      <UsageBar
-        remaining={remaining}
-        showUsed={showUsed}
-        color={color}
-        refillPercent={refillPercent}
-        paceLeft={timeLeft}
-      />
-      <Text
-        numberOfLines={1}
-        className="w-11 text-right text-xs font-t3-medium tabular-nums text-foreground"
-      >
-        {displayed}%
-      </Text>
-      {resets ? (
-        <View className="w-[108px] min-w-0 shrink flex-row items-center justify-end gap-1">
-          <SymbolView
-            name="arrow.clockwise"
-            size={11}
-            tintColorClassName="accent-foreground-muted"
-          />
-          <Text className="shrink text-right text-xs tabular-nums text-foreground-muted">
-            {resets.compact}
-          </Text>
-        </View>
-      ) : null}
+      {heading}
+      <View className="flex-row items-center gap-2">
+        <Text numberOfLines={1} className="w-16 text-xs text-foreground-muted">
+          {name}
+        </Text>
+        <UsageBar
+          remaining={remaining}
+          showUsed={showUsed}
+          color={color}
+          refillPercent={refillPercent}
+          paceLeft={timeLeft}
+        />
+        <Text
+          numberOfLines={1}
+          className="w-11 text-right text-xs font-t3-medium tabular-nums text-foreground"
+        >
+          {displayed}%
+        </Text>
+        {resets ? (
+          <View className="w-[118px] min-w-0 shrink flex-row items-center justify-end gap-1">
+            <SymbolView
+              name="arrow.clockwise"
+              size={11}
+              tintColorClassName="accent-foreground-muted"
+            />
+            <Text className="shrink text-right text-xs tabular-nums text-foreground-muted">
+              {resets.compact}
+            </Text>
+          </View>
+        ) : null}
+      </View>
     </Pressable>
   );
 }
@@ -227,7 +235,7 @@ function PooledBlock({
   const m = useMessages();
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   return (
-    <View className="gap-2 rounded-xl bg-subtle px-3 py-3">
+    <View className="gap-1 rounded-xl bg-subtle px-3 py-2">
       <View className="gap-0.5">
         <View className="flex-row items-center gap-1.5">
           <Text className="text-sm font-t3-medium text-foreground">
@@ -254,7 +262,7 @@ function PooledBlock({
               );
               const displayed = usageLimitDisplayPercent(window.remainingPercent, showUsed);
               return (
-                <View key={index} className="gap-1 py-0.5">
+                <View key={index} className="gap-0.5 py-0.5">
                   <View className="flex-row items-center gap-2">
                     <Text numberOfLines={1} className="w-16 text-xs text-foreground-muted">
                       {name}
@@ -346,56 +354,65 @@ function AccountBlock({
     t("Account {number}", { number: row.position });
   const plan = accountPlanLabel(account);
   const accountLabel = [accountName, plan].filter(Boolean).join(", ");
-  return (
-    <View className="gap-1 pt-3 pb-1">
-      <View className="gap-0.5">
-        <View className="flex-row items-center gap-1.5">
-          {account.email ? <AccountChip email={account.email} /> : null}
-          <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-1.5 gap-y-1">
-            <Text
-              numberOfLines={1}
-              className={cn(
-                "max-w-full text-sm font-t3-medium",
-                spent ? "text-foreground-muted" : "text-foreground",
-              )}
-            >
-              {accountName}
-            </Text>
-            {row.current ? (
-              <View className="rounded bg-subtle-strong px-1.5 py-0.5">
-                <Text className="text-xs font-t3-medium text-foreground">
-                  {gt({ context: "the account in use" })`Current`}
-                </Text>
-              </View>
-            ) : null}
-            <PlanBadge plan={plan} />
-          </View>
-          {credits > 0 ? (
-            <View className="flex-row items-center gap-0.5">
-              <SymbolView name="ticket" size={12} tintColorClassName="accent-icon" />
-              <Text className="text-xs font-t3-medium tabular-nums text-foreground">{credits}</Text>
+  const heading = (
+    <View className="gap-0.5">
+      <View className="flex-row items-center gap-1.5">
+        {account.email ? <AccountChip email={account.email} /> : null}
+        <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-1.5 gap-y-1">
+          <Text
+            numberOfLines={1}
+            className={cn(
+              "max-w-full text-sm font-t3-medium",
+              spent ? "text-foreground-muted" : "text-foreground",
+            )}
+          >
+            {accountName}
+          </Text>
+          {row.current ? (
+            <View className="rounded bg-subtle-strong px-1.5 py-0.5">
+              <Text className="text-xs font-t3-medium text-foreground">
+                {gt({ context: "the account in use" })`Current`}
+              </Text>
             </View>
           ) : null}
-          {refreshTarget === null ? null : (
-            <RefreshAccountButton target={refreshTarget} controller={refresh} />
-          )}
+          <PlanBadge plan={plan} />
         </View>
-        {note ? <Text className="text-xs text-foreground-muted">{note}</Text> : null}
-        {row.exhausted.map(({ group, until }) => {
-          const time = formatAntigravityReset(until, locale);
-          return (
-            <Text key={group ?? ""} className="text-xs tabular-nums text-foreground-muted">
-              {group === null
-                ? t("Out of quota until {time}", { time })
-                : t("{group} out of quota until {time}", {
-                    group: antigravityQuotaGroupLabel(group, m),
-                    time,
-                  })}
-            </Text>
-          );
-        })}
-        <ProbeFailureNote account={account} />
+        {credits > 0 ? (
+          <View className="flex-row items-center gap-0.5">
+            <SymbolView name="ticket" size={12} tintColorClassName="accent-icon" />
+            <Text className="text-xs font-t3-medium tabular-nums text-foreground">{credits}</Text>
+          </View>
+        ) : null}
+        {refreshTarget === null ? null : (
+          <RefreshAccountButton target={refreshTarget} controller={refresh} />
+        )}
       </View>
+      {note ? <Text className="text-xs text-foreground-muted">{note}</Text> : null}
+      {row.exhausted.map(({ group, until }) => {
+        const time = formatAntigravityReset(until, locale);
+        return (
+          <Text key={group ?? ""} className="text-xs tabular-nums text-foreground-muted">
+            {group === null
+              ? t("Out of quota until {time}", { time })
+              : t("{group} out of quota until {time}", {
+                  group: antigravityQuotaGroupLabel(group, m),
+                  time,
+                })}
+          </Text>
+        );
+      })}
+      <ProbeFailureNote account={account} />
+    </View>
+  );
+  // Share the heading with the first tap target, except when it has its own controls or status.
+  const first =
+    groups.length === 1 && groups[0]?.family === null && account.driver !== "antigravity"
+      ? row.cells.findIndex((cell) => cell !== null)
+      : -1;
+  const only = first >= 0 && !row.cells.some((cell, index) => index !== first && cell !== null);
+  return (
+    <View className={cn(first < 0 && "pt-2", (only || row.unread) && "pb-2")}>
+      {first < 0 ? heading : null}
       {row.unread ? null : (
         <View className={cn("gap-2", dimmed && "opacity-70")}>
           {groups
@@ -410,15 +427,20 @@ function AccountBlock({
                   const member = row.cells[index];
                   const poolWindow = windows[index];
                   if (!member || !poolWindow) return null;
+                  const ownLabel =
+                    group.family === null && member.window.kind === "session"
+                      ? usageWindowLabel(member.window, m)
+                      : undefined;
                   return (
                     <AccountCell
                       accountLabel={accountLabel}
+                      heading={index === first ? heading : null}
                       key={index}
                       row={row}
                       window={member.window}
                       refillPercent={member.window.resetsAt ? member.refillPercent : 0}
-                      label={columns[index]?.label ?? name}
-                      name={name}
+                      label={ownLabel ?? columns[index]?.label ?? name}
+                      name={ownLabel ?? name}
                       color={accent}
                       now={now}
                       onOpen={() =>

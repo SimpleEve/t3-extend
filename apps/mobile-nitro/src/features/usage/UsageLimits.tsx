@@ -250,7 +250,7 @@ function PoolWindowRow(props: {
     />
   );
   const summary = (
-    <View layout={{ gap: 6 }}>
+    <View layout={{ gap: 3 }}>
       <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         {props.heading ?? (
           <Text
@@ -259,7 +259,7 @@ function PoolWindowRow(props: {
             layout={single ? { flex: 1 } : { width: 64 }}
             numberOfLines={1}
           >
-            {props.label ?? usageWindowLabel(pool.label, m)}
+            {props.label ?? usageWindowLabel(pool, m)}
           </Text>
         )}
         {single ? null : bar}
@@ -365,12 +365,16 @@ const LimitPoolCard = memo(function LimitPoolCard(props: {
   return (
     <View layout={CARD_SLOT_LAYOUT}>
       <View
-        layout={{ gap: single ? 16 : 10, padding: 16 }}
+        layout={{ gap: single ? 10 : 0, paddingHorizontal: 16, paddingVertical: 12 }}
         style={{ background: theme.groupedCard, cornerRadius: 24, cornerCurve: "continuous" }}
       >
         {inlineHeading ? null : <View layout={{ flexDirection: "row" }}>{heading}</View>}
         <View
-          layout={single ? { gap: 16 } : { gap: 12, padding: 12 }}
+          layout={
+            single
+              ? { gap: 10 }
+              : { gap: 6, paddingHorizontal: 12, paddingVertical: 8, marginTop: 8 }
+          }
           style={single ? {} : { background: theme.subtle, cornerRadius: 12 }}
         >
           {single ? null : (
@@ -393,12 +397,9 @@ const LimitPoolCard = memo(function LimitPoolCard(props: {
         </View>
         {single
           ? null
-          : accounts.map(({ account, cells, position, paceMeaningful }) => (
-              <View key={account.key} layout={{ gap: 4 }}>
-                <View
-                  layout={{ height: 1, marginBottom: 8 }}
-                  style={{ background: theme.separator }}
-                />
+          : accounts.map(({ account, cells, position, paceMeaningful }) => {
+              const first = cells.findIndex((cell) => cell !== null);
+              const accountHeading = (
                 <View layout={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                   {account.email ? <AccountChip email={account.email} /> : null}
                   <View
@@ -425,74 +426,92 @@ const LimitPoolCard = memo(function LimitPoolCard(props: {
                   </View>
                   <CreditCount account={account} />
                 </View>
-                {rows.map(({ window, details }, index) => {
-                  const member = cells[index];
-                  if (!member) return null;
-                  const remaining = remainingPercent(member.window);
-                  const reset = resetLabels(member.window, now, m);
-                  return (
-                    <Pressable
-                      key={`${window.kind}:${window.id}`}
-                      onPress={() =>
-                        navigation.push("UsageAccount", {
-                          accountKey: account.key,
-                          windowId: window.id,
-                          windowKind: window.kind,
-                          environmentIds,
-                        })
-                      }
-                      layout={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 }}
-                    >
-                      <Text
-                        fontSize={12}
-                        color={theme.secondary}
-                        numberOfLines={1}
-                        layout={{ width: 64 }}
+              );
+              return (
+                <View key={account.key}>
+                  <View layout={{ height: 1 }} style={{ background: theme.separator }} />
+                  {first < 0 ? accountHeading : null}
+                  {rows.map(({ window, details }, index) => {
+                    const member = cells[index];
+                    if (!member) return null;
+                    const remaining = remainingPercent(member.window);
+                    const reset = resetLabels(member.window, now, m);
+                    return (
+                      <Pressable
+                        key={`${window.kind}:${window.id}`}
+                        onPress={() =>
+                          navigation.push("UsageAccount", {
+                            accountKey: account.key,
+                            windowId: window.id,
+                            windowKind: window.kind,
+                            environmentIds,
+                          })
+                        }
+                        layout={{
+                          minHeight: 44,
+                          justifyContent: "center",
+                          gap: 2,
+                          paddingTop: index === first ? 6 : 0,
+                          paddingBottom:
+                            index === first && cells.some((cell, other) => cell && other !== first)
+                              ? 0
+                              : 5,
+                        }}
                       >
-                        {details?.label ?? usageWindowLabel(window.label, m)}
-                      </Text>
-                      <UsageBar
-                        remaining={remaining}
-                        showUsed={showUsed}
-                        color={normalizeProviderAccentColor(account.accentColor) ?? color}
-                        refill={member.window.resetsAt ? member.refillPercent : 0}
-                        pace={paceMeaningful ? paceRemainingPercent(member.window, now) : null}
-                      />
-                      <Text
-                        fontSize={12}
-                        fontWeight="medium"
-                        color={theme.foreground}
-                        textAlign="end"
-                        layout={{ width: 36 }}
-                      >{`${usageLimitDisplayPercent(remaining, showUsed)}%`}</Text>
-                      {reset ? (
-                        <View
-                          layout={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: 4,
-                            width: 92,
-                            justifyContent: "flex-end",
-                            flexShrink: 1,
-                          }}
-                        >
-                          <Icon name="arrow.clockwise" size={11} color={theme.secondary} />
+                        {index === first ? accountHeading : null}
+                        <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                           <Text
                             fontSize={12}
-                            numberOfLines={2}
-                            textAlign="end"
                             color={theme.secondary}
-                            layout={{ flexShrink: 1 }}
+                            numberOfLines={1}
+                            layout={{ width: 64 }}
                           >
-                            {reset.compact}
+                            {details?.label ?? usageWindowLabel(member.window, m)}
                           </Text>
+                          <UsageBar
+                            remaining={remaining}
+                            showUsed={showUsed}
+                            color={normalizeProviderAccentColor(account.accentColor) ?? color}
+                            refill={member.window.resetsAt ? member.refillPercent : 0}
+                            pace={paceMeaningful ? paceRemainingPercent(member.window, now) : null}
+                          />
+                          <Text
+                            fontSize={12}
+                            fontWeight="medium"
+                            color={theme.foreground}
+                            textAlign="end"
+                            layout={{ width: 36 }}
+                          >{`${usageLimitDisplayPercent(remaining, showUsed)}%`}</Text>
+                          {reset ? (
+                            <View
+                              layout={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 4,
+                                width: 92,
+                                justifyContent: "flex-end",
+                                flexShrink: 1,
+                              }}
+                            >
+                              <Icon name="arrow.clockwise" size={11} color={theme.secondary} />
+                              <Text
+                                fontSize={12}
+                                numberOfLines={2}
+                                textAlign="end"
+                                color={theme.secondary}
+                                layout={{ flexShrink: 1 }}
+                              >
+                                {reset.compact}
+                              </Text>
+                            </View>
+                          ) : null}
                         </View>
-                      ) : null}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ))}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              );
+            })}
       </View>
     </View>
   );
@@ -529,7 +548,7 @@ const QuotaSourceCard = memo(function QuotaSourceCard(props: {
                   layout={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}
                 >
                   <Text fontSize={14} color={theme.secondary} layout={{ flexShrink: 1 }}>
-                    {usageWindowLabel(window.label, m) /* fork: */}
+                    {usageWindowLabel(window, m) /* fork: */}
                   </Text>
                   <Text fontSize={14} color={theme.secondary}>
                     {`${
