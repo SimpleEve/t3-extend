@@ -227,6 +227,13 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`terms`,
     msg({ context: "settings search keyword" })`open source licenses`,
   ],
+  // fork: Master Bot
+  SettingsBot: [
+    "bot",
+    msg({ context: "settings search keyword" })`master bot`,
+    msg({ context: "settings search keyword" })`board`,
+    msg({ context: "settings search keyword" })`coordinator`,
+  ],
 } satisfies Partial<Record<SettingsPageTarget | "account", readonly (string | Msg)[]>>;
 const termsById: ReadonlyMap<string, readonly (string | Msg)[]> = new Map(
   Object.entries(SETTINGS_SEARCH_TERMS),

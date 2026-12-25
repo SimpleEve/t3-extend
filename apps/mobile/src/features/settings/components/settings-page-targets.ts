@@ -26,6 +26,7 @@ export const SETTINGS_PAGE_TARGETS = [
   "SettingsOpenSourceLicenses",
   "SettingsUsage",
   "SettingsServerDevices", // fork: self-hosted devices
+  "SettingsBot", // fork: Master Bot
 ] as const;
 
 export type SettingsPageTarget = (typeof SETTINGS_PAGE_TARGETS)[number];

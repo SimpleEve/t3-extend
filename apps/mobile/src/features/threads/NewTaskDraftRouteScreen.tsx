@@ -213,6 +213,7 @@ export function NewTaskDraftRouteScreen({ route }: StaticScreenProps<NewTaskDraf
         </ThreadScreenFallback>
       ) : (
         <NewTaskDraftScreen
+          requestId={params.requestId} // fork: project board draft card
           initialProjectRef={preparedProjectRef}
           incomingShareId={
             Array.isArray(params.incomingShareId)

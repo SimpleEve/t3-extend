@@ -13458,6 +13458,9 @@
   "71f9ecae9e2b676f": "medförfattare",
   "b97458947ebf9019": "klona till värdmappar",
   "1760c55a7a195c2c": "klonings-cache",
+  "eb06b9933e4aac00": "master bot",
+  "de122e77ccdf9b45": "board",
+  "f81ca218626e0537": "coordinator",
   "e35396ecf826c594": "Kunde inte importera delat innehåll",
   "e081de9587c0d7b0": "Det delade innehållet kunde inte sparas.",
   "d7bbfa130e6339e5": "Avbryt importen",
@@ -14605,6 +14608,7 @@
   "a7d580b66c9dff55": [["product"], ", ", ["title"]],
   "d818bb7d6e141dec": "Trådar",
   "266afba0a5935799": "PR",
+  "a98c33c5b5c35b5a": "Board",
   "c706c35054f62167": "Inställningar",
   "d25bb6870d32fe56": [
     "Startad",

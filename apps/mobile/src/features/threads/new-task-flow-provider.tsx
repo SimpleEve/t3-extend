@@ -72,7 +72,7 @@ import {
 } from "../../state/use-model-option-memory";
 import { useBranches, usePaginatedBranches } from "../../state/queries";
 import { vcsEnvironment } from "../../state/vcs";
-import { type QueuedThreadMessage } from "../../state/thread-outbox";
+import { type QueuedBoardTaskLink, type QueuedThreadMessage } from "../../state/thread-outbox"; // fork: project board draft card link
 import {
   setPendingConnectionError,
   useRemoteConnectionStatus,
@@ -224,6 +224,8 @@ type NewTaskFlowContextValue = {
     metadata: TurnCommandMetadata,
     options?: {
       readonly currentCheckoutBranch?: string | null;
+      readonly textOverride?: string; // fork: project board draft card
+      readonly boardTaskLink?: QueuedBoardTaskLink; // fork: project board draft card link
     },
   ) => QueuedThreadMessage | null;
   readonly setPrompt: (value: string) => void;
@@ -830,13 +832,17 @@ export function NewTaskFlowProvider(
 
   const buildPendingTaskMessage = (
     metadata: TurnCommandMetadata,
-    options?: { readonly currentCheckoutBranch?: string | null },
+    options?: {
+      readonly currentCheckoutBranch?: string | null;
+      readonly textOverride?: string; // fork: project board draft card
+      readonly boardTaskLink?: QueuedBoardTaskLink; // fork: project board draft card link
+    },
   ): QueuedThreadMessage | null => {
     if (!selectedProject || !selectedProjectDraftKey) {
       return null;
     }
     const draft = getComposerDraftSnapshot(selectedProjectDraftKey);
-    const text = trimMessageText(draft.text);
+    const text = trimMessageText(options?.textOverride ?? draft.text); // fork: project board draft card
     const draftModelSelection =
       resolveSelectableModelSelection(
         selectedEnvironmentServerConfig,
@@ -892,6 +898,7 @@ export function NewTaskFlowProvider(
           ? { startFromOrigin: true }
           : {}),
         ...(mode === "worktree" ? worktreeCreation(workspaceSelection.repositories) : {}),
+        ...(options?.boardTaskLink ? { boardTaskLink: options.boardTaskLink } : {}), // fork: project board draft card link
       },
       createdAt: metadata.createdAt,
     };

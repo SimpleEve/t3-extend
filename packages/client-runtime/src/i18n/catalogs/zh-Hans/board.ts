@@ -214,6 +214,8 @@ export default {
   "board kind|Research": "调研",
   Attachments: "附件",
   "Add attachment": "添加附件",
+  "board|Camera": "拍照",
+  "board|File": "文件",
   "Paste or drop images or files here": "支持直接粘贴或拖拽图片、文件",
   "Remove attachment": "移除附件",
   "Retry upload": "重试上传",

@@ -79,7 +79,7 @@ function WorkspaceRoot() {
   const renderPane = (tab: WorkspaceTab) =>
     tab === "threads" ? (
       <HomeRouteScreen />
-    ) : tab === "usage" || tab === "workflows" ? (
+    ) : tab === "usage" || tab === "workflows" || tab === "board" || tab === "bot" ? ( // fork: project board / Master Bot
       <WorkspacePageFrame width={workspacePageWidth ?? null}>
         <WorkspaceExtraTab tab={tab} />
       </WorkspacePageFrame>

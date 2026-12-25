@@ -75,6 +75,10 @@ import IconFileText from "@tabler/icons-react-native/IconFileText";
 import IconFileDiff from "@tabler/icons-react-native/IconFileDiff";
 import IconFilter from "@tabler/icons-react-native/IconFilter";
 import IconFilterFilled from "@tabler/icons-react-native/IconFilterFilled";
+import IconChecklist from "@tabler/icons-react-native/IconChecklist"; // fork: board acceptance
+import IconFlag from "@tabler/icons-react-native/IconFlag"; // fork: board manual needs-you
+import IconLayoutKanban from "@tabler/icons-react-native/IconLayoutKanban"; // fork: board tab
+import IconPaperclip from "@tabler/icons-react-native/IconPaperclip"; // fork: board attachments
 import IconFlask from "@tabler/icons-react-native/IconFlask";
 import IconFolder from "@tabler/icons-react-native/IconFolder";
 import IconFolderOpen from "@tabler/icons-react-native/IconFolderOpen";
@@ -127,6 +131,7 @@ import IconQrcode from "@tabler/icons-react-native/IconQrcode";
 import IconQuote from "@tabler/icons-react-native/IconQuote";
 import IconRefresh from "@tabler/icons-react-native/IconRefresh";
 import IconRobot from "@tabler/icons-react-native/IconRobot";
+import { BotLucideIcon } from "../../fork/bot/BotLucideIcon"; // fork: desktop BotIcon parity
 import IconUserExclamation from "@tabler/icons-react-native/IconUserExclamation";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconShare from "@tabler/icons-react-native/IconShare";
@@ -241,6 +246,8 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   "exclamationmark.circle.fill": IconAlertCircleFilled,
   eye: IconEye,
   "eye.slash": IconEyeOff,
+  checklist: IconChecklist, // fork: board acceptance
+  flag: IconFlag, // fork: board manual needs-you
   flask: IconFlask,
   folder: IconFolder,
   "folder.badge.plus": IconFolderPlus,
@@ -267,6 +274,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   macstudio: IconDeviceDesktop,
   magnifyingglass: IconSearch,
   mic: IconMicrophone,
+  paperclip: IconPaperclip, // fork: board attachments
   paintbrush: IconPalette,
   pencil: IconPencil,
   "pencil.circle": IconPencil,
@@ -289,6 +297,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   minus: IconMinus,
   "slash.circle": IconBan,
   "qrcode.viewfinder": IconQrcode,
+  "rectangle.3.group": IconLayoutKanban, // fork: board tab
   "point.3.connected.trianglepath.dotted": IconNetwork,
   flowchart: IconSitemap,
   "point.topleft.down.curvedto.point.bottomright.up": IconGitMerge,
@@ -323,6 +332,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   "plus.bubble": IconMessagePlus,
   "ellipsis.bubble": IconMessageDots,
   robot: IconRobot,
+  "fork.bot": BotLucideIcon, // fork: desktop BotIcon parity
   "user.exclamation": IconUserExclamation,
   "text.word.spacing": IconLetterSpacing,
   textformat: IconLetterCase,
@@ -347,6 +357,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
     | "git.issue"
     | "file.diff"
     | "robot"
+    | "fork.bot" // fork: desktop BotIcon parity
     | "user.exclamation",
     Icon
   >
@@ -360,6 +371,7 @@ const SF_ICON_LOOKUP: Partial<
     | "git.issue"
     | "file.diff"
     | "robot"
+    | "fork.bot" // fork: desktop BotIcon parity
     | "user.exclamation",
     Icon
   >

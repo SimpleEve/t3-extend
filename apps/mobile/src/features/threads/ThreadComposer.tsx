@@ -175,6 +175,9 @@ const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
 
 export interface ThreadComposerProps {
   readonly isDraft?: boolean;
+  readonly hasExtraContent?: boolean; // fork: project board draft card
+  readonly hideAttachments?: boolean; // fork: Master Bot new topic
+  readonly onOpenModelPicker?: () => void; // fork: Master Bot new topic
   readonly canOperateThread: boolean;
   readonly placeholder: string;
   /** The provider's predicted next prompt; a space typed into the empty composer inserts it. */
@@ -327,6 +330,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     onPresent: () => {
       if (settingsRoutePresentedRef.current) return;
       settingsRoutePresentedRef.current = true;
+      if (props.onOpenModelPicker) {
+        // fork: Master Bot new topic opens its own model picker route
+        props.onOpenModelPicker();
+        return;
+      }
       // The draft composer edits the new-task flow, which owns its own settings route.
       navigation.dispatch(
         props.isDraft
@@ -361,7 +369,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const hasContent =
     draftMessage.trim().length > 0 ||
     draftAttachments.length > 0 ||
-    queuedEditAttachments.length > 0;
+    queuedEditAttachments.length > 0 ||
+    props.hasExtraContent === true; // fork: project board draft card
   const showStopAction = !hasContent && props.canStopThread && queuedEdit === null;
   const onResumeQueue = props.onResumeQueue;
   const [resumingQueue, setResumingQueue] = useState(false);
@@ -1160,21 +1169,26 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             }}
           >
             <View className="flex-row items-end">
-              <ComposerAttachmentButton
-                size={usesLargeControls ? "large" : "regular"}
-                disabled={isEditorLocked}
-                supportsFiles={
-                  props.serverConfig?.environment.capabilities.fileAttachments !== undefined
-                }
-                onPickMedia={props.onPickDraftMedia}
-                onPickFiles={props.onPickDraftFiles}
-                {...(canAddSecret
-                  ? {
-                      onAddSecret: () =>
-                        openAddSecret(captureComposerDraftInsertion(composerDraftKey)),
-                    }
-                  : {})}
-              />
+              {props.hideAttachments ? (
+                // fork: Master Bot new topic initial RPC is text-only; keep balanced left gutter
+                <View className="w-3 shrink-0" />
+              ) : (
+                <ComposerAttachmentButton
+                  size={usesLargeControls ? "large" : "regular"}
+                  disabled={isEditorLocked}
+                  supportsFiles={
+                    props.serverConfig?.environment.capabilities.fileAttachments !== undefined
+                  }
+                  onPickMedia={props.onPickDraftMedia}
+                  onPickFiles={props.onPickDraftFiles}
+                  {...(canAddSecret
+                    ? {
+                        onAddSecret: () =>
+                          openAddSecret(captureComposerDraftInsertion(composerDraftKey)),
+                      }
+                    : {})}
+                />
+              )}
               {addingSecret ? (
                 <ComposerAddSecretSheet
                   environmentId={props.environmentId}

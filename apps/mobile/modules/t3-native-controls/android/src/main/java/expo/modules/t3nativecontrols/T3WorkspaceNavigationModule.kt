@@ -435,6 +435,8 @@ class T3WorkspaceNavigationView(
     "threads" -> "Chats"
     "pullRequests" -> "Pulls"
     "issues" -> "Issues"
+    "board" -> "Board" // fork: board tab
+    "bot" -> "Bot" // fork: bot tab
     "workflows" -> "Workflows"
     "usage" -> "Usage"
     else -> "Settings"
@@ -449,6 +451,8 @@ class T3WorkspaceNavigationView(
       "threads" -> R.drawable.t3_chats
       "pullRequests" -> R.drawable.t3_pull_requests
       "issues" -> R.drawable.t3_issues
+      "board" -> R.drawable.t3_board // fork: board tab
+      "bot" -> R.drawable.t3_bot // fork: bot tab
       "workflows" -> R.drawable.t3_workflows
       "usage" -> R.drawable.t3_usage
       else -> R.drawable.t3_settings

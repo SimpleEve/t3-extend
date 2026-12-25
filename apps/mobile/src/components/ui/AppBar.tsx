@@ -32,8 +32,16 @@ import { useControlTheme } from "./useControlTheme";
 
 export const listSearchMode = "inline";
 
+const BOT_ICON = require("../../../assets/icons/bot.png"); // fork: desktop BotIcon parity
+
 function iosIcon(icon: AppSymbolName) {
   return typeof icon === "string" ? icon : icon.ios;
+}
+
+// fork: desktop BotIcon parity in iOS native header buttons
+function iosToolbarIcon(icon: AppSymbolName) {
+  const name = iosIcon(icon);
+  return name === "fork.bot" ? { type: "image" as const, source: BOT_ICON, tinted: true } : name;
 }
 
 function titleMenu(items: ReadonlyArray<AppBarMenuItem>, id: string): StackHeaderMenuIOS {
@@ -311,7 +319,7 @@ export function AppBar(props: AppBarProps) {
               <ScreenHeaderButton
                 key={action.accessibilityLabel}
                 {...action}
-                icon={iosIcon(action.icon)}
+                icon={iosToolbarIcon(action.icon)} // fork: desktop BotIcon parity
                 separateBackground={action.separateBackground ?? true}
               />
             ),

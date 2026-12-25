@@ -41,6 +41,7 @@ import {
   AuthTerminalReadScope,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
+  isForkBotProjectId, // fork: project board / Master Bot
   isProviderNativeSubagentThread,
   MessageId,
   type RunId,
@@ -122,6 +123,7 @@ import { resolveMergeBackTargetThreadId } from "@t3tools/client-runtime/state/th
 import { resolveProjectDisplayTitle } from "@t3tools/client-runtime/state/project-grouping";
 import {
   type EnvironmentProject,
+  type EnvironmentThreadShell, // fork: Master Bot topic header
   SYNCING_SHOW_DELAY_MS,
 } from "@t3tools/client-runtime/state/shell";
 import { resolveLatestMergeBackRun } from "@t3tools/client-runtime/state/thread-workflows";
@@ -256,6 +258,13 @@ interface ThreadRouteScreenProps extends ThreadRouteScreenRouteProps {
   readonly inspectorPresentation?: ThreadInspectorPresentation;
   readonly onReturnToThread?: () => void;
   readonly renderInspector?: () => ReactNode;
+  // fork: Master Bot topic route supplies its own header and hides code/git/inspector chrome.
+  readonly renderCustomHeader?: (info: {
+    readonly thread: EnvironmentThreadShell | null;
+    readonly subtitle: string | null;
+    readonly statusAccent: boolean;
+    readonly activityMenu: AppBarMenu | null;
+  }) => ReactNode;
 }
 
 /** A centered message column for the thread route, the same width on every screen. */
@@ -598,6 +607,17 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
           title={selectedThread?.title ?? gt`Thread`}
           {...props.inspectorPresentation}
         />
+        {content}
+      </InspectorHeaderShownContext>
+    ) : props.renderCustomHeader ? (
+      // fork: Master Bot topic route draws its own AppBar even during fallback/loading states.
+      <InspectorHeaderShownContext value>
+        {props.renderCustomHeader({
+          thread: selectedThread,
+          subtitle: null,
+          statusAccent: false,
+          activityMenu: null,
+        })}
         {content}
       </InspectorHeaderShownContext>
     ) : (
@@ -1672,10 +1692,12 @@ function ThreadRouteContent(
     selectedThreadDetail.runs.findLast((run) => run.workspacePreparation !== undefined)
       ?.workspacePreparation?.type === "worktree";
   const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
+  const isCustomHeader = props.renderCustomHeader !== undefined; // fork: Master Bot topic header
+  const isBotThread = isForkBotProjectId(selectedThread.projectId); // fork: project board
   return (
     <>
       {inspectorHeader}
-      {!props.inspectorPresentation && inspectorContent ? (
+      {!props.inspectorPresentation && !isCustomHeader && inspectorContent ? (
         <Inspector
           // A route's own inspector (files) opens once per thread; going back keeps the user's choice.
           revealKey={
@@ -1686,14 +1708,24 @@ function ThreadRouteContent(
           content={inspectorContent}
         />
       ) : null}
-      <GitActionProgressOverlay
-        progress={gitActionProgress}
-        onDismiss={() => dismissGitActionResult(gitActionThreadRef)}
-        onOpenPullRequest={openPullRequest}
-      />
+      {!isCustomHeader ? (
+        <GitActionProgressOverlay
+          progress={gitActionProgress}
+          onDismiss={() => dismissGitActionResult(gitActionThreadRef)}
+          onOpenPullRequest={openPullRequest}
+        />
+      ) : null}
       <ThreadScreenBinding
         header={
-          props.inspectorPresentation ? null : (
+          props.inspectorPresentation ? null : props.renderCustomHeader ? (
+            // fork: Master Bot topic header
+            props.renderCustomHeader({
+              thread: selectedThread,
+              subtitle: threadStatusLabel ?? phaseLabel,
+              statusAccent: syncingMessages,
+              activityMenu,
+            })
+          ) : (
             <ThreadRouteHeader
               {...(selectedThreadListed ? { thread: selectedThread } : {})}
               title={selectedThread.title}
@@ -1717,6 +1749,28 @@ function ThreadRouteContent(
                         "ThreadExport",
                         scopeThreadRef(selectedThread.environmentId, selectedThread.id),
                       )
+                  : undefined
+              }
+              onExtractToBoard={
+                // fork: project board extraction
+                !isBotThread && canOperateThread
+                  ? () =>
+                      navigation.navigate("BoardExtractFromThread", {
+                        environmentId: String(selectedThread.environmentId),
+                        threadId: String(selectedThread.id),
+                        mode: "todos",
+                      })
+                  : undefined
+              }
+              onSplitToBoard={
+                // fork: project board split
+                !isBotThread && canOperateThread
+                  ? () =>
+                      navigation.navigate("BoardExtractFromThread", {
+                        environmentId: String(selectedThread.environmentId),
+                        threadId: String(selectedThread.id),
+                        mode: "split",
+                      })
                   : undefined
               }
               outputs={{

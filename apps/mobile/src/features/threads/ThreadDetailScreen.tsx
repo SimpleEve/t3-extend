@@ -279,6 +279,10 @@ export interface ThreadDetailScreenProps {
     readonly editorRef: React.RefObject<ComposerEditorHandle | null>;
     readonly sendBlockedReason: string | null;
     readonly interactionLocked: boolean;
+    readonly hasExtraContent?: boolean; // fork: project board draft card
+    readonly placeholder?: string; // fork: Master Bot new topic
+    readonly hideAttachments?: boolean; // fork: Master Bot new topic
+    readonly onOpenModelPicker?: () => void; // fork: Master Bot new topic
   };
   readonly worktreeSetup?: WorktreeSetupCardProps | null;
   readonly canOperateThread: boolean;
@@ -2275,6 +2279,9 @@ function ThreadDetailBody(
                     <>
                       <ThreadComposer
                         isDraft={Boolean(props.draftMode)}
+                        hasExtraContent={props.draftMode?.hasExtraContent} // fork: project board draft card
+                        hideAttachments={props.draftMode?.hideAttachments} // fork: Master Bot new topic
+                        onOpenModelPicker={props.draftMode?.onOpenModelPicker} // fork: Master Bot new topic
                         canOperateThread={props.canOperateThread}
                         reportedModelSelection={reportedModelSelection}
                         editorRef={composerEditorRef}
@@ -2291,7 +2298,7 @@ function ThreadDetailBody(
                             ? props.activePendingApproval.supportsFeedback
                               ? gt`Send feedback to decline this request`
                               : gt`Send a message to decline and redirect the agent`
-                            : gt`Ask anything`
+                            : (props.draftMode?.placeholder ?? gt`Ask anything`) // fork: Master Bot new topic
                         }
                         contentMaxWidth={contentMaxWidth}
                         draftControls={props.draftMode?.controls(draftViewportHeight)}

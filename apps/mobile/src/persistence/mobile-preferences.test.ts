@@ -97,4 +97,40 @@ describe("mobile preferences store", () => {
       expect(bad.usageCollapsedGroups).toBeUndefined();
     }),
   );
+
+  // fork: board and bot shared slot and Project Board preferences
+  it.effect("reads board and bot preferences, dropping invalid values", () =>
+    Effect.gen(function* () {
+      const saved = yield* loadStored({
+        boardBotSlotTab: "bot",
+        forkBoardMasterEnvironmentId: "env-1",
+        forkBoardIncludeOrdinary: false,
+        forkBoardDoneWindow: "3d",
+        forkBoardActiveLane: "review",
+      });
+      expect(saved.boardBotSlotTab).toBe("bot");
+      expect(saved.forkBoardMasterEnvironmentId).toBe("env-1");
+      expect(saved.forkBoardIncludeOrdinary).toBe(false);
+      expect(saved.forkBoardDoneWindow).toBe("3d");
+      expect(saved.forkBoardActiveLane).toBe("review");
+
+      expect((yield* loadStored({ boardBotSlotTab: "board" })).boardBotSlotTab).toBe("board");
+      expect(
+        (yield* loadStored({ forkBoardMasterEnvironmentId: null })).forkBoardMasterEnvironmentId,
+      ).toBeNull();
+
+      const bad = yield* loadStored({
+        boardBotSlotTab: "issues",
+        forkBoardMasterEnvironmentId: "",
+        forkBoardIncludeOrdinary: "yes",
+        forkBoardDoneWindow: "1h",
+        forkBoardActiveLane: "backlog",
+      });
+      expect(bad.boardBotSlotTab).toBeUndefined();
+      expect(bad.forkBoardMasterEnvironmentId).toBeUndefined();
+      expect(bad.forkBoardIncludeOrdinary).toBeUndefined();
+      expect(bad.forkBoardDoneWindow).toBeUndefined();
+      expect(bad.forkBoardActiveLane).toBeUndefined();
+    }),
+  );
 });

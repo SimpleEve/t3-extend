@@ -160,6 +160,7 @@ import { WorkflowStepSheet } from "./features/workflows/WorkflowStepSheet";
 import { SettingsAboutRouteScreen } from "./features/settings/SettingsAboutRouteScreen";
 import { SettingsNotificationsRouteScreen } from "./features/settings/SettingsNotificationsRouteScreen";
 import { serverDevicesScreen } from "./fork/deviceKeys/serverDevicesRoute"; // fork: self-hosted devices
+import { botSettingsScreen, forkBoardAndBotScreens } from "./fork/board/forkBoardRoutes"; // fork: project board & Master Bot
 import { SettingsRouteScreen } from "./features/settings/SettingsRouteScreen";
 import { SettingsLabsRouteScreen } from "./features/settings/ThreadSettingsSections";
 import { SettingsEnvironmentFilterProvider } from "./features/settings/settings-environment-filter";
@@ -318,6 +319,7 @@ const SETTINGS_SCREENS = {
     options: settingsPage(),
   }),
   SettingsServerDevices: serverDevicesScreen(pageRoute({ itemStyle: "standard" })), // fork: self-hosted devices
+  SettingsBot: botSettingsScreen(pageRoute({ itemStyle: "standard" })), // fork: Master Bot
   SettingsNotifications: createNativeStackScreen({
     screen: SettingsNotificationsRouteScreen,
     linking: "settings/notifications",
@@ -913,6 +915,7 @@ const RootStackConfig = createWorkspaceStackNavigator({
       options: sheetRoute({ detent: 0.55, maxDetent: 0.7, androidFit: true }),
     }),
     ...SETTINGS_SCREENS,
+    ...forkBoardAndBotScreens(THREAD_SETTINGS_ROUTE), // fork: project board & Master Bot
     Welcome: createNativeStackScreen({
       screen: WelcomeRouteScreen,
       options: {

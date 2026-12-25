@@ -13638,6 +13638,9 @@
   "71f9ecae9e2b676f": "co-auteurs",
   "b97458947ebf9019": "cloner dans des dossiers par hôte",
   "1760c55a7a195c2c": "cache de clonage",
+  "eb06b9933e4aac00": "master bot",
+  "de122e77ccdf9b45": "board",
+  "f81ca218626e0537": "coordinator",
   "e35396ecf826c594": "Impossible d’importer le contenu partagé",
   "e081de9587c0d7b0": "Le contenu partagé n’a pas pu être enregistré.",
   "d7bbfa130e6339e5": "Annuler l’import",
@@ -14797,6 +14800,7 @@
   "a7d580b66c9dff55": [["product"], ", ", ["title"]],
   "d818bb7d6e141dec": "Conversations",
   "266afba0a5935799": "PR",
+  "a98c33c5b5c35b5a": "Board",
   "c706c35054f62167": "Paramètres",
   "d25bb6870d32fe56": [
     "Démarré",

@@ -92,56 +92,11 @@ export function getAttachedBoardTask(draftId: DraftId | null): AttachedBoardTask
   return useBoardDraftLinkStore.getState().attachedByDraftId[draftId] ?? null;
 }
 
-export function buildBoardTaskBriefMarkdown(
-  task: Pick<
-    AttachedBoardTaskDraft,
-    | "code"
-    | "title"
-    | "description"
-    | "taskKind"
-    | "rawInput"
-    | "confirmedScope"
-    | "constraints"
-    | "acceptance"
-  >,
-): string {
-  const kindPrefix = task.taskKind ? `[${task.taskKind}] ` : "";
-  const sections: Array<string> = [`### ${task.code} · ${kindPrefix}${task.title}`];
-  const summary = task.description.trim();
-  if (summary.length > 0) {
-    sections.push(summary);
-  }
-  const confirmed = task.confirmedScope.trim();
-  if (confirmed.length > 0) {
-    sections.push(`**已确认范围**\n${confirmed}`);
-  }
-  const raw = task.rawInput.trim();
-  if (raw.length > 0 && raw !== summary && raw !== task.title.trim()) {
-    sections.push(`**原始想法**\n${raw}`);
-  }
-  const constraints = task.constraints.trim();
-  if (constraints.length > 0) {
-    sections.push(`**约束与待定**\n${constraints}`);
-  }
-  if (task.acceptance.length > 0) {
-    sections.push(
-      `**验收标准**\n${task.acceptance.map((item) => `- [${item.done ? "x" : " "}] ${item.text}`).join("\n")}`,
-    );
-  }
-  return sections.join("\n\n");
-}
-
-export function formatAttachedBoardTaskMessage(
-  attached: AttachedBoardTaskDraft,
-  userMessageText: string,
-): string {
-  const brief = buildBoardTaskBriefMarkdown(attached);
-  const trimmedUser = userMessageText.trim();
-  if (trimmedUser.length === 0) {
-    return `${brief}\n\n请基于以上任务卡内容协助推进。`;
-  }
-  return `${trimmedUser}\n\n---\n${brief}`;
-}
+import {
+  buildBoardTaskBriefMarkdown,
+  formatAttachedBoardTaskMessage,
+} from "@t3tools/client-runtime/fork/board/boardDraftBrief";
+export { buildBoardTaskBriefMarkdown, formatAttachedBoardTaskMessage };
 
 export async function linkAttachedBoardTaskOnSend(input: {
   readonly attached: AttachedBoardTaskDraft;

@@ -72,6 +72,8 @@ export function ThreadHeader(props: {
     readonly threadRef: ScopedThreadRef;
     readonly onOpen: () => void;
   };
+  readonly onExtractToBoard?: () => void; // fork: project board
+  readonly onSplitToBoard?: () => void; // fork: project board
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -200,6 +202,23 @@ export function ThreadHeader(props: {
       icon: "square.and.arrow.up",
       overflowOnly: true,
       onPress: props.onExportMarkdown,
+    });
+  }
+  // fork: project board extraction actions
+  if (props.onExtractToBoard) {
+    actions.push({
+      accessibilityLabel: t("Extract todos from chat"),
+      icon: "checklist",
+      overflowOnly: true,
+      onPress: props.onExtractToBoard,
+    });
+  }
+  if (props.onSplitToBoard) {
+    actions.push({
+      accessibilityLabel: t("Split into tasks"),
+      icon: "rectangle.3.group",
+      overflowOnly: true,
+      onPress: props.onSplitToBoard,
     });
   }
   if (props.cwd && serverConfig?.availableEditors.includes("devin")) {

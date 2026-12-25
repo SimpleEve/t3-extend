@@ -17,17 +17,11 @@ import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import {
-  createEnvironmentRpcCommand,
-  createEnvironmentRpcQueryAtomFamily,
-  createEnvironmentRpcSubscriptionAtomFamily,
-} from "@t3tools/client-runtime/state/runtime";
+import { createForkBoardRpc } from "@t3tools/client-runtime/fork/board/forkBoardRpc";
 import {
   AuthOrchestrationOperateScope,
-  FORK_BOARD_WS_METHODS,
   FORK_BOT_PROJECT_ID_PREFIX,
   isForkBotProjectId,
-  ORCHESTRATION_V2_WS_METHODS,
   type EnvironmentId,
   type ForkBoardActiveStage,
   type ForkBoardIntakeSettings,
@@ -55,116 +49,13 @@ import { useEnvironmentScope } from "../../state/session";
 import { useUiStateStore } from "../../uiStateStore";
 import type { BoardProjectVisual } from "./BoardProjectBadge";
 
-const forkBoardSnapshotAtom = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
-  label: "environment-data:fork-board:subscribe",
-  tag: FORK_BOARD_WS_METHODS.boardSubscribe,
-  idleTtlMs: 60_000,
-});
+const {
+  boardSnapshotAtom: forkBoardSnapshotAtom,
+  botStateAtom: forkBotStateAtom,
+  commands: forkBoardCommands,
+} = createForkBoardRpc(connectionAtomRuntime);
 
-const forkBotStateAtom = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
-  label: "environment-data:fork-bot:state",
-  tag: FORK_BOARD_WS_METHODS.botGetState,
-  staleTimeMs: 5_000,
-  idleTtlMs: 60_000,
-});
-
-const serial = {
-  mode: "serial" as const,
-  key: ({ environmentId }: { readonly environmentId: string }) => environmentId,
-};
-
-export const forkBoardCommands = {
-  updateBotProfile: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-bot:update-profile",
-    tag: FORK_BOARD_WS_METHODS.botUpdateProfile,
-    concurrency: serial,
-  }),
-  newBotTopic: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-bot:new-topic",
-    tag: FORK_BOARD_WS_METHODS.botNewTopic,
-    concurrency: serial,
-  }),
-  createTask: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:create-task",
-    tag: FORK_BOARD_WS_METHODS.boardCreateTask,
-    concurrency: serial,
-  }),
-  batchCreateTasks: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:batch-create-tasks",
-    tag: FORK_BOARD_WS_METHODS.boardBatchCreateTasks,
-    concurrency: serial,
-  }),
-  quickCapture: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:quick-capture",
-    tag: FORK_BOARD_WS_METHODS.boardQuickCapture,
-    concurrency: serial,
-  }),
-  retryEnrichment: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:retry-enrichment",
-    tag: FORK_BOARD_WS_METHODS.boardRetryEnrichment,
-    concurrency: serial,
-  }),
-  extractFromThread: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:extract-from-thread",
-    tag: FORK_BOARD_WS_METHODS.boardExtractFromThread,
-    concurrency: serial,
-  }),
-  updateIntakeSettings: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:update-intake-settings",
-    tag: FORK_BOARD_WS_METHODS.boardUpdateIntakeSettings,
-    concurrency: serial,
-  }),
-  updateTask: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:update-task",
-    tag: FORK_BOARD_WS_METHODS.boardUpdateTask,
-    concurrency: serial,
-  }),
-  moveStage: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:move-stage",
-    tag: FORK_BOARD_WS_METHODS.boardMoveStage,
-    concurrency: serial,
-  }),
-  archiveTask: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:archive-task",
-    tag: FORK_BOARD_WS_METHODS.boardArchiveTask,
-    concurrency: serial,
-  }),
-  restoreTask: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:restore-task",
-    tag: FORK_BOARD_WS_METHODS.boardRestoreTask,
-    concurrency: serial,
-  }),
-  deleteTask: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:delete-task",
-    tag: FORK_BOARD_WS_METHODS.boardDeleteTask,
-    concurrency: serial,
-  }),
-  linkThread: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:link-thread",
-    tag: FORK_BOARD_WS_METHODS.boardLinkThread,
-    concurrency: serial,
-  }),
-  unlinkThread: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:unlink-thread",
-    tag: FORK_BOARD_WS_METHODS.boardUnlinkThread,
-    concurrency: serial,
-  }),
-  promoteThread: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:promote-thread",
-    tag: FORK_BOARD_WS_METHODS.boardPromoteThread,
-    concurrency: serial,
-  }),
-  setManualNeedsYou: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:set-manual-needs-you",
-    tag: FORK_BOARD_WS_METHODS.boardSetManualNeedsYou,
-    concurrency: serial,
-  }),
-  launchThread: createEnvironmentRpcCommand(connectionAtomRuntime, {
-    label: "environment-data:fork-board:launch-thread",
-    tag: ORCHESTRATION_V2_WS_METHODS.launchThread,
-    concurrency: serial,
-  }),
-};
+export { forkBoardCommands };
 
 export function refreshForkBotState(environmentId: EnvironmentId): void {
   appAtomRegistry.refresh(forkBotStateAtom({ environmentId, input: {} }));

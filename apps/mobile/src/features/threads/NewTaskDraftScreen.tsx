@@ -29,7 +29,7 @@ import {
   usePreventRemove,
   useRoute,
 } from "@react-navigation/native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react"; // fork: useEffectEvent for board draft seeding
 import { Platform, Pressable, View } from "react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { KeyboardController, KeyboardStickyView } from "react-native-keyboard-controller";
@@ -106,6 +106,15 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
 
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import { ForkBoardDraftCardBanner } from "../../fork/board/ForkBoardDraftCardBanner"; // fork: project board draft card
+import {
+  detachBoardTaskFromDraft,
+  formatAttachedBoardTaskMessage,
+  getAttachedBoardTask,
+  hydrateBoardTaskAttachmentsIntoDraft,
+  useAttachedBoardTask,
+  useIsHydratingBoardAttachments,
+} from "../../fork/board/boardDraftLinkStore"; // fork: project board draft card
 
 // Below this (keyboard up on iPad, phone landscape) the hero cannot fit above the composer,
 // so the project and environment pickers move into the composer controls instead.
@@ -158,6 +167,7 @@ function NewTaskWorkspaceIcon(props: {
 }
 
 export function NewTaskDraftScreen(props: {
+  readonly requestId?: string; // fork: project board draft card
   readonly initialProjectRef?: {
     readonly environmentId?: string;
     readonly projectId?: string;
@@ -178,6 +188,10 @@ export function NewTaskDraftScreen(props: {
   const goBack = useWorkspaceBackNavigation();
   const currentRoute = useRoute();
   const flowKey = newTaskFlowKey(currentRoute);
+  const attachedBoardTask = useAttachedBoardTask(props.requestId); // fork: project board draft card
+  const isHydratingBoardAttachments = useIsHydratingBoardAttachments(props.requestId); // fork: project board draft card
+  const appliedStarterPromptRef = useRef<string | null>(null); // fork: project board draft card
+  const activeBoardDraftRequestIdRef = useRef<string | null>(null); // fork: project board draft card
   const { getShare, isLoading: isIncomingShareInboxLoading } = useIncomingShare();
   const { projectScopes, selectedProject, selectedProjectKey, setProject } = flow;
   // selectedProject falls back to the environment's first project; remember only a chosen one.
@@ -392,7 +406,10 @@ export function NewTaskDraftScreen(props: {
   const contextImports = useAtomValue(composerContextImportsAtom);
   const isImportingContext = flow.draftKey ? contextImports[flow.draftKey] === true : false;
   const isComposerInteractionLocked =
-    isIncomingShareTransferPending || flow.submitting || isImportingContext;
+    isIncomingShareTransferPending ||
+    flow.submitting ||
+    isImportingContext ||
+    isHydratingBoardAttachments; // fork: wait for board card attachments before sending
   const { environments, selectedEnvironmentId, switchEnvironment, switchingToEnvironmentId } = flow;
   const cycleEnvironment = () => {
     if (isComposerInteractionLocked) return true;
@@ -550,6 +567,42 @@ export function NewTaskDraftScreen(props: {
   ]);
 
   const { loadBranches } = flow;
+  // fork: track mounted requestId so async attachment hydration aborts on unmount or request change, not on flow re-renders
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks the active requestId across async hydration without resetting on re-renders
+  useEffect(() => {
+    activeBoardDraftRequestIdRef.current = props.requestId ?? null;
+    return () => {
+      activeBoardDraftRequestIdRef.current = null;
+    };
+  }, [props.requestId]);
+  const seedBoardDraft = useEffectEvent((requestId: string, draftKey: string) => {
+    const attached = getAttachedBoardTask(requestId);
+    if (!attached || !selectedProject) return;
+    if (attached.starterPrompt && getComposerDraftSnapshot(draftKey).text.trim().length === 0) {
+      flow.setPrompt(attached.starterPrompt);
+    }
+    if (attached.attachments.length === 0) return;
+    void hydrateBoardTaskAttachmentsIntoDraft({
+      requestId,
+      masterEnvironmentId: attached.masterEnvironmentId,
+      targetEnvironmentId: selectedProject.environmentId,
+      attachments: attached.attachments,
+      maxBytes:
+        selectedEnvironmentServerConfig?.environment.capabilities.fileAttachments?.maxUploadBytes,
+      isStillActive: () =>
+        activeBoardDraftRequestIdRef.current === requestId &&
+        getAttachedBoardTask(requestId) !== null,
+      appendAttachments: flow.appendAttachments,
+    });
+  });
+  // fork: seed starter prompt & card attachments once when opening a draft chat from a board task card
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- writes initial prompt and card attachments from a board card into the external composer draft store once per request
+  useEffect(() => {
+    if (!attachedBoardTask || !props.requestId || !flow.draftKey || !selectedProject) return;
+    if (appliedStarterPromptRef.current === props.requestId) return;
+    appliedStarterPromptRef.current = props.requestId;
+    seedBoardDraft(props.requestId, flow.draftKey);
+  }, [attachedBoardTask, flow.draftKey, props.requestId, selectedProject]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- requests the selected project's branch list from the server once per project
   useEffect(() => {
     if (!selectedProject) {
@@ -640,11 +693,14 @@ export function NewTaskDraftScreen(props: {
     const workspaceMode = workspaceSelection.mode;
     const selectedBranchName = workspaceSelection.branch;
     const initialMessageText = draft.text.trim();
+    const attachedBoardCard = getAttachedBoardTask(props.requestId); // fork: project board draft card
 
     if (
       attachmentBlockReason !== null ||
       !modelSelection ||
-      (initialMessageText.length === 0 && draft.attachments.length === 0) ||
+      (initialMessageText.length === 0 &&
+        draft.attachments.length === 0 &&
+        attachedBoardCard === null) || // fork: project board draft card
       flow.submitting ||
       (workspaceMode === "worktree" && flow.isGitRepo && !selectedBranchName)
     ) {
@@ -702,6 +758,17 @@ export function NewTaskDraftScreen(props: {
 
     const message = flow.buildPendingTaskMessage(creationMetadata, {
       currentCheckoutBranch: queuesInsteadOfStarting ? null : flow.currentCheckoutBranchName,
+      ...(attachedBoardCard !== null
+        ? {
+            textOverride: formatAttachedBoardTaskMessage(attachedBoardCard, draft.text),
+            boardTaskLink: {
+              masterEnvironmentId: attachedBoardCard.masterEnvironmentId,
+              taskId: attachedBoardCard.taskId,
+              code: attachedBoardCard.code,
+              role: attachedBoardCard.existingLinksCount === 0 ? "primary" : "subtask",
+            },
+          }
+        : {}), // fork: project board draft card
     });
     if (!message) {
       return null;
@@ -717,6 +784,10 @@ export function NewTaskDraftScreen(props: {
         errorDisplayMessage(error, m) ?? gt`The task could not be saved to the outbox.`,
       );
       return null;
+    }
+    if (attachedBoardCard !== null) {
+      // fork: detach card from draft; linking runs once outbox creation succeeds on the server
+      detachBoardTaskFromDraft(attachedBoardCard.requestId);
     }
     promptInputRef.current?.blur();
     navigation.dispatch(
@@ -1004,6 +1075,7 @@ export function NewTaskDraftScreen(props: {
 
   const draftControls = (viewportHeight: number) => (
     <View className="pb-1">
+      <ForkBoardDraftCardBanner requestId={props.requestId} />
       {projectClone && projectClone.phase !== "done" && selectedProject ? (
         <View className="px-1 pb-2">
           <ProjectCloneBanner
@@ -1092,6 +1164,7 @@ export function NewTaskDraftScreen(props: {
           editorRef: promptInputRef,
           sendBlockedReason: setupBlockReason,
           interactionLocked: isComposerInteractionLocked,
+          hasExtraContent: attachedBoardTask !== null, // fork: project board draft card
         }}
         canOperateThread={canOperate}
         selectedThread={thread}

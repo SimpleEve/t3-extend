@@ -419,7 +419,10 @@
     "Preview tunnel is turned off on this machine": "这台机器上已关闭预览隧道",
     "Install Cursor to open on {environment}": "安装 Cursor 后即可在 {environment} 上打开",
     "Install Cursor to open on this machine": "安装 Cursor 后即可在这台机器上打开",
-    "Opens in Cursor over T3 Extend tunnel": "通过 T3 Extend 隧道在 Cursor 中打开"
+    "Opens in Cursor over T3 Extend tunnel": "通过 T3 Extend 隧道在 Cursor 中打开",
+    "master bot": "主 Bot",
+    "board": "看板",
+    "coordinator": "协调"
   },
   "keepEnglish": ["DM Sans", "MesloLGS NF", "provider", "{environment} · {detail}", "{speed}×"]
 }

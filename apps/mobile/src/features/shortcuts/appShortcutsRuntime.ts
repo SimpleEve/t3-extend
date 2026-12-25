@@ -2,7 +2,10 @@ import { getMessages } from "gt-react-native";
 import * as QuickActions from "expo-quick-actions";
 import { Platform } from "react-native";
 import type { NavigationState } from "@react-navigation/native";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import {
+  isForkBotProjectId, // fork: keep bot topics out of Android launcher recent-thread shortcuts
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { whenRootNavigationReady } from "../../lib/rootNavigation";
@@ -120,7 +123,9 @@ const activeThreadRefAtom = Atom.make<ScopedThreadRef | null>(null).pipe(
 const activeThreadShortcutAtom = Atom.make((get): RecentThreadShortcut | null => {
   const ref = get(activeThreadRefAtom);
   if (ref === null) return null;
-  const title = get(environmentThreadShells.threadShellAtom(ref))?.title ?? "";
+  const shell = get(environmentThreadShells.threadShellAtom(ref));
+  if (shell !== null && isForkBotProjectId(shell.projectId)) return null; // fork: keep bot topics out of launcher shortcuts
+  const title = shell?.title ?? "";
   return { environmentId: ref.environmentId, threadId: ref.threadId, title };
 }).pipe(
   Atom.withEquality(

@@ -1,6 +1,6 @@
 import { WorkspaceNoTabs } from "./WorkspaceNoTabs";
 import { FORK } from "@t3tools/shared/forkIdentity"; // fork: brand
-import { isSharedSlotTab } from "./navigation-tab-order";
+import { isAnySharedSlotTab } from "./navigation-tab-order"; // fork: board/bot shared slot
 import { SharedSlotTitle } from "./SharedSlotTitle";
 import { WORKSPACE_TAB_LABELS, useEnabledNavigationTabs } from "./navigation-tabs";
 import { WorkspaceExtraTab } from "./WorkspaceExtraTab";
@@ -73,10 +73,13 @@ function WorkspaceRootTitle(props: {
       ? m(TAB_TITLES[state.selectedTab])
       : gt({ context: "screen title when every navigation tab is hidden" })`Navigation`;
   return (
-    <View style={{ width: maxWidth, minHeight: 32, justifyContent: "center" }}>
+    <View
+      pointerEvents="box-none" // fork: keep empty header width from intercepting right toolbar taps
+      style={{ width: maxWidth, minHeight: 32, justifyContent: "center" }}
+    >
       <WorkspaceConnectionTitle
         brand={
-          !settingsOpen && isSharedSlotTab(state.selectedTab) ? (
+          !settingsOpen && isAnySharedSlotTab(state.selectedTab) ? ( // fork: board/bot shared slot
             <SharedSlotTitle tab={state.selectedTab} />
           ) : (
             <CompactBrandTitle
@@ -189,7 +192,9 @@ function WorkspaceRootContent() {
             // Beside a detail column the tab bar names the tab and the detail header the page,
             // so the sidebar keeps the brand.
             headerTitle:
-              sidebarNavigation || (!settingsOpen && workspaceUsesColumns(state.selectedTab))
+              sidebarNavigation ||
+              (!settingsOpen &&
+                (workspaceUsesColumns(state.selectedTab) || isAnySharedSlotTab(state.selectedTab))) // fork: board/bot shared slot
                 ? renderHeaderTitle
                 : undefined,
           }}
@@ -220,7 +225,13 @@ function WorkspaceRootContent() {
           workspaceUsesColumns(state.selectedTab) ? (
           <WorkspaceToolbar sidebar={sidebarNavigation} onNewTask={startNewTask} />
         ) : (
-          <WorkspaceSectionToolbar showCompose={state.selectedTab !== "usage"} />
+          <WorkspaceSectionToolbar
+            showCompose={
+              state.selectedTab !== "usage" &&
+              state.selectedTab !== "board" &&
+              state.selectedTab !== "bot"
+            } // fork: board and bot render their own native toolbar buttons
+          />
         )}
       </View>
     </WorkspaceTabsContext>

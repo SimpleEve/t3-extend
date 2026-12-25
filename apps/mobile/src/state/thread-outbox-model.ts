@@ -45,6 +45,14 @@ import { scopedThreadKey } from "../lib/scopedEntities";
 // v4 file-backed writes require native baselines with embedded readers and storage guards.
 const THREAD_OUTBOX_SCHEMA_VERSION = 4;
 
+// fork: project board task link deferred until queued thread creation succeeds.
+const QueuedBoardTaskLinkSchema = Schema.Struct({
+  masterEnvironmentId: EnvironmentId,
+  taskId: Schema.String,
+  code: Schema.String,
+  role: Schema.Literals(["primary", "subtask"]),
+});
+
 const QueuedThreadCreationSchema = Schema.Struct({
   projectId: ProjectId,
   projectTitle: Schema.optional(Schema.String),
@@ -56,6 +64,7 @@ const QueuedThreadCreationSchema = Schema.Struct({
   pullRequestReference: Schema.optional(Schema.String),
   repositories: Schema.optional(Schema.Array(Schema.String)),
   startsFromRepositoryDefaults: Schema.optional(Schema.Boolean),
+  boardTaskLink: Schema.optional(QueuedBoardTaskLinkSchema), // fork: project board draft card link
 });
 
 export const QueuedThreadMessageSchema = Schema.Struct({
@@ -81,6 +90,13 @@ export const QueuedThreadMessageSchema = Schema.Struct({
 const decodeStoredQueuedThreadMessage = Schema.decodeUnknownSync(QueuedThreadMessageSchema);
 const encodeStoredQueuedThreadMessage = Schema.encodeUnknownSync(QueuedThreadMessageSchema);
 
+export interface QueuedBoardTaskLink {
+  readonly masterEnvironmentId: EnvironmentId;
+  readonly taskId: string;
+  readonly code: string;
+  readonly role: "primary" | "subtask";
+}
+
 export interface QueuedThreadCreation {
   readonly projectId: ProjectIdType;
   readonly projectTitle?: string;
@@ -94,6 +110,7 @@ export interface QueuedThreadCreation {
   readonly repositories?: ReadonlyArray<string>;
   /** The project folder is no Git repository, so a new worktree needs no base branch. */
   readonly startsFromRepositoryDefaults?: boolean;
+  readonly boardTaskLink?: QueuedBoardTaskLink; // fork: project board draft card link
 }
 
 export interface QueuedThreadMessage {
