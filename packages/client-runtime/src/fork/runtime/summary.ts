@@ -2,6 +2,7 @@
 import type {
   DiscoveredLocalServer,
   EnvironmentId,
+  ForkRuntimeCacheEntry,
   ForkRuntimeHeadlessBrowserEntry,
   ForkRuntimeOrphanBranchEntry,
   ForkRuntimeSnapshot,
@@ -47,6 +48,27 @@ export interface ScopedRuntimeBrowser extends ForkRuntimeHeadlessBrowserEntry {
   readonly selectionKey: string;
 }
 
+export interface ScopedRuntimeCache extends ForkRuntimeCacheEntry {
+  readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
+  readonly isLocalEnvironment: boolean;
+  readonly projectKey: string | null;
+  readonly selectionKey: string;
+}
+
+export interface RuntimeProjectCacheGroup {
+  readonly key: string;
+  readonly projectName: string;
+  readonly repositoryPath: string;
+  readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
+  readonly isLocalEnvironment: boolean;
+  readonly totalBytes: number;
+  readonly safeBytes: number;
+  readonly safeCount: number;
+  readonly items: readonly ScopedRuntimeCache[];
+}
+
 export interface RuntimePortThreadInfo {
   readonly environmentId: EnvironmentId;
   readonly id: string;
@@ -87,6 +109,8 @@ export interface RuntimeProjectSummary {
   readonly worktreeCount: number;
   readonly safeWorktreeCount: number;
   readonly orphanBranchCount: number;
+  readonly cacheCount: number;
+  readonly safeCacheCount: number;
   readonly reclaimableCount: number;
   readonly portCount: number;
   readonly totalBytes: number;
@@ -110,6 +134,13 @@ export interface RuntimeOverviewStats {
   readonly activeWorktreeCount: number;
   readonly lockedWorktreeCount: number;
   readonly orphanBranchCount: number;
+  readonly safeCacheCount: number;
+  readonly cautionCacheCount: number;
+  readonly protectedCacheCount: number;
+  readonly totalCacheCount: number;
+  readonly reclaimableCacheBytes: number;
+  readonly cautionCacheBytes: number;
+  readonly totalCacheBytes: number;
   readonly reclaimableDiskBytes: number;
   readonly activeDiskBytes: number;
   readonly lockedDiskBytes: number;
@@ -162,6 +193,10 @@ function makeBrowserSelectionKey(environmentId: EnvironmentId, pid: number): str
   return `hb:${environmentId}:${pid}`;
 }
 
+function makeCacheSelectionKey(environmentId: EnvironmentId, cacheId: string): string {
+  return `cache:${environmentId}:${cacheId}`;
+}
+
 export function collectRuntimeItems(input: {
   readonly environments: readonly RuntimeEnvironmentMeta[];
   readonly snapshotsByEnvironment: ReadonlyMap<EnvironmentId, ForkRuntimeSnapshot>;
@@ -170,10 +205,12 @@ export function collectRuntimeItems(input: {
   readonly worktrees: readonly ScopedRuntimeWorktree[];
   readonly orphanBranches: readonly ScopedRuntimeBranch[];
   readonly headlessBrowsers: readonly ScopedRuntimeBrowser[];
+  readonly caches: readonly ScopedRuntimeCache[];
 } {
   const worktrees: ScopedRuntimeWorktree[] = [];
   const orphanBranches: ScopedRuntimeBranch[] = [];
   const headlessBrowsers: ScopedRuntimeBrowser[] = [];
+  const caches: ScopedRuntimeCache[] = [];
 
   for (const env of input.environments) {
     if (input.filterEnvironmentId !== null && env.environmentId !== input.filterEnvironmentId) {
@@ -212,6 +249,19 @@ export function collectRuntimeItems(input: {
         selectionKey: makeBrowserSelectionKey(env.environmentId, browser.pid),
       });
     }
+    for (const cache of snapshot.caches ?? []) {
+      caches.push({
+        ...cache,
+        environmentId: env.environmentId,
+        environmentLabel: env.label,
+        isLocalEnvironment: env.isLocal,
+        projectKey:
+          cache.scope === "workspace" && (cache.projectId !== null || cache.repositoryPath !== null)
+            ? makeProjectKey(env.environmentId, cache.projectId, cache.repositoryPath ?? cache.id)
+            : null,
+        selectionKey: makeCacheSelectionKey(env.environmentId, cache.id),
+      });
+    }
   }
 
   worktrees.sort((a, b) => {
@@ -230,7 +280,19 @@ export function collectRuntimeItems(input: {
     return b.rssBytes - a.rssBytes;
   });
 
-  return { worktrees, orphanBranches, headlessBrowsers };
+  caches.sort((a, b) => {
+    const statusRank = (status: ForkRuntimeCacheEntry["status"]) =>
+      status === "safe" ? 0 : status === "caution" ? 1 : 2;
+    const scopeRank = (scope: ForkRuntimeCacheEntry["scope"]) =>
+      scope === "workspace" ? 0 : scope === "t3-runtime" ? 1 : 2;
+    const stDiff = statusRank(a.status) - statusRank(b.status);
+    if (stDiff !== 0) return stDiff;
+    const scDiff = scopeRank(a.scope) - scopeRank(b.scope);
+    if (scDiff !== 0) return scDiff;
+    return b.bytes - a.bytes;
+  });
+
+  return { worktrees, orphanBranches, headlessBrowsers, caches };
 }
 
 export function selectScopedRuntimePorts(input: {
@@ -323,6 +385,7 @@ export function collectRuntimeProjects(input: {
   readonly worktrees: readonly ScopedRuntimeWorktree[];
   readonly orphanBranches: readonly ScopedRuntimeBranch[];
   readonly ports: readonly ScopedRuntimePort[];
+  readonly caches?: readonly ScopedRuntimeCache[];
   readonly projects?: readonly RuntimeProjectMeta[];
 }): readonly RuntimeProjectSummary[] {
   const projectMetaByKey = new Map<string, RuntimeProjectMeta>();
@@ -342,6 +405,8 @@ export function collectRuntimeProjects(input: {
       worktreeCount: number;
       safeWorktreeCount: number;
       orphanBranchCount: number;
+      cacheCount: number;
+      safeCacheCount: number;
       portCount: number;
       totalBytes: number;
       reclaimableBytes: number;
@@ -369,6 +434,8 @@ export function collectRuntimeProjects(input: {
         worktreeCount: 0,
         safeWorktreeCount: 0,
         orphanBranchCount: 0,
+        cacheCount: 0,
+        safeCacheCount: 0,
         portCount: 0,
         totalBytes: 0,
         reclaimableBytes: 0,
@@ -410,6 +477,24 @@ export function collectRuntimeProjects(input: {
     item.orphanBranchCount++;
   }
 
+  for (const cache of input.caches ?? []) {
+    if (cache.scope !== "workspace" || cache.projectKey === null) continue;
+    const item = ensure({
+      projectKey: cache.projectKey,
+      name: cache.projectName ?? folderName(cache.repositoryPath ?? cache.displayPath),
+      repositoryPath: cache.repositoryPath,
+      environmentId: cache.environmentId,
+      environmentLabel: cache.environmentLabel,
+      isLocalEnvironment: cache.isLocalEnvironment,
+    });
+    item.cacheCount++;
+    item.totalBytes += cache.bytes;
+    if (cache.status === "safe") {
+      item.safeCacheCount++;
+      item.reclaimableBytes += cache.bytes;
+    }
+  }
+
   for (const port of input.ports) {
     const meta = projectMetaByKey.get(port.projectKey);
     const item = ensure({
@@ -426,7 +511,7 @@ export function collectRuntimeProjects(input: {
   return [...map.values()]
     .map((item): RuntimeProjectSummary => ({
       ...item,
-      reclaimableCount: item.safeWorktreeCount + item.orphanBranchCount,
+      reclaimableCount: item.safeWorktreeCount + item.orphanBranchCount + item.safeCacheCount,
     }))
     .sort((a, b) => {
       if (b.totalBytes !== a.totalBytes) return b.totalBytes - a.totalBytes;
@@ -434,6 +519,54 @@ export function collectRuntimeProjects(input: {
       if (b.portCount !== a.portCount) return b.portCount - a.portCount;
       return a.name.localeCompare(b.name);
     });
+}
+
+export function groupWorkspaceCachesByProject(
+  caches: readonly ScopedRuntimeCache[],
+): readonly RuntimeProjectCacheGroup[] {
+  const groups = new Map<
+    string,
+    {
+      readonly key: string;
+      readonly projectName: string;
+      readonly repositoryPath: string;
+      readonly environmentId: EnvironmentId;
+      readonly environmentLabel: string;
+      readonly isLocalEnvironment: boolean;
+      totalBytes: number;
+      safeBytes: number;
+      safeCount: number;
+      items: ScopedRuntimeCache[];
+    }
+  >();
+
+  for (const cache of caches) {
+    if (cache.scope !== "workspace" || cache.projectKey === null) continue;
+    let group = groups.get(cache.projectKey);
+    if (!group) {
+      group = {
+        key: cache.projectKey,
+        projectName: cache.projectName ?? folderName(cache.repositoryPath ?? cache.displayPath),
+        repositoryPath: cache.repositoryPath ?? cache.workspacePath ?? "",
+        environmentId: cache.environmentId,
+        environmentLabel: cache.environmentLabel,
+        isLocalEnvironment: cache.isLocalEnvironment,
+        totalBytes: 0,
+        safeBytes: 0,
+        safeCount: 0,
+        items: [],
+      };
+      groups.set(cache.projectKey, group);
+    }
+    group.totalBytes += cache.bytes;
+    if (cache.status === "safe") {
+      group.safeBytes += cache.bytes;
+      group.safeCount++;
+    }
+    group.items.push(cache);
+  }
+
+  return [...groups.values()].sort((a, b) => b.totalBytes - a.totalBytes);
 }
 
 export function groupWorktreesByProject(
@@ -491,11 +624,12 @@ export function summarizeRuntimeOverview(input: {
   readonly orphanBranches: readonly ScopedRuntimeBranch[];
   readonly headlessBrowsers: readonly ScopedRuntimeBrowser[];
   readonly ports: readonly ScopedRuntimePort[];
+  readonly caches?: readonly ScopedRuntimeCache[];
 }): RuntimeOverviewStats {
   let safeWorktreeCount = 0;
   let activeWorktreeCount = 0;
   let lockedWorktreeCount = 0;
-  let reclaimableDiskBytes = 0;
+  let reclaimableWorktreeBytes = 0;
   let activeDiskBytes = 0;
   let lockedDiskBytes = 0;
 
@@ -503,13 +637,32 @@ export function summarizeRuntimeOverview(input: {
     const bytes = wt.bytes ?? 0;
     if (wt.status === "safe") {
       safeWorktreeCount++;
-      reclaimableDiskBytes += bytes;
+      reclaimableWorktreeBytes += bytes;
     } else if (wt.status === "active") {
       activeWorktreeCount++;
       activeDiskBytes += bytes;
     } else {
       lockedWorktreeCount++;
       lockedDiskBytes += bytes;
+    }
+  }
+
+  let safeCacheCount = 0;
+  let cautionCacheCount = 0;
+  let protectedCacheCount = 0;
+  let reclaimableCacheBytes = 0;
+  let cautionCacheBytes = 0;
+  let totalCacheBytes = 0;
+  for (const cache of input.caches ?? []) {
+    totalCacheBytes += cache.bytes;
+    if (cache.status === "safe") {
+      safeCacheCount++;
+      reclaimableCacheBytes += cache.bytes;
+    } else if (cache.status === "caution") {
+      cautionCacheCount++;
+      cautionCacheBytes += cache.bytes;
+    } else {
+      protectedCacheCount++;
     }
   }
 
@@ -527,15 +680,27 @@ export function summarizeRuntimeOverview(input: {
     if (port.orphan) orphanPortCount++;
   }
 
-  const totalDiskBytes = reclaimableDiskBytes + activeDiskBytes + lockedDiskBytes;
+  const reclaimableDiskBytes = reclaimableWorktreeBytes + reclaimableCacheBytes;
+  const totalDiskBytes =
+    reclaimableWorktreeBytes + activeDiskBytes + lockedDiskBytes + totalCacheBytes;
   const hasAnySafeCleanup =
-    safeWorktreeCount > 0 || input.orphanBranches.length > 0 || orphanBrowserCount > 0;
+    safeWorktreeCount > 0 ||
+    input.orphanBranches.length > 0 ||
+    orphanBrowserCount > 0 ||
+    safeCacheCount > 0;
 
   return {
     safeWorktreeCount,
     activeWorktreeCount,
     lockedWorktreeCount,
     orphanBranchCount: input.orphanBranches.length,
+    safeCacheCount,
+    cautionCacheCount,
+    protectedCacheCount,
+    totalCacheCount: (input.caches ?? []).length,
+    reclaimableCacheBytes,
+    cautionCacheBytes,
+    totalCacheBytes,
     reclaimableDiskBytes,
     activeDiskBytes,
     lockedDiskBytes,

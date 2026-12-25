@@ -11,6 +11,7 @@ import {
   type RuntimeProjectSummary,
   type ScopedRuntimeBranch,
   type ScopedRuntimeBrowser,
+  type ScopedRuntimeCache,
   type ScopedRuntimePort,
   type ScopedRuntimeWorktree,
 } from "@t3tools/client-runtime/fork/runtime/summary";
@@ -70,6 +71,11 @@ export const forkRuntimeCommands = {
     tag: FORK_RUNTIME_WS_METHODS.cleanOrphanBrowsers,
     concurrency: serial,
   }),
+  cleanCaches: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:fork-runtime:clean-caches",
+    tag: FORK_RUNTIME_WS_METHODS.cleanCaches,
+    concurrency: serial,
+  }),
   cleanSafe: createEnvironmentRpcCommand(connectionAtomRuntime, {
     label: "environment-data:fork-runtime:clean-safe",
     tag: FORK_RUNTIME_WS_METHODS.cleanSafe,
@@ -120,6 +126,7 @@ export function useEnvironmentRuntimeSnapshot(
 export function useRuntimeAttentionCounts(): {
   readonly orphanBrowsers: number;
   readonly safeWorktrees: number;
+  readonly safeCaches: number;
   readonly totalAttention: number;
 } {
   const visible = useWindowVisible();
@@ -133,6 +140,7 @@ export function useRuntimeAttentionCounts(): {
 
   let orphanBrowsers = 0;
   let safeWorktrees = 0;
+  let safeCaches = 0;
   for (const result of results) {
     if (!AsyncResult.isSuccess(result)) continue;
     for (const wt of result.value.worktrees) {
@@ -141,11 +149,15 @@ export function useRuntimeAttentionCounts(): {
     for (const browser of result.value.headlessBrowsers) {
       if (browser.status === "orphan") orphanBrowsers++;
     }
+    for (const cache of result.value.caches ?? []) {
+      if (cache.status === "safe") safeCaches++;
+    }
   }
   return {
     orphanBrowsers,
     safeWorktrees,
-    totalAttention: orphanBrowsers + safeWorktrees,
+    safeCaches,
+    totalAttention: orphanBrowsers + safeWorktrees + safeCaches,
   };
 }
 
@@ -155,6 +167,7 @@ export interface MultiEnvironmentRuntimeView {
   readonly worktrees: readonly ScopedRuntimeWorktree[];
   readonly orphanBranches: readonly ScopedRuntimeBranch[];
   readonly headlessBrowsers: readonly ScopedRuntimeBrowser[];
+  readonly caches: readonly ScopedRuntimeCache[];
   readonly ports: readonly ScopedRuntimePort[];
   readonly overview: RuntimeOverviewStats;
   readonly idleBrowserReclaimEnabled: boolean;
@@ -231,7 +244,7 @@ export function useMultiEnvironmentRuntime(
     workspaceRoot: project.workspaceRoot,
   }));
 
-  const { worktrees, orphanBranches, headlessBrowsers } = collectRuntimeItems({
+  const { worktrees, orphanBranches, headlessBrowsers, caches } = collectRuntimeItems({
     environments: envMetas,
     snapshotsByEnvironment,
     filterEnvironmentId,
@@ -249,6 +262,7 @@ export function useMultiEnvironmentRuntime(
     worktrees,
     orphanBranches,
     ports,
+    caches,
     projects: projectMetas,
   });
 
@@ -257,6 +271,7 @@ export function useMultiEnvironmentRuntime(
     orphanBranches,
     headlessBrowsers,
     ports,
+    caches,
   });
 
   const refreshAll = () => {
@@ -269,6 +284,7 @@ export function useMultiEnvironmentRuntime(
     worktrees,
     orphanBranches,
     headlessBrowsers,
+    caches,
     ports,
     overview,
     idleBrowserReclaimEnabled,

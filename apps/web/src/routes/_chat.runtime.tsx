@@ -8,7 +8,7 @@ interface RuntimeRouteSearch {
   readonly env?: EnvironmentId;
 }
 
-const VALID_TABS = new Set<string>(["quick", "worktrees", "ports", "browsers"]);
+const VALID_TABS = new Set<string>(["quick", "worktrees", "caches", "ports", "browsers"]);
 
 export const Route = createFileRoute("/_chat/runtime")({
   validateSearch: (search: Record<string, unknown>): RuntimeRouteSearch => {

@@ -13,6 +13,7 @@ import {
   collectRuntimeProjects,
   formatCompactDuration,
   groupWorktreesByProject,
+  groupWorkspaceCachesByProject,
   selectScopedRuntimePorts,
   shortenHomePath,
   summarizeRuntimeOverview,
@@ -111,6 +112,59 @@ const makeSnapshot = (): ForkRuntimeSnapshot => ({
       command: "chromium --headless",
     },
   ],
+  caches: [
+    {
+      id: "ws:/repo/t3-extend:vite-cache",
+      scope: "workspace",
+      kind: "vite-cache",
+      projectId: "proj-1" as ProjectId,
+      projectName: "t3-extend",
+      repositoryPath: "/repo/t3-extend",
+      workspacePath: "/repo/t3-extend",
+      displayPath: "node_modules/.vite",
+      paths: ["/repo/t3-extend/node_modules/.vite"],
+      itemCount: 12,
+      bytes: 250_000,
+      lastModifiedAt: "2026-12-24T05:00:00.000Z" as IsoDateTime,
+      safety: "safe",
+      status: "safe",
+      lockReason: null,
+    },
+    {
+      id: "runtime:t3-rotated-logs",
+      scope: "t3-runtime",
+      kind: "t3-rotated-logs",
+      projectId: null,
+      projectName: null,
+      repositoryPath: null,
+      workspacePath: null,
+      displayPath: "/Users/alice/.t3extend/userdata/logs",
+      paths: ["/Users/alice/.t3extend/userdata/logs/server.trace.ndjson.1"],
+      itemCount: 3,
+      bytes: 500_000,
+      lastModifiedAt: "2026-12-23T05:00:00.000Z" as IsoDateTime,
+      safety: "safe",
+      status: "safe",
+      lockReason: null,
+    },
+    {
+      id: "toolchain:xcode-derived-data",
+      scope: "toolchain",
+      kind: "xcode-derived-data",
+      projectId: null,
+      projectName: null,
+      repositoryPath: null,
+      workspacePath: null,
+      displayPath: "/Users/alice/Library/Developer/Xcode/DerivedData",
+      paths: ["/Users/alice/Library/Developer/Xcode/DerivedData"],
+      itemCount: 40,
+      bytes: 2_500_000,
+      lastModifiedAt: "2026-12-22T05:00:00.000Z" as IsoDateTime,
+      safety: "caution",
+      status: "caution",
+      lockReason: null,
+    },
+  ],
 });
 
 describe("fork runtime summary", () => {
@@ -127,6 +181,16 @@ describe("fork runtime summary", () => {
 
     expect(items.worktrees.map((wt) => wt.branch)).toEqual(["feat/done", "feat/wip"]);
     expect(items.headlessBrowsers.map((b) => b.status)).toEqual(["orphan", "active-test"]);
+    expect(items.caches.map((c) => c.kind)).toEqual([
+      "vite-cache",
+      "t3-rotated-logs",
+      "xcode-derived-data",
+    ]);
+
+    const cacheGroups = groupWorkspaceCachesByProject(items.caches);
+    expect(cacheGroups).toHaveLength(1);
+    expect(cacheGroups[0]?.projectName).toBe("t3-extend");
+    expect(cacheGroups[0]?.safeBytes).toBe(250_000);
 
     const safeGroups = groupWorktreesByProject(items.worktrees, "safe");
     expect(safeGroups).toHaveLength(1);
@@ -205,15 +269,18 @@ describe("fork runtime summary", () => {
       worktrees: items.worktrees,
       orphanBranches: items.orphanBranches,
       ports,
+      caches: items.caches,
     });
     expect(projects).toHaveLength(1);
     expect(projects[0]?.name).toBe("t3-extend");
     expect(projects[0]?.worktreeCount).toBe(2);
     expect(projects[0]?.safeWorktreeCount).toBe(1);
     expect(projects[0]?.orphanBranchCount).toBe(1);
-    expect(projects[0]?.reclaimableCount).toBe(2);
+    expect(projects[0]?.cacheCount).toBe(1);
+    expect(projects[0]?.safeCacheCount).toBe(1);
+    expect(projects[0]?.reclaimableCount).toBe(3);
     expect(projects[0]?.portCount).toBe(2);
-    expect(projects[0]?.totalBytes).toBe(3_000_000);
+    expect(projects[0]?.totalBytes).toBe(3_250_000);
     expect(shortenHomePath("/Users/alice/projects/t3-extend")).toBe("~/projects/t3-extend");
 
     const overview = summarizeRuntimeOverview({
@@ -221,15 +288,30 @@ describe("fork runtime summary", () => {
       orphanBranches: items.orphanBranches,
       headlessBrowsers: items.headlessBrowsers,
       ports,
+      caches: items.caches,
     });
 
     expect(overview.safeWorktreeCount).toBe(1);
     expect(overview.activeWorktreeCount).toBe(1);
-    expect(overview.reclaimableDiskBytes).toBe(1_000_000);
+    expect(overview.safeCacheCount).toBe(2);
+    expect(overview.cautionCacheCount).toBe(1);
+    expect(overview.reclaimableCacheBytes).toBe(750_000);
+    expect(overview.cautionCacheBytes).toBe(2_500_000);
+    expect(overview.reclaimableDiskBytes).toBe(1_750_000);
     expect(overview.orphanBrowserCount).toBe(1);
     expect(overview.orphanBrowserBytes).toBe(700_000_000);
     expect(overview.orphanPortCount).toBe(1);
     expect(overview.hasAnySafeCleanup).toBe(true);
+
+    // Safe caches alone also enable one-click safe cleanup.
+    const cachesOnlyOverview = summarizeRuntimeOverview({
+      worktrees: [],
+      orphanBranches: [],
+      headlessBrowsers: [],
+      ports: [],
+      caches: items.caches.filter((c) => c.status === "safe"),
+    });
+    expect(cachesOnlyOverview.hasAnySafeCleanup).toBe(true);
 
     // Ports alone never enable one-click safe cleanup.
     const portsOnlyOverview = summarizeRuntimeOverview({

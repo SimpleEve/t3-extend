@@ -375,7 +375,11 @@ function ResourcesPanel(props: {
   const totalProcessCount = processes?.rows.reduce((sum, row) => sum + row.processCount, 0) ?? 0;
   const runtimeSnapshot = useEnvironmentRuntimeSnapshot(activeEnvironmentId, true);
   const safeWorktrees = runtimeSnapshot?.worktrees.filter((wt) => wt.status === "safe") ?? [];
+  const safeCaches = runtimeSnapshot?.caches?.filter((cache) => cache.status === "safe") ?? [];
   const reclaimableWorktreeBytes = safeWorktrees.reduce((sum, wt) => sum + (wt.bytes ?? 0), 0);
+  const reclaimableCacheBytes = safeCaches.reduce((sum, cache) => sum + cache.bytes, 0);
+  const totalReclaimableBytes = reclaimableWorktreeBytes + reclaimableCacheBytes;
+  const hasQuickReclaimable = safeWorktrees.length > 0 || safeCaches.length > 0;
 
   return (
     <div className={cn("flex w-68 max-w-[calc(100vw-2rem)] shrink-0 flex-col", POPOVER_CARD_CLASS)}>
@@ -625,8 +629,8 @@ function ResourcesPanel(props: {
         </div>
       )}
 
-      {/* Reclaimable worktree summary shortcut */}
-      {safeWorktrees.length > 0 && activeEnvironmentId !== null ? (
+      {/* Reclaimable worktree & cache summary shortcut */}
+      {hasQuickReclaimable && activeEnvironmentId !== null ? (
         <div className="border-t border-border/50 p-0.5">
           <PopoverClose
             onClick={() =>
@@ -645,11 +649,18 @@ function ResourcesPanel(props: {
             <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
               <span className="size-1.5 shrink-0 rounded-full bg-success" aria-hidden />
               <span className="truncate font-medium text-success">
-                {t("{count} merged WT", { count: safeWorktrees.length })}
+                {[
+                  safeWorktrees.length > 0
+                    ? t("{count} merged WT", { count: safeWorktrees.length })
+                    : null,
+                  safeCaches.length > 0 ? t("{count} caches", { count: safeCaches.length }) : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
-              {reclaimableWorktreeBytes > 0 ? (
+              {totalReclaimableBytes > 0 ? (
                 <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
-                  · {formatBytes(reclaimableWorktreeBytes)}
+                  · {formatBytes(totalReclaimableBytes)}
                 </span>
               ) : null}
             </span>

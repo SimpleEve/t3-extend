@@ -1,5 +1,7 @@
 // fork: Effect service managing git worktrees, merged local branches, and headless test browsers.
 import {
+  type ForkRuntimeCleanCachesInput,
+  type ForkRuntimeCleanCachesResult,
   type ForkRuntimeCleanOrphanBrowsersResult,
   type ForkRuntimeCleanSafeInput,
   type ForkRuntimeCleanSafeResult,
@@ -51,6 +53,11 @@ import {
 } from "../../vcs/worktreeRemoval.ts";
 import { withWorkspaceLease } from "../../workspace/workspaceLease.ts";
 import * as SharedWorktrees from "../SharedWorktrees.ts";
+import {
+  cleanScannedCacheRecord,
+  scanRuntimeCaches,
+  type WorkspaceCacheScanTarget,
+} from "./cacheInventory.ts";
 import {
   detectHeadlessBrowsers,
   readLiveProcessTable,
@@ -125,6 +132,9 @@ export class ForkRuntimeService extends Context.Service<
       ForkRuntimeCleanOrphanBrowsersResult,
       ForkRuntimeError
     >;
+    readonly cleanCaches: (
+      input: ForkRuntimeCleanCachesInput,
+    ) => Effect.Effect<ForkRuntimeCleanCachesResult, ForkRuntimeError>;
     readonly cleanSafe: (
       input: ForkRuntimeCleanSafeInput,
     ) => Effect.Effect<ForkRuntimeCleanSafeResult, ForkRuntimeError>;
@@ -140,6 +150,7 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
   const home = yield* HostProcess.HomeDirectory;
+  const env = yield* HostProcess.Environment;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const projectStore = yield* ProjectStore.ProjectStoreV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -250,10 +261,9 @@ const make = Effect.gen(function* () {
     },
   );
 
-  const snapshot: ForkRuntimeService["Service"]["snapshot"] = Effect.fn(
-    "ForkRuntimeService.snapshot",
-  )(function* (input) {
-    const forceRefresh = input?.refresh === true;
+  const scanAllState = Effect.fn("ForkRuntimeService.scanAllState")(function* (input: {
+    readonly forceRefresh: boolean;
+  }) {
     const runtimeConfig = yield* Ref.get(configRef);
     const threadCtx = yield* readThreadContext();
 
@@ -265,26 +275,53 @@ const make = Effect.gen(function* () {
       if (term.cwd) activeTerminalPaths.push(term.cwd);
     }
 
+    const projectRootKeyById = new Map<string, string>();
+    for (const project of threadCtx.projects) {
+      projectRootKeyById.set(project.projectId, yield* realKey(project.workspaceRoot));
+    }
+
     const discoveredServers = yield* portDiscovery
       .scanBackground()
       .pipe(Effect.orElseSucceed(() => []));
     const portsByWorktreeKey = new Map<string, number[]>();
+    const activeWorkspaceKeys = new Set<string>();
+    const threadById = new Map(threadCtx.threads.map((thread) => [thread.id, thread]));
+
+    for (const thread of threadCtx.threads) {
+      if (!threadCtx.activeThreadIds.has(thread.id)) continue;
+      if (thread.worktreePath !== null) {
+        activeWorkspaceKeys.add(yield* realKey(thread.worktreePath));
+      } else {
+        const rootKey = projectRootKeyById.get(thread.projectId);
+        if (rootKey !== undefined) activeWorkspaceKeys.add(rootKey);
+      }
+    }
+
     for (const server of discoveredServers) {
       const ownerThreadId = server.terminal?.threadId ?? server.agent?.threadId ?? null;
       if (ownerThreadId === null) continue;
       const wtKey = threadCtx.threadWorktreeKeyById.get(ownerThreadId);
-      if (wtKey === undefined) continue;
-      let list = portsByWorktreeKey.get(wtKey);
-      if (!list) {
-        list = [];
-        portsByWorktreeKey.set(wtKey, list);
+      if (wtKey !== undefined) {
+        activeWorkspaceKeys.add(wtKey);
+        let list = portsByWorktreeKey.get(wtKey);
+        if (!list) {
+          list = [];
+          portsByWorktreeKey.set(wtKey, list);
+        }
+        if (!list.includes(server.port)) list.push(server.port);
+      } else {
+        const ownerThread = threadById.get(ownerThreadId);
+        if (ownerThread) {
+          const rootKey = projectRootKeyById.get(ownerThread.projectId);
+          if (rootKey !== undefined) activeWorkspaceKeys.add(rootKey);
+        }
       }
-      if (!list.includes(server.port)) list.push(server.port);
     }
 
     const seenRepos = new Set<string>();
     const allWorktrees: ForkRuntimeSnapshot["worktrees"][number][] = [];
     const allBranches: ForkRuntimeSnapshot["orphanBranches"][number][] = [];
+    const cacheProjectTargets: WorkspaceCacheScanTarget[] = [];
 
     for (const project of threadCtx.projects) {
       const repoKey = yield* realKey(project.workspaceRoot);
@@ -298,7 +335,7 @@ const make = Effect.gen(function* () {
         threadsByWorktreeKey: threadCtx.threadsByWorktreeKey,
         activeTerminalPaths,
         portsByWorktreeKey,
-        forceRefresh,
+        forceRefresh: input.forceRefresh,
       }).pipe(
         Effect.provideService(GitVcsDriver.GitVcsDriver, git),
         Effect.provideService(GitManager.GitManager, gitManager),
@@ -312,6 +349,18 @@ const make = Effect.gen(function* () {
       );
       allWorktrees.push(...scanned.worktrees);
       allBranches.push(...scanned.orphanBranches);
+
+      // Skip worktrees already queued as safe-to-delete so cache cleanup never double-counts them.
+      const retainedWorktreePaths = scanned.worktrees
+        .filter((wt) => wt.status !== "safe")
+        .map((wt) => wt.worktreePath);
+      const repoPath = scanned.worktrees[0]?.repositoryPath ?? project.workspaceRoot;
+      cacheProjectTargets.push({
+        projectId: project.projectId,
+        projectName: project.title,
+        repositoryPath: repoPath,
+        workspacePaths: [repoPath, ...retainedWorktreePaths],
+      });
     }
 
     const { entries: headlessBrowsers } = yield* scanHeadlessBrowsers({
@@ -319,15 +368,39 @@ const make = Effect.gen(function* () {
       threadTitles: threadCtx.threadTitles,
     });
 
+    const cacheRecords = yield* scanRuntimeCaches({
+      projects: cacheProjectTargets,
+      activeWorkspaceKeys,
+      headlessBrowsers,
+      forceRefresh: input.forceRefresh,
+    }).pipe(
+      Effect.provideService(ServerConfig.ServerConfig, config),
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+      Effect.provideService(GitVcsDriver.GitVcsDriver, git),
+      Effect.provideService(HostProcess.Platform, platform),
+      Effect.provideService(HostProcess.HomeDirectory, home),
+      Effect.provideService(HostProcess.Environment, env),
+    );
+
     const nowMs = yield* Clock.currentTimeMillis;
-    return {
+    const snapshotValue: ForkRuntimeSnapshot = {
       scannedAt: IsoDateTime.make(DateTime.formatIso(DateTime.makeUnsafe(nowMs))),
       idleBrowserReclaimEnabled: runtimeConfig.idleBrowserReclaimEnabled,
       idleBrowserTimeoutMinutes: runtimeConfig.idleBrowserTimeoutMinutes,
       worktrees: allWorktrees,
       orphanBranches: allBranches,
       headlessBrowsers: [...headlessBrowsers],
+      caches: cacheRecords.map((record) => record.entry),
     };
+    return { snapshot: snapshotValue, cacheRecords };
+  });
+
+  const snapshot: ForkRuntimeService["Service"]["snapshot"] = Effect.fn(
+    "ForkRuntimeService.snapshot",
+  )(function* (input) {
+    const state = yield* scanAllState({ forceRefresh: input?.refresh === true });
+    return state.snapshot;
   });
 
   const cleanupGit = Effect.fn("ForkRuntimeService.cleanupGit")(function* (
@@ -679,6 +752,62 @@ const make = Effect.gen(function* () {
     },
   ).pipe(Effect.withSpan("ForkRuntimeService.cleanOrphanBrowsers"));
 
+  const cleanCaches: ForkRuntimeService["Service"]["cleanCaches"] = Effect.fn(
+    "ForkRuntimeService.cleanCaches",
+  )(function* (input) {
+    const requestedIds = [...new Set(input.cacheIds)];
+    if (requestedIds.length === 0) {
+      return { cleanedCount: 0, diskBytesFreed: 0, failures: [] };
+    }
+
+    // Re-scan live state so cleanup only acts on server-verified, non-protected cache records.
+    const { cacheRecords } = yield* scanAllState({ forceRefresh: false });
+    const recordById = new Map(cacheRecords.map((record) => [record.entry.id, record]));
+    const allowCaution = input.allowCaution === true;
+
+    let cleanedCount = 0;
+    let diskBytesFreed = 0;
+    const failures: string[] = [];
+
+    for (const cacheId of requestedIds) {
+      const record = recordById.get(cacheId);
+      if (!record) continue;
+
+      if (record.entry.status === "protected") {
+        failures.push(`${record.entry.displayPath}: Cache is currently in use and protected.`);
+        continue;
+      }
+      if (record.entry.status === "caution" && !allowCaution) {
+        failures.push(`${record.entry.displayPath}: Heavy cache requires explicit confirmation.`);
+        continue;
+      }
+
+      const runClean = cleanScannedCacheRecord(record).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+        Effect.provideService(HostProcess.Platform, platform),
+        Effect.provideService(HostProcess.HomeDirectory, home),
+      );
+
+      const res =
+        record.entry.workspacePath !== null
+          ? yield* withWorkspaceLease(record.entry.workspacePath, runClean)
+          : yield* runClean;
+
+      if (res.cleaned) {
+        cleanedCount++;
+        diskBytesFreed += res.bytesFreed;
+        if (record.entry.workspacePath !== null) {
+          invalidateWorktreeSizeCache(record.entry.workspacePath);
+        }
+      } else if (res.reason) {
+        failures.push(`${record.entry.displayPath}: ${res.reason}`);
+      }
+    }
+
+    return { cleanedCount, diskBytesFreed, failures };
+  });
+
   const cleanSafe: ForkRuntimeService["Service"]["cleanSafe"] = Effect.fn(
     "ForkRuntimeService.cleanSafe",
   )(function* (input) {
@@ -694,6 +823,7 @@ const make = Effect.gen(function* () {
     let removedWorktrees = 0;
     let deletedBranches = 0;
     let killedBrowsers = 0;
+    let cleanedCaches = 0;
     let stoppedPorts = 0;
     let diskBytesFreed = 0;
     let memoryBytesFreed = 0;
@@ -739,6 +869,22 @@ const make = Effect.gen(function* () {
       }
     }
 
+    const targetCacheIds =
+      input.cacheIds !== undefined
+        ? input.cacheIds
+        : input.includeSafeCaches === true
+          ? current.caches.filter((cache) => cache.status === "safe").map((cache) => cache.id)
+          : [];
+    if (targetCacheIds.length > 0) {
+      const cacheRes = yield* cleanCaches({
+        cacheIds: targetCacheIds,
+        allowCaution: false,
+      });
+      cleanedCaches += cacheRes.cleanedCount;
+      diskBytesFreed += cacheRes.diskBytesFreed;
+      failures.push(...cacheRes.failures);
+    }
+
     if (input.includeOrphanBrowsers === true) {
       const browserRes = yield* cleanOrphanBrowsers;
       killedBrowsers += browserRes.killedCount;
@@ -750,6 +896,7 @@ const make = Effect.gen(function* () {
       removedWorktrees,
       deletedBranches,
       killedBrowsers,
+      cleanedCaches,
       stoppedPorts,
       diskBytesFreed,
       memoryBytesFreed,
@@ -840,6 +987,7 @@ const make = Effect.gen(function* () {
     deleteBranch,
     killHeadlessBrowser,
     cleanOrphanBrowsers,
+    cleanCaches,
     cleanSafe,
     setIdleBrowserReclaim,
   });

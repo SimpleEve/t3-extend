@@ -1,6 +1,6 @@
 // fork: command palette entries for Workspaces & Runtime manager.
 import { useNavigate } from "@tanstack/react-router";
-import { GhostIcon, LayersIcon } from "lucide-react";
+import { DatabaseIcon, GhostIcon, LayersIcon } from "lucide-react";
 
 import {
   ITEM_ICON_CLASS,
@@ -25,7 +25,9 @@ export function useForkRuntimePaletteItems(): CommandPaletteActionItem[] {
         "runtime",
         "headless",
         "browser",
+        "cache",
         "清理",
+        "缓存",
         "工作树",
         "端口",
         "无头浏览器",
@@ -34,6 +36,31 @@ export function useForkRuntimePaletteItems(): CommandPaletteActionItem[] {
       icon: <LayersIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/runtime" });
+      },
+    },
+    {
+      kind: "action",
+      value: "action:fork:open-runtime-caches",
+      title: t("Clean Workspace & Runtime Caches"),
+      searchTerms: [
+        "cache",
+        "caches",
+        "clean",
+        "cleanup",
+        "disk",
+        "vite",
+        "turbo",
+        "target",
+        "logs",
+        "缓存",
+        "清理缓存",
+        "磁盘",
+        "日志",
+        "构建缓存",
+      ],
+      icon: <DatabaseIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/runtime", search: { tab: "caches" } });
       },
     },
     {

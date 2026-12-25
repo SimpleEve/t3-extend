@@ -7,6 +7,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
 import { DEFAULT_UNIFIED_SETTINGS, ProjectId } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -51,9 +52,18 @@ describe("ForkRuntimeService end-to-end", () => {
         const stateDir = path.join(root, "state");
         const worktreesDir = path.join(root, "worktrees");
         const repoDir = path.join(root, "repo");
+        const homeDir = path.join(root, "home");
+        const logsDir = path.join(stateDir, "logs");
+        const browserArtifactsDir = path.join(stateDir, "browser-artifacts");
+        const providerStatusCacheDir = path.join(root, "caches");
+        const worktreeCheckoutCacheDir = path.join(providerStatusCacheDir, "worktree-checkouts");
         yield* fs.makeDirectory(stateDir, { recursive: true });
         yield* fs.makeDirectory(worktreesDir, { recursive: true });
         yield* fs.makeDirectory(repoDir, { recursive: true });
+        yield* fs.makeDirectory(homeDir, { recursive: true });
+        yield* fs.makeDirectory(logsDir, { recursive: true });
+        yield* fs.makeDirectory(browserArtifactsDir, { recursive: true });
+        yield* fs.makeDirectory(worktreeCheckoutCacheDir, { recursive: true });
 
         // Initialize main repository.
         gitExec(repoDir, ["init", "-b", "main"]);
@@ -89,9 +99,30 @@ describe("ForkRuntimeService end-to-end", () => {
         gitExec(repoDir, ["checkout", "-b", "feat/orphan-merged"]);
         gitExec(repoDir, ["checkout", "main"]);
 
+        // 4. Workspace caches (one safe, one heavy caution) + T3 runtime rotated log cache.
+        yield* Effect.promise(async () => {
+          await NodeFSP.mkdir(NodePath.join(repoDir, ".turbo"), { recursive: true });
+          await NodeFSP.writeFile(NodePath.join(repoDir, ".turbo", "run.log"), "c".repeat(2048));
+          await NodeFSP.writeFile(NodePath.join(repoDir, "Cargo.toml"), "[package]\nname='demo'\n");
+          await NodeFSP.mkdir(NodePath.join(repoDir, "target", "debug"), { recursive: true });
+          await NodeFSP.writeFile(
+            NodePath.join(repoDir, "target", "debug", "demo.rlib"),
+            "r".repeat(4096),
+          );
+          await NodeFSP.writeFile(NodePath.join(logsDir, "server.trace.ndjson"), "live\n");
+          await NodeFSP.writeFile(
+            NodePath.join(logsDir, "server.trace.ndjson.1"),
+            "l".repeat(2048),
+          );
+        });
+
         const testConfig = {
           stateDir,
           worktreesDir,
+          logsDir,
+          browserArtifactsDir,
+          providerStatusCacheDir,
+          worktreeCheckoutCacheDir,
         } as unknown as ServerConfig.ServerConfig["Service"];
 
         const mockProjectStore = ProjectStore.ProjectStoreV2.of({
@@ -149,6 +180,8 @@ describe("ForkRuntimeService end-to-end", () => {
         );
         const deps = Layer.mergeAll(
           NodeServices.layer,
+          Layer.succeed(HostProcess.HomeDirectory, homeDir),
+          Layer.succeed(HostProcess.Environment, { XDG_CACHE_HOME: path.join(homeDir, ".cache") }),
           configLayer,
           Layer.succeed(ProjectStore.ProjectStoreV2, mockProjectStore),
           Layer.succeed(ProjectionStore.ProjectionStoreV2, mockProjections),
@@ -184,6 +217,22 @@ describe("ForkRuntimeService end-to-end", () => {
           expect(orphanBranch).toBeDefined();
           expect(orphanBranch?.mergeKind).toBe("merged");
 
+          const turboCache = snap.caches.find((c) => c.kind === "turbo-cache");
+          const rustTarget = snap.caches.find((c) => c.kind === "rust-target");
+          const rotatedLogs = snap.caches.find((c) => c.kind === "t3-rotated-logs");
+          expect(turboCache?.status).toBe("safe");
+          expect(rustTarget?.status).toBe("caution");
+          expect(rotatedLogs?.status).toBe("safe");
+
+          // Refuse cleaning caution cache unless explicitly confirmed.
+          const refusedCaution = yield* runtime.cleanCaches({
+            cacheIds: [rustTarget!.id],
+            allowCaution: false,
+          });
+          expect(refusedCaution.cleanedCount).toBe(0);
+          expect(refusedCaution.failures).toHaveLength(1);
+          expect(yield* fs.exists(NodePath.join(repoDir, "target"))).toBe(true);
+
           // Refuse non-force removal of dirty worktree.
           const refused = yield* runtime.removeWorktree({
             repositoryPath: repoDir,
@@ -194,15 +243,30 @@ describe("ForkRuntimeService end-to-end", () => {
           expect(refused.removed).toBe(false);
           expect(yield* fs.exists(wtDirty)).toBe(true);
 
-          // Safe cleanup removes ONLY squashed worktree + its branch + orphan branch, leaving dirty intact.
+          // Safe cleanup removes squashed worktree + branches + safe caches, leaving dirty worktree and caution target intact.
           const cleaned = yield* runtime.cleanSafe({
             deleteBranchesWithWorktrees: true,
             includeOrphanBrowsers: false,
+            includeSafeCaches: true,
           });
           expect(cleaned.removedWorktrees).toBe(1);
           expect(cleaned.deletedBranches).toBe(2);
+          expect(cleaned.cleanedCaches).toBe(2);
           expect(yield* fs.exists(wtSquashed)).toBe(false);
           expect(yield* fs.exists(wtDirty)).toBe(true);
+          expect(yield* fs.exists(NodePath.join(repoDir, ".turbo"))).toBe(false);
+          expect(yield* fs.exists(NodePath.join(logsDir, "server.trace.ndjson.1"))).toBe(false);
+          expect(yield* fs.exists(NodePath.join(logsDir, "server.trace.ndjson"))).toBe(true);
+          expect(yield* fs.exists(NodePath.join(repoDir, "target"))).toBe(true);
+
+          // Explicit confirmation cleans the heavy caution cache.
+          const cleanedCaution = yield* runtime.cleanCaches({
+            cacheIds: [rustTarget!.id],
+            allowCaution: true,
+          });
+          expect(cleanedCaution.cleanedCount).toBe(1);
+          expect(cleanedCaution.diskBytesFreed).toBeGreaterThan(0);
+          expect(yield* fs.exists(NodePath.join(repoDir, "target"))).toBe(false);
 
           // Verify idle reclaim toggle persists.
           const updated = yield* runtime.setIdleBrowserReclaim({

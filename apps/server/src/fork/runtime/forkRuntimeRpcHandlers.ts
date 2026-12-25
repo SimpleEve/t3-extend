@@ -1,6 +1,7 @@
 // fork: thin WS RPC handler bindings for ForkRuntimeService.
 import {
   FORK_RUNTIME_WS_METHODS,
+  type ForkRuntimeCleanCachesInput,
   type ForkRuntimeCleanSafeInput,
   type ForkRuntimeDeleteBranchInput,
   type ForkRuntimeKillHeadlessBrowserInput,
@@ -23,6 +24,7 @@ export const makeForkRuntimeRpcHandlers = Effect.fn("makeForkRuntimeRpcHandlers"
     [M.killHeadlessBrowser]: (input: ForkRuntimeKillHeadlessBrowserInput) =>
       runtime.killHeadlessBrowser(input),
     [M.cleanOrphanBrowsers]: () => runtime.cleanOrphanBrowsers,
+    [M.cleanCaches]: (input: ForkRuntimeCleanCachesInput) => runtime.cleanCaches(input),
     [M.cleanSafe]: (input: ForkRuntimeCleanSafeInput) => runtime.cleanSafe(input),
     [M.setIdleBrowserReclaim]: (input: ForkRuntimeSetIdleBrowserReclaimInput) =>
       runtime.setIdleBrowserReclaim(input),

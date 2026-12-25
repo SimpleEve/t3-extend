@@ -24,6 +24,7 @@ export const FORK_RUNTIME_WS_METHODS = {
   deleteBranch: "forkRuntime.deleteBranch",
   killHeadlessBrowser: "forkRuntime.killHeadlessBrowser",
   cleanOrphanBrowsers: "forkRuntime.cleanOrphanBrowsers",
+  cleanCaches: "forkRuntime.cleanCaches",
   cleanSafe: "forkRuntime.cleanSafe",
   setIdleBrowserReclaim: "forkRuntime.setIdleBrowserReclaim",
 } as const;
@@ -137,6 +138,85 @@ export const ForkRuntimeHeadlessBrowserEntry = Schema.Struct({
 });
 export type ForkRuntimeHeadlessBrowserEntry = typeof ForkRuntimeHeadlessBrowserEntry.Type;
 
+export const ForkRuntimeCacheScope = Schema.Literals(["workspace", "t3-runtime", "toolchain"]);
+export type ForkRuntimeCacheScope = typeof ForkRuntimeCacheScope.Type;
+
+export const ForkRuntimeCacheKind = Schema.Literals([
+  // Workspace pure rebuildable caches (safe by default)
+  "node-modules-cache",
+  "vite-cache",
+  "turbo-cache",
+  "next-cache",
+  "framework-build-cache",
+  "tsbuildinfo",
+  "linter-cache",
+  "test-artifacts",
+  "python-cache",
+  // Workspace heavy build artifacts (slower to rebuild, opt-in)
+  "rust-target",
+  "gradle-build",
+  "swift-build",
+  "zig-cache",
+  "cmake-build",
+  // T3 Extend runtime caches & leftovers (safe by default)
+  "t3-rotated-logs",
+  "t3-browser-artifacts",
+  "t3-worktree-checkout-cache",
+  "t3-usage-cache",
+  "t3-compile-cache",
+  "t3-server-browser-cache",
+  "t3-aux-cache",
+  "t3-provider-temp",
+  // Machine-wide developer toolchain caches (opt-in)
+  "t3-native-clients-cache",
+  "vite-plus-cache",
+  "pnpm-cache",
+  "npm-cache",
+  "yarn-cache",
+  "bun-cache",
+  "uv-cache",
+  "pip-cache",
+  "go-build-cache",
+  "gradle-global-cache",
+  "electron-cache",
+  "playwright-cache",
+  "puppeteer-cache",
+  "xcode-derived-data",
+]);
+export type ForkRuntimeCacheKind = typeof ForkRuntimeCacheKind.Type;
+
+export const ForkRuntimeCacheSafety = Schema.Literals(["safe", "caution"]);
+export type ForkRuntimeCacheSafety = typeof ForkRuntimeCacheSafety.Type;
+
+export const ForkRuntimeCacheStatus = Schema.Literals(["safe", "caution", "protected"]);
+export type ForkRuntimeCacheStatus = typeof ForkRuntimeCacheStatus.Type;
+
+export const ForkRuntimeCacheLockReason = Schema.Literals([
+  "active-workspace",
+  "active-browser",
+  "active-process",
+]);
+export type ForkRuntimeCacheLockReason = typeof ForkRuntimeCacheLockReason.Type;
+
+export const ForkRuntimeCacheEntry = Schema.Struct({
+  id: Schema.String,
+  scope: ForkRuntimeCacheScope,
+  kind: ForkRuntimeCacheKind,
+  projectId: Schema.NullOr(ProjectId),
+  projectName: Schema.NullOr(Schema.String),
+  repositoryPath: Schema.NullOr(Schema.String),
+  workspacePath: Schema.NullOr(Schema.String),
+  displayPath: Schema.String,
+  paths: Schema.Array(Schema.String),
+  itemCount: NonNegativeInt,
+  bytes: Schema.Number,
+  lastModifiedAt: Schema.NullOr(IsoDateTime),
+  safety: ForkRuntimeCacheSafety,
+  status: ForkRuntimeCacheStatus,
+  lockReason: Schema.NullOr(ForkRuntimeCacheLockReason),
+});
+export type ForkRuntimeCacheEntry = typeof ForkRuntimeCacheEntry.Type;
+
 export const ForkRuntimeSnapshot = Schema.Struct({
   scannedAt: IsoDateTime,
   idleBrowserReclaimEnabled: Schema.Boolean,
@@ -144,6 +224,7 @@ export const ForkRuntimeSnapshot = Schema.Struct({
   worktrees: Schema.Array(ForkRuntimeWorktreeEntry),
   orphanBranches: Schema.Array(ForkRuntimeOrphanBranchEntry),
   headlessBrowsers: Schema.Array(ForkRuntimeHeadlessBrowserEntry),
+  caches: Schema.Array(ForkRuntimeCacheEntry),
 });
 export type ForkRuntimeSnapshot = typeof ForkRuntimeSnapshot.Type;
 
@@ -203,6 +284,19 @@ export const ForkRuntimeCleanOrphanBrowsersResult = Schema.Struct({
 });
 export type ForkRuntimeCleanOrphanBrowsersResult = typeof ForkRuntimeCleanOrphanBrowsersResult.Type;
 
+export const ForkRuntimeCleanCachesInput = Schema.Struct({
+  cacheIds: Schema.Array(TrimmedNonEmptyString),
+  allowCaution: Schema.optional(Schema.Boolean),
+});
+export type ForkRuntimeCleanCachesInput = typeof ForkRuntimeCleanCachesInput.Type;
+
+export const ForkRuntimeCleanCachesResult = Schema.Struct({
+  cleanedCount: NonNegativeInt,
+  diskBytesFreed: Schema.Number,
+  failures: Schema.Array(Schema.String),
+});
+export type ForkRuntimeCleanCachesResult = typeof ForkRuntimeCleanCachesResult.Type;
+
 export const ForkRuntimeBranchRef = Schema.Struct({
   repositoryPath: TrimmedNonEmptyString,
   branch: TrimmedNonEmptyString,
@@ -212,8 +306,10 @@ export type ForkRuntimeBranchRef = typeof ForkRuntimeBranchRef.Type;
 export const ForkRuntimeCleanSafeInput = Schema.Struct({
   worktreePaths: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
   branches: Schema.optional(Schema.Array(ForkRuntimeBranchRef)),
+  cacheIds: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
   deleteBranchesWithWorktrees: Schema.optional(Schema.Boolean),
   includeOrphanBrowsers: Schema.optional(Schema.Boolean),
+  includeSafeCaches: Schema.optional(Schema.Boolean),
 });
 export type ForkRuntimeCleanSafeInput = typeof ForkRuntimeCleanSafeInput.Type;
 
@@ -221,6 +317,7 @@ export const ForkRuntimeCleanSafeResult = Schema.Struct({
   removedWorktrees: NonNegativeInt,
   deletedBranches: NonNegativeInt,
   killedBrowsers: NonNegativeInt,
+  cleanedCaches: NonNegativeInt,
   stoppedPorts: NonNegativeInt,
   diskBytesFreed: Schema.Number,
   memoryBytesFreed: Schema.Number,
@@ -274,6 +371,12 @@ const WsForkRuntimeCleanOrphanBrowsersRpc = Rpc.make(FORK_RUNTIME_WS_METHODS.cle
   error: ForkRuntimeRpcError,
 });
 
+const WsForkRuntimeCleanCachesRpc = Rpc.make(FORK_RUNTIME_WS_METHODS.cleanCaches, {
+  payload: ForkRuntimeCleanCachesInput,
+  success: ForkRuntimeCleanCachesResult,
+  error: ForkRuntimeRpcError,
+});
+
 const WsForkRuntimeCleanSafeRpc = Rpc.make(FORK_RUNTIME_WS_METHODS.cleanSafe, {
   payload: ForkRuntimeCleanSafeInput,
   success: ForkRuntimeCleanSafeResult,
@@ -295,6 +398,7 @@ export const FORK_RUNTIME_RPCS = [
   WsForkRuntimeDeleteBranchRpc,
   WsForkRuntimeKillHeadlessBrowserRpc,
   WsForkRuntimeCleanOrphanBrowsersRpc,
+  WsForkRuntimeCleanCachesRpc,
   WsForkRuntimeCleanSafeRpc,
   WsForkRuntimeSetIdleBrowserReclaimRpc,
 ] as const;
@@ -304,6 +408,7 @@ export const FORK_RUNTIME_GUARDED_RPC_SCOPES = {
   [FORK_RUNTIME_WS_METHODS.deleteBranch]: AuthSourceControlWriteScope,
   [FORK_RUNTIME_WS_METHODS.killHeadlessBrowser]: AuthEnvironmentMaintainScope,
   [FORK_RUNTIME_WS_METHODS.cleanOrphanBrowsers]: AuthEnvironmentMaintainScope,
+  [FORK_RUNTIME_WS_METHODS.cleanCaches]: AuthEnvironmentMaintainScope,
   [FORK_RUNTIME_WS_METHODS.cleanSafe]: AuthEnvironmentMaintainScope,
   [FORK_RUNTIME_WS_METHODS.setIdleBrowserReclaim]: AuthSettingsWriteScope,
 } as const;
