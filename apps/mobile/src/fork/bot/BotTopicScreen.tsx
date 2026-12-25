@@ -25,7 +25,7 @@ export function BotTopicScreen({ route }: StaticScreenProps<BotTopicRouteParams>
   const t = useT();
   const navigation = useNavigation();
   const { colors } = useControlTheme();
-  const selectTab = useSelectWorkspaceTab();
+  const selectTab = useSelectWorkspaceTab({ toggleBoard: false });
   const boardTabHidden = useIsBoardBotTabHidden("board");
   const threadId = route.params.threadId as ThreadId;
   const environmentId = route.params.environmentId as EnvironmentId;
@@ -153,10 +153,7 @@ export function BotTopicScreen({ route }: StaticScreenProps<BotTopicRouteParams>
                   id: "bot-open-board",
                   title: t("Open Project Board"),
                   icon: "rectangle.3.group" as const,
-                  onPress: () => {
-                    selectTab("board");
-                    navigation.dispatch(StackActions.popToTop());
-                  },
+                  onPress: () => selectTab("board"),
                 },
               ]
             : []),

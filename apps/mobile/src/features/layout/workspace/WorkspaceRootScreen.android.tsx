@@ -79,7 +79,7 @@ function WorkspaceRoot() {
   const renderPane = (tab: WorkspaceTab) =>
     tab === "threads" ? (
       <HomeRouteScreen />
-    ) : tab === "usage" || tab === "workflows" || tab === "board" || tab === "bot" ? ( // fork: project board / Master Bot
+    ) : tab === "usage" || tab === "workflows" || tab === "board" ? ( // fork: project board
       <WorkspacePageFrame width={workspacePageWidth ?? null}>
         <WorkspaceExtraTab tab={tab} />
       </WorkspacePageFrame>
@@ -127,7 +127,8 @@ function WorkspaceRoot() {
             {layout.usesSplitView ? <View className="flex-1 bg-screen" /> : <WorkspaceNoTabs />}
           </SafeAreaInsetsContext>
         ) : (
-          <WorkspaceAppBarScope enabled={!layout.usesSplitView}>
+          // fork: the board uses its own action toolbar, outside the list search and filter slots.
+          <WorkspaceAppBarScope enabled={!layout.usesSplitView && tab !== "board"}>
             <SafeAreaInsetsContext value={paneInsets}>
               <WorkspaceTabPanes
                 tabs={TABS}

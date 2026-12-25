@@ -13,6 +13,7 @@ import { BoardQuickCaptureSheet } from "./BoardQuickCaptureSheet";
 import { BoardTaskDetailScreen } from "./BoardTaskDetailScreen";
 import { BotModelPickerScreen } from "../bot/botModelPickerStore";
 import { BotNewTopicScreen } from "../bot/BotNewTopicScreen";
+import { BotScreen } from "../bot/BotScreen";
 import { BotSchedulesScreen } from "../bot/BotSchedulesScreen";
 import { BotSettingsScreen } from "../bot/BotSettingsScreen";
 import { BotTopicHistorySheet } from "../bot/BotTopicHistorySheet";
@@ -54,6 +55,10 @@ export const forkBoardAndBotScreens = (modelPickerOptions: object) => ({
   BoardExtractFromThread: createNativeStackScreen({
     screen: BoardExtractFromThreadSheet,
     options: sheetRoute({ detent: 0.78, androidMaxDetent: 0.95 }),
+  }),
+  BotHome: createNativeStackScreen({
+    screen: BotScreen,
+    options: pageRoute(),
   }),
   BotTopic: createNativeStackScreen({
     screen: BotTopicScreen,

@@ -2,8 +2,10 @@ import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { FORK } from "@t3tools/shared/forkIdentity"; // fork: brand
 import { useNavigation, useNavigationState } from "@react-navigation/native";
-import { BackHandler, Keyboard, type TextInputInstance } from "react-native";
+import { BackHandler, Keyboard, type TextInputInstance, View } from "react-native";
 
+import { AndroidHeaderIconButton } from "../../../components/ui/AndroidScreenHeader.android"; // fork: Bot shortcut
+import { useOpenBot } from "../../../fork/bot/useOpenBot"; // fork: Bot shortcut
 import { AppBar } from "../../../components/ui/AppBar";
 import { useWorkspaceConnectionState } from "../../../state/workspace";
 import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardCommands";
@@ -17,6 +19,7 @@ import {
 
 export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
   const gt = useGT();
+  const bot = useOpenBot(); // fork: Bot shortcut
   const navigation = useNavigation();
   const workspace = useWorkspaceTabControls();
   const threadsSelected = useWorkspaceTabsSelector((state) => state.selectedTab === "threads");
@@ -69,10 +72,14 @@ export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
     <AppBar
       title={FORK.appBaseName} // fork: brand
       titleContent={
-        <WorkspaceBrandTitle
-          accessibilityLabel={props.accessibilityLabel}
-          onOpenEnvironments={props.onOpenEnvironments}
-        />
+        <View className="flex-row items-center">
+          <WorkspaceBrandTitle
+            accessibilityLabel={props.accessibilityLabel}
+            onOpenEnvironments={props.onOpenEnvironments}
+          />
+          {/* fork: keep the Compose search and filter slots fixed. */}
+          {bot ? <AndroidHeaderIconButton icon="fork.bot" {...bot} /> : null}
+        </View>
       }
       search={{
         inputRef: searchInputRef,

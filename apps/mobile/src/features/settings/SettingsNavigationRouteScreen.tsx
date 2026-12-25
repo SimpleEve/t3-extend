@@ -33,6 +33,9 @@ export function SettingsNavigationRouteScreen() {
   const m = useMessages();
   const insets = useSafeAreaInsets();
   const order = useNavigationTabOrder();
+  const entries = [...order, "bot" as const]; // fork: the Bot header shortcut can be hidden but not reordered.
+  const labels = { ...WORKSPACE_TAB_LABELS, bot: "Bot" };
+  const icons = { ...NAVIGATION_TAB_ICONS, bot: "fork.bot" as const };
   const { layout } = useAdaptiveWorkspaceLayout();
   const capacity = Platform.OS === "android" && layout.usesSplitView ? 5 : 4;
   const enabled = useEnabledNavigationTabs();
@@ -56,7 +59,7 @@ export function SettingsNavigationRouteScreen() {
             : gt`Choose which links appear in navigation. Settings always stays visible. Saved on this device.`}
         </Text>
         <SettingsSection title={customizable ? gt`Tab order` : gt`Navigation entries`}>
-          {order
+          {entries
             .filter(
               (tab) =>
                 customizable ||
@@ -66,17 +69,13 @@ export function SettingsNavigationRouteScreen() {
             )
             .map((tab, index) => (
               <View key={tab} className="flex-row items-center gap-3 px-4 py-3">
-                <SymbolView
-                  name={NAVIGATION_TAB_ICONS[tab]}
-                  size={22}
-                  tintColorClassName="accent-icon"
-                />
+                <SymbolView name={icons[tab]} size={22} tintColorClassName="accent-icon" />
                 <View className="flex-1">
-                  <Text>{m(WORKSPACE_TAB_LABELS[tab])}</Text>
+                  <Text>{m(labels[tab])}</Text>
                   <Text className="text-xs text-foreground-muted">
                     {hidden.includes(tab)
                       ? gt({ context: "navigation tab visibility status" })`Hidden`
-                      : !customizable
+                      : !customizable || tab === "bot"
                         ? gt`Enabled`
                         : enabled.indexOf(tab) >= 0 && enabled.indexOf(tab) < capacity
                           ? gt`Tab ${{ position: enabled.indexOf(tab) + 1 }}`
@@ -87,8 +86,8 @@ export function SettingsNavigationRouteScreen() {
                   icon={hidden.includes(tab) ? "eye.slash" : "eye"}
                   accessibilityLabel={
                     hidden.includes(tab)
-                      ? gt`Show ${{ tab: m(WORKSPACE_TAB_LABELS[tab]) }}`
-                      : gt`Hide ${{ tab: m(WORKSPACE_TAB_LABELS[tab]) }}`
+                      ? gt`Show ${{ tab: m(labels[tab]) }}`
+                      : gt`Hide ${{ tab: m(labels[tab]) }}`
                   }
                   disabled={!ready}
                   onPress={() => {
@@ -102,11 +101,11 @@ export function SettingsNavigationRouteScreen() {
                     });
                   }}
                 />
-                {customizable ? (
+                {customizable && tab !== "bot" ? (
                   <>
                     <IconButton
                       icon="arrow.up"
-                      accessibilityLabel={gt`Move ${{ tab: m(WORKSPACE_TAB_LABELS[tab]) }} up`}
+                      accessibilityLabel={gt`Move ${{ tab: m(labels[tab]) }} up`}
                       disabled={!ready || index === 0}
                       onPress={() => {
                         void save({
@@ -122,7 +121,7 @@ export function SettingsNavigationRouteScreen() {
                     />
                     <IconButton
                       icon="arrow.down"
-                      accessibilityLabel={gt`Move ${{ tab: m(WORKSPACE_TAB_LABELS[tab]) }} down`}
+                      accessibilityLabel={gt`Move ${{ tab: m(labels[tab]) }} down`}
                       disabled={!ready || index === order.length - 1}
                       onPress={() => {
                         void save({

@@ -2,6 +2,7 @@ import { useGT, useMessages } from "gt-react-native";
 import { useEffect, useRef } from "react";
 import type { SearchBarCommands } from "react-native-screens";
 
+import { BOT_TOOLBAR_ICON, useOpenBot } from "../../../fork/bot/useOpenBot"; // fork: Bot in the sidebar
 import { NativeStackScreenOptions } from "../../../native/StackHeader";
 import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardCommands";
 import { getConnectionAwareBrandHeaderOptions } from "./brand-header-options";
@@ -23,6 +24,7 @@ function SidebarColumnHeader(
 ) {
   const gt = useGT();
   const m = useMessages();
+  const bot = useOpenBot(); // fork: Bot in the sidebar
   const { search, sidebar } = props;
   const searchBarRef = useRef<SearchBarCommands>(null);
   const lastNativeQueryRef = useRef(search.value);
@@ -54,6 +56,17 @@ function SidebarColumnHeader(
     onOpenSettings: props.onOpenSettings,
     resolve: m,
   });
+
+  // fork: the sidebar uses a stacked search field below the toolbar.
+  if (bot) {
+    items.push({
+      type: "button",
+      label: bot.accessibilityLabel,
+      ...bot,
+      icon: BOT_TOOLBAR_ICON,
+      axisBehavior: "horizontalOnly",
+    });
+  }
 
   return (
     <NativeStackScreenOptions

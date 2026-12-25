@@ -40,7 +40,6 @@ import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 
 const PULL_REQUEST_ICON = require("../../../../assets/icons/pull-request.png");
 const ISSUE_ICON = require("../../../../assets/icons/issue.png");
-const BOT_ICON = require("../../../../assets/icons/bot.png"); // fork: desktop BotIcon parity
 
 /** Retain each native controller tree; removing its root can leave RNS's stack empty. */
 function RetainedWorkspaceTab(props: {
@@ -266,13 +265,7 @@ export function WorkspaceNativeTabs(props: {
                             imageSource: ISSUE_ICON,
                             renderingMode: "template",
                           }
-                        : tab === "bot"
-                          ? {
-                              type: "imageSource",
-                              imageSource: BOT_ICON,
-                              renderingMode: "template",
-                            } // fork: desktop BotIcon parity
-                          : { type: "sfSymbol", name: NAVIGATION_TAB_ICONS[tab] },
+                        : { type: "sfSymbol", name: NAVIGATION_TAB_ICONS[tab] },
                   selectedIcon:
                     !settings && tab === "threads"
                       ? { type: "sfSymbol", name: "text.bubble.fill" }

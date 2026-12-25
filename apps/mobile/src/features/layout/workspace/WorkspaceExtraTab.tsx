@@ -4,10 +4,9 @@ import { NativeStackScreenOptions } from "../../../native/StackHeader";
 import { UsageRouteScreen } from "../../usage/UsageRouteScreen";
 import { WorkflowsScreen } from "../../workflows/WorkflowsScreen";
 import { BoardScreen } from "../../../fork/board/BoardScreen"; // fork: project board
-import { BotScreen } from "../../../fork/bot/BotScreen"; // fork: Master Bot
 
 export function WorkspaceExtraTab(props: {
-  readonly tab: Extract<NavigationTab, "usage" | "workflows" | "board" | "bot">; // fork: project board / Master Bot
+  readonly tab: Extract<NavigationTab, "usage" | "workflows" | "board">; // fork: project board
   readonly headerTrailing?: ReactNode;
 }) {
   return (
@@ -17,8 +16,6 @@ export function WorkspaceExtraTab(props: {
         <WorkflowsScreen />
       ) : props.tab === "board" ? (
         <BoardScreen />
-      ) : props.tab === "bot" ? (
-        <BotScreen />
       ) : (
         <UsageRouteScreen workspace headerTrailing={props.headerTrailing} />
       )}

@@ -46,15 +46,14 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { Toolbar } from "../../components/ui/Toolbar";
 import { useControlTheme } from "../../components/ui/useControlTheme";
 import { WorkspaceConnectionTitle } from "../../features/home/WorkspaceConnectionTitle";
-import { SharedSlotTitle } from "../../features/layout/workspace/SharedSlotTitle";
 import { useSelectWorkspaceDetail } from "../../features/layout/workspace/useSelectWorkspaceDetail";
-import { useSelectWorkspaceTab } from "../../features/layout/workspace/useSelectWorkspaceTab";
 import { useWorkspaceTabControls } from "../../features/layout/workspace/WorkspaceTabsContext";
 import { openSettings } from "../../features/settings/settings-navigation";
 import { useT } from "../../hooks/useT";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { BOT_TOOLBAR_ICON, useOpenBot } from "../bot/useOpenBot";
 import { BoardCardRow } from "./BoardCardRow";
 import { useOpenBoardTaskChat } from "./boardDraftLinkStore";
 import {
@@ -64,13 +63,11 @@ import {
   setMobileBoardFilters,
   useBoardPreferences,
   useBotAttentionStatus,
-  useIsBoardBotTabHidden,
   useProjectedBoard,
 } from "./boardStore";
 import { BOARD_LANES, boardLaneLabel } from "./boardTaskMeta";
 
 const ALL_VALUE = "__all__";
-const BOT_ICON = require("../../../assets/icons/bot.png");
 
 function alertCommandFailure(
   title: string,
@@ -87,11 +84,10 @@ export function BoardScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useControlTheme();
   const workspace = useWorkspaceTabControls();
-  const selectTab = useSelectWorkspaceTab();
+  const bot = useOpenBot();
   const selectDetail = useSelectWorkspaceDetail();
   const { openTaskChat } = useOpenBoardTaskChat();
   const botAttention = useBotAttentionStatus();
-  const botTabHidden = useIsBoardBotTabHidden("bot");
 
   const {
     masterEnvironmentId,
@@ -611,15 +607,14 @@ export function BoardScreen() {
     return (
       <>
         <Toolbar placement="right">
-          {!botTabHidden ? (
+          {bot ? (
             <Toolbar.Button
               identifier="fork-board-open-bot"
-              accessibilityLabel={t("Open Bot")}
-              icon={{ type: "image", source: BOT_ICON, tinted: true }}
+              {...bot}
+              icon={BOT_TOOLBAR_ICON}
               tintColor={
                 botAttention.hasAttention ? colors["--color-warning-foreground"] : undefined
               }
-              onPress={() => selectTab("bot")}
             />
           ) : null}
           {canOperate ? (
@@ -658,19 +653,22 @@ export function BoardScreen() {
           <WorkspaceConnectionTitle
             grow
             onPress={() => openSettings(navigation, "SettingsEnvironments")}
-            brand={<SharedSlotTitle tab="board" />}
+            brand={
+              <Text textRole="title" numberOfLines={1}>
+                {t("Project board")}
+              </Text>
+            }
           />
         }
         actions={[
-          ...(!botTabHidden
+          ...(bot
             ? [
                 {
-                  accessibilityLabel: t("Open Bot"),
+                  ...bot,
                   icon: "fork.bot" as const,
                   tintColor: botAttention.hasAttention
                     ? colors["--color-warning-foreground"]
                     : undefined,
-                  onPress: () => selectTab("bot"),
                 },
               ]
             : []),

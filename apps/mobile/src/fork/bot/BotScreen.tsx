@@ -1,9 +1,9 @@
-// fork: mobile Master Bot hub tab screen (topic list, search, quick new topic, archived topics, schedules & settings).
+// fork: mobile Master Bot hub (topic list, search, quick new topic, archived topics, schedules & settings).
 import type { BotTopicItem, BotTopicSearchRow } from "@t3tools/client-runtime/fork/board/botTopics";
 import type { ThreadId } from "@t3tools/contracts";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { useRef, useState } from "react";
-import { Keyboard, Platform, Pressable, type TextInputInstance, View } from "react-native";
+import { Keyboard, Pressable, type TextInputInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import * as Dialog from "../../components/ui/Dialog";
@@ -16,7 +16,6 @@ import {
 } from "../../components/ui/AppBar";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
-import { Chip } from "../../components/ui/Chip";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { ListSection } from "../../components/ui/ListSection";
@@ -27,13 +26,8 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { SearchField } from "../../components/ui/SearchField";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { Toolbar } from "../../components/ui/Toolbar";
 import { useControlTheme } from "../../components/ui/useControlTheme";
-import { WorkspaceConnectionTitle } from "../../features/home/WorkspaceConnectionTitle";
-import { SharedSlotTitle } from "../../features/layout/workspace/SharedSlotTitle";
 import { useSelectWorkspaceTab } from "../../features/layout/workspace/useSelectWorkspaceTab";
-import { useWorkspaceTabControls } from "../../features/layout/workspace/WorkspaceTabsContext";
-import { openSettings } from "../../features/settings/settings-navigation";
 import { useT } from "../../hooks/useT";
 import { cn } from "../../lib/cn";
 import {
@@ -120,7 +114,7 @@ function BotTopicRow(props: {
               accessible
               accessibilityRole="button"
               accessibilityLabel={t("Topic actions")}
-              className="size-8 items-center justify-center rounded-full active:bg-subtle"
+              className="size-[44px] items-center justify-center rounded-full android:size-[48px] active:bg-subtle"
             >
               <SymbolView name="ellipsis" size={16} tintColorClassName="accent-icon-muted" />
             </View>
@@ -136,8 +130,7 @@ export function BotScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { colors } = useControlTheme();
-  const workspace = useWorkspaceTabControls();
-  const selectTab = useSelectWorkspaceTab();
+  const selectTab = useSelectWorkspaceTab({ toggleBoard: false });
   const boardNeedsYouCount = useBoardNeedsYouCount();
   const boardTabHidden = useIsBoardBotTabHidden("board");
 
@@ -152,6 +145,7 @@ export function BotScreen() {
     canOperate,
     bot,
     botDisplayName,
+    activeTopics,
     archivedTopics,
     filteredActiveTopics,
     filteredArchivedTopics,
@@ -233,17 +227,17 @@ export function BotScreen() {
     setTimeout(() => setRefreshing(false), 350);
   };
 
-  const androidActions: AppBarAction[] = [];
+  const actions: AppBarAction[] = [];
   if (!boardTabHidden) {
-    androidActions.push({
+    actions.push({
       accessibilityLabel: t("Open Project Board"),
       icon: "rectangle.3.group",
       tintColor: boardNeedsYouCount > 0 ? colors["--color-warning-foreground"] : undefined,
       onPress: () => selectTab("board"),
     });
   }
-  if (canOperate) {
-    androidActions.push({
+  if (canOperate && (activeTopics.length > 0 || isSearching)) {
+    actions.push({
       accessibilityLabel: t("New topic"),
       icon: "plus",
       onPress: openNewTopic,
@@ -280,69 +274,16 @@ export function BotScreen() {
       : []),
   ];
 
-  const androidMenus: AppBarMenu[] = [{ title: t("Bot"), icon: "ellipsis", items: overflowItems }];
+  const menus: AppBarMenu[] = [
+    { title: t("More actions"), icon: "ellipsis", items: overflowItems },
+  ];
 
-  const bottomPadding = Math.max(workspace?.bottomClearance ?? 0, insets.bottom + 24);
+  const bottomPadding = insets.bottom + 24;
   const showArchivedSection = archivedExpanded || isSearching;
 
   return (
     <View className="flex-1 bg-screen">
-      {Platform.OS === "android" ? (
-        <AppBar
-          embedded
-          title={botDisplayName}
-          titleContent={
-            <WorkspaceConnectionTitle
-              brand={<SharedSlotTitle tab="bot" />}
-              maxWidth={220}
-              onPress={() => openSettings(navigation, "SettingsEnvironments")}
-            />
-          }
-          actions={androidActions}
-          menus={androidMenus}
-        />
-      ) : (
-        <Toolbar placement="right">
-          {!boardTabHidden ? (
-            <Toolbar.Button
-              identifier="bot-open-board"
-              accessibilityLabel={t("Open Project Board")}
-              icon="rectangle.3.group"
-              tintColor={boardNeedsYouCount > 0 ? colors["--color-warning-foreground"] : undefined}
-              onPress={() => selectTab("board")}
-            />
-          ) : null}
-          {canOperate ? (
-            <Toolbar.Button
-              identifier="bot-new-topic"
-              accessibilityLabel={t("New topic")}
-              icon="plus"
-              onPress={openNewTopic}
-            />
-          ) : null}
-          <Toolbar.Menu identifier="bot-more" accessibilityLabel={t("Bot")} icon="ellipsis">
-            <Toolbar.MenuAction icon="clock" onPress={openSchedules}>
-              {t("Bot scheduled tasks")}
-            </Toolbar.MenuAction>
-            <Toolbar.MenuAction icon="gearshape" onPress={openBotSettings}>
-              {t("Bot settings")}
-            </Toolbar.MenuAction>
-            {environments.length > 1 ? (
-              <Toolbar.Menu inline title={t("Master host")}>
-                {environments.map((env) => (
-                  <Toolbar.MenuAction
-                    key={env.environmentId}
-                    isOn={env.environmentId === masterEnvironmentId}
-                    onPress={() => selectMasterHost(env.environmentId)}
-                  >
-                    {env.label}
-                  </Toolbar.MenuAction>
-                ))}
-              </Toolbar.Menu>
-            ) : null}
-          </Toolbar.Menu>
-        </Toolbar>
-      )}
+      <AppBar title={t("Bot")} onBack={() => navigation.goBack()} actions={actions} menus={menus} />
 
       <ScreenContent>
         <ScreenScrollView
@@ -375,6 +316,18 @@ export function BotScreen() {
                   </Text>
                 </View>
               </View>
+              <View className="max-w-[54%]">
+                <Button
+                  icon="clock"
+                  tone="text"
+                  label={
+                    enabledSchedulesCount > 0
+                      ? `${t("Scheduled tasks")} (${enabledSchedulesCount})`
+                      : t("Scheduled tasks")
+                  }
+                  onPress={openSchedules}
+                />
+              </View>
             </View>
 
             <Text className="text-xs leading-5 text-foreground-muted">
@@ -384,32 +337,14 @@ export function BotScreen() {
                 )}
             </Text>
 
-            <View className="flex-row flex-wrap items-center gap-2 pt-0.5">
-              {canOperate && masterEnvironmentId !== null ? (
-                <Button
-                  size="compact"
-                  tone="primary"
-                  label={t("New topic")}
-                  onPress={openNewTopic}
-                />
-              ) : null}
-              {activeTopic !== null ? (
-                <Button
-                  size="compact"
-                  label={activeTopic.title || t("Untitled topic")}
-                  onPress={() => openTopic(activeTopic.threadId)}
-                />
-              ) : null}
-              <Chip
-                icon="clock"
-                label={
-                  enabledSchedulesCount > 0
-                    ? `${t("Bot scheduled tasks")} (${enabledSchedulesCount})`
-                    : t("Bot scheduled tasks")
-                }
-                onPress={openSchedules}
+            {activeTopic !== null && !isSearching ? (
+              <Button
+                icon="text.bubble"
+                fullWidth
+                label={activeTopic.title || t("Untitled topic")}
+                onPress={() => openTopic(activeTopic.threadId)}
               />
-            </View>
+            ) : null}
           </View>
 
           {masterEnvironmentId === null ? (
@@ -433,39 +368,29 @@ export function BotScreen() {
 
               {/* Active topics */}
               {filteredActiveTopics.length === 0 ? (
-                <View className="gap-2">
-                  <View className="flex-row items-center justify-between px-2">
-                    <Text textRole="footnote" className="font-t3-medium text-foreground-muted">
-                      {t("Topics")} (0)
-                    </Text>
-                    {isSearchPending ? (
-                      <Text textRole="footnote" className="text-foreground-muted">
-                        {t("Searching…")}
-                      </Text>
-                    ) : null}
-                  </View>
-                  <EmptyState
-                    variant="plain"
-                    title={isSearching ? t("No matching topics") : t("No topics yet")}
-                    detail={isSearching ? "" : t("Start a conversation with Bot")}
-                    action={
-                      isSearching ? (
-                        <Button
-                          size="compact"
-                          label={t("Clear search")}
-                          onPress={() => setSearchQuery("")}
-                        />
-                      ) : canOperate ? (
-                        <Button
-                          size="compact"
-                          tone="primary"
-                          label={t("New topic")}
-                          onPress={openNewTopic}
-                        />
-                      ) : undefined
-                    }
-                  />
-                </View>
+                <EmptyState
+                  variant="plain"
+                  title={
+                    isSearchPending
+                      ? t("Searching…")
+                      : isSearching
+                        ? t("No matching topics")
+                        : t("No topics yet")
+                  }
+                  detail={isSearching ? "" : t("Start a conversation with Bot")}
+                  action={
+                    isSearching ? (
+                      <Button label={t("Clear search")} onPress={() => setSearchQuery("")} />
+                    ) : canOperate ? (
+                      <Button
+                        icon="plus"
+                        tone="primary"
+                        label={t("New topic")}
+                        onPress={openNewTopic}
+                      />
+                    ) : undefined
+                  }
+                />
               ) : (
                 <ListSection
                   title={`${t("Topics")} (${filteredActiveTopics.length})`}
@@ -499,7 +424,9 @@ export function BotScreen() {
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => setArchivedExpanded((prev) => !prev)}
-                  className="flex-row items-center justify-between px-2 py-1 active:opacity-70"
+                  accessibilityLabel={t("Archived")}
+                  accessibilityState={{ expanded: showArchivedSection }}
+                  className="min-h-[44px] flex-row items-center justify-between px-2 android:min-h-[48px] active:opacity-70"
                 >
                   <Text textRole="footnote" className="font-t3-medium text-foreground-muted">
                     {t("Archived")}

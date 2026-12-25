@@ -1,4 +1,5 @@
 import { msg, useGT, useMessages } from "gt-react-native";
+import { BOT_TOOLBAR_ICON, useOpenBot } from "../../../fork/bot/useOpenBot"; // fork: direct Bot access
 import { useActiveNewTask } from "../../../state/active-new-task";
 import { Toolbar } from "../../../components/ui/Toolbar";
 import { useFocusEffect, useIsFocused, useNavigationState } from "@react-navigation/native";
@@ -37,6 +38,7 @@ export function WorkspaceToolbar(props: {
   readonly sidebar?: boolean;
 }) {
   const gt = useGT();
+  const bot = useOpenBot(); // fork: direct Bot access
   const m = useMessages();
   const workspace = useWorkspaceTabs()!;
   const activeNewTask = useActiveNewTask();
@@ -61,10 +63,7 @@ export function WorkspaceToolbar(props: {
   const tab = workspace.state.tabs[selectedTab];
   const searchLabel = m(
     SEARCH_LABELS[
-      selectedTab === "usage" ||
-      selectedTab === "workflows" ||
-      selectedTab === "board" ||
-      selectedTab === "bot"
+      selectedTab === "usage" || selectedTab === "workflows" || selectedTab === "board"
         ? "threads"
         : selectedTab
     ],
@@ -177,6 +176,11 @@ export function WorkspaceToolbar(props: {
         onPress={compose.onPress}
       />
     ) : null;
+  // fork: on a folded Duo the search button precedes compose in the native item order.
+  const botButton =
+    selectedTab === "threads" && bot ? (
+      <Toolbar.Button identifier="workspace-bot" icon={BOT_TOOLBAR_ICON} {...bot} />
+    ) : null;
   const searchButton = foldedSearch ? (
     <Toolbar.Button
       identifier="workspace-search"
@@ -252,6 +256,7 @@ export function WorkspaceToolbar(props: {
       ) : (
         <Toolbar placement="right">
           {searchButton}
+          {foldedSearch ? botButton : null}
           {nativeToolbarCompose && foldedSearch ? <Toolbar.Spacer width={8} /> : null}
           {nativeToolbarCompose ? composeButton : null}
           {headerComposeButton}
@@ -262,6 +267,7 @@ export function WorkspaceToolbar(props: {
               onPress={focusSearch}
             />
           )}
+          {foldedSearch ? null : botButton}
         </Toolbar>
       )}
       <Toolbar placement="bottom">

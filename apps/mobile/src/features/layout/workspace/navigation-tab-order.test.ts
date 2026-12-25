@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
-import { effectiveHiddenNavigationTabs, visibleNavigationTabs } from "./navigation-tab-order";
+import {
+  effectiveHiddenNavigationTabs,
+  toggleNavigationTabVisibility,
+  visibleNavigationTabs,
+} from "./navigation-tab-order";
 
 describe("navigation tab order", () => {
   it("keeps the other shared entry available when its remembered holder is hidden", () => {
@@ -27,25 +31,21 @@ describe("navigation tab order", () => {
     ).toEqual(["threads", "issues", "board", "usage"]);
   });
 
-  // fork: board/bot shared slot
-  it("shares one workspace slot between board and bot", () => {
+  // fork: old tab orders and visibility preferences may still contain Bot.
+  it("keeps Bot out of the tab bar without losing its visibility preference", () => {
+    const hidden = toggleNavigationTabVisibility(["bot"], "board");
+    expect(hidden).toEqual(["bot", "board"]);
     expect(
       visibleNavigationTabs(
-        undefined,
-        effectiveHiddenNavigationTabs([], "threads", "pullRequests", "bot"),
-      ),
-    ).toEqual(["threads", "pullRequests", "bot", "usage"]);
-    expect(
-      visibleNavigationTabs(
-        undefined,
-        effectiveHiddenNavigationTabs(["board"], "threads", "pullRequests", "board"),
-      ),
-    ).toEqual(["threads", "pullRequests", "bot", "usage"]);
-    expect(
-      visibleNavigationTabs(
-        undefined,
-        effectiveHiddenNavigationTabs(["board", "bot"], "threads", "pullRequests", "board"),
+        ["threads", "bot", "board"],
+        effectiveHiddenNavigationTabs(hidden, "threads", "pullRequests"),
       ),
     ).toEqual(["threads", "pullRequests", "usage"]);
+    expect(
+      visibleNavigationTabs(
+        ["threads", "bot", "board"],
+        effectiveHiddenNavigationTabs([], "threads", "pullRequests"),
+      ),
+    ).toEqual(["threads", "board", "pullRequests", "usage"]);
   });
 });

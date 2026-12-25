@@ -5,31 +5,18 @@ export const NAVIGATION_TAB_ORDER = [
   "pullRequests",
   "issues",
   "board",
-  "bot",
   "usage",
-] as const; // fork: board and bot shared slot
+] as const; // fork: project board
 /** Built, but left out of the tab bar while workflows are a soft launch on web. */
 type UnlistedTab = "workflows";
 export type NavigationTab = (typeof NAVIGATION_TAB_ORDER)[number] | UnlistedTab;
+export type NavigationEntry = NavigationTab | "bot"; // fork: Bot has a visibility setting but no tab.
 
 const SHARED_SLOT_TABS = ["pullRequests", "issues"] as const;
 export type SharedSlotTab = (typeof SHARED_SLOT_TABS)[number];
 
-// fork: board and bot share the fourth workspace tab slot.
-const BOARD_BOT_SLOT_TABS = ["board", "bot"] as const;
-export type BoardBotSlotTab = (typeof BOARD_BOT_SLOT_TABS)[number];
-export type AnySharedSlotTab = SharedSlotTab | BoardBotSlotTab;
-
 export function isSharedSlotTab(value: unknown): value is SharedSlotTab {
   return SHARED_SLOT_TABS.some((tab) => tab === value);
-}
-
-export function isBoardBotSlotTab(value: unknown): value is BoardBotSlotTab {
-  return BOARD_BOT_SLOT_TABS.some((tab) => tab === value);
-}
-
-export function isAnySharedSlotTab(value: unknown): value is AnySharedSlotTab {
-  return isSharedSlotTab(value) || isBoardBotSlotTab(value);
 }
 
 /**
@@ -46,37 +33,17 @@ export function sharedSlotAbsentee(
   return holder === "issues" ? "pullRequests" : "issues";
 }
 
-// fork: project board and Bot share one slot in the tab bar, mirroring pull requests / issues.
-export function boardBotSlotAbsentee(
-  selected: NavigationTab,
-  last: unknown,
-  hidden: readonly unknown[] = [],
-): BoardBotSlotTab {
-  let holder: BoardBotSlotTab = isBoardBotSlotTab(selected)
-    ? selected
-    : last === "bot"
-      ? "bot"
-      : "board";
-  if (hidden.includes(holder)) holder = holder === "bot" ? "board" : "bot";
-  return holder === "bot" ? "board" : "bot";
-}
-
 export function effectiveHiddenNavigationTabs(
   saved: readonly unknown[] | undefined,
   selected: NavigationTab,
   last: unknown,
-  lastBoardBot?: unknown,
 ) {
   const hidden = resolveHiddenNavigationTabs(saved);
-  return [
-    ...hidden,
-    sharedSlotAbsentee(selected, last, hidden),
-    boardBotSlotAbsentee(selected, lastBoardBot, hidden), // fork: board and bot shared slot
-  ];
+  return [...hidden, sharedSlotAbsentee(selected, last, hidden)];
 }
 
 export function navigationCustomizationAvailable(
-  registeredSections: number = NAVIGATION_TAB_ORDER.length - 2, // fork: two shared slots
+  registeredSections: number = NAVIGATION_TAB_ORDER.length - 1,
 ) {
   return registeredSections > 4;
 }
@@ -86,7 +53,6 @@ export const NAVIGATION_TAB_LABELS: Readonly<Record<NavigationTab, string | Msg>
   pullRequests: msg({ context: "navigation tab, pull requests" })`Pulls`,
   issues: msg({ context: "navigation tab, issues from an issue tracker" })`Issues`,
   board: msg({ context: "navigation tab, project board" })`Board`, // fork: board tab
-  bot: "Bot", // fork: bot tab
   workflows: msg({ context: "navigation tab, durable workflow runs" })`Workflows`,
   usage: msg({ context: "navigation tab, provider usage limits" })`Usage`,
 };
@@ -114,13 +80,15 @@ export function moveNavigationTab(
   return order;
 }
 
-export function resolveHiddenNavigationTabs(saved?: readonly unknown[]): readonly NavigationTab[] {
-  return [...new Set(saved?.filter(isNavigationTab) ?? [])];
+export function resolveHiddenNavigationTabs(
+  saved?: readonly unknown[],
+): readonly NavigationEntry[] {
+  return [...new Set(saved?.filter((entry) => entry === "bot" || isNavigationTab(entry)) ?? [])]; // fork: keep hidden Bot shortcuts
 }
 
 export function toggleNavigationTabVisibility(
   saved: readonly unknown[] | undefined,
-  tab: NavigationTab,
+  tab: NavigationEntry, // fork: Bot visibility
 ) {
   const hidden = resolveHiddenNavigationTabs(saved);
   return hidden.includes(tab) ? hidden.filter((candidate) => candidate !== tab) : [...hidden, tab];

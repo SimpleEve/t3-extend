@@ -54,7 +54,7 @@ export function AndroidWorkspaceSidebar() {
           renderTab={(tab) =>
             tab === "threads" ? (
               <WorkspaceThreadSidebar />
-            ) : tab === "usage" || tab === "workflows" || tab === "board" || tab === "bot" ? ( // fork: project board / Master Bot
+            ) : tab === "usage" || tab === "workflows" || tab === "board" ? ( // fork: project board
               <View className="flex-1 bg-screen" />
             ) : tab === "issues" ? (
               <WorkspaceTabsContext value={context}>

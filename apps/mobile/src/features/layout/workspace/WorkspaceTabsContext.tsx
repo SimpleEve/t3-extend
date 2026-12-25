@@ -5,7 +5,6 @@ import { createContext, use, useMemo, useState, type Dispatch, type ReactNode } 
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../../state/preferences";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import {
-  isBoardBotSlotTab, // fork: board and bot shared slot
   isSharedSlotTab,
   effectiveHiddenNavigationTabs,
   resolveSelectedNavigationTab,
@@ -70,7 +69,6 @@ function resolveWorkspaceTabsSelection(
     saved?.hiddenNavigationTabs,
     state.selectedTab,
     saved?.sharedSlotTab,
-    saved?.boardBotSlotTab, // fork: board and bot shared slot
   );
   const selected = resolveSelectedNavigationTab(order, hidden, state.selectedTab);
   return selected && selected !== state.selectedTab
@@ -87,7 +85,6 @@ function createWorkspaceTabsModel(selectedTab?: WorkspaceTab) {
     pullRequests: 0,
     issues: 0,
     board: 0, // fork: board tab
-    bot: 0, // fork: bot tab
     workflows: 0,
     usage: 0,
     settings: 0,
@@ -118,8 +115,6 @@ export function WorkspaceTabsProvider(props: {
     registry.set(model.stored, workspaceTabsReducer(registry.get(model.resolved), action));
     if (action.type === "select" && isSharedSlotTab(action.tab))
       void savePreferences({ sharedSlotTab: action.tab });
-    if (action.type === "select" && isBoardBotSlotTab(action.tab))
-      void savePreferences({ boardBotSlotTab: action.tab }); // fork: board and bot shared slot
   };
   const context = {
     stateAtom: model.resolved,
