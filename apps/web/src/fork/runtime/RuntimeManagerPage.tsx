@@ -389,6 +389,9 @@ export function RuntimeManagerPage(props: {
   const [searchQuery, setSearchQuery] = useState("");
   const [deleteBranchWithWt, setDeleteBranchWithWt] = useState(true);
   const [branchesExpanded, setBranchesExpanded] = useState(true);
+  const [collapsedQuickSections, setCollapsedQuickSections] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   // Opt-out selection for Quick Clean and Worktrees: every safe item is pre-selected by default
   // so users immediately see what One-Click Clean will reclaim, and can uncheck any item.
   const [excludedKeys, setExcludedKeys] = useState<ReadonlySet<string>>(() => new Set());
@@ -597,7 +600,18 @@ export function RuntimeManagerPage(props: {
     0,
   );
 
+  const isQuickSectionExpanded = (sectionId: string) => !collapsedQuickSections.has(sectionId);
+  const toggleQuickSection = (sectionId: string) => {
+    setCollapsedQuickSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(sectionId)) next.delete(sectionId);
+      else next.add(sectionId);
+      return next;
+    });
+  };
+
   // Aggregate counts for left sidebar navigation badges (environment-wide)
+  const projectTotalBytes = view.projects.reduce((sum, proj) => sum + proj.totalBytes, 0);
   const navQuickCount =
     view.overview.safeWorktreeCount +
     view.overview.orphanBranchCount +
@@ -1216,9 +1230,9 @@ export function RuntimeManagerPage(props: {
           <div className="flex min-h-0 flex-1 flex-col border-t border-border/60">
             <div className="flex items-center justify-between gap-2 px-5 pt-3 pb-1.5 text-3xs font-semibold uppercase tracking-wide text-muted-foreground">
               <span>{t("Filter by project")}</span>
-              {view.overview.totalDiskBytes > 0 ? (
+              {projectTotalBytes > 0 ? (
                 <span className="font-mono font-medium tabular-nums">
-                  {formatBytes(view.overview.totalDiskBytes)}
+                  {formatBytes(projectTotalBytes)}
                 </span>
               ) : null}
             </div>
@@ -1238,7 +1252,7 @@ export function RuntimeManagerPage(props: {
                   <LayoutGridIcon className="size-3.5 shrink-0 opacity-75" aria-hidden />
                   <span className="min-w-0 flex-1 truncate">{t("All projects")}</span>
                   <span className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">
-                    {view.worktrees.length}
+                    {view.projects.length}
                   </span>
                 </button>
 
@@ -1381,7 +1395,9 @@ export function RuntimeManagerPage(props: {
                       ? t("Scanning workspaces…")
                       : quickSummaryParts.length > 0
                         ? t("Will clean: {items}", { items: quickSummaryParts.join(" · ") })
-                        : t("Everything in this scope is clean")}
+                        : allQuickKeys.length > 0
+                          ? t("All items deselected; check items below to clean")
+                          : t("Everything in this scope is clean")}
                   </p>
                 </div>
 
@@ -1420,20 +1436,39 @@ export function RuntimeManagerPage(props: {
                     {quickSafeWorktrees.length > 0 ? (
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-muted/35 px-5 py-2 text-2xs">
-                          <span className="inline-flex items-center gap-2 font-semibold text-foreground">
-                            <span className="size-1.5 rounded-full bg-success" aria-hidden />
-                            <span>
+                          <button
+                            type="button"
+                            aria-expanded={isQuickSectionExpanded("worktrees")}
+                            onClick={() => toggleQuickSection("worktrees")}
+                            className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left font-semibold text-foreground"
+                          >
+                            {isQuickSectionExpanded("worktrees") ? (
+                              <ChevronDownIcon
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                                aria-hidden
+                              />
+                            ) : (
+                              <ChevronRightIcon
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                                aria-hidden
+                              />
+                            )}
+                            <span
+                              className="size-1.5 shrink-0 rounded-full bg-success"
+                              aria-hidden
+                            />
+                            <span className="truncate">
                               {t("Merged worktrees ({count})", {
                                 count: quickSafeWorktrees.length,
                               })}
                             </span>
-                            <span className="font-mono font-normal tabular-nums text-muted-foreground">
+                            <span className="shrink-0 font-mono font-normal tabular-nums text-muted-foreground">
                               {formatBytes(
                                 quickSafeWorktrees.reduce((sum, wt) => sum + (wt.bytes ?? 0), 0),
                               )}
                             </span>
-                          </span>
-                          <label className="inline-flex cursor-pointer items-center gap-2 text-2xs text-muted-foreground">
+                          </button>
+                          <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-2xs text-muted-foreground">
                             <Switch
                               checked={deleteBranchWithWt}
                               onCheckedChange={(checked) => setDeleteBranchWithWt(Boolean(checked))}
@@ -1443,36 +1478,142 @@ export function RuntimeManagerPage(props: {
                           </label>
                         </div>
 
-                        <div className="divide-y divide-border/50">
-                          {quickSafeWorktrees.map((wt) => {
-                            const checked = isSelected(wt.selectionKey);
-                            const mergedText = mergeLabel(wt.mergeKind, wt.prNumber, t);
-                            const age = formatCompactAge(wt.lastActivityAt, nowMs);
-                            return (
-                              <div
-                                key={wt.selectionKey}
-                                className={cn(
-                                  "grid grid-cols-[1.25rem_minmax(0,1fr)_4.75rem_3.25rem] items-center gap-3 px-5 py-2.5 transition-colors hover:bg-muted/35",
-                                  checked && "bg-success/[0.04]",
-                                )}
-                              >
-                                <SelectionCheckbox
-                                  checked={checked}
-                                  ariaLabel={t("Select {name}", {
-                                    name: wt.branch ?? wt.worktreePath,
-                                  })}
-                                  onToggle={() => toggleSelection(wt.selectionKey)}
-                                />
-                                <div className="flex min-w-0 flex-col gap-0.5">
+                        {isQuickSectionExpanded("worktrees") ? (
+                          <div className="divide-y divide-border/50">
+                            {quickSafeWorktrees.map((wt) => {
+                              const checked = isSelected(wt.selectionKey);
+                              const mergedText = mergeLabel(wt.mergeKind, wt.prNumber, t);
+                              const age = formatCompactAge(wt.lastActivityAt, nowMs);
+                              return (
+                                <div
+                                  key={wt.selectionKey}
+                                  className={cn(
+                                    "grid grid-cols-[1.25rem_minmax(0,1fr)_4.75rem_3.25rem] items-center gap-3 px-5 py-2.5 transition-colors hover:bg-muted/35",
+                                    checked && "bg-success/[0.04]",
+                                  )}
+                                >
+                                  <SelectionCheckbox
+                                    checked={checked}
+                                    ariaLabel={t("Select {name}", {
+                                      name: wt.branch ?? wt.worktreePath,
+                                    })}
+                                    onToggle={() => toggleSelection(wt.selectionKey)}
+                                  />
+                                  <div className="flex min-w-0 flex-col gap-0.5">
+                                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                                      {effectiveProjectKey === null ? (
+                                        <>
+                                          <BoardProjectBadge
+                                            projectLabel={wt.projectName}
+                                            visual={visualForProject(
+                                              wt.projectKey,
+                                              wt.environmentId,
+                                              wt.repositoryPath,
+                                            )}
+                                            size="xs"
+                                            className="shrink-0 text-xs font-semibold"
+                                          />
+                                          <span
+                                            className="text-xs text-muted-foreground/45"
+                                            aria-hidden
+                                          >
+                                            /
+                                          </span>
+                                        </>
+                                      ) : null}
+                                      <span className="truncate font-mono text-xs font-medium text-foreground">
+                                        {wt.branch ?? folderBasename(wt.worktreePath)}
+                                      </span>
+                                      {mergedText ? (
+                                        <span className="inline-flex shrink-0 items-center gap-1 text-2xs font-medium text-success">
+                                          <PullRequestGlyph.merged className="size-3" aria-hidden />
+                                          <span>{mergedText}</span>
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <p className="truncate text-2xs text-muted-foreground">
+                                      {wt.threadTitle
+                                        ? t("Thread: {title}", { title: wt.threadTitle })
+                                        : shortenHomePath(wt.worktreePath)}
+                                    </p>
+                                  </div>
+                                  <span className="text-right font-mono text-xs tabular-nums text-foreground">
+                                    {wt.bytes !== null ? formatBytes(wt.bytes) : "-"}
+                                  </span>
+                                  <span className="text-right font-mono text-2xs tabular-nums text-muted-foreground">
+                                    {age}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+
+                    {/* Section B: Merged orphan local branches */}
+                    {quickOrphanBranches.length > 0 ? (
+                      <div>
+                        <div className="flex items-center justify-between gap-2 border-y border-border/60 bg-muted/35 px-5 py-2 text-2xs">
+                          <button
+                            type="button"
+                            aria-expanded={isQuickSectionExpanded("branches")}
+                            onClick={() => toggleQuickSection("branches")}
+                            className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left font-semibold text-foreground"
+                          >
+                            {isQuickSectionExpanded("branches") ? (
+                              <ChevronDownIcon
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                                aria-hidden
+                              />
+                            ) : (
+                              <ChevronRightIcon
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                                aria-hidden
+                              />
+                            )}
+                            <span
+                              className="size-1.5 shrink-0 rounded-full bg-success"
+                              aria-hidden
+                            />
+                            <span className="truncate">
+                              {t("Merged orphan local branches ({count})", {
+                                count: quickOrphanBranches.length,
+                              })}
+                            </span>
+                            <span className="shrink-0 font-normal text-muted-foreground">
+                              {t("No checkout folder")}
+                            </span>
+                          </button>
+                        </div>
+                        {isQuickSectionExpanded("branches") ? (
+                          <div className="divide-y divide-border/50">
+                            {quickOrphanBranches.map((br) => {
+                              const checked = isSelected(br.selectionKey);
+                              const mergedText = mergeLabel(br.mergeKind, br.prNumber, t);
+                              const age = formatCompactAge(br.lastCommitAt, nowMs);
+                              return (
+                                <div
+                                  key={br.selectionKey}
+                                  className={cn(
+                                    "grid grid-cols-[1.25rem_minmax(0,1fr)_4.75rem_3.25rem] items-center gap-3 px-5 py-2 transition-colors hover:bg-muted/35",
+                                    checked && "bg-success/[0.04]",
+                                  )}
+                                >
+                                  <SelectionCheckbox
+                                    checked={checked}
+                                    ariaLabel={t("Select {name}", { name: br.branch })}
+                                    onToggle={() => toggleSelection(br.selectionKey)}
+                                  />
                                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
                                     {effectiveProjectKey === null ? (
                                       <>
                                         <BoardProjectBadge
-                                          projectLabel={wt.projectName}
+                                          projectLabel={br.projectName}
                                           visual={visualForProject(
-                                            wt.projectKey,
-                                            wt.environmentId,
-                                            wt.repositoryPath,
+                                            br.projectKey,
+                                            br.environmentId,
+                                            br.repositoryPath,
                                           )}
                                           size="xs"
                                           className="shrink-0 text-xs font-semibold"
@@ -1486,7 +1627,7 @@ export function RuntimeManagerPage(props: {
                                       </>
                                     ) : null}
                                     <span className="truncate font-mono text-xs font-medium text-foreground">
-                                      {wt.branch ?? folderBasename(wt.worktreePath)}
+                                      {br.branch}
                                     </span>
                                     {mergedText ? (
                                       <span className="inline-flex shrink-0 items-center gap-1 text-2xs font-medium text-success">
@@ -1495,100 +1636,17 @@ export function RuntimeManagerPage(props: {
                                       </span>
                                     ) : null}
                                   </div>
-                                  <p className="truncate text-2xs text-muted-foreground">
-                                    {wt.threadTitle
-                                      ? t("Thread: {title}", { title: wt.threadTitle })
-                                      : shortenHomePath(wt.worktreePath)}
-                                  </p>
-                                </div>
-                                <span className="text-right font-mono text-xs tabular-nums text-foreground">
-                                  {wt.bytes !== null ? formatBytes(wt.bytes) : "-"}
-                                </span>
-                                <span className="text-right font-mono text-2xs tabular-nums text-muted-foreground">
-                                  {age}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {/* Section B: Merged orphan local branches */}
-                    {quickOrphanBranches.length > 0 ? (
-                      <div>
-                        <div className="flex items-center justify-between gap-2 border-y border-border/60 bg-muted/35 px-5 py-2 text-2xs">
-                          <span className="inline-flex items-center gap-2 font-semibold text-foreground">
-                            <span className="size-1.5 rounded-full bg-success" aria-hidden />
-                            <span>
-                              {t("Merged orphan local branches ({count})", {
-                                count: quickOrphanBranches.length,
-                              })}
-                            </span>
-                            <span className="font-normal text-muted-foreground">
-                              {t("No checkout folder")}
-                            </span>
-                          </span>
-                        </div>
-                        <div className="divide-y divide-border/50">
-                          {quickOrphanBranches.map((br) => {
-                            const checked = isSelected(br.selectionKey);
-                            const mergedText = mergeLabel(br.mergeKind, br.prNumber, t);
-                            const age = formatCompactAge(br.lastCommitAt, nowMs);
-                            return (
-                              <div
-                                key={br.selectionKey}
-                                className={cn(
-                                  "grid grid-cols-[1.25rem_minmax(0,1fr)_4.75rem_3.25rem] items-center gap-3 px-5 py-2 transition-colors hover:bg-muted/35",
-                                  checked && "bg-success/[0.04]",
-                                )}
-                              >
-                                <SelectionCheckbox
-                                  checked={checked}
-                                  ariaLabel={t("Select {name}", { name: br.branch })}
-                                  onToggle={() => toggleSelection(br.selectionKey)}
-                                />
-                                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                                  {effectiveProjectKey === null ? (
-                                    <>
-                                      <BoardProjectBadge
-                                        projectLabel={br.projectName}
-                                        visual={visualForProject(
-                                          br.projectKey,
-                                          br.environmentId,
-                                          br.repositoryPath,
-                                        )}
-                                        size="xs"
-                                        className="shrink-0 text-xs font-semibold"
-                                      />
-                                      <span
-                                        className="text-xs text-muted-foreground/45"
-                                        aria-hidden
-                                      >
-                                        /
-                                      </span>
-                                    </>
-                                  ) : null}
-                                  <span className="truncate font-mono text-xs font-medium text-foreground">
-                                    {br.branch}
+                                  <span className="text-right text-2xs text-muted-foreground">
+                                    {t("Local branch")}
                                   </span>
-                                  {mergedText ? (
-                                    <span className="inline-flex shrink-0 items-center gap-1 text-2xs font-medium text-success">
-                                      <PullRequestGlyph.merged className="size-3" aria-hidden />
-                                      <span>{mergedText}</span>
-                                    </span>
-                                  ) : null}
+                                  <span className="text-right font-mono text-2xs tabular-nums text-muted-foreground">
+                                    {age}
+                                  </span>
                                 </div>
-                                <span className="text-right text-2xs text-muted-foreground">
-                                  {t("Local branch")}
-                                </span>
-                                <span className="text-right font-mono text-2xs tabular-nums text-muted-foreground">
-                                  {age}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
+                              );
+                            })}
+                          </div>
+                        ) : null}
                       </div>
                     ) : null}
 
@@ -1596,104 +1654,125 @@ export function RuntimeManagerPage(props: {
                     {quickSafeCaches.length > 0 ? (
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border/60 bg-muted/35 px-5 py-2 text-2xs">
-                          <span className="inline-flex items-center gap-2 font-semibold text-foreground">
-                            <span className="size-1.5 rounded-full bg-success" aria-hidden />
-                            <span>
+                          <button
+                            type="button"
+                            aria-expanded={isQuickSectionExpanded("caches")}
+                            onClick={() => toggleQuickSection("caches")}
+                            className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left font-semibold text-foreground"
+                          >
+                            {isQuickSectionExpanded("caches") ? (
+                              <ChevronDownIcon
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                                aria-hidden
+                              />
+                            ) : (
+                              <ChevronRightIcon
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                                aria-hidden
+                              />
+                            )}
+                            <span
+                              className="size-1.5 shrink-0 rounded-full bg-success"
+                              aria-hidden
+                            />
+                            <span className="truncate">
                               {t("Cleanable caches ({count})", { count: quickSafeCaches.length })}
                             </span>
-                            <span className="font-mono font-normal tabular-nums text-muted-foreground">
+                            <span className="shrink-0 font-mono font-normal tabular-nums text-muted-foreground">
                               {formatBytes(
                                 quickSafeCaches.reduce((sum, cache) => sum + cache.bytes, 0),
                               )}
                             </span>
-                          </span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => setTab("caches")}
-                            className="cursor-pointer font-medium text-info-foreground hover:underline"
+                            className="shrink-0 cursor-pointer font-medium text-info-foreground hover:underline"
                           >
                             {t("All caches")} ›
                           </button>
                         </div>
 
-                        <div className="divide-y divide-border/50">
-                          {quickSafeCaches.map((cache) => {
-                            const checked = isSelected(cache.selectionKey);
-                            const label = cacheKindLabel(cache.kind, t);
-                            const age = formatCompactAge(cache.lastModifiedAt, nowMs);
-                            const displayPath =
-                              cache.scope === "workspace"
-                                ? cache.displayPath
-                                : shortenHomePath(cache.displayPath);
-                            return (
-                              <div
-                                key={cache.selectionKey}
-                                className={cn(
-                                  "grid grid-cols-[1.25rem_minmax(0,1fr)_4.75rem_3.25rem] items-center gap-3 px-5 py-2.5 transition-colors hover:bg-muted/35",
-                                  checked && "bg-success/[0.04]",
-                                )}
-                              >
-                                <SelectionCheckbox
-                                  checked={checked}
-                                  ariaLabel={t("Select {name}", { name: label })}
-                                  onToggle={() => toggleSelection(cache.selectionKey)}
-                                />
-                                <div className="flex min-w-0 flex-col gap-0.5">
-                                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                                    {cache.scope === "workspace" &&
-                                    cache.projectName !== null &&
-                                    cache.projectKey !== null &&
-                                    effectiveProjectKey === null ? (
-                                      <>
-                                        <BoardProjectBadge
-                                          projectLabel={cache.projectName}
-                                          visual={visualForProject(
-                                            cache.projectKey,
-                                            cache.environmentId,
-                                            cache.repositoryPath,
-                                          )}
-                                          size="xs"
-                                          className="shrink-0 text-xs font-semibold"
-                                        />
-                                        <span
-                                          className="text-xs text-muted-foreground/45"
-                                          aria-hidden
-                                        >
-                                          /
+                        {isQuickSectionExpanded("caches") ? (
+                          <div className="divide-y divide-border/50">
+                            {quickSafeCaches.map((cache) => {
+                              const checked = isSelected(cache.selectionKey);
+                              const label = cacheKindLabel(cache.kind, t);
+                              const age = formatCompactAge(cache.lastModifiedAt, nowMs);
+                              const displayPath =
+                                cache.scope === "workspace"
+                                  ? cache.displayPath
+                                  : shortenHomePath(cache.displayPath);
+                              return (
+                                <div
+                                  key={cache.selectionKey}
+                                  className={cn(
+                                    "grid grid-cols-[1.25rem_minmax(0,1fr)_4.75rem_3.25rem] items-center gap-3 px-5 py-2.5 transition-colors hover:bg-muted/35",
+                                    checked && "bg-success/[0.04]",
+                                  )}
+                                >
+                                  <SelectionCheckbox
+                                    checked={checked}
+                                    ariaLabel={t("Select {name}", { name: label })}
+                                    onToggle={() => toggleSelection(cache.selectionKey)}
+                                  />
+                                  <div className="flex min-w-0 flex-col gap-0.5">
+                                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                                      {cache.scope === "workspace" &&
+                                      cache.projectName !== null &&
+                                      cache.projectKey !== null &&
+                                      effectiveProjectKey === null ? (
+                                        <>
+                                          <BoardProjectBadge
+                                            projectLabel={cache.projectName}
+                                            visual={visualForProject(
+                                              cache.projectKey,
+                                              cache.environmentId,
+                                              cache.repositoryPath,
+                                            )}
+                                            size="xs"
+                                            className="shrink-0 text-xs font-semibold"
+                                          />
+                                          <span
+                                            className="text-xs text-muted-foreground/45"
+                                            aria-hidden
+                                          >
+                                            /
+                                          </span>
+                                        </>
+                                      ) : cache.scope !== "workspace" ? (
+                                        <span className="inline-flex shrink-0 items-center rounded bg-muted px-1.5 py-0.5 text-3xs font-medium text-muted-foreground">
+                                          {cacheScopeLabel(cache.scope, t)}
                                         </span>
-                                      </>
-                                    ) : cache.scope !== "workspace" ? (
-                                      <span className="inline-flex shrink-0 items-center rounded bg-muted px-1.5 py-0.5 text-3xs font-medium text-muted-foreground">
-                                        {cacheScopeLabel(cache.scope, t)}
+                                      ) : null}
+                                      <span className="truncate text-xs font-medium text-foreground">
+                                        {label}
                                       </span>
-                                    ) : null}
-                                    <span className="truncate text-xs font-medium text-foreground">
-                                      {label}
-                                    </span>
-                                    <span className="shrink-0 text-2xs font-medium text-success">
-                                      {t("Safe to clean")}
-                                    </span>
+                                      <span className="shrink-0 text-2xs font-medium text-success">
+                                        {t("Safe to clean")}
+                                      </span>
+                                    </div>
+                                    <p className="truncate font-mono text-2xs text-muted-foreground">
+                                      {displayPath}
+                                      {cache.itemCount > 1
+                                        ? ` · ${t("{count} items", { count: cache.itemCount })}`
+                                        : ""}
+                                      {!cache.isLocalEnvironment
+                                        ? ` · ${cache.environmentLabel}`
+                                        : ""}
+                                    </p>
                                   </div>
-                                  <p className="truncate font-mono text-2xs text-muted-foreground">
-                                    {displayPath}
-                                    {cache.itemCount > 1
-                                      ? ` · ${t("{count} items", { count: cache.itemCount })}`
-                                      : ""}
-                                    {!cache.isLocalEnvironment
-                                      ? ` · ${cache.environmentLabel}`
-                                      : ""}
-                                  </p>
+                                  <span className="text-right font-mono text-xs tabular-nums text-foreground">
+                                    {formatBytes(cache.bytes)}
+                                  </span>
+                                  <span className="text-right font-mono text-2xs tabular-nums text-muted-foreground">
+                                    {age}
+                                  </span>
                                 </div>
-                                <span className="text-right font-mono text-xs tabular-nums text-foreground">
-                                  {formatBytes(cache.bytes)}
-                                </span>
-                                <span className="text-right font-mono text-2xs tabular-nums text-muted-foreground">
-                                  {age}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
+                              );
+                            })}
+                          </div>
+                        ) : null}
                       </div>
                     ) : null}
 
@@ -1701,62 +1780,83 @@ export function RuntimeManagerPage(props: {
                     {quickOrphanBrowsers.length > 0 ? (
                       <div>
                         <div className="flex items-center justify-between gap-2 border-y border-border/60 bg-muted/35 px-5 py-2 text-2xs">
-                          <span className="inline-flex items-center gap-2 font-semibold text-foreground">
-                            <span className="size-1.5 rounded-full bg-warning" aria-hidden />
-                            <span>
+                          <button
+                            type="button"
+                            aria-expanded={isQuickSectionExpanded("browsers")}
+                            onClick={() => toggleQuickSection("browsers")}
+                            className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left font-semibold text-foreground"
+                          >
+                            {isQuickSectionExpanded("browsers") ? (
+                              <ChevronDownIcon
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                                aria-hidden
+                              />
+                            ) : (
+                              <ChevronRightIcon
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                                aria-hidden
+                              />
+                            )}
+                            <span
+                              className="size-1.5 shrink-0 rounded-full bg-warning"
+                              aria-hidden
+                            />
+                            <span className="truncate">
                               {t("Orphan headless browsers ({count})", {
                                 count: quickOrphanBrowsers.length,
                               })}
                             </span>
-                            <span className="font-normal text-muted-foreground">
+                            <span className="shrink-0 font-normal text-muted-foreground">
                               {t("User browsers excluded")}
                             </span>
-                          </span>
+                          </button>
                         </div>
-                        <div className="divide-y divide-border/50">
-                          {quickOrphanBrowsers.map((browser) => {
-                            const checked = isSelected(browser.selectionKey);
-                            return (
-                              <div
-                                key={browser.key}
-                                className={cn(
-                                  "grid grid-cols-[1.25rem_minmax(0,1fr)_4.75rem_3.25rem] items-center gap-3 px-5 py-2.5 transition-colors hover:bg-muted/35",
-                                  checked && "bg-warning/[0.04]",
-                                )}
-                              >
-                                <SelectionCheckbox
-                                  checked={checked}
-                                  ariaLabel={t("Select {name}", { name: browser.name })}
-                                  onToggle={() => toggleSelection(browser.selectionKey)}
-                                />
-                                <div className="flex min-w-0 flex-col gap-0.5">
-                                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                                    <span className="truncate font-mono text-xs font-semibold text-foreground">
-                                      {browser.name}
-                                    </span>
-                                    <span className="text-2xs font-medium text-warning-foreground">
-                                      {t("Orphan · test exited")}
-                                    </span>
+                        {isQuickSectionExpanded("browsers") ? (
+                          <div className="divide-y divide-border/50">
+                            {quickOrphanBrowsers.map((browser) => {
+                              const checked = isSelected(browser.selectionKey);
+                              return (
+                                <div
+                                  key={browser.key}
+                                  className={cn(
+                                    "grid grid-cols-[1.25rem_minmax(0,1fr)_4.75rem_3.25rem] items-center gap-3 px-5 py-2.5 transition-colors hover:bg-muted/35",
+                                    checked && "bg-warning/[0.04]",
+                                  )}
+                                >
+                                  <SelectionCheckbox
+                                    checked={checked}
+                                    ariaLabel={t("Select {name}", { name: browser.name })}
+                                    onToggle={() => toggleSelection(browser.selectionKey)}
+                                  />
+                                  <div className="flex min-w-0 flex-col gap-0.5">
+                                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                                      <span className="truncate font-mono text-xs font-semibold text-foreground">
+                                        {browser.name}
+                                      </span>
+                                      <span className="text-2xs font-medium text-warning-foreground">
+                                        {t("Orphan · test exited")}
+                                      </span>
+                                    </div>
+                                    <p className="truncate text-2xs text-muted-foreground">
+                                      {engineLabel(browser.engine, t)}
+                                      {" · "}
+                                      {t("{count} proc", { count: browser.processCount })}
+                                      {!browser.isLocalEnvironment
+                                        ? ` · ${browser.environmentLabel}`
+                                        : ""}
+                                    </p>
                                   </div>
-                                  <p className="truncate text-2xs text-muted-foreground">
-                                    {engineLabel(browser.engine, t)}
-                                    {" · "}
-                                    {t("{count} proc", { count: browser.processCount })}
-                                    {!browser.isLocalEnvironment
-                                      ? ` · ${browser.environmentLabel}`
-                                      : ""}
-                                  </p>
+                                  <span className="text-right font-mono text-xs font-medium tabular-nums text-warning-foreground">
+                                    {formatBytes(browser.rssBytes)}
+                                  </span>
+                                  <span className="text-right font-mono text-2xs tabular-nums text-muted-foreground">
+                                    {formatCompactDuration(browser.uptimeSeconds)}
+                                  </span>
                                 </div>
-                                <span className="text-right font-mono text-xs font-medium tabular-nums text-warning-foreground">
-                                  {formatBytes(browser.rssBytes)}
-                                </span>
-                                <span className="text-right font-mono text-2xs tabular-nums text-muted-foreground">
-                                  {formatCompactDuration(browser.uptimeSeconds)}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
+                              );
+                            })}
+                          </div>
+                        ) : null}
                       </div>
                     ) : null}
 

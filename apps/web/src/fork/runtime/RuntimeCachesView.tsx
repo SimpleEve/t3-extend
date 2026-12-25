@@ -9,6 +9,8 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import {
   CheckCircle2Icon,
   CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
   FolderIcon,
   LockIcon,
   ServerIcon,
@@ -27,7 +29,7 @@ import { cn } from "../../lib/utils";
 import { BoardProjectBadge, type BoardProjectVisual } from "../board/BoardProjectBadge";
 import { cacheKindDescription, cacheKindLabel, cacheLockReasonLabel } from "./cacheLabels";
 
-export type CacheFilter = "all" | "safe" | "workspace" | "runtime";
+export type CacheFilter = "all" | "safe" | "workspace" | "runtime" | "toolchain";
 
 function CacheCheckbox(props: {
   readonly checked: boolean;
@@ -239,6 +241,17 @@ export function RuntimeCachesView(props: {
   const t = useT();
   const [filter, setFilter] = useState<CacheFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<string>>(() => new Set());
+
+  const isSectionExpanded = (sectionId: string) => !collapsedSections.has(sectionId);
+  const toggleSection = (sectionId: string) => {
+    setCollapsedSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(sectionId)) next.delete(sectionId);
+      else next.add(sectionId);
+      return next;
+    });
+  };
 
   const normalizedSearch = searchQuery.trim().toLowerCase();
   const searchedCaches =
@@ -253,7 +266,8 @@ export function RuntimeCachesView(props: {
   const filteredCaches = searchedCaches.filter((cache) => {
     if (filter === "safe") return cache.status === "safe";
     if (filter === "workspace") return cache.scope === "workspace";
-    if (filter === "runtime") return cache.scope !== "workspace";
+    if (filter === "runtime") return cache.scope === "t3-runtime";
+    if (filter === "toolchain") return cache.scope === "toolchain";
     return true;
   });
 
@@ -273,7 +287,8 @@ export function RuntimeCachesView(props: {
 
   const safeCount = searchedCaches.filter((cache) => cache.status === "safe").length;
   const workspaceCount = searchedCaches.filter((cache) => cache.scope === "workspace").length;
-  const runtimeCount = searchedCaches.filter((cache) => cache.scope !== "workspace").length;
+  const runtimeCount = searchedCaches.filter((cache) => cache.scope === "t3-runtime").length;
+  const toolchainCount = searchedCaches.filter((cache) => cache.scope === "toolchain").length;
 
   return (
     <>
@@ -338,22 +353,40 @@ export function RuntimeCachesView(props: {
               </span>
             </button>
             {props.effectiveProjectKey === null ? (
-              <button
-                type="button"
-                aria-pressed={filter === "runtime"}
-                onClick={() => setFilter("runtime")}
-                className={cn(
-                  "cursor-pointer border-b-2 py-1 font-medium transition-colors",
-                  filter === "runtime"
-                    ? "border-foreground text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {t("Runtime")}{" "}
-                <span className="font-mono text-2xs tabular-nums text-muted-foreground">
-                  {runtimeCount}
-                </span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  aria-pressed={filter === "runtime"}
+                  onClick={() => setFilter("runtime")}
+                  className={cn(
+                    "cursor-pointer border-b-2 py-1 font-medium transition-colors",
+                    filter === "runtime"
+                      ? "border-foreground text-foreground"
+                      : "border-transparent text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {t("Runtime")}{" "}
+                  <span className="font-mono text-2xs tabular-nums text-muted-foreground">
+                    {runtimeCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={filter === "toolchain"}
+                  onClick={() => setFilter("toolchain")}
+                  className={cn(
+                    "cursor-pointer border-b-2 py-1 font-medium transition-colors",
+                    filter === "toolchain"
+                      ? "border-foreground text-foreground"
+                      : "border-transparent text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {t("Toolchain")}{" "}
+                  <span className="font-mono text-2xs tabular-nums text-muted-foreground">
+                    {toolchainCount}
+                  </span>
+                </button>
+              </>
             ) : null}
           </div>
         </div>
@@ -370,11 +403,29 @@ export function RuntimeCachesView(props: {
             {/* Workspace caches grouped by project */}
             {workspaceGroups.map((group) => {
               const groupSafeItems = group.items.filter((cache) => cache.status === "safe");
+              const sectionKey = `project:${group.key}`;
+              const expanded = props.effectiveProjectKey !== null || isSectionExpanded(sectionKey);
               return (
                 <div key={group.key}>
                   {props.effectiveProjectKey === null ? (
                     <div className="flex items-center justify-between gap-3 border-b border-border/60 bg-muted/40 px-5 py-2.5">
-                      <div className="flex min-w-0 items-center gap-2">
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() => toggleSection(sectionKey)}
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                      >
+                        {expanded ? (
+                          <ChevronDownIcon
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                            aria-hidden
+                          />
+                        ) : (
+                          <ChevronRightIcon
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                            aria-hidden
+                          />
+                        )}
                         <BoardProjectBadge
                           projectLabel={group.projectName}
                           visual={props.visualForProject(
@@ -394,7 +445,7 @@ export function RuntimeCachesView(props: {
                             <span>{group.environmentLabel}</span>
                           </span>
                         ) : null}
-                      </div>
+                      </button>
                       <div className="flex shrink-0 items-center gap-3 text-2xs">
                         <span className="font-mono tabular-nums text-muted-foreground">
                           {formatBytes(group.totalBytes)}
@@ -412,8 +463,62 @@ export function RuntimeCachesView(props: {
                     </div>
                   ) : null}
 
+                  {expanded ? (
+                    <div className="divide-y divide-border/50">
+                      {group.items.map((cache) => (
+                        <CacheRow
+                          key={cache.selectionKey}
+                          cache={cache}
+                          checked={props.isCacheChecked(cache)}
+                          nowMs={props.nowMs}
+                          busyKey={props.busyKey}
+                          onToggle={props.onToggleCache}
+                          onOpenFolder={props.onOpenFolder}
+                          onCleanSingle={props.onCleanSingle}
+                        />
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+
+            {/* T3 Extend runtime caches */}
+            {t3RuntimeCaches.length > 0 ? (
+              <div>
+                <div className="flex items-center justify-between gap-3 border-y border-border/60 bg-muted/40 px-5 py-2.5 text-2xs">
+                  <button
+                    type="button"
+                    aria-expanded={isSectionExpanded("t3-runtime")}
+                    onClick={() => toggleSection("t3-runtime")}
+                    className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left font-semibold text-foreground"
+                  >
+                    {isSectionExpanded("t3-runtime") ? (
+                      <ChevronDownIcon
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                        aria-hidden
+                      />
+                    ) : (
+                      <ChevronRightIcon
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                        aria-hidden
+                      />
+                    )}
+                    <span className="size-1.5 shrink-0 rounded-full bg-success" aria-hidden />
+                    <span className="truncate">
+                      {t("Runtime environment caches ({count})", { count: t3RuntimeCaches.length })}
+                    </span>
+                    <span className="shrink-0 font-mono font-normal tabular-nums text-muted-foreground">
+                      {formatBytes(t3RuntimeCaches.reduce((sum, cache) => sum + cache.bytes, 0))}
+                    </span>
+                  </button>
+                  <span className="shrink-0 text-muted-foreground">
+                    {t("Databases and credentials are never touched")}
+                  </span>
+                </div>
+                {isSectionExpanded("t3-runtime") ? (
                   <div className="divide-y divide-border/50">
-                    {group.items.map((cache) => (
+                    {t3RuntimeCaches.map((cache) => (
                       <CacheRow
                         key={cache.selectionKey}
                         cache={cache}
@@ -426,41 +531,7 @@ export function RuntimeCachesView(props: {
                       />
                     ))}
                   </div>
-                </div>
-              );
-            })}
-
-            {/* T3 Extend runtime caches */}
-            {t3RuntimeCaches.length > 0 ? (
-              <div>
-                <div className="flex items-center justify-between gap-3 border-y border-border/60 bg-muted/40 px-5 py-2.5 text-2xs">
-                  <span className="inline-flex items-center gap-2 font-semibold text-foreground">
-                    <span className="size-1.5 rounded-full bg-success" aria-hidden />
-                    <span>
-                      {t("Runtime environment caches ({count})", { count: t3RuntimeCaches.length })}
-                    </span>
-                    <span className="font-mono font-normal tabular-nums text-muted-foreground">
-                      {formatBytes(t3RuntimeCaches.reduce((sum, cache) => sum + cache.bytes, 0))}
-                    </span>
-                  </span>
-                  <span className="text-muted-foreground">
-                    {t("Databases and credentials are never touched")}
-                  </span>
-                </div>
-                <div className="divide-y divide-border/50">
-                  {t3RuntimeCaches.map((cache) => (
-                    <CacheRow
-                      key={cache.selectionKey}
-                      cache={cache}
-                      checked={props.isCacheChecked(cache)}
-                      nowMs={props.nowMs}
-                      busyKey={props.busyKey}
-                      onToggle={props.onToggleCache}
-                      onOpenFolder={props.onOpenFolder}
-                      onCleanSingle={props.onCleanSingle}
-                    />
-                  ))}
-                </div>
+                ) : null}
               </div>
             ) : null}
 
@@ -468,33 +539,51 @@ export function RuntimeCachesView(props: {
             {toolchainCaches.length > 0 ? (
               <div>
                 <div className="flex items-center justify-between gap-3 border-y border-border/60 bg-muted/40 px-5 py-2.5 text-2xs">
-                  <span className="inline-flex items-center gap-2 font-semibold text-foreground">
-                    <span className="size-1.5 rounded-full bg-warning" aria-hidden />
-                    <span>
+                  <button
+                    type="button"
+                    aria-expanded={isSectionExpanded("toolchain")}
+                    onClick={() => toggleSection("toolchain")}
+                    className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left font-semibold text-foreground"
+                  >
+                    {isSectionExpanded("toolchain") ? (
+                      <ChevronDownIcon
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                        aria-hidden
+                      />
+                    ) : (
+                      <ChevronRightIcon
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                        aria-hidden
+                      />
+                    )}
+                    <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-hidden />
+                    <span className="truncate">
                       {t("Developer toolchain caches ({count})", { count: toolchainCaches.length })}
                     </span>
-                    <span className="font-mono font-normal tabular-nums text-muted-foreground">
+                    <span className="shrink-0 font-mono font-normal tabular-nums text-muted-foreground">
                       {formatBytes(toolchainCaches.reduce((sum, cache) => sum + cache.bytes, 0))}
                     </span>
-                  </span>
-                  <span className="text-muted-foreground">
+                  </button>
+                  <span className="shrink-0 text-muted-foreground">
                     {t("Opt-in · slower to rebuild or re-download")}
                   </span>
                 </div>
-                <div className="divide-y divide-border/50">
-                  {toolchainCaches.map((cache) => (
-                    <CacheRow
-                      key={cache.selectionKey}
-                      cache={cache}
-                      checked={props.isCacheChecked(cache)}
-                      nowMs={props.nowMs}
-                      busyKey={props.busyKey}
-                      onToggle={props.onToggleCache}
-                      onOpenFolder={props.onOpenFolder}
-                      onCleanSingle={props.onCleanSingle}
-                    />
-                  ))}
-                </div>
+                {isSectionExpanded("toolchain") ? (
+                  <div className="divide-y divide-border/50">
+                    {toolchainCaches.map((cache) => (
+                      <CacheRow
+                        key={cache.selectionKey}
+                        cache={cache}
+                        checked={props.isCacheChecked(cache)}
+                        nowMs={props.nowMs}
+                        busyKey={props.busyKey}
+                        onToggle={props.onToggleCache}
+                        onOpenFolder={props.onOpenFolder}
+                        onCleanSingle={props.onCleanSingle}
+                      />
+                    ))}
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
@@ -511,7 +600,11 @@ export function RuntimeCachesView(props: {
                   type="button"
                   onClick={() => {
                     props.onClearProjectFilter();
-                    setFilter("runtime");
+                    setFilter(
+                      props.allCaches.some((cache) => cache.scope === "t3-runtime")
+                        ? "runtime"
+                        : "toolchain",
+                    );
                   }}
                   className="cursor-pointer font-medium text-info-foreground hover:underline"
                 >

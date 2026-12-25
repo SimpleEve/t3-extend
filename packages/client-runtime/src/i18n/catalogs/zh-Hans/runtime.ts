@@ -33,6 +33,7 @@ const runtime: Catalog = {
   "reclaimable disk": "可释放磁盘",
   "reclaimable RAM": "可释放内存",
   "Will clean: {items}": "即将清理：{items}",
+  "All items deselected; check items below to clean": "已取消勾选所有条目，勾选下方条目即可清理",
   "Everything in this scope is clean": "当前范围内很干净，没有需要清理的残留项",
   "No merged worktrees, orphan branches, cleanable caches, or lingering headless browsers":
     "没有已合入的 worktree、孤立本地分支、可清理缓存或残留无头浏览器",

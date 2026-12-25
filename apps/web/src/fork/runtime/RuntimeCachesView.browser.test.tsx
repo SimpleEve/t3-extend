@@ -100,6 +100,28 @@ const SAMPLE_CACHES: readonly ScopedRuntimeCache[] = [
     projectKey: null,
     selectionKey: `cache:${ENV_LOCAL}:runtime:t3-server-browser-cache`,
   },
+  {
+    id: "toolchain:npm-cache",
+    scope: "toolchain",
+    kind: "npm-cache",
+    projectId: null,
+    projectName: null,
+    repositoryPath: null,
+    workspacePath: null,
+    displayPath: "/Users/alice/.npm/_cacache",
+    paths: ["/Users/alice/.npm/_cacache"],
+    itemCount: 4,
+    bytes: 7_700_000,
+    lastModifiedAt: "2026-12-24T08:00:00.000Z" as IsoDateTime,
+    safety: "caution",
+    status: "caution",
+    lockReason: null,
+    environmentId: ENV_LOCAL,
+    environmentLabel: "Local",
+    isLocalEnvironment: true,
+    projectKey: null,
+    selectionKey: `cache:${ENV_LOCAL}:toolchain:npm-cache`,
+  },
 ];
 
 function Harness(props: {
@@ -200,10 +222,25 @@ describe("RuntimeCachesView", () => {
     const cleanedIds = cleanedCall.map((c) => c.kind);
     expect(cleanedIds).toEqual(["vite-cache", "t3-rotated-logs", "rust-target"]);
 
-    // Filter to Runtime scope hides workspace entries.
+    // Section headers collapse and re-expand their rows on click.
+    const runtimeHeader = page.getByRole("button", { name: /Runtime environment caches \(2\)/ });
+    await expect.element(runtimeHeader).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(runtimeHeader);
+    await expect.element(runtimeHeader).toHaveAttribute("aria-expanded", "false");
+    await expect.element(page.getByText("Rotated logs & snapshots")).not.toBeInTheDocument();
+    await userEvent.click(runtimeHeader);
+    await expect.element(page.getByText("Rotated logs & snapshots")).toBeVisible();
+
+    // Toolchain tab is strictly separated from Runtime tab.
+    await userEvent.click(page.getByRole("button", { name: /Toolchain 1/ }));
+    await expect.element(page.getByText("npm cache")).toBeVisible();
+    await expect.element(page.getByText("Rotated logs & snapshots")).not.toBeInTheDocument();
+
+    // Filter to Runtime scope hides workspace and toolchain entries.
     await userEvent.click(page.getByRole("button", { name: /Runtime 2/ }));
     await expect.element(page.getByText("Rotated logs & snapshots")).toBeVisible();
     await expect.element(page.getByText("Vite cache")).not.toBeInTheDocument();
+    await expect.element(page.getByText("npm cache")).not.toBeInTheDocument();
 
     // Single-row clean button invokes onCleanSingle for non-protected entries.
     await userEvent.click(page.getByRole("button", { name: "Clean cache" }));
