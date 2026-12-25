@@ -8,13 +8,13 @@ The fork's design details, identity table, and merge rules are in [FORK.md](../.
 
 ## Current version
 
-| Item                          | Value                                                                                                                                               |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Latest upstream commit merged | `6f455be597a83b860f6545135743eab99b5ed841` (2026-12-20)                                                                                             |
-| Position in upstream          | 691 commits after `v0.1.17`                                                                                                                         |
-| Latest desktop/server release | 0.1.17-1.17                                                                                                                                         |
-| Latest Android release (APK)  | 2.6.2-1.17                                                                                                                                          |
-| iOS                           | Internal TestFlight `3.1.17 (1017)` (auto-uploaded on release). For a local Xcode build, see [install.md](../user/install.md#ios-build-it-yourself) |
+| Item                          | Value                                                                                                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Latest upstream commit merged | `6f455be597a83b860f6545135743eab99b5ed841` (2026-12-20)                                                                                                   |
+| Position in upstream          | 691 commits after `v0.1.17`                                                                                                                               |
+| Latest desktop/server release | 0.1.17-1.18                                                                                                                                               |
+| Latest Android release (APK)  | 2.6.2-1.18                                                                                                                                                |
+| iOS                           | TestFlight `3.1.18 (1018)`. External testing requires Apple approval. For a local Xcode build, see [install.md](../user/install.md#ios-build-it-yourself) |
 
 A version is the upstream release it is built on, then the fork's own `major.minor`: `0.1.11-1.0` is upstream 0.1.11 and T3 Extend 1.0. The Android app puts the same suffix on upstream's mobile version (`2.3.0-1.0`). The fork's number keeps counting up across upstream syncs; it does not restart at each one.
 

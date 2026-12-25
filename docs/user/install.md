@@ -232,10 +232,10 @@ before sharing.
 
 ### iOS: build it yourself
 
-T3 Extend is available on TestFlight only to invited internal testers. There is
-no public TestFlight link or App Store release. Without an invitation, build
-the app on your Mac and sign it with your own Apple account. The app connects
-to your own server.
+If you have a TestFlight invitation or a public beta link, open it on your iPhone
+to install T3 Extend through TestFlight. If the beta is unavailable, build the app
+on your Mac and sign it with your own Apple account. The app connects to your
+own server.
 
 You need:
 
