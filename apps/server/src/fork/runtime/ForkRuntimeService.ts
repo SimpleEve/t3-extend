@@ -261,62 +261,140 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const isSameOrWithin = (parentKey: string, childKey: string) =>
+    childKey === parentKey ||
+    (childKey.length > parentKey.length &&
+      childKey.startsWith(parentKey) &&
+      (parentKey.endsWith(path.sep) ||
+        childKey[parentKey.length] === path.sep ||
+        childKey[parentKey.length] === "/"));
+
+  const collectLiveWorkspaceActivity = Effect.fn("ForkRuntimeService.collectLiveWorkspaceActivity")(
+    function* () {
+      const threadCtx = yield* readThreadContext();
+      const homeKey = yield* realKey(home);
+      const isBroadRoot = (targetKey: string) =>
+        targetKey === homeKey || targetKey === pathKey(path.parse(targetKey).root);
+
+      const activeTerminalPaths: string[] = [];
+      const activeTerminalWorktreePaths: string[] = [];
+      const terminalList = yield* terminals.listMetadata.pipe(Effect.orElseSucceed(() => []));
+      for (const term of terminalList) {
+        if (term.status !== "starting" && term.status !== "running") continue;
+        if (term.worktreePath) {
+          activeTerminalPaths.push(term.worktreePath);
+          activeTerminalWorktreePaths.push(term.worktreePath);
+        }
+        if (term.cwd) activeTerminalPaths.push(term.cwd);
+      }
+
+      const activeTerminalKeys = new Set<string>(
+        yield* Effect.forEach(activeTerminalPaths, realKey),
+      );
+
+      const projectRootKeyById = new Map<string, string>();
+      for (const project of threadCtx.projects) {
+        projectRootKeyById.set(project.projectId, yield* realKey(project.workspaceRoot));
+      }
+
+      const discoveredServers = yield* portDiscovery
+        .scanBackground()
+        .pipe(Effect.orElseSucceed(() => []));
+      const portsByWorktreeKey = new Map<string, number[]>();
+      const activeWorkspaceKeys = new Set<string>();
+      const addActiveWorkspace = (key: string) => {
+        if (!isBroadRoot(key)) activeWorkspaceKeys.add(key);
+      };
+      const threadById = new Map(threadCtx.threads.map((thread) => [thread.id, thread]));
+
+      for (const wtPath of activeTerminalWorktreePaths) {
+        addActiveWorkspace(yield* realKey(wtPath));
+      }
+
+      for (const rootKey of projectRootKeyById.values()) {
+        if (isBroadRoot(rootKey)) continue;
+        for (const termKey of activeTerminalKeys) {
+          if (isSameOrWithin(rootKey, termKey)) {
+            activeWorkspaceKeys.add(rootKey);
+            break;
+          }
+        }
+      }
+
+      for (const thread of threadCtx.threads) {
+        if (!threadCtx.activeThreadIds.has(thread.id)) continue;
+        if (thread.worktreePath !== null) {
+          addActiveWorkspace(yield* realKey(thread.worktreePath));
+        } else {
+          const rootKey = projectRootKeyById.get(thread.projectId);
+          if (rootKey !== undefined) addActiveWorkspace(rootKey);
+        }
+      }
+
+      for (const server of discoveredServers) {
+        const ownerThreadId = server.terminal?.threadId ?? server.agent?.threadId ?? null;
+        if (ownerThreadId === null) continue;
+        const wtKey = threadCtx.threadWorktreeKeyById.get(ownerThreadId);
+        if (wtKey !== undefined) {
+          addActiveWorkspace(wtKey);
+          let list = portsByWorktreeKey.get(wtKey);
+          if (!list) {
+            list = [];
+            portsByWorktreeKey.set(wtKey, list);
+          }
+          if (!list.includes(server.port)) list.push(server.port);
+        } else {
+          const ownerThread = threadById.get(ownerThreadId);
+          if (ownerThread) {
+            const rootKey = projectRootKeyById.get(ownerThread.projectId);
+            if (rootKey !== undefined) addActiveWorkspace(rootKey);
+          }
+        }
+      }
+
+      return {
+        threadCtx,
+        activeTerminalPaths,
+        activeTerminalKeys,
+        portsByWorktreeKey,
+        activeWorkspaceKeys,
+      };
+    },
+  );
+
+  const isPathOverlappingActive = (
+    targetKey: string,
+    activeWorkspaceKeys: ReadonlySet<string>,
+    activeTerminalKeys: ReadonlySet<string>,
+  ) => {
+    for (const activeKey of activeWorkspaceKeys) {
+      if (isSameOrWithin(activeKey, targetKey) || isSameOrWithin(targetKey, activeKey)) {
+        return true;
+      }
+    }
+    for (const termKey of activeTerminalKeys) {
+      if (isSameOrWithin(targetKey, termKey)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const scanAllState = Effect.fn("ForkRuntimeService.scanAllState")(function* (input: {
     readonly forceRefresh: boolean;
+    readonly includeBrowsers?: boolean;
+    readonly includeCaches?: boolean;
   }) {
+    const includeBrowsers = input.includeBrowsers !== false;
+    const includeCaches = input.includeCaches !== false;
     const runtimeConfig = yield* Ref.get(configRef);
-    const threadCtx = yield* readThreadContext();
-
-    const activeTerminalPaths: string[] = [];
-    const terminalList = yield* terminals.listMetadata.pipe(Effect.orElseSucceed(() => []));
-    for (const term of terminalList) {
-      if (term.status !== "starting" && term.status !== "running") continue;
-      if (term.worktreePath) activeTerminalPaths.push(term.worktreePath);
-      if (term.cwd) activeTerminalPaths.push(term.cwd);
-    }
-
-    const projectRootKeyById = new Map<string, string>();
-    for (const project of threadCtx.projects) {
-      projectRootKeyById.set(project.projectId, yield* realKey(project.workspaceRoot));
-    }
-
-    const discoveredServers = yield* portDiscovery
-      .scanBackground()
-      .pipe(Effect.orElseSucceed(() => []));
-    const portsByWorktreeKey = new Map<string, number[]>();
-    const activeWorkspaceKeys = new Set<string>();
-    const threadById = new Map(threadCtx.threads.map((thread) => [thread.id, thread]));
-
-    for (const thread of threadCtx.threads) {
-      if (!threadCtx.activeThreadIds.has(thread.id)) continue;
-      if (thread.worktreePath !== null) {
-        activeWorkspaceKeys.add(yield* realKey(thread.worktreePath));
-      } else {
-        const rootKey = projectRootKeyById.get(thread.projectId);
-        if (rootKey !== undefined) activeWorkspaceKeys.add(rootKey);
-      }
-    }
-
-    for (const server of discoveredServers) {
-      const ownerThreadId = server.terminal?.threadId ?? server.agent?.threadId ?? null;
-      if (ownerThreadId === null) continue;
-      const wtKey = threadCtx.threadWorktreeKeyById.get(ownerThreadId);
-      if (wtKey !== undefined) {
-        activeWorkspaceKeys.add(wtKey);
-        let list = portsByWorktreeKey.get(wtKey);
-        if (!list) {
-          list = [];
-          portsByWorktreeKey.set(wtKey, list);
-        }
-        if (!list.includes(server.port)) list.push(server.port);
-      } else {
-        const ownerThread = threadById.get(ownerThreadId);
-        if (ownerThread) {
-          const rootKey = projectRootKeyById.get(ownerThread.projectId);
-          if (rootKey !== undefined) activeWorkspaceKeys.add(rootKey);
-        }
-      }
-    }
+    const {
+      threadCtx,
+      activeTerminalPaths,
+      activeTerminalKeys,
+      portsByWorktreeKey,
+      activeWorkspaceKeys,
+    } = yield* collectLiveWorkspaceActivity();
 
     const seenRepos = new Set<string>();
     const allWorktrees: ForkRuntimeSnapshot["worktrees"][number][] = [];
@@ -350,38 +428,45 @@ const make = Effect.gen(function* () {
       allWorktrees.push(...scanned.worktrees);
       allBranches.push(...scanned.orphanBranches);
 
-      // Skip worktrees already queued as safe-to-delete so cache cleanup never double-counts them.
-      const retainedWorktreePaths = scanned.worktrees
-        .filter((wt) => wt.status !== "safe")
-        .map((wt) => wt.worktreePath);
-      const repoPath = scanned.worktrees[0]?.repositoryPath ?? project.workspaceRoot;
-      cacheProjectTargets.push({
-        projectId: project.projectId,
-        projectName: project.title,
-        repositoryPath: repoPath,
-        workspacePaths: [repoPath, ...retainedWorktreePaths],
-      });
+      if (includeCaches) {
+        // Skip worktrees already queued as safe-to-delete so cache cleanup never double-counts them.
+        const retainedWorktreePaths = scanned.worktrees
+          .filter((wt) => wt.status !== "safe")
+          .map((wt) => wt.worktreePath);
+        const repoPath = scanned.worktrees[0]?.repositoryPath ?? project.workspaceRoot;
+        cacheProjectTargets.push({
+          projectId: project.projectId,
+          projectName: project.title,
+          repositoryPath: repoPath,
+          workspacePaths: [repoPath, ...retainedWorktreePaths],
+        });
+      }
     }
 
-    const { entries: headlessBrowsers } = yield* scanHeadlessBrowsers({
-      activeThreadIds: threadCtx.activeThreadIds,
-      threadTitles: threadCtx.threadTitles,
-    });
+    const headlessBrowsers = includeBrowsers
+      ? (yield* scanHeadlessBrowsers({
+          activeThreadIds: threadCtx.activeThreadIds,
+          threadTitles: threadCtx.threadTitles,
+        })).entries
+      : [];
 
-    const cacheRecords = yield* scanRuntimeCaches({
-      projects: cacheProjectTargets,
-      activeWorkspaceKeys,
-      headlessBrowsers,
-      forceRefresh: input.forceRefresh,
-    }).pipe(
-      Effect.provideService(ServerConfig.ServerConfig, config),
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(Path.Path, path),
-      Effect.provideService(GitVcsDriver.GitVcsDriver, git),
-      Effect.provideService(HostProcess.Platform, platform),
-      Effect.provideService(HostProcess.HomeDirectory, home),
-      Effect.provideService(HostProcess.Environment, env),
-    );
+    const cacheRecords = includeCaches
+      ? yield* scanRuntimeCaches({
+          projects: cacheProjectTargets,
+          activeWorkspaceKeys,
+          activeTerminalKeys,
+          headlessBrowsers,
+          forceRefresh: input.forceRefresh,
+        }).pipe(
+          Effect.provideService(ServerConfig.ServerConfig, config),
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, path),
+          Effect.provideService(GitVcsDriver.GitVcsDriver, git),
+          Effect.provideService(HostProcess.Platform, platform),
+          Effect.provideService(HostProcess.HomeDirectory, home),
+          Effect.provideService(HostProcess.Environment, env),
+        )
+      : [];
 
     const nowMs = yield* Clock.currentTimeMillis;
     const snapshotValue: ForkRuntimeSnapshot = {
@@ -507,7 +592,11 @@ const make = Effect.gen(function* () {
   const removeWorktree: ForkRuntimeService["Service"]["removeWorktree"] = Effect.fn(
     "ForkRuntimeService.removeWorktree",
   )(function* (input) {
-    const current = yield* snapshot({ refresh: false });
+    const { snapshot: current } = yield* scanAllState({
+      forceRefresh: false,
+      includeBrowsers: false,
+      includeCaches: false,
+    });
     const targetKey = yield* realKey(input.worktreePath);
     const entry = current.worktrees.find((wt) => wt.id === targetKey);
 
@@ -791,7 +880,39 @@ const make = Effect.gen(function* () {
 
       const res =
         record.entry.workspacePath !== null
-          ? yield* withWorkspaceLease(record.entry.workspacePath, runClean)
+          ? yield* withWorkspaceLease(
+              record.entry.workspacePath,
+              Effect.gen(function* () {
+                // Re-verify active activity inside the workspace lease to close TOCTOU races.
+                const live = yield* collectLiveWorkspaceActivity();
+                const wsKey = yield* realKey(record.entry.workspacePath!);
+                if (
+                  isPathOverlappingActive(wsKey, live.activeWorkspaceKeys, live.activeTerminalKeys)
+                ) {
+                  return {
+                    cleaned: false,
+                    bytesFreed: 0,
+                    reason: "Cache is currently in use and protected.",
+                  };
+                }
+                for (const targetPath of record.entry.paths) {
+                  if (
+                    isPathOverlappingActive(
+                      yield* realKey(targetPath),
+                      live.activeWorkspaceKeys,
+                      live.activeTerminalKeys,
+                    )
+                  ) {
+                    return {
+                      cleaned: false,
+                      bytesFreed: 0,
+                      reason: "Cache is currently in use and protected.",
+                    };
+                  }
+                }
+                return yield* runClean;
+              }),
+            )
           : yield* runClean;
 
       if (res.cleaned) {
@@ -811,7 +932,11 @@ const make = Effect.gen(function* () {
   const cleanSafe: ForkRuntimeService["Service"]["cleanSafe"] = Effect.fn(
     "ForkRuntimeService.cleanSafe",
   )(function* (input) {
-    const current = yield* snapshot({ refresh: false });
+    const { snapshot: current } = yield* scanAllState({
+      forceRefresh: false,
+      includeBrowsers: false,
+      includeCaches: input.includeSafeCaches === true,
+    });
     const selectedWtKeys =
       input.worktreePaths !== undefined
         ? new Set(yield* Effect.forEach(input.worktreePaths, realKey))

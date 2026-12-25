@@ -1,11 +1,13 @@
-import type {
-  DiscoveredLocalServer,
-  EnvironmentId,
+import {
+  type DiscoveredLocalServer,
+  type EnvironmentId,
+  ForkRuntimeCleanSafeResult,
   ForkRuntimeSnapshot,
-  IsoDateTime,
-  ProjectId,
-  ThreadId,
+  type IsoDateTime,
+  type ProjectId,
+  type ThreadId,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -21,6 +23,8 @@ import {
 
 const ENV_LOCAL = "env:local" as EnvironmentId;
 const ENV_VPS = "env:vps" as EnvironmentId;
+const decodeSnapshot = Schema.decodeUnknownSync(ForkRuntimeSnapshot);
+const decodeCleanSafeResult = Schema.decodeUnknownSync(ForkRuntimeCleanSafeResult);
 
 const makeSnapshot = (): ForkRuntimeSnapshot => ({
   scannedAt: "2026-12-24T06:00:00.000Z" as IsoDateTime,
@@ -312,6 +316,56 @@ describe("fork runtime summary", () => {
       caches: items.caches.filter((c) => c.status === "safe"),
     });
     expect(cachesOnlyOverview.hasAnySafeCleanup).toBe(true);
+
+    // Caches inside a retained worktree must not be double-counted in project or total disk bytes.
+    const nestedWtCache = {
+      ...items.caches[0]!,
+      id: "ws:/wt/active:vite-cache",
+      workspacePath: "/wt/active",
+      bytes: 300_000,
+      status: "protected" as const,
+      lockReason: "active-workspace" as const,
+      selectionKey: `cache:${ENV_LOCAL}:ws:/wt/active:vite-cache`,
+    };
+    const withNested = [...items.caches, nestedWtCache];
+    const projectsWithNested = collectRuntimeProjects({
+      worktrees: items.worktrees,
+      orphanBranches: items.orphanBranches,
+      ports,
+      caches: withNested,
+    });
+    expect(projectsWithNested[0]?.totalBytes).toBe(3_250_000);
+    const overviewWithNested = summarizeRuntimeOverview({
+      worktrees: items.worktrees,
+      orphanBranches: items.orphanBranches,
+      headlessBrowsers: items.headlessBrowsers,
+      ports,
+      caches: withNested,
+    });
+    expect(overviewWithNested.totalDiskBytes).toBe(overview.totalDiskBytes);
+    expect(overviewWithNested.totalCacheBytes).toBe(overview.totalCacheBytes + 300_000);
+
+    // Backward-compatible decoding for older servers omitting `caches` and `cleanedCaches`.
+    const legacySnapshot = decodeSnapshot({
+      scannedAt: "2026-12-24T06:00:00.000Z",
+      idleBrowserReclaimEnabled: true,
+      idleBrowserTimeoutMinutes: 10,
+      worktrees: [],
+      orphanBranches: [],
+      headlessBrowsers: [],
+    });
+    expect(legacySnapshot.caches).toEqual([]);
+
+    const legacyCleanResult = decodeCleanSafeResult({
+      removedWorktrees: 1,
+      deletedBranches: 0,
+      killedBrowsers: 0,
+      stoppedPorts: 0,
+      diskBytesFreed: 1024,
+      memoryBytesFreed: 0,
+      failures: [],
+    });
+    expect(legacyCleanResult.cleanedCaches).toBe(0);
 
     // Ports alone never enable one-click safe cleanup.
     const portsOnlyOverview = summarizeRuntimeOverview({

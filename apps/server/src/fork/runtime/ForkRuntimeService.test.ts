@@ -140,8 +140,13 @@ describe("ForkRuntimeService end-to-end", () => {
           getShellSnapshot: () => Effect.succeed({ threads: [], archivedThreads: [] } as never),
         } as never);
 
+        let runningTerminals: Array<{
+          readonly status: string;
+          readonly worktreePath: string | null;
+          readonly cwd: string;
+        }> = [];
         const mockTerminals = TerminalManager.TerminalManager.of({
-          listMetadata: Effect.succeed([]),
+          listMetadata: Effect.sync(() => runningTerminals),
         } as never);
 
         const mockPortDiscovery = PortScanner.PortDiscovery.of({
@@ -232,6 +237,24 @@ describe("ForkRuntimeService end-to-end", () => {
           expect(refusedCaution.cleanedCount).toBe(0);
           expect(refusedCaution.failures).toHaveLength(1);
           expect(yield* fs.exists(NodePath.join(repoDir, "target"))).toBe(true);
+
+          // A running terminal inside the repo protects its workspace caches from cleanup,
+          // while an unrelated terminal in a parent folder does not falsely lock child repos.
+          runningTerminals = [{ status: "running", worktreePath: null, cwd: repoDir }];
+          const protectedRes = yield* runtime.cleanCaches({
+            cacheIds: [turboCache!.id],
+            allowCaution: false,
+          });
+          expect(protectedRes.cleanedCount).toBe(0);
+          expect(protectedRes.failures).toHaveLength(1);
+          expect(yield* fs.exists(NodePath.join(repoDir, ".turbo"))).toBe(true);
+
+          runningTerminals = [
+            { status: "running", worktreePath: null, cwd: NodePath.dirname(repoDir) },
+          ];
+          const parentTermSnap = yield* runtime.snapshot({ refresh: true });
+          expect(parentTermSnap.caches.find((c) => c.id === turboCache!.id)?.status).toBe("safe");
+          runningTerminals = [];
 
           // Refuse non-force removal of dirty worktree.
           const refused = yield* runtime.removeWorktree({

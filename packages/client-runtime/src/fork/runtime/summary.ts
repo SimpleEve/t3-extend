@@ -381,6 +381,15 @@ export function selectScopedRuntimePorts(input: {
   });
 }
 
+function normalizeSummaryPath(rawPath: string): string {
+  const normalized = rawPath.replaceAll("\\", "/").replace(/\/+$/u, "");
+  return normalized || "/";
+}
+
+function makeWorktreeDiskKey(environmentId: EnvironmentId, worktreePath: string): string {
+  return `${environmentId}:${normalizeSummaryPath(worktreePath)}`;
+}
+
 export function collectRuntimeProjects(input: {
   readonly worktrees: readonly ScopedRuntimeWorktree[];
   readonly orphanBranches: readonly ScopedRuntimeBranch[];
@@ -447,6 +456,7 @@ export function collectRuntimeProjects(input: {
     return existing;
   };
 
+  const countedWorktreeKeys = new Set<string>();
   for (const wt of input.worktrees) {
     const item = ensure({
       projectKey: wt.projectKey,
@@ -459,6 +469,9 @@ export function collectRuntimeProjects(input: {
     const bytes = wt.bytes ?? 0;
     item.worktreeCount++;
     item.totalBytes += bytes;
+    if (wt.bytes !== null) {
+      countedWorktreeKeys.add(makeWorktreeDiskKey(wt.environmentId, wt.worktreePath));
+    }
     if (wt.status === "safe") {
       item.safeWorktreeCount++;
       item.reclaimableBytes += bytes;
@@ -488,7 +501,12 @@ export function collectRuntimeProjects(input: {
       isLocalEnvironment: cache.isLocalEnvironment,
     });
     item.cacheCount++;
-    item.totalBytes += cache.bytes;
+    const alreadyCountedInWorktree =
+      cache.workspacePath !== null &&
+      countedWorktreeKeys.has(makeWorktreeDiskKey(cache.environmentId, cache.workspacePath));
+    if (!alreadyCountedInWorktree) {
+      item.totalBytes += cache.bytes;
+    }
     if (cache.status === "safe") {
       item.safeCacheCount++;
       item.reclaimableBytes += cache.bytes;
@@ -633,8 +651,12 @@ export function summarizeRuntimeOverview(input: {
   let activeDiskBytes = 0;
   let lockedDiskBytes = 0;
 
+  const countedWorktreeKeys = new Set<string>();
   for (const wt of input.worktrees) {
     const bytes = wt.bytes ?? 0;
+    if (wt.bytes !== null) {
+      countedWorktreeKeys.add(makeWorktreeDiskKey(wt.environmentId, wt.worktreePath));
+    }
     if (wt.status === "safe") {
       safeWorktreeCount++;
       reclaimableWorktreeBytes += bytes;
@@ -653,8 +675,16 @@ export function summarizeRuntimeOverview(input: {
   let reclaimableCacheBytes = 0;
   let cautionCacheBytes = 0;
   let totalCacheBytes = 0;
+  let nonOverlappingCacheBytes = 0;
   for (const cache of input.caches ?? []) {
     totalCacheBytes += cache.bytes;
+    const alreadyCountedInWorktree =
+      cache.scope === "workspace" &&
+      cache.workspacePath !== null &&
+      countedWorktreeKeys.has(makeWorktreeDiskKey(cache.environmentId, cache.workspacePath));
+    if (!alreadyCountedInWorktree) {
+      nonOverlappingCacheBytes += cache.bytes;
+    }
     if (cache.status === "safe") {
       safeCacheCount++;
       reclaimableCacheBytes += cache.bytes;
@@ -682,7 +712,7 @@ export function summarizeRuntimeOverview(input: {
 
   const reclaimableDiskBytes = reclaimableWorktreeBytes + reclaimableCacheBytes;
   const totalDiskBytes =
-    reclaimableWorktreeBytes + activeDiskBytes + lockedDiskBytes + totalCacheBytes;
+    reclaimableWorktreeBytes + activeDiskBytes + lockedDiskBytes + nonOverlappingCacheBytes;
   const hasAnySafeCleanup =
     safeWorktreeCount > 0 ||
     input.orphanBranches.length > 0 ||

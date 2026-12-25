@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 
@@ -224,7 +225,9 @@ export const ForkRuntimeSnapshot = Schema.Struct({
   worktrees: Schema.Array(ForkRuntimeWorktreeEntry),
   orphanBranches: Schema.Array(ForkRuntimeOrphanBranchEntry),
   headlessBrowsers: Schema.Array(ForkRuntimeHeadlessBrowserEntry),
-  caches: Schema.Array(ForkRuntimeCacheEntry),
+  caches: Schema.Array(ForkRuntimeCacheEntry).pipe(
+    Schema.withDecodingDefault(Effect.succeed([] as ReadonlyArray<ForkRuntimeCacheEntry>)),
+  ),
 });
 export type ForkRuntimeSnapshot = typeof ForkRuntimeSnapshot.Type;
 
@@ -317,7 +320,7 @@ export const ForkRuntimeCleanSafeResult = Schema.Struct({
   removedWorktrees: NonNegativeInt,
   deletedBranches: NonNegativeInt,
   killedBrowsers: NonNegativeInt,
-  cleanedCaches: NonNegativeInt,
+  cleanedCaches: NonNegativeInt.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
   stoppedPorts: NonNegativeInt,
   diskBytesFreed: Schema.Number,
   memoryBytesFreed: Schema.Number,

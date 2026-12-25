@@ -26,6 +26,7 @@ import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../../config.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
+import { isNonRepositoryGitStderr } from "../../vcs/GitVcsDriverCore.ts";
 
 export type CacheCleanMode = "remove-targets" | "clear-children";
 
@@ -45,6 +46,7 @@ export interface WorkspaceCacheScanTarget {
 export interface ScanRuntimeCachesOptions {
   readonly projects: ReadonlyArray<WorkspaceCacheScanTarget>;
   readonly activeWorkspaceKeys: ReadonlySet<string>;
+  readonly activeTerminalKeys?: ReadonlySet<string>;
   readonly headlessBrowsers: ReadonlyArray<ForkRuntimeHeadlessBrowserEntry>;
   readonly forceRefresh: boolean;
   readonly includeToolchainCaches?: boolean;
@@ -88,19 +90,37 @@ const SKIPPED_TOP_LEVEL_DIRS = new Set([
   "Pods",
 ]);
 
-const WORKSPACE_SAFE_DIR_RULES: ReadonlyArray<{
+type WorkspaceRuleEntryType = "dir" | "file";
+
+interface WorkspaceSafeRule {
   readonly kind: ForkRuntimeCacheKind;
+  readonly entryType: WorkspaceRuleEntryType;
   readonly relativePaths: ReadonlyArray<string>;
-}> = [
-  { kind: "node-modules-cache", relativePaths: ["node_modules/.cache"] },
+  readonly markers?: ReadonlyArray<string>;
+}
+
+const PROJECT_MARKERS = [
+  "package.json",
+  "tsconfig.json",
+  "pyproject.toml",
+  "Cargo.toml",
+  "go.mod",
+  "composer.json",
+  "Gemfile",
+] as const;
+
+const WORKSPACE_SAFE_RULES: ReadonlyArray<WorkspaceSafeRule> = [
+  { kind: "node-modules-cache", entryType: "dir", relativePaths: ["node_modules/.cache"] },
   {
     kind: "vite-cache",
+    entryType: "dir",
     relativePaths: ["node_modules/.vite", "node_modules/.vite-temp", ".vite"],
   },
-  { kind: "turbo-cache", relativePaths: [".turbo"] },
-  { kind: "next-cache", relativePaths: [".next/cache"] },
+  { kind: "turbo-cache", entryType: "dir", relativePaths: [".turbo"] },
+  { kind: "next-cache", entryType: "dir", relativePaths: [".next/cache"] },
   {
     kind: "framework-build-cache",
+    entryType: "dir",
     relativePaths: [
       ".nuxt",
       ".svelte-kit",
@@ -113,19 +133,27 @@ const WORKSPACE_SAFE_DIR_RULES: ReadonlyArray<{
       ".nx/cache",
       ".docusaurus",
       ".expo",
-      ".cache",
     ],
   },
   {
+    kind: "framework-build-cache",
+    entryType: "dir",
+    markers: PROJECT_MARKERS,
+    relativePaths: [".cache"],
+  },
+  {
     kind: "linter-cache",
+    entryType: "file",
     relativePaths: [".eslintcache", ".stylelintcache", ".prettiercache"],
   },
   {
     kind: "test-artifacts",
+    entryType: "dir",
     relativePaths: ["coverage", ".nyc_output", "playwright-report", "test-results"],
   },
   {
     kind: "python-cache",
+    entryType: "dir",
     relativePaths: [
       ".pytest_cache",
       ".mypy_cache",
@@ -138,12 +166,14 @@ const WORKSPACE_SAFE_DIR_RULES: ReadonlyArray<{
 
 const WORKSPACE_CAUTION_RULES: ReadonlyArray<{
   readonly kind: ForkRuntimeCacheKind;
+  readonly entryType: WorkspaceRuleEntryType;
   readonly markers: ReadonlyArray<string>;
   readonly relativePaths: ReadonlyArray<string>;
 }> = [
-  { kind: "rust-target", markers: ["Cargo.toml"], relativePaths: ["target"] },
+  { kind: "rust-target", entryType: "dir", markers: ["Cargo.toml"], relativePaths: ["target"] },
   {
     kind: "gradle-build",
+    entryType: "dir",
     markers: [
       "build.gradle",
       "build.gradle.kts",
@@ -155,6 +185,7 @@ const WORKSPACE_CAUTION_RULES: ReadonlyArray<{
   },
   {
     kind: "gradle-build",
+    entryType: "dir",
     markers: [
       "android/build.gradle",
       "android/build.gradle.kts",
@@ -164,14 +195,16 @@ const WORKSPACE_CAUTION_RULES: ReadonlyArray<{
     ],
     relativePaths: ["android/.gradle", "android/build", "android/app/build"],
   },
-  { kind: "swift-build", markers: ["Package.swift"], relativePaths: [".build"] },
+  { kind: "swift-build", entryType: "dir", markers: ["Package.swift"], relativePaths: [".build"] },
   {
     kind: "zig-cache",
+    entryType: "dir",
     markers: ["build.zig"],
     relativePaths: [".zig-cache", "zig-cache", "zig-out"],
   },
   {
     kind: "cmake-build",
+    entryType: "dir",
     markers: ["CMakeLists.txt"],
     relativePaths: ["cmake-build-debug", "cmake-build-release", "cmake-build-relwithdebinfo"],
   },
@@ -357,49 +390,71 @@ function formatAggregatedDisplayPath(
   return paths.length > 1 ? `${titled} (+${paths.length - 1})` : titled;
 }
 
-async function collectWorkspacePackageRootsAsync(workspacePath: string): Promise<string[]> {
-  const roots: string[] = [workspacePath];
-  const seen = new Set<string>([NodePath.resolve(workspacePath)]);
-  let topEntries;
-  try {
-    topEntries = await NodeFSP.readdir(workspacePath, { withFileTypes: true });
-  } catch {
-    return roots;
-  }
+interface PackageRootWithEntries {
+  readonly root: string;
+  readonly entries: ReadonlyMap<string, NodeFS.Dirent>;
+}
 
-  const pushRoot = (candidate: string) => {
-    if (roots.length >= MAX_PACKAGE_ROOTS_PER_WORKSPACE) return;
-    const resolved = NodePath.resolve(candidate);
-    if (seen.has(resolved)) return;
-    seen.add(resolved);
-    roots.push(resolved);
+async function readDirentMapAsync(dirPath: string): Promise<Map<string, NodeFS.Dirent>> {
+  const entries = await NodeFSP.readdir(dirPath, { withFileTypes: true }).catch(
+    () => [] as NodeFS.Dirent[],
+  );
+  const map = new Map<string, NodeFS.Dirent>();
+  for (const entry of entries) {
+    map.set(entry.name, entry);
+  }
+  return map;
+}
+
+async function collectWorkspacePackageRootsAsync(input: {
+  readonly workspacePath: string;
+  readonly workspaceKey: string;
+  readonly allRegisteredWorkspaceKeys: ReadonlySet<string>;
+  readonly normalizeKey: (target: string) => string;
+}): Promise<PackageRootWithEntries[]> {
+  const topMap = await readDirentMapAsync(input.workspacePath);
+  const roots: PackageRootWithEntries[] = [{ root: input.workspacePath, entries: topMap }];
+  const seen = new Set<string>([input.normalizeKey(input.workspacePath)]);
+
+  const isIndependentRegisteredChild = async (candidate: string) => {
+    const resolved = await NodeFSP.realpath(candidate).catch(() => NodePath.resolve(candidate));
+    const key = input.normalizeKey(resolved);
+    return key !== input.workspaceKey && input.allRegisteredWorkspaceKeys.has(key);
   };
 
-  const containerCandidates: string[] = [];
-  for (const entry of topEntries) {
+  const pushRoot = async (candidate: string): Promise<Map<string, NodeFS.Dirent> | null> => {
+    if (roots.length >= MAX_PACKAGE_ROOTS_PER_WORKSPACE) return null;
+    const key = input.normalizeKey(candidate);
+    if (seen.has(key)) return null;
+    if (await isIndependentRegisteredChild(candidate)) return null;
+    seen.add(key);
+    const entries = await readDirentMapAsync(candidate);
+    roots.push({ root: NodePath.resolve(candidate), entries });
+    return entries;
+  };
+
+  const containerCandidates: Array<{
+    readonly path: string;
+    readonly entries: Map<string, NodeFS.Dirent>;
+  }> = [];
+  for (const entry of topMap.values()) {
     if (roots.length >= MAX_PACKAGE_ROOTS_PER_WORKSPACE) break;
     if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
     if (entry.name.startsWith(".") || SKIPPED_TOP_LEVEL_DIRS.has(entry.name)) continue;
-    const childPath = NodePath.join(workspacePath, entry.name);
-    if (MONOREPO_CONTAINER_DIRS.has(entry.name)) {
-      containerCandidates.push(childPath);
+    const childPath = NodePath.join(input.workspacePath, entry.name);
+    const entries = await pushRoot(childPath);
+    if (entries !== null && MONOREPO_CONTAINER_DIRS.has(entry.name)) {
+      containerCandidates.push({ path: childPath, entries });
     }
-    pushRoot(childPath);
   }
 
   for (const container of containerCandidates) {
     if (roots.length >= MAX_PACKAGE_ROOTS_PER_WORKSPACE) break;
-    let subEntries;
-    try {
-      subEntries = await NodeFSP.readdir(container, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const sub of subEntries) {
+    for (const sub of container.entries.values()) {
       if (roots.length >= MAX_PACKAGE_ROOTS_PER_WORKSPACE) break;
       if (!sub.isDirectory() || sub.isSymbolicLink()) continue;
       if (sub.name.startsWith(".") || SKIPPED_TOP_LEVEL_DIRS.has(sub.name)) continue;
-      pushRoot(NodePath.join(container, sub.name));
+      await pushRoot(NodePath.join(container.path, sub.name));
     }
   }
 
@@ -413,58 +468,112 @@ interface WorkspaceCandidate {
   readonly relativePath: string;
 }
 
-async function discoverWorkspaceCandidatesAsync(
-  workspacePath: string,
-): Promise<WorkspaceCandidate[]> {
-  const packageRoots = await collectWorkspacePackageRootsAsync(workspacePath);
+async function discoverWorkspaceCandidatesAsync(input: {
+  readonly workspacePath: string;
+  readonly workspaceKey: string;
+  readonly allRegisteredWorkspaceKeys: ReadonlySet<string>;
+  readonly normalizeKey: (target: string) => string;
+}): Promise<WorkspaceCandidate[]> {
+  const packageRoots = await collectWorkspacePackageRootsAsync(input);
   const found: WorkspaceCandidate[] = [];
   const seenPaths = new Set<string>();
 
-  const recordIfPresent = async (
+  const matchesType = (
+    stat: { isDirectory(): boolean; isFile(): boolean; isSymbolicLink(): boolean },
+    entryType: WorkspaceRuleEntryType,
+  ) => !stat.isSymbolicLink() && (entryType === "dir" ? stat.isDirectory() : stat.isFile());
+
+  const recordCandidate = (
     kind: ForkRuntimeCacheKind,
     safety: ForkRuntimeCacheSafety,
     candidatePath: string,
   ) => {
     const resolved = NodePath.resolve(candidatePath);
     if (seenPaths.has(resolved)) return;
-    const stat = await statRealNonSymlink(resolved);
-    if (stat === null) return;
-    if (!stat.isDirectory() && !stat.isFile()) return;
-    seenPaths.add(resolved);
-    const relativePath = NodePath.relative(workspacePath, resolved).replaceAll("\\", "/");
+    const relativePath = NodePath.relative(input.workspacePath, resolved).replaceAll("\\", "/");
     if (!relativePath || relativePath.startsWith("..")) return;
+    seenPaths.add(resolved);
     found.push({ kind, safety, absolutePath: resolved, relativePath });
   };
 
-  for (const pkgRoot of packageRoots) {
-    for (const rule of WORKSPACE_SAFE_DIR_RULES) {
+  const probeRelativePath = async (
+    pkg: PackageRootWithEntries,
+    rel: string,
+    entryType: WorkspaceRuleEntryType,
+    kind: ForkRuntimeCacheKind,
+    safety: ForkRuntimeCacheSafety,
+  ) => {
+    const slash = rel.indexOf("/");
+    if (slash === -1) {
+      const direct = pkg.entries.get(rel);
+      if (direct !== undefined && matchesType(direct, entryType)) {
+        recordCandidate(kind, safety, NodePath.join(pkg.root, rel));
+      }
+      return;
+    }
+    const firstSegment = rel.slice(0, slash);
+    const parentDirent = pkg.entries.get(firstSegment);
+    if (
+      parentDirent === undefined ||
+      parentDirent.isSymbolicLink() ||
+      !parentDirent.isDirectory()
+    ) {
+      return;
+    }
+    const candidatePath = NodePath.join(pkg.root, rel);
+    const stat = await statRealNonSymlink(candidatePath);
+    if (stat !== null && matchesType(stat, entryType)) {
+      recordCandidate(kind, safety, candidatePath);
+    }
+  };
+
+  const hasAnyMarker = async (
+    pkg: PackageRootWithEntries,
+    markers: ReadonlyArray<string>,
+  ): Promise<boolean> => {
+    for (const marker of markers) {
+      const slash = marker.indexOf("/");
+      if (slash === -1) {
+        const direct = pkg.entries.get(marker);
+        if (direct !== undefined && !direct.isSymbolicLink()) return true;
+        continue;
+      }
+      const firstSegment = marker.slice(0, slash);
+      const parentDirent = pkg.entries.get(firstSegment);
+      if (
+        parentDirent === undefined ||
+        parentDirent.isSymbolicLink() ||
+        !parentDirent.isDirectory()
+      ) {
+        continue;
+      }
+      if ((await statRealNonSymlink(NodePath.join(pkg.root, marker))) !== null) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  for (const pkg of packageRoots) {
+    for (const rule of WORKSPACE_SAFE_RULES) {
+      if (rule.markers !== undefined && !(await hasAnyMarker(pkg, rule.markers))) {
+        continue;
+      }
       for (const rel of rule.relativePaths) {
-        await recordIfPresent(rule.kind, "safe", NodePath.join(pkgRoot, rel));
+        await probeRelativePath(pkg, rel, rule.entryType, rule.kind, "safe");
       }
     }
 
-    // Check top-level *.tsbuildinfo files inside each package root.
-    const pkgEntries: readonly NodeFS.Dirent[] = await NodeFSP.readdir(pkgRoot, {
-      withFileTypes: true,
-    }).catch(() => []);
-    for (const entry of pkgEntries) {
+    for (const entry of pkg.entries.values()) {
       if (entry.isSymbolicLink() || !entry.isFile()) continue;
       if (!TSBUILDINFO_RE.test(entry.name)) continue;
-      await recordIfPresent("tsbuildinfo", "safe", NodePath.join(pkgRoot, entry.name));
+      recordCandidate("tsbuildinfo", "safe", NodePath.join(pkg.root, entry.name));
     }
 
     for (const rule of WORKSPACE_CAUTION_RULES) {
-      let hasMarker = false;
-      for (const marker of rule.markers) {
-        const markerStat = await statRealNonSymlink(NodePath.join(pkgRoot, marker));
-        if (markerStat !== null) {
-          hasMarker = true;
-          break;
-        }
-      }
-      if (!hasMarker) continue;
+      if (!(await hasAnyMarker(pkg, rule.markers))) continue;
       for (const rel of rule.relativePaths) {
-        await recordIfPresent(rule.kind, "caution", NodePath.join(pkgRoot, rel));
+        await probeRelativePath(pkg, rel, rule.entryType, rule.kind, "caution");
       }
     }
   }
@@ -484,12 +593,22 @@ const filterGitTrackedCandidates = Effect.fn("ForkRuntimeCache.filterGitTracked"
       cwd: workspacePath,
       args: ["ls-files", "-z", "--", ...candidates.map((c) => c.relativePath)],
       allowNonZeroExit: true,
+      appendTruncationMarker: true,
       timeoutMs: GIT_TRACKED_TIMEOUT_MS,
       maxOutputBytes: 4 * 1024 * 1024,
     })
     .pipe(Effect.orElseSucceed(() => null));
 
-  if (lsRes === null || lsRes.exitCode !== 0 || lsRes.stdout.length === 0) {
+  // Fail closed when git cannot confirm tracked status (timeout, truncation, index lock, etc.).
+  if (lsRes === null || lsRes.stdoutTruncated) {
+    return [] as ReadonlyArray<WorkspaceCandidate>;
+  }
+  if (lsRes.exitCode !== 0) {
+    return isNonRepositoryGitStderr(lsRes.stderr)
+      ? candidates
+      : ([] as ReadonlyArray<WorkspaceCandidate>);
+  }
+  if (lsRes.stdout.length === 0) {
     return candidates;
   }
 
@@ -504,6 +623,33 @@ const filterGitTrackedCandidates = Effect.fn("ForkRuntimeCache.filterGitTracked"
       ),
   );
 });
+
+async function discoverWorktreeCheckoutCacheEntriesAsync(cacheDir: string): Promise<string[]> {
+  const rootStat = await statRealNonSymlink(cacheDir);
+  if (rootStat === null || !rootStat.isDirectory()) return [];
+  const buckets = await NodeFSP.readdir(cacheDir, { withFileTypes: true }).catch(
+    () => [] as NodeFS.Dirent[],
+  );
+  const targets: string[] = [];
+  for (const bucket of buckets) {
+    if (bucket.isSymbolicLink()) continue;
+    if (bucket.name.startsWith(".staging-") || bucket.name.includes(".trash-")) continue;
+    const bucketPath = NodePath.join(cacheDir, bucket.name);
+    if (!bucket.isDirectory()) {
+      targets.push(bucketPath);
+      continue;
+    }
+    const entries = await NodeFSP.readdir(bucketPath, { withFileTypes: true }).catch(
+      () => [] as NodeFS.Dirent[],
+    );
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue;
+      if (entry.name.startsWith(".staging-") || entry.name.includes(".trash-")) continue;
+      targets.push(NodePath.join(bucketPath, entry.name));
+    }
+  }
+  return targets;
+}
 
 async function collectMatchingFilesAsync(input: {
   readonly rootDir: string;
@@ -733,8 +879,39 @@ export const scanRuntimeCaches = Effect.fn("ForkRuntimeCache.scanRuntimeCaches")
       Effect.orElseSucceed(() => pathKey(target)),
     );
 
+  const homeKey = yield* realKey(home);
+  const isSameOrWithin = (parentKey: string, childKey: string) =>
+    childKey === parentKey ||
+    (childKey.length > parentKey.length &&
+      childKey.startsWith(parentKey) &&
+      (parentKey.endsWith(path.sep) ||
+        childKey[parentKey.length] === path.sep ||
+        childKey[parentKey.length] === "/"));
+  const isActivePath = (targetKey: string) => {
+    for (const activeKey of options.activeWorkspaceKeys) {
+      if (activeKey === homeKey || activeKey === pathKey(path.parse(activeKey).root)) continue;
+      if (isSameOrWithin(activeKey, targetKey) || isSameOrWithin(targetKey, activeKey)) {
+        return true;
+      }
+    }
+    for (const termKey of options.activeTerminalKeys ?? []) {
+      if (isSameOrWithin(targetKey, termKey)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const allRegisteredWorkspaceKeys = new Set<string>();
+  for (const project of options.projects) {
+    for (const workspacePath of project.workspacePaths) {
+      allRegisteredWorkspaceKeys.add(yield* realKey(workspacePath));
+    }
+  }
+
   const records: ScannedCacheRecord[] = [];
   const seenWorkspaceKeys = new Set<string>();
+  const claimedPhysicalPaths = new Set<string>();
 
   // 1. Scan workspace build & tool caches across registered projects.
   for (const project of options.projects) {
@@ -744,18 +921,28 @@ export const scanRuntimeCaches = Effect.fn("ForkRuntimeCache.scanRuntimeCaches")
       if (seenWorkspaceKeys.has(wsKey)) continue;
       seenWorkspaceKeys.add(wsKey);
 
+      // Never treat home or filesystem root as a generic project workspace for cache scanning.
+      if (wsKey === homeKey || wsKey === pathKey(path.parse(workspacePath).root)) {
+        continue;
+      }
+
       const exists = yield* fs.exists(workspacePath).pipe(Effect.orElseSucceed(() => false));
       if (!exists) continue;
 
       const rawCandidates = yield* Effect.tryPromise({
-        try: () => discoverWorkspaceCandidatesAsync(workspacePath),
+        try: () =>
+          discoverWorkspaceCandidatesAsync({
+            workspacePath,
+            workspaceKey: wsKey,
+            allRegisteredWorkspaceKeys,
+            normalizeKey: pathKey,
+          }),
         catch: (cause) => new CacheMeasureError({ cause }),
       }).pipe(Effect.orElseSucceed(() => [] as WorkspaceCandidate[]));
 
       const untracked = yield* filterGitTrackedCandidates(git, workspacePath, rawCandidates);
       if (untracked.length === 0) continue;
 
-      const isActiveWorkspace = options.activeWorkspaceKeys.has(wsKey);
       const isMainRepo = wsKey === repoKey;
       const wtPrefix = isMainRepo ? null : path.basename(workspacePath);
 
@@ -764,6 +951,9 @@ export const scanRuntimeCaches = Effect.fn("ForkRuntimeCache.scanRuntimeCaches")
         { readonly safety: ForkRuntimeCacheSafety; readonly items: WorkspaceCandidate[] }
       >();
       for (const candidate of untracked) {
+        const physicalKey = yield* realKey(candidate.absolutePath);
+        if (claimedPhysicalPaths.has(physicalKey)) continue;
+        claimedPhysicalPaths.add(physicalKey);
         let bucket = grouped.get(candidate.kind);
         if (!bucket) {
           bucket = { safety: candidate.safety, items: [] };
@@ -772,15 +962,21 @@ export const scanRuntimeCaches = Effect.fn("ForkRuntimeCache.scanRuntimeCaches")
         bucket.items.push(candidate);
       }
 
+      const workspaceActive = isActivePath(wsKey);
+
       for (const [kind, bucket] of grouped.entries()) {
         let totalBytes = 0;
         let totalItems = 0;
         let latestMtime: number | null = null;
+        let anyPathActive = workspaceActive;
         const presentPaths: string[] = [];
 
         for (const item of bucket.items) {
           const measured = yield* measureCacheTarget(item.absolutePath, options.forceRefresh);
           if (measured === null || measured.bytes <= 0 || measured.itemCount <= 0) continue;
+          if (!anyPathActive && isActivePath(yield* realKey(item.absolutePath))) {
+            anyPathActive = true;
+          }
           presentPaths.push(item.absolutePath);
           totalBytes += measured.bytes;
           totalItems += measured.itemCount;
@@ -794,8 +990,8 @@ export const scanRuntimeCaches = Effect.fn("ForkRuntimeCache.scanRuntimeCaches")
 
         if (presentPaths.length === 0 || totalBytes <= 0) continue;
 
-        const status: ForkRuntimeCacheStatus = isActiveWorkspace ? "protected" : bucket.safety;
-        const lockReason: ForkRuntimeCacheLockReason | null = isActiveWorkspace
+        const status: ForkRuntimeCacheStatus = anyPathActive ? "protected" : bucket.safety;
+        const lockReason: ForkRuntimeCacheLockReason | null = anyPathActive
           ? "active-workspace"
           : null;
 
@@ -906,14 +1102,32 @@ export const scanRuntimeCaches = Effect.fn("ForkRuntimeCache.scanRuntimeCaches")
     }
   }
 
-  // 2c. Worktree APFS checkout clone cache (skip active `.staging-*` directories).
+  // 2c. Worktree APFS checkout clone cache (`<cacheDir>/<repositoryKey>/<tree>-<fp>`, never touches `.staging-*`).
   if (config.worktreeCheckoutCacheDir) {
-    const measured = yield* measureCacheTarget(
-      config.worktreeCheckoutCacheDir,
-      options.forceRefresh,
-      (name) => name.startsWith(".staging-"),
-    );
-    if (measured !== null && measured.bytes > 0 && measured.itemCount > 0) {
+    const checkoutEntries = yield* Effect.tryPromise({
+      try: () => discoverWorktreeCheckoutCacheEntriesAsync(config.worktreeCheckoutCacheDir),
+      catch: (cause) => new CacheMeasureError({ cause }),
+    }).pipe(Effect.orElseSucceed(() => [] as string[]));
+
+    let totalBytes = 0;
+    let totalItems = 0;
+    let latestMtime: number | null = null;
+    const presentEntries: string[] = [];
+    for (const target of checkoutEntries) {
+      const measured = yield* measureCacheTarget(target, options.forceRefresh);
+      if (measured === null || measured.bytes <= 0 || measured.itemCount <= 0) continue;
+      presentEntries.push(target);
+      totalBytes += measured.bytes;
+      totalItems += measured.itemCount;
+      if (
+        measured.lastModifiedMs !== null &&
+        (latestMtime === null || measured.lastModifiedMs > latestMtime)
+      ) {
+        latestMtime = measured.lastModifiedMs;
+      }
+    }
+
+    if (presentEntries.length > 0 && totalBytes > 0) {
       records.push({
         entry: {
           id: "runtime:t3-worktree-checkout-cache",
@@ -924,15 +1138,15 @@ export const scanRuntimeCaches = Effect.fn("ForkRuntimeCache.scanRuntimeCaches")
           repositoryPath: null,
           workspacePath: null,
           displayPath: config.worktreeCheckoutCacheDir,
-          paths: [config.worktreeCheckoutCacheDir],
-          itemCount: measured.itemCount,
-          bytes: measured.bytes,
-          lastModifiedAt: toIsoOrNull(measured.lastModifiedMs),
+          paths: presentEntries,
+          itemCount: totalItems,
+          bytes: totalBytes,
+          lastModifiedAt: toIsoOrNull(latestMtime),
           safety: "safe",
           status: "safe",
           lockReason: null,
         },
-        cleanMode: "clear-children",
+        cleanMode: "remove-targets",
         containmentRoot: config.worktreeCheckoutCacheDir,
       });
     }
@@ -1291,12 +1505,6 @@ export const cleanScannedCacheRecord = Effect.fn("ForkRuntimeCache.cleanRecord")
 
       const children = yield* fs.readDirectory(target).pipe(Effect.orElseSucceed(() => []));
       for (const childName of children) {
-        if (
-          record.entry.kind === "t3-worktree-checkout-cache" &&
-          childName.startsWith(".staging-")
-        ) {
-          continue;
-        }
         const childPath = path.join(target, childName);
         const childStat = yield* fs.lstat(childPath).pipe(Effect.orElseSucceed(() => null));
         if (childStat === null || childStat.type === "SymbolicLink") continue;
@@ -1334,6 +1542,19 @@ export const cleanScannedCacheRecord = Effect.fn("ForkRuntimeCache.cleanRecord")
     if (err === null) {
       removedAny = true;
       invalidateCacheSizeCache(target);
+      // Remove now-empty repository bucket inside worktree-checkouts while keeping buckets with active `.staging-*`.
+      if (record.entry.kind === "t3-worktree-checkout-cache") {
+        const parentDir = path.dirname(target);
+        const parentKey = yield* realKey(parentDir);
+        if (isStrictDescendant(rootKey, parentKey)) {
+          const remaining = yield* fs
+            .readDirectory(parentDir)
+            .pipe(Effect.orElseSucceed(() => null));
+          if (remaining !== null && remaining.length === 0) {
+            yield* fs.remove(parentDir, { recursive: true, force: true }).pipe(Effect.ignore);
+          }
+        }
+      }
     } else if (failureReason === null) {
       failureReason = err;
     }

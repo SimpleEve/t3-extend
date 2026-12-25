@@ -147,8 +147,12 @@ describe("cacheInventory", () => {
               4096,
             );
             await writeSizedFile(
-              NodePath.join(config.worktreeCheckoutCacheDir, ".staging-123", "tmp.txt"),
+              NodePath.join(config.worktreeCheckoutCacheDir, "repo1", ".staging-123", "tmp.txt"),
               2048,
+            );
+            await writeSizedFile(
+              NodePath.join(config.worktreeCheckoutCacheDir, "repo2", "tree2", "file.txt"),
+              4096,
             );
             await writeSizedFile(NodePath.join(config.stateDir, "usage-scan-cache-v21.json"), 4096);
             await writeSizedFile(NodePath.join(config.stateDir, "settings.json"), 128);
@@ -295,11 +299,134 @@ describe("cacheInventory", () => {
             ),
           ).toBe(true);
           expect(
-            yield* fs.exists(NodePath.join(config.worktreeCheckoutCacheDir, ".staging-123")),
+            yield* fs.exists(
+              NodePath.join(config.worktreeCheckoutCacheDir, "repo1", ".staging-123"),
+            ),
           ).toBe(true);
-          expect(yield* fs.exists(NodePath.join(config.worktreeCheckoutCacheDir, "repo1"))).toBe(
+          expect(
+            yield* fs.exists(NodePath.join(config.worktreeCheckoutCacheDir, "repo1", "tree1")),
+          ).toBe(false);
+          expect(yield* fs.exists(NodePath.join(config.worktreeCheckoutCacheDir, "repo2"))).toBe(
             false,
           );
+        }).pipe(Effect.provide(fullLayer));
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "skips home roots and type mismatches, fails closed on git errors, and enforces active protection across nested parent/child projects",
+    () =>
+      Effect.gen(function* () {
+        invalidateCacheSizeCache();
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "t3x-cache-guards-" }),
+        );
+        const homeDir = path.join(root, "home");
+        const baseDir = path.join(root, "t3home");
+        const repoDir = path.join(root, "monorepo");
+        const childAppDir = path.join(repoDir, "apps", "web");
+
+        yield* Effect.promise(async () => {
+          await writeSizedFile(NodePath.join(homeDir, ".cache", "user-data.bin"), 4096);
+          await NodeFSP.mkdir(childAppDir, { recursive: true });
+          gitExec(repoDir, ["init", "-b", "main"]);
+          await writeSizedFile(NodePath.join(repoDir, "README.md"), 32);
+          gitExec(repoDir, ["add", "README.md"]);
+          gitExec(repoDir, ["commit", "-m", "init"]);
+
+          // Plain file named `coverage` (must NOT match dir rule) & unmarked `.cache` without project marker.
+          await writeSizedFile(NodePath.join(repoDir, "coverage"), 2048);
+          await writeSizedFile(NodePath.join(repoDir, ".cache", "misc.bin"), 2048);
+          // Child app cache whose workspace is active.
+          await writeSizedFile(NodePath.join(childAppDir, ".vite", "live.js"), 4096);
+        });
+
+        const baseEnvLayer = Layer.mergeAll(
+          NodeServices.layer,
+          NodeCrypto.layer,
+          Layer.succeed(HostProcess.HomeDirectory, homeDir),
+          Layer.succeed(HostProcess.Environment, { XDG_CACHE_HOME: path.join(homeDir, ".cache") }),
+        );
+        const runtimeLayer = ServerConfig.layerTest(repoDir, baseDir).pipe(
+          Layer.provideMerge(baseEnvLayer),
+        );
+        const gitLayer = GitVcsDriver.layer.pipe(
+          Layer.provide(ProcessRunner.layer.pipe(Layer.provideMerge(runtimeLayer))),
+        );
+        const fullLayer = gitLayer.pipe(Layer.provideMerge(runtimeLayer));
+
+        yield* Effect.gen(function* () {
+          const activeChildKey = (yield* fs.realPath(childAppDir)).toLowerCase();
+          const records = yield* scanRuntimeCaches({
+            projects: [
+              {
+                projectId: ProjectId.make("proj-home"),
+                projectName: "home",
+                repositoryPath: homeDir,
+                workspacePaths: [homeDir],
+              },
+              {
+                projectId: ProjectId.make("proj-parent"),
+                projectName: "monorepo",
+                repositoryPath: repoDir,
+                workspacePaths: [repoDir],
+              },
+              {
+                projectId: ProjectId.make("proj-child"),
+                projectName: "web",
+                repositoryPath: childAppDir,
+                workspacePaths: [childAppDir],
+              },
+            ],
+            activeWorkspaceKeys: new Set([activeChildKey, yield* fs.realPath(childAppDir)]),
+            headlessBrowsers: [],
+            forceRefresh: true,
+            includeToolchainCaches: false,
+            includeCompileCache: false,
+          });
+
+          // Home directory workspace, plain-file `coverage`, and markerless `.cache` are never matched.
+          expect(records.filter((r) => r.entry.projectName === "home")).toEqual([]);
+          expect(records.filter((r) => r.entry.kind === "test-artifacts")).toEqual([]);
+          expect(records.filter((r) => r.entry.kind === "framework-build-cache")).toEqual([]);
+
+          // Nested active child app produces only one protected entry, never a safe duplicate from parent.
+          const viteRecords = records.filter((r) => r.entry.kind === "vite-cache");
+          expect(viteRecords).toHaveLength(1);
+          expect(viteRecords[0]?.entry.status).toBe("protected");
+          expect(viteRecords[0]?.entry.lockReason).toBe("active-workspace");
+
+          // Failing/truncated `git ls-files` must fail closed and emit zero workspace cache records.
+          const failingGit = {
+            execute: () =>
+              Effect.succeed({
+                stdout: "",
+                stderr: "fatal: index lock failed",
+                exitCode: 128,
+                stdoutTruncated: false,
+                stderrTruncated: false,
+              }),
+          } as unknown as GitVcsDriver.GitVcsDriver["Service"];
+
+          const failClosed = yield* scanRuntimeCaches({
+            projects: [
+              {
+                projectId: ProjectId.make("proj-child"),
+                projectName: "web",
+                repositoryPath: childAppDir,
+                workspacePaths: [childAppDir],
+              },
+            ],
+            activeWorkspaceKeys: new Set(),
+            headlessBrowsers: [],
+            forceRefresh: true,
+            includeToolchainCaches: false,
+            includeCompileCache: false,
+          }).pipe(Effect.provideService(GitVcsDriver.GitVcsDriver, failingGit));
+
+          expect(failClosed.filter((r) => r.entry.scope === "workspace")).toEqual([]);
         }).pipe(Effect.provide(fullLayer));
       }).pipe(Effect.provide(NodeServices.layer)),
   );
