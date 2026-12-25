@@ -1,3 +1,7 @@
+import {
+  antigravityQuotaSummaries,
+  usageWindowSummary,
+} from "@t3tools/client-runtime/fork/usageCollapse/windowSummary";
 import type { ServerProvider, ServerProviderUsageWindow } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -8,7 +12,6 @@ import {
   footerLimitsStaleAfterMs,
   mostUrgentLimit,
   splitUsageWindowLabel,
-  tightestUsageWindow,
 } from "./footerLimits.logic";
 
 const window = (
@@ -42,6 +45,8 @@ const provider = (
 
 describe("footer limits", () => {
   it("picks the window with the least left and breaks ties toward the shorter one", () => {
+    const tightestUsageWindow = (windows: readonly ServerProviderUsageWindow[]) =>
+      usageWindowSummary(windows, FRESH.now).tightest;
     expect(tightestUsageWindow([window("w", "weekly", 42), window("s", "session", 80)])?.id).toBe(
       "s",
     );
@@ -49,6 +54,23 @@ describe("footer limits", () => {
       "s",
     );
     expect(tightestUsageWindow([])).toBeNull();
+  });
+
+  it("keeps Antigravity quota windows and reset times independent by model group", () => {
+    const windows = [
+      window("3p-weekly", "weekly", 97),
+      window("gemini-weekly", "weekly", 10),
+      window("gemini-5h", "session", 28, { resetsAt: new Date(FRESH.now + 1000).toISOString() }),
+      window("3p-5h", "session", 68),
+    ];
+    expect(antigravityQuotaSummaries(windows, FRESH.now)).toEqual([
+      { group: "gemini", remaining: 72, tightest: windows[2] },
+      { group: "3p", remaining: 3, tightest: windows[0] },
+    ]);
+    expect(antigravityQuotaSummaries(windows, FRESH.now + 1000)).toEqual([
+      { group: "gemini", remaining: 90, tightest: windows[1] },
+      { group: "3p", remaining: 3, tightest: windows[0] },
+    ]);
   });
 
   it("warns under 20% left and flags danger under 5%", () => {

@@ -1,8 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { formatAntigravityReset } from "@t3tools/client-runtime/fork/antigravityAccounts/accounts";
+import {
+  antigravityQuotaSummaries,
+  windowHasReset,
+} from "@t3tools/client-runtime/fork/usageCollapse/windowSummary";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   DEFAULT_SERVER_SETTINGS,
+  type AntigravityQuotaGroup,
   type EnvironmentId,
   type ProviderInstanceId,
   type ServerProvider,
@@ -84,7 +89,6 @@ import {
   footerLimitsStaleAfterMs,
   mostUrgentLimit,
   splitUsageWindowLabel,
-  windowHasReset,
 } from "./footerLimits.logic";
 import { PlanBadge } from "./PlanBadge";
 import { QuotaRing } from "./QuotaRing";
@@ -209,6 +213,81 @@ function MiniQuotaRing({
       style={{ background: `conic-gradient(${fill} ${clamped}%, ${track} 0)` }}
     >
       <span className="size-2.5 rounded-full bg-popover" />
+    </span>
+  );
+}
+
+function QuotaSummaryRows({
+  rows,
+  stale,
+  now,
+  showUsed,
+  meter,
+}: {
+  readonly rows: readonly {
+    readonly group?: AntigravityQuotaGroup;
+    readonly remaining: number | null;
+    readonly tightest?: ServerProviderUsageWindow | null;
+  }[];
+  readonly stale: boolean;
+  readonly now: number;
+  readonly showUsed: boolean;
+  readonly meter?: { readonly color: string; readonly style: UsageLimitsDisplayStyle };
+}) {
+  const m = useMessages();
+  return (
+    <span className="flex shrink-0 flex-col gap-1 tabular-nums">
+      {rows.map(({ group, remaining, tightest }) => {
+        if (remaining === null)
+          return (
+            <span key="unread" className="text-2xs text-muted-foreground/75">
+              -
+            </span>
+          );
+        const percent = usageLimitDisplayPercent(remaining, showUsed);
+        const tone = stale ? "ok" : footerLimitSeverity(remaining);
+        const resetMs = tightest?.resetsAt ? Date.parse(tightest.resetsAt) : Number.NaN;
+        return (
+          <span key={group ?? "all"} className="flex items-center justify-end gap-1.5">
+            {group ? (
+              <span className="me-auto text-2xs font-medium">
+                {antigravityQuotaGroupLabel(group, m)}
+              </span>
+            ) : null}
+            {meter && resetMs > now ? (
+              <span className="max-w-20 truncate text-3xs text-muted-foreground">
+                {formatDuration(resetMs - now, m)}
+              </span>
+            ) : null}
+            {meter?.style === "ring" ? (
+              <MiniQuotaRing percent={percent} color={meter.color} tone={tone} />
+            ) : meter?.style === "bar" ? (
+              <span
+                aria-hidden
+                className="relative h-1 w-7 shrink-0 overflow-hidden rounded-full bg-foreground/12"
+              >
+                {percent > 0 ? (
+                  <span
+                    className="absolute inset-y-0 left-0 min-w-1 rounded-full"
+                    style={{
+                      width: `${percent}%`,
+                      backgroundColor: barFillColor(meter.color, tone),
+                    }}
+                  />
+                ) : null}
+              </span>
+            ) : null}
+            <span
+              className={cn(
+                "w-7 shrink-0 text-end text-2xs font-semibold",
+                tone === "ok" ? "text-foreground" : FOOTER_TONE_CLASS[tone],
+              )}
+            >
+              {percent}%
+            </span>
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -799,6 +878,7 @@ function RedeemableFooterResetCredits({
 
 function OtherSavedAccountRow({
   account,
+  driver,
   environmentId,
   instanceId,
   color,
@@ -811,6 +891,7 @@ function OtherSavedAccountRow({
   refreshController,
 }: {
   readonly account: FooterLimitOtherAccount;
+  readonly driver: FooterLimitEntry["driver"];
   readonly environmentId: EnvironmentId | null;
   readonly instanceId: ProviderInstanceId;
   readonly color: string;
@@ -825,8 +906,7 @@ function OtherSavedAccountRow({
   const t = useT();
   const m = useMessages();
   const locale = useUiLocale();
-  const displayed =
-    account.remaining === null ? null : usageLimitDisplayPercent(account.remaining, showUsed);
+  const groups = driver === "antigravity" ? antigravityQuotaSummaries(account.windows, now) : [];
   const name = account.email ?? account.id.slice(0, 8);
   const readAgoMs = account.checkedAt ? Math.max(0, now - Date.parse(account.checkedAt)) : null;
   const readAgo =
@@ -867,29 +947,27 @@ function OtherSavedAccountRow({
           ) : (
             <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
           )}
-          {account.email ? <AccountChip email={account.email} /> : null}
-          <span className="min-w-0 flex-1 truncate text-2xs font-medium text-foreground">
-            {name}
+          <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+            <span className="max-w-full truncate text-2xs font-medium text-foreground">{name}</span>
+            {account.email || plan || creditCount > 0 ? (
+              <span className="flex max-w-full items-center gap-1">
+                {account.email ? <AccountChip email={account.email} /> : null}
+                <PlanBadge plan={plan} />
+                {creditCount > 0 ? (
+                  <span className="inline-flex shrink-0 items-center gap-0.5 text-3xs font-medium text-muted-foreground tabular-nums">
+                    <TicketIcon className="size-2.5" aria-hidden />
+                    {creditCount}
+                  </span>
+                ) : null}
+              </span>
+            ) : null}
           </span>
-          <PlanBadge plan={plan} />
-          {creditCount > 0 ? (
-            <span className="inline-flex shrink-0 items-center gap-0.5 text-3xs font-medium text-muted-foreground tabular-nums">
-              <TicketIcon className="size-2.5" aria-hidden />
-              {creditCount}
-            </span>
-          ) : null}
-          <span
-            className={cn(
-              "shrink-0 text-2xs font-semibold tabular-nums",
-              displayed === null
-                ? "text-muted-foreground/75"
-                : account.severity === "ok"
-                  ? "text-foreground"
-                  : FOOTER_TONE_CLASS[account.severity],
-            )}
-          >
-            {displayed === null ? "-" : `${displayed}%`}
-          </span>
+          <QuotaSummaryRows
+            rows={groups.length > 0 ? groups : [account]}
+            stale={account.stale}
+            now={now}
+            showUsed={showUsed}
+          />
         </button>
         {account.refreshable && environmentId !== null ? (
           <RefreshAccountButton
@@ -1004,7 +1082,13 @@ function ReadyDetailFlyout({
   };
 
   return (
-    <div className={cn("flex w-72 shrink-0 flex-col", POPOVER_CARD_CLASS)}>
+    <div
+      className={cn(
+        "flex max-w-[calc(100vw-1.5rem)] shrink-0 flex-col",
+        entry.driver === "antigravity" ? "w-80" : "w-72",
+        POPOVER_CARD_CLASS,
+      )}
+    >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/50 px-2.5 py-1.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <ProviderInstanceIcon
@@ -1096,6 +1180,7 @@ function ReadyDetailFlyout({
                 <OtherSavedAccountRow
                   key={account.id}
                   account={account}
+                  driver={entry.driver}
                   environmentId={environmentId}
                   instanceId={entry.instanceId}
                   color={color}
@@ -1244,7 +1329,6 @@ function LimitsPanel(props: {
     onSelectEnvironment,
   } = props;
   const t = useT();
-  const m = useMessages();
   const navigate = useNavigate();
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const style = useUsageLimitsDisplayStyle();
@@ -1300,6 +1384,9 @@ function LimitsPanel(props: {
     activeEnvironmentId !== null && activeEnvironmentId !== scopeEnvironmentId;
   const switchedData = useFooterLimits(switchedEnvironment ? activeEnvironmentId : null);
   const panels = switchedEnvironment ? switchedData.panels : scopeData.panels;
+  const hasGroupedLimits = panels.some(
+    (item) => item.kind === "limits" && item.driver === "antigravity",
+  );
 
   const activePanel =
     activeId !== null ? (panels.find((item) => item.instanceId === activeId) ?? null) : null;
@@ -1324,9 +1411,20 @@ function LimitsPanel(props: {
   };
 
   return (
-    <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-end">
+    <div
+      className={cn(
+        "flex flex-col items-start gap-1.5",
+        hasGroupedLimits ? "md:flex-row md:items-end" : "sm:flex-row sm:items-end",
+      )}
+    >
       {/* Compact main quick-view card */}
-      <div className={cn("flex w-76 shrink-0 flex-col", POPOVER_CARD_CLASS)}>
+      <div
+        className={cn(
+          "flex max-w-[calc(100vw-1.5rem)] shrink-0 flex-col",
+          hasGroupedLimits ? "w-90" : "w-76",
+          POPOVER_CARD_CLASS,
+        )}
+      >
         <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-border/50 px-2.5 py-1.5">
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
             <span className="shrink-0 font-semibold text-foreground text-xs">
@@ -1422,19 +1520,11 @@ function LimitsPanel(props: {
                 item.kind === "limits"
                   ? shortPlanLabel(item.entry.plan)
                   : shortPlanLabel(item.plan);
-              const percent =
-                item.kind === "limits"
-                  ? usageLimitDisplayPercent(item.entry.remaining, showUsed)
-                  : null;
-              const tightest = item.kind === "limits" ? item.entry.tightest : null;
-              const resetsAtMs = tightest?.resetsAt ? Date.parse(tightest.resetsAt) : Number.NaN;
-              const countdown =
-                tightest && Number.isFinite(resetsAtMs) && resetsAtMs > now
-                  ? formatDuration(resetsAtMs - now, m)
-                  : null;
+              const groups =
+                item.kind === "limits" && item.driver === "antigravity"
+                  ? antigravityQuotaSummaries(item.entry.windows, now)
+                  : [];
               const color = normalizeProviderAccentColor(item.accentColor) ?? barColor(item.driver);
-              const tone = item.kind === "limits" ? item.entry.severity : "ok";
-              const fill = barFillColor(color, tone);
 
               return (
                 <button
@@ -1460,44 +1550,35 @@ function LimitsPanel(props: {
                     className="size-4"
                     iconClassName="size-3.5"
                   />
-                  <span className="flex min-w-0 flex-1 items-baseline gap-1">
-                    <span className="shrink-0 text-xs font-medium">{item.label}</span>
+                  <span
+                    className={cn(
+                      "flex min-w-0 flex-1",
+                      groups.length > 0 ? "flex-col" : "items-baseline gap-1",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "text-xs font-medium",
+                        groups.length > 0 ? "truncate" : "shrink-0",
+                      )}
+                    >
+                      {item.label}
+                    </span>
                     {plan ? (
                       <span className="min-w-0 truncate text-3xs text-muted-foreground">
-                        · {plan}
+                        {groups.length > 0 ? plan : `· ${plan}`}
                       </span>
                     ) : null}
                   </span>
-                  {item.kind === "limits" && percent !== null ? (
+                  {item.kind === "limits" ? (
                     <span className="flex shrink-0 items-center gap-1.5">
-                      {countdown ? (
-                        <span className="max-w-20 truncate text-3xs text-muted-foreground tabular-nums">
-                          {countdown}
-                        </span>
-                      ) : null}
-                      {style === "ring" ? (
-                        <MiniQuotaRing percent={percent} color={color} tone={tone} />
-                      ) : (
-                        <span
-                          aria-hidden
-                          className="relative h-1 w-7 shrink-0 overflow-hidden rounded-full bg-foreground/12"
-                        >
-                          {percent > 0 ? (
-                            <span
-                              className="absolute inset-y-0 left-0 min-w-1 rounded-full"
-                              style={{ width: `${percent}%`, backgroundColor: fill }}
-                            />
-                          ) : null}
-                        </span>
-                      )}
-                      <span
-                        className={cn(
-                          "w-7 shrink-0 text-end text-2xs font-semibold tabular-nums",
-                          tone === "ok" ? "text-foreground" : FOOTER_TONE_CLASS[tone],
-                        )}
-                      >
-                        {percent}%
-                      </span>
+                      <QuotaSummaryRows
+                        rows={groups.length > 0 ? groups : [item.entry]}
+                        stale={item.entry.stale}
+                        now={now}
+                        showUsed={showUsed}
+                        meter={{ color, style }}
+                      />
                       <ChevronRightIcon
                         className={cn(
                           "size-3 shrink-0",

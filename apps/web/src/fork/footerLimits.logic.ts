@@ -1,4 +1,8 @@
 import {
+  USAGE_WINDOW_KIND_ORDER,
+  usageWindowSummary,
+} from "@t3tools/client-runtime/fork/usageCollapse/windowSummary";
+import {
   isProviderAvailable,
   type EnvironmentId,
   type ProviderInstanceId,
@@ -8,7 +12,7 @@ import {
   type ServerProviderUsageLimits,
   type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
-import { remainingPercent, sortUsageWindows } from "@t3tools/shared/usageLimits";
+import { sortUsageWindows } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 
 export type FooterLimitSeverity = "ok" | "warning" | "danger";
@@ -18,20 +22,6 @@ const FOOTER_LIMIT_WARNING_BELOW = 20;
 const FOOTER_LIMIT_DANGER_BELOW = 5;
 
 const DEFAULT_REFRESH_INTERVAL_MS = 5 * 60_000;
-
-const KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
-  session: 0,
-  weekly: 1,
-  monthly: 2,
-  other: 3,
-};
-
-/** A window whose reset time has passed has reset, whatever its last reading said. */
-export function windowHasReset(window: ServerProviderUsageWindow, now: number): boolean {
-  if (window.resetsAt === undefined) return false;
-  const resetsAt = Date.parse(window.resetsAt);
-  return Number.isFinite(resetsAt) && resetsAt <= now;
-}
 
 /**
  * How old a reading may get before the chip stops coloring it: twice the interval at which the
@@ -46,24 +36,6 @@ export function footerLimitSeverity(remaining: number): FooterLimitSeverity {
   if (remaining < FOOTER_LIMIT_DANGER_BELOW) return "danger";
   if (remaining < FOOTER_LIMIT_WARNING_BELOW) return "warning";
   return "ok";
-}
-
-/** The window with the least left. Ties go to the shorter kind (session before weekly). */
-export function tightestUsageWindow(
-  windows: readonly ServerProviderUsageWindow[],
-): ServerProviderUsageWindow | null {
-  let tightest: ServerProviderUsageWindow | null = null;
-  for (const window of windows) {
-    if (
-      tightest === null ||
-      window.usedPercent > tightest.usedPercent ||
-      (window.usedPercent === tightest.usedPercent &&
-        KIND_ORDER[window.kind] < KIND_ORDER[tightest.kind])
-    ) {
-      tightest = window;
-    }
-  }
-  return tightest;
 }
 
 export interface FooterLimitEnvironment {
@@ -185,10 +157,8 @@ function providerAccountMetadata(
     .map((account) => {
       const limits = account.usageLimits;
       const windows = limits ? sortFooterWindows(provider.driver, limits.windows) : [];
-      const activeWindows = windows.filter((window) => !windowHasReset(window, clock.now));
-      const tightest = windows.length > 0 ? tightestUsageWindow(activeWindows) : null;
       const remaining =
-        windows.length === 0 ? null : tightest === null ? 100 : remainingPercent(tightest);
+        windows.length === 0 ? null : usageWindowSummary(windows, clock.now).remaining;
       const checkedAtMs = limits ? Date.parse(limits.checkedAt) : Number.NaN;
       const stale = Number.isFinite(checkedAtMs) && clock.now - checkedAtMs > clock.staleAfterMs;
       return {
@@ -220,7 +190,7 @@ function sortFooterWindows(
   }
   return [...windows].sort(
     (left, right) =>
-      KIND_ORDER[left.kind] - KIND_ORDER[right.kind] ||
+      USAGE_WINDOW_KIND_ORDER[left.kind] - USAGE_WINDOW_KIND_ORDER[right.kind] ||
       (left.windowDurationMins ?? 0) - (right.windowDurationMins ?? 0),
   );
 }
@@ -241,10 +211,7 @@ export function collectFooterLimits(
     }
     const limits = resolveEffectiveUsageLimits(provider);
     if (!limits) continue;
-    const tightest = tightestUsageWindow(
-      limits.windows.filter((window) => !windowHasReset(window, clock.now)),
-    );
-    const remaining = tightest === null ? 100 : remainingPercent(tightest);
+    const { tightest, remaining } = usageWindowSummary(limits.windows, clock.now);
     const checkedAt = Date.parse(limits.checkedAt);
     const stale = Number.isFinite(checkedAt) && clock.now - checkedAt > clock.staleAfterMs;
     const { email, plan, otherAccounts } = providerAccountMetadata(provider, clock, limits);
