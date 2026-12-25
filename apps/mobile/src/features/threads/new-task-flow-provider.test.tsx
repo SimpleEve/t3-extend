@@ -82,6 +82,12 @@ vi.mock("../../state/use-remote-environment-registry", () => ({
   useRemoteConnectionStatus: () => ({ connectedEnvironments: [] }),
   setPendingConnectionError: vi.fn(),
 }));
+vi.mock("../../fork/projectPicks", () => ({
+  // fork: isolate native preference storage
+  projectPicksAtom: Atom.make(undefined),
+  rememberProjectModel: vi.fn(),
+  rememberProjectMachine: vi.fn(),
+}));
 vi.mock("../../state/use-model-option-memory", () => ({
   rememberModelOptions: vi.fn(),
   withRememberedModelOptions: mocks.restoreModelOptions,

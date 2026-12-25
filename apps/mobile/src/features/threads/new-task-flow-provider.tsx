@@ -382,10 +382,6 @@ export function NewTaskFlowProvider(
   const linkedEnvironments = useLinkedEnvironments(selectedProject?.environmentId ?? null);
   const storedStickyModelSelection = useStickyComposerModelSelection();
   const projectPicks = useAtomValue(projectPicksAtom); // fork: per-project choices
-  const projectRef = selectedProject && {
-    environmentId: selectedProject.environmentId,
-    projectId: selectedProject.id,
-  };
   const modelSelectionNow = useNowMinuteMs();
   const projectDefaults = useNewTaskProjectDefaults(selectedProject);
   const isScratchDraft = projectDefaults.isScratch;
@@ -484,6 +480,11 @@ export function NewTaskFlowProvider(
     managedPolicy,
   );
 
+  // fork: creating this ref before the workspace hooks prevents React Compiler from caching buildModelOptions.
+  const projectRef = selectedProject && {
+    environmentId: selectedProject.environmentId,
+    projectId: selectedProject.id,
+  };
   // Antigravity keeps unavailable selections so sign-out or a catalog change
   // cannot switch the user's model.
   const draftModelSelection = resolveSelectableModelSelection(
