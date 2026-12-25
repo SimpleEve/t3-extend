@@ -29,7 +29,7 @@ import {
   type WorkspaceSelectionCheck,
 } from "./workspace-tab-navigation";
 
-// Only iOS columns reopen a remembered page; Android always opens a tab on its list.
+// fork: Android keeps the last conversation in memory for Board. Only iOS persists it.
 const REMEMBERS = Platform.OS === "ios";
 
 // Read synchronously when a tab opens, so it lives in memory and is saved when the app leaves
@@ -97,7 +97,7 @@ export function currentWorkspaceSelections() {
  * showing. The initial state, such as a cold start's reopened chat, reaches only `onReady`.
  */
 export function recordWorkspaceSelections(state: NavigationState | undefined) {
-  if (!REMEMBERS || !state) return;
+  if (!state) return; // fork: Board can return to a chat on either platform.
   const routes = state.routes.slice(0, state.index + 1);
   selections = workspaceSelectionsIn(routes, selections);
   // Opening another chat, or anything from the reopened one, makes what is on screen the user's.

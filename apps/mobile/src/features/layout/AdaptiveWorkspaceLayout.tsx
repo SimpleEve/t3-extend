@@ -564,7 +564,11 @@ function AdaptiveWorkspaceLayoutContent(
    */
   const openWorkspaceTab = (
     tab: WorkspaceTab | "settings",
-    options?: { readonly columns?: boolean; readonly keepPages?: boolean },
+    options?: {
+      readonly columns?: boolean;
+      readonly keepPages?: boolean;
+      readonly restoreThread?: boolean;
+    }, // fork: board toggle
   ) => {
     const state = rootStackState(navigation);
     if (!state) return;
@@ -577,7 +581,9 @@ function AdaptiveWorkspaceLayoutContent(
       tab,
       currentWorkspaceSelections(),
       {
-        columns: workspaceTabColumns(Platform.OS, tab, options?.columns ?? layout.usesSplitView),
+        columns:
+          options?.restoreThread === true || // fork: board toggle
+          workspaceTabColumns(Platform.OS, tab, options?.columns ?? layout.usesSplitView),
         check: workspaceSelectionCheck,
         overlays,
         seedPullRequest: withKnownPullRequestSummary,

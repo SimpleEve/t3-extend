@@ -31,6 +31,7 @@ import { useAdaptiveWorkspaceLayout } from "../adaptive-workspace-context";
 import { useAndroidWorkspaceRoot } from "./AndroidWorkspaceTabsProvider";
 import { useNavigationTabOrder, useHiddenNavigationTabs } from "./navigation-tabs";
 import { useWorkspaceTabs } from "./WorkspaceTabsContext";
+import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab"; // fork: board toggle
 import {
   FLOATING_TABS,
   floatingTabsBarWidth,
@@ -91,6 +92,7 @@ export function AndroidWorkspaceNavigation(props: {
   readonly onOverlayChange?: (overlay: boolean) => void;
 }) {
   const workspace = useWorkspaceTabs()!;
+  const selectTab = useSelectWorkspaceTab(); // fork: board toggle
   const gt = useGT();
   const m = useMessages();
   const order = useNavigationTabOrder();
@@ -157,6 +159,12 @@ export function AndroidWorkspaceNavigation(props: {
         onTabSelected={(event) => {
           Keyboard.dismiss();
           const tab = event.nativeEvent.tab;
+          if (tab === "board" && selectedTab === "board") {
+            // fork: board toggle
+            selectTab(tab);
+            props.onSelect?.();
+            return;
+          }
           if (tab !== "settings") workspace.dispatch({ type: "select", tab });
           // Reset the root stack even when a nested settings navigator has focus.
           // The provider renders inside the root stack's layout, so the container's root state is

@@ -1,15 +1,17 @@
 // fork: bottom-left sidebar footer icon button for Project Board (placed right beside Usage).
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useLocation, useRouter } from "@tanstack/react-router";
 import { LayoutDashboardIcon } from "lucide-react";
 
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { SidebarMenuButton, SidebarMenuItem, useSidebarMobile } from "../../components/ui/sidebar";
 import { useT } from "../../hooks/useT";
+import { navigateToTabTarget } from "../chatTabsNavigation";
+import { useChatTabsStore } from "../chatTabsStore";
 import { useBoardNeedsYouCount } from "./boardStore";
 
 export function ForkSidebarBoardUtilityItem() {
   const t = useT();
-  const navigate = useNavigate();
+  const router = useRouter();
   const pathname = useLocation({ select: (location) => location.pathname });
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const needsYouCount = useBoardNeedsYouCount();
@@ -19,7 +21,14 @@ export function ForkSidebarBoardUtilityItem() {
 
   const handleClick = () => {
     if (isMobile) setOpenMobile(false);
-    void navigate({ to: "/board" });
+    if (!boardActive) {
+      void router.navigate({ to: "/board" });
+      return;
+    }
+    const { tabs, activeId } = useChatTabsStore.getState();
+    const previous = tabs.find((tab) => tab.id === activeId);
+    if (previous) void navigateToTabTarget(router, previous.target, { replace: true });
+    else void router.navigate({ to: "/", replace: true });
   };
 
   return (
@@ -30,6 +39,7 @@ export function ForkSidebarBoardUtilityItem() {
             aria-label={boardLabel}
             data-fork-board-utility=""
             isActive={boardActive}
+            aria-pressed={boardActive}
             onClick={handleClick}
             size="icon"
           >
