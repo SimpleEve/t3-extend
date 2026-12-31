@@ -19100,6 +19100,16 @@
       }
     ]
   ],
+  "3b8b0074a865cf3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Every ", ["count"], " turn"],
+        "other": ["Every ", ["count"], " turns"]
+      }
+    ]
+  ],
   "414e3f6e0e5b0df9": "비어 있음",
   "de3f2fa2c1500ee8": [
     [
@@ -19245,6 +19255,7 @@
   "e339939e626a458a": "삭제 확인",
   "37332cedde655a07": "종료 단축키",
   "80689a0dc7d82e6c": "스레드 제목 지침",
+  "2d63e7071f1db832": "Auto-regenerate thread titles",
   "3536e53c8aeccfaa": "기본 설정을 복원할까요?",
   "921adb918d97c345": ["다음 항목이 재설정됩니다: ", ["settings"], "."],
   "ca14743711c0ef6a": "테마 설정을 복원할 수 없습니다",
@@ -20646,9 +20657,13 @@
   "fa7d4ad3c25e571f": "스레드 세부 정보 카드에 표시할 항목을 선택하세요. 카드에서 마우스 오른쪽 버튼을 클릭하면 이 목록이 열리고, 항목을 드래그해 옮길 수 있습니다.",
   "924e03e2b25540c1": "스레드 세부 정보 기본값으로 재설정",
   "6376ba05eace0f70": ["스레드 세부 정보: ", ["total"], "개 중 ", ["enabled"], "개 켜짐"],
+  "37ffab718c4d41a5": "Turns between automatic thread title updates",
   "101fae6e491fcc9e": "새로 만들거나 다시 생성하는 스레드 제목의 프롬프트에 추가됩니다.",
   "c8d5543577ecec87": "스레드 제목 지침 기본값으로 재설정",
   "4a1a459e284d0d3e": "제목은 몇 단어로 작성하세요. 주요 주제로 시작하세요.",
+  "a0c718450c81e48f": "Silently refresh auto-generated thread titles after every N user messages. Manually renamed threads are left untouched.",
+  "5a012e0ddceed918": "Reset auto-regenerate thread titles to default",
+  "07e890e5c0ed6323": "Number of user messages between automatic title refreshes (2–100).",
   "66029954dc3532cb": "MCP 서버",
   "a9a28873cfcc18bd": "이 서버들은 환경 전체에 적용됩니다. 변경하려면 모든 프로젝트를 선택하세요.",
   "969c6dfdfacd5f51": "확인 필요",
@@ -21241,6 +21256,9 @@
   "2446344cc0192553": "생성된 스레드 제목 소스 제어 콘텐츠 기본 제공자",
   "d2f2aa0fd4e21fc9": "tab complete Tab 완성 자동 완성 다음 프롬프트 다음 메시지 예측 Claude Codex 고스트 텍스트",
   "d503b7b5c884e329": "생성된 스레드 제목 프롬프트 사용자 지정 스타일 이름 지정 이름 바꾸기 다시 생성",
+  "a6acf771a3901813": "thread title periodic automatic rename turns interval regenerate",
+  "6dfcbf2fbe4b6ae1": "Turns between title updates",
+  "1317a9210906da28": "thread title periodic automatic rename turns interval regenerate count",
   "4a586e2689f2d497": "정보 업데이트 확인 다운로드 설치 업그레이드 릴리스",
   "44d8a71d6a8af6ff": "릴리스 채널 안정 latest nightly 사전 릴리스",
   "a0d1f44dbc58c01a": "t3x command",

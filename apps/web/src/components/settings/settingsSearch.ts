@@ -1277,6 +1277,20 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("generated thread titles prompt custom style naming rename regenerate")],
   },
   {
+    id: "thread-title-auto-regenerate",
+    title: msg("Auto-regenerate thread titles"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+    searchTerms: [msg("thread title periodic automatic rename turns interval regenerate")],
+  },
+  {
+    id: "thread-title-auto-regenerate-interval",
+    title: msg("Turns between title updates"),
+    to: "/settings/threads",
+    scope: "project-defaults",
+    searchTerms: [msg("thread title periodic automatic rename turns interval regenerate count")],
+  },
+  {
     id: "app-version",
     title: msg("Version"),
     to: "/settings/about",

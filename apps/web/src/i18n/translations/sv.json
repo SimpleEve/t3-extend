@@ -20032,6 +20032,16 @@
       }
     ]
   ],
+  "3b8b0074a865cf3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Every ", ["count"], " turn"],
+        "other": ["Every ", ["count"], " turns"]
+      }
+    ]
+  ],
   "414e3f6e0e5b0df9": "Tom",
   "de3f2fa2c1500ee8": [
     [
@@ -20180,6 +20190,7 @@
   "e339939e626a458a": "Bekräftelse vid borttagning",
   "37332cedde655a07": "Kortkommando för att avsluta",
   "80689a0dc7d82e6c": "Instruktioner för trådtitlar",
+  "2d63e7071f1db832": "Auto-regenerate thread titles",
   "3536e53c8aeccfaa": "Återställa standardinställningarna?",
   "921adb918d97c345": ["Följande återställs: ", ["settings"], "."],
   "ca14743711c0ef6a": "Kunde inte återställa temainställningarna",
@@ -21622,9 +21633,13 @@
   "fa7d4ad3c25e571f": "Välj vad kortet med tråddetaljer visar. På kortet högerklickar du för den här listan eller drar ett objekt för att flytta det.",
   "924e03e2b25540c1": "Återställ tråddetaljer till standard",
   "6376ba05eace0f70": ["Tråddetaljer: ", ["enabled"], " av ", ["total"], " på"],
+  "37ffab718c4d41a5": "Turns between automatic thread title updates",
   "101fae6e491fcc9e": "Läggs till i prompten för nya och omgenererade trådtitlar.",
   "c8d5543577ecec87": "Återställ instruktioner för trådtitlar till standard",
   "4a1a459e284d0d3e": "Håll titlarna till några ord. Börja med huvudämnet.",
+  "a0c718450c81e48f": "Silently refresh auto-generated thread titles after every N user messages. Manually renamed threads are left untouched.",
+  "5a012e0ddceed918": "Reset auto-regenerate thread titles to default",
+  "07e890e5c0ed6323": "Number of user messages between automatic title refreshes (2–100).",
   "66029954dc3532cb": "MCP-servrar",
   "a9a28873cfcc18bd": "De här servrarna gäller hela miljön. Välj Alla projekt för att ändra dem.",
   "969c6dfdfacd5f51": "Behöver åtgärdas",
@@ -22212,6 +22227,9 @@
   "2446344cc0192553": "genererade trådtitlar versionshantering innehåll standardleverantör",
   "d2f2aa0fd4e21fc9": "tab complete autokomplettering komplettering förutsäg nästa prompt meddelande claude codex spöktext",
   "d503b7b5c884e329": "genererade trådtitlar prompt anpassad stil namngivning byt namn generera om",
+  "a6acf771a3901813": "thread title periodic automatic rename turns interval regenerate",
+  "6dfcbf2fbe4b6ae1": "Turns between title updates",
+  "1317a9210906da28": "thread title periodic automatic rename turns interval regenerate count",
   "4a586e2689f2d497": "om sök efter uppdateringar ladda ner installera uppgradera version",
   "44d8a71d6a8af6ff": "versionskanal stabil latest nightly förhandsversion",
   "a0d1f44dbc58c01a": "t3x command",

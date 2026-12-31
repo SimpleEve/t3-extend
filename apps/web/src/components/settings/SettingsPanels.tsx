@@ -663,6 +663,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.threadTitleInstructions !== DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions
       ? [gt`Thread title instructions`]
       : []),
+    ...(settings.threadTitleAutoRegenerateInterval !==
+    DEFAULT_UNIFIED_SETTINGS.threadTitleAutoRegenerateInterval
+      ? [gt`Auto-regenerate thread titles`]
+      : []),
     ...getChangedBrowserSettingLabels(settings, messages),
     ...(settings.enableAgentBrowserAccess !== DEFAULT_UNIFIED_SETTINGS.enableAgentBrowserAccess
       ? [gt`Agent browser access`]
@@ -782,6 +786,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       confirmQuit: DEFAULT_UNIFIED_SETTINGS.confirmQuit,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
       threadTitleInstructions: DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions,
+      threadTitleAutoRegenerateInterval: DEFAULT_UNIFIED_SETTINGS.threadTitleAutoRegenerateInterval,
       sidebarRowLayout: DEFAULT_UNIFIED_SETTINGS.sidebarRowLayout,
       sidebarRowLayoutSetAt: localSidebarRowLayoutSetAt(),
       ...RESET_THREAD_DETAILS_ITEMS,
@@ -2466,7 +2471,12 @@ export function ThreadsSettingsPanel() {
         />
         <PromptSuggestionsRow />
         <AdvancedSettings
-          targetIds={[setting("thread-title-instructions").id, setting("response-streaming").id]}
+          targetIds={[
+            setting("thread-title-instructions").id,
+            setting("thread-title-auto-regenerate").id,
+            setting("thread-title-auto-regenerate-interval").id,
+            setting("response-streaming").id,
+          ]}
         >
           <ThreadTitleInstructionsSettings />
           <SettingsRow

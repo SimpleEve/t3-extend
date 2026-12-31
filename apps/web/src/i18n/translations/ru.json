@@ -21502,6 +21502,16 @@
       }
     ]
   ],
+  "3b8b0074a865cf3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Every ", ["count"], " turn"],
+        "other": ["Every ", ["count"], " turns"]
+      }
+    ]
+  ],
   "414e3f6e0e5b0df9": "Пусто",
   "de3f2fa2c1500ee8": [
     [
@@ -21656,6 +21666,7 @@
   "e339939e626a458a": "Подтверждение удаления",
   "37332cedde655a07": "Сочетание клавиш для выхода",
   "80689a0dc7d82e6c": "Инструкции для заголовков тредов",
+  "2d63e7071f1db832": "Auto-regenerate thread titles",
   "3536e53c8aeccfaa": "Восстановить настройки по умолчанию?",
   "921adb918d97c345": ["Будет сброшено: ", ["settings"], "."],
   "ca14743711c0ef6a": "Не удалось восстановить настройки темы",
@@ -23127,9 +23138,13 @@
   "fa7d4ad3c25e571f": "Выберите, что показывает карточка сведений о треде. На карточке щёлкните правой кнопкой, чтобы открыть этот список, или перетащите элемент, чтобы переместить его.",
   "924e03e2b25540c1": "Сбросить сведения о треде к значению по умолчанию",
   "6376ba05eace0f70": ["Сведения о треде: включено ", ["enabled"], " из ", ["total"]],
+  "37ffab718c4d41a5": "Turns between automatic thread title updates",
   "101fae6e491fcc9e": "Добавляется к промпту для новых и перегенерированных заголовков тредов.",
   "c8d5543577ecec87": "Сбросить инструкции для заголовков тредов к значению по умолчанию",
   "4a1a459e284d0d3e": "Заголовки в несколько слов. Начинай с главной темы.",
+  "a0c718450c81e48f": "Silently refresh auto-generated thread titles after every N user messages. Manually renamed threads are left untouched.",
+  "5a012e0ddceed918": "Reset auto-regenerate thread titles to default",
+  "07e890e5c0ed6323": "Number of user messages between automatic title refreshes (2–100).",
   "66029954dc3532cb": "MCP-серверы",
   "a9a28873cfcc18bd": "Эти серверы действуют для всего окружения. Выберите «Все проекты», чтобы изменить их.",
   "969c6dfdfacd5f51": "Требует внимания",
@@ -23724,6 +23739,9 @@
   "2446344cc0192553": "генерируемые заголовки тредов контроль версий содержимое провайдер по умолчанию",
   "d2f2aa0fd4e21fc9": "tab complete автодополнение дополнение предсказать следующий промпт сообщение claude codex призрачный текст",
   "d503b7b5c884e329": "генерируемые заголовки тредов промпт свой стиль именование переименовать сгенерировать заново",
+  "a6acf771a3901813": "thread title periodic automatic rename turns interval regenerate",
+  "6dfcbf2fbe4b6ae1": "Turns between title updates",
+  "1317a9210906da28": "thread title periodic automatic rename turns interval regenerate count",
   "4a586e2689f2d497": "о приложении проверить обновления скачать установить обновить релиз",
   "44d8a71d6a8af6ff": "канал выпусков стабильный latest nightly предварительный",
   "a0d1f44dbc58c01a": "t3x command",

@@ -70,15 +70,17 @@ function formatValue(
       ? resolve(msg("Last selected"))
       : key === "sidebarAutoSettleAfterDays"
         ? resolve(msg("Never"))
-        : key === "defaultModelSelection"
-          ? resolve(msg("Automatic"))
-          : key === "sourceControlWriterModelSelection"
-            ? resolve(msg("Text generation model"))
-            : key === "reviewGuideModelSelection"
-              ? resolve(msg("Source control writer model"))
-              : key === "defaultThreadEnvMode" || key === "worktreeSubmodules"
-                ? resolve(msg("Inherit"))
-                : resolve(msg("Not set"));
+        : key === "threadTitleAutoRegenerateInterval"
+          ? resolve(msg({ context: "setting value" })`Off`)
+          : key === "defaultModelSelection"
+            ? resolve(msg("Automatic"))
+            : key === "sourceControlWriterModelSelection"
+              ? resolve(msg("Text generation model"))
+              : key === "reviewGuideModelSelection"
+                ? resolve(msg("Source control writer model"))
+                : key === "defaultThreadEnvMode" || key === "worktreeSubmodules"
+                  ? resolve(msg("Inherit"))
+                  : resolve(msg("Not set"));
   }
   if (typeof value === "boolean") {
     return value
@@ -96,7 +98,17 @@ function formatValue(
             },
           )}`,
         )
-      : String(value);
+      : key === "threadTitleAutoRegenerateInterval"
+        ? resolve(
+            msg`${plural(
+              { count: value },
+              {
+                one: part`Every ${{ count: value }} turn`,
+                other: part`Every ${{ count: value }} turns`,
+              },
+            )}`,
+          )
+        : String(value);
   }
   if (typeof value === "string") {
     if (key === "defaultThreadEnvMode" && (value === "local" || value === "worktree")) {
