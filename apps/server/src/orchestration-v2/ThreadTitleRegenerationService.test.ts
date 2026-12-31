@@ -50,6 +50,11 @@ const adapter = {
 function makeHarness(
   options: {
     readonly generateTitle?: TextGeneration.TextGeneration["Service"]["generateThreadTitle"];
+    readonly settings?: Parameters<typeof ProviderReplayHarness.layerWithRegistry>[2] extends
+      | { readonly settings?: infer S }
+      | undefined
+      ? S
+      : never;
   } = {},
 ) {
   const layerDatabase = SqlitePersistence.layerMemory;
@@ -63,6 +68,7 @@ function makeHarness(
       databaseLayer: layerDatabase,
       runEffectWorker: false,
       textGeneration: { generateThreadTitle },
+      ...(options.settings ? { settings: options.settings } : {}),
     },
   );
   const createdAt = "2026-06-20T00:00:00.000Z";
@@ -105,6 +111,7 @@ function makeHarness(
 function createThread(input: {
   readonly command: string;
   readonly thread: string;
+  readonly title?: string;
   readonly worktreePath?: string;
 }) {
   return Effect.gen(function* () {
@@ -115,7 +122,7 @@ function createThread(input: {
       commandId: CommandId.make(input.command),
       threadId,
       projectId,
-      title: "Seed title",
+      title: input.title ?? "Seed title",
       modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
@@ -642,5 +649,157 @@ describe("ThreadTitleRegenerationService", () => {
         assert.isNotOk(projection.thread.titleRegeneration);
       }).pipe(Effect.provide(harness.layer));
     }),
+  );
+
+  it.effect(
+    "periodically regenerates auto-generated titles every N user turns and skips manually renamed threads",
+    () =>
+      Effect.gen(function* () {
+        let generatedCount = 0;
+        const harness = makeHarness({
+          settings: { threadTitleAutoRegenerateInterval: 3 },
+          generateTitle: () => {
+            generatedCount += 1;
+            return Effect.succeed({ title: `Periodic title ${generatedCount}` });
+          },
+        });
+        yield* Effect.gen(function* () {
+          const threads = yield* ThreadManagement.ThreadManagementService;
+          const outbox = yield* EffectOutbox.EffectOutboxV2;
+          const service = yield* ThreadTitleRegeneration.ThreadTitleRegenerationService;
+
+          // 1. Auto-titled thread triggers periodic regeneration on turn 3 (ignoring /compact).
+          const autoThreadId = yield* createThread({
+            command: "command:title:periodic:auto:create",
+            thread: "thread:title:periodic:auto",
+            title: "New thread",
+          });
+
+          const turn1Cmd = CommandId.make("command:title:periodic:auto:u1");
+          yield* threads.dispatch({
+            type: "message.dispatch",
+            commandId: turn1Cmd,
+            threadId: autoThreadId,
+            messageId: MessageId.make("msg:periodic:auto:u1"),
+            text: "First user turn",
+            titleSeed: "First user turn",
+            attachments: [],
+            modelSelection,
+            dispatchMode: { type: "defer_start" },
+            createdBy: "user",
+            creationSource: "web",
+          });
+          yield* service.execute({
+            threadId: autoThreadId,
+            requestId: turn1Cmd,
+            kind: { type: "initial", messageId: MessageId.make("msg:periodic:auto:u1") },
+          });
+          assert.equal(
+            (yield* threads.getThreadProjection(autoThreadId)).thread.title,
+            "Periodic title 1",
+          );
+
+          // Turn 2: no periodic effect.
+          const turn2Cmd = CommandId.make("command:title:periodic:auto:u2");
+          yield* dispatchUserMessage({
+            command: turn2Cmd,
+            threadId: autoThreadId,
+            text: "Second user turn",
+          });
+          assert.equal(
+            (yield* outbox.listByCommandId(turn2Cmd)).some(
+              (effect) => effect.request.type === "thread-title.generate",
+            ),
+            false,
+          );
+
+          // Maintenance command (/compact): does not count toward turns and does not trigger.
+          const compactCmd = CommandId.make("command:title:periodic:auto:compact");
+          yield* dispatchUserMessage({
+            command: compactCmd,
+            threadId: autoThreadId,
+            text: "/compact",
+          });
+          assert.equal(
+            (yield* outbox.listByCommandId(compactCmd)).some(
+              (effect) => effect.request.type === "thread-title.generate",
+            ),
+            false,
+          );
+
+          // Turn 3: triggers periodic regeneration silently (no lastTitleRegeneration outcome).
+          const turn3Cmd = CommandId.make("command:title:periodic:auto:u3");
+          yield* dispatchUserMessage({
+            command: turn3Cmd,
+            threadId: autoThreadId,
+            text: "Third user turn about billing retries",
+          });
+          assert.deepEqual(
+            (yield* outbox.listByCommandId(turn3Cmd))
+              .filter((effect) => effect.request.type === "thread-title.generate")
+              .map((effect) => effect.request),
+            [{ type: "thread-title.generate", kind: { type: "periodic" } }],
+          );
+
+          yield* service.execute({
+            threadId: autoThreadId,
+            requestId: turn3Cmd,
+            kind: { type: "periodic" },
+          });
+          const afterTurn3 = yield* threads.getThreadProjection(autoThreadId);
+          assert.equal(afterTurn3.thread.title, "Periodic title 2");
+          assert.isNotOk(afterTurn3.thread.titleRegeneration);
+          assert.isNotOk(afterTurn3.thread.lastTitleRegeneration);
+          assert.equal(afterTurn3.thread.titleRenamed, false);
+
+          // 2. Manually renamed thread skips periodic regeneration at turn 6.
+          yield* threads.dispatch({
+            type: "thread.metadata.update",
+            commandId: CommandId.make("command:title:periodic:auto:manual"),
+            threadId: autoThreadId,
+            title: "My custom title",
+          });
+          for (const n of [4, 5, 6] as const) {
+            const cmd = CommandId.make(`command:title:periodic:auto:u${n}`);
+            yield* dispatchUserMessage({
+              command: cmd,
+              threadId: autoThreadId,
+              text: `User turn ${n}`,
+            });
+            assert.equal(
+              (yield* outbox.listByCommandId(cmd)).some(
+                (effect) => effect.request.type === "thread-title.generate",
+              ),
+              false,
+              `manual thread should skip turn ${n}`,
+            );
+          }
+        }).pipe(Effect.provide(harness.layer));
+
+        // 3. Disabled (default null) never triggers periodic regeneration.
+        const offHarness = makeHarness();
+        yield* Effect.gen(function* () {
+          const outbox = yield* EffectOutbox.EffectOutboxV2;
+          const offThreadId = yield* createThread({
+            command: "command:title:periodic:off:create",
+            thread: "thread:title:periodic:off",
+            title: "Seed title",
+          });
+          for (const n of [1, 2, 3] as const) {
+            const cmd = CommandId.make(`command:title:periodic:off:u${n}`);
+            yield* dispatchUserMessage({
+              command: cmd,
+              threadId: offThreadId,
+              text: `Off turn ${n}`,
+            });
+            assert.equal(
+              (yield* outbox.listByCommandId(cmd)).some(
+                (effect) => effect.request.type === "thread-title.generate",
+              ),
+              false,
+            );
+          }
+        }).pipe(Effect.provide(offHarness.layer));
+      }),
   );
 });

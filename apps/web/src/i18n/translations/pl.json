@@ -21685,6 +21685,16 @@
       }
     ]
   ],
+  "3b8b0074a865cf3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Every ", ["count"], " turn"],
+        "other": ["Every ", ["count"], " turns"]
+      }
+    ]
+  ],
   "414e3f6e0e5b0df9": "Puste",
   "de3f2fa2c1500ee8": [
     [
@@ -21839,6 +21849,7 @@
   "e339939e626a458a": "Potwierdzenie usunięcia",
   "37332cedde655a07": "Skrót wyjścia",
   "80689a0dc7d82e6c": "Instrukcje tytułów wątków",
+  "2d63e7071f1db832": "Auto-regenerate thread titles",
   "3536e53c8aeccfaa": "Przywrócić ustawienia domyślne?",
   "921adb918d97c345": ["To zresetuje: ", ["settings"], "."],
   "ca14743711c0ef6a": "Nie udało się przywrócić ustawień motywu",
@@ -23308,9 +23319,13 @@
   "fa7d4ad3c25e571f": "Wybierz, co pokazuje karta szczegółów wątku. Na karcie kliknij prawym przyciskiem, aby otworzyć tę listę, albo przeciągnij element, aby go przenieść.",
   "924e03e2b25540c1": "Zresetuj szczegóły wątku do domyślnych",
   "6376ba05eace0f70": ["Szczegóły wątku: włączone ", ["enabled"], " z ", ["total"]],
+  "37ffab718c4d41a5": "Turns between automatic thread title updates",
   "101fae6e491fcc9e": "Dołączane do promptu przy nowych i ponownie generowanych tytułach wątków.",
   "c8d5543577ecec87": "Zresetuj instrukcje tytułów wątków do domyślnych",
   "4a1a459e284d0d3e": "Ograniczaj tytuły do kilku słów. Zaczynaj od głównego tematu.",
+  "a0c718450c81e48f": "Silently refresh auto-generated thread titles after every N user messages. Manually renamed threads are left untouched.",
+  "5a012e0ddceed918": "Reset auto-regenerate thread titles to default",
+  "07e890e5c0ed6323": "Number of user messages between automatic title refreshes (2–100).",
   "66029954dc3532cb": "Serwery MCP",
   "a9a28873cfcc18bd": "Te serwery dotyczą całego środowiska. Wybierz Wszystkie projekty, aby je zmienić.",
   "969c6dfdfacd5f51": "Wymaga uwagi",
@@ -23911,6 +23926,9 @@
   "2446344cc0192553": "generowane tytuły wątków kontrola wersji treść domyślny dostawca",
   "d2f2aa0fd4e21fc9": "tab complete autouzupełnianie uzupełnianie przewiduj następny prompt wiadomość claude codex tekst widmo",
   "d503b7b5c884e329": "generowane tytuły wątków prompt własny styl nazewnictwo zmień nazwę wygeneruj ponownie",
+  "a6acf771a3901813": "thread title periodic automatic rename turns interval regenerate",
+  "6dfcbf2fbe4b6ae1": "Turns between title updates",
+  "1317a9210906da28": "thread title periodic automatic rename turns interval regenerate count",
   "4a586e2689f2d497": "o programie sprawdź aktualizacje pobierz zainstaluj uaktualnij wydanie",
   "44d8a71d6a8af6ff": "kanał wydań stable najnowszy nightly przedpremierowy",
   "a0d1f44dbc58c01a": "t3x command",

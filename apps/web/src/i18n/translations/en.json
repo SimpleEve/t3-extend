@@ -19922,6 +19922,16 @@
       }
     ]
   ],
+  "3b8b0074a865cf3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Every ", ["count"], " turn"],
+        "other": ["Every ", ["count"], " turns"]
+      }
+    ]
+  ],
   "414e3f6e0e5b0df9": "Empty",
   "de3f2fa2c1500ee8": [
     [
@@ -20070,6 +20080,7 @@
   "e339939e626a458a": "Delete confirmation",
   "37332cedde655a07": "Quit shortcut",
   "80689a0dc7d82e6c": "Thread title instructions",
+  "2d63e7071f1db832": "Auto-regenerate thread titles",
   "3536e53c8aeccfaa": "Restore default settings?",
   "921adb918d97c345": ["This will reset: ", ["settings"], "."],
   "ca14743711c0ef6a": "Couldn’t restore theme settings",
@@ -21495,9 +21506,13 @@
   "fa7d4ad3c25e571f": "Choose what the thread details card shows. On the card, right-click for this list or drag an item to move it.",
   "924e03e2b25540c1": "Reset thread details to default",
   "6376ba05eace0f70": ["Thread details: ", ["enabled"], " of ", ["total"], " on"],
+  "37ffab718c4d41a5": "Turns between automatic thread title updates",
   "101fae6e491fcc9e": "Appended to the prompt for new and regenerated thread titles.",
   "c8d5543577ecec87": "Reset thread title instructions to default",
   "4a1a459e284d0d3e": "Keep titles to a few words. Lead with the main subject.",
+  "a0c718450c81e48f": "Silently refresh auto-generated thread titles after every N user messages. Manually renamed threads are left untouched.",
+  "5a012e0ddceed918": "Reset auto-regenerate thread titles to default",
+  "07e890e5c0ed6323": "Number of user messages between automatic title refreshes (2–100).",
   "66029954dc3532cb": "MCP servers",
   "a9a28873cfcc18bd": "These servers apply to the whole environment. Select All projects to change them.",
   "969c6dfdfacd5f51": "Needs attention",
@@ -22075,6 +22090,9 @@
   "2446344cc0192553": "generated thread titles source control content default provider",
   "d2f2aa0fd4e21fc9": "tab complete autocomplete completion predict next prompt message claude codex ghost text",
   "d503b7b5c884e329": "generated thread titles prompt custom style naming rename regenerate",
+  "a6acf771a3901813": "thread title periodic automatic rename turns interval regenerate",
+  "6dfcbf2fbe4b6ae1": "Turns between title updates",
+  "1317a9210906da28": "thread title periodic automatic rename turns interval regenerate count",
   "4a586e2689f2d497": "about check for updates download install upgrade release",
   "44d8a71d6a8af6ff": "release channel stable latest nightly prerelease",
   "a0d1f44dbc58c01a": "t3x command",

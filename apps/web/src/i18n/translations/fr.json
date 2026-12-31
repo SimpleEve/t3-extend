@@ -20243,6 +20243,16 @@
       }
     ]
   ],
+  "3b8b0074a865cf3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Every ", ["count"], " turn"],
+        "other": ["Every ", ["count"], " turns"]
+      }
+    ]
+  ],
   "414e3f6e0e5b0df9": "Vide",
   "de3f2fa2c1500ee8": [
     [
@@ -20391,6 +20401,7 @@
   "e339939e626a458a": "Confirmation de la suppression",
   "37332cedde655a07": "Raccourci Quitter",
   "80689a0dc7d82e6c": "Instructions pour le titre des fils",
+  "2d63e7071f1db832": "Auto-regenerate thread titles",
   "3536e53c8aeccfaa": "Restaurer les paramètres par défaut ?",
   "921adb918d97c345": ["Seront réinitialisés : ", ["settings"], "."],
   "ca14743711c0ef6a": "Impossible de restaurer les paramètres du thème",
@@ -21839,9 +21850,13 @@
   "fa7d4ad3c25e571f": "Choisissez ce qu’affiche la carte des détails du fil. Sur la carte, faites un clic droit pour cette liste ou faites glisser un élément pour le déplacer.",
   "924e03e2b25540c1": "Réinitialiser les détails du fil à la valeur par défaut",
   "6376ba05eace0f70": ["Détails du fil : ", ["enabled"], " sur ", ["total"], " activés"],
+  "37ffab718c4d41a5": "Turns between automatic thread title updates",
   "101fae6e491fcc9e": "Ajouté au prompt pour les titres de fil nouveaux ou régénérés.",
   "c8d5543577ecec87": "Réinitialiser les instructions de titre des fils à la valeur par défaut",
   "4a1a459e284d0d3e": "Limiter les titres à quelques mots. Commencer par le sujet principal.",
+  "a0c718450c81e48f": "Silently refresh auto-generated thread titles after every N user messages. Manually renamed threads are left untouched.",
+  "5a012e0ddceed918": "Reset auto-regenerate thread titles to default",
+  "07e890e5c0ed6323": "Number of user messages between automatic title refreshes (2–100).",
   "66029954dc3532cb": "Serveurs MCP",
   "a9a28873cfcc18bd": "Ces serveurs s'appliquent à tout l'environnement. Sélectionnez Tous les projets pour les modifier.",
   "969c6dfdfacd5f51": "Requiert votre attention",
@@ -22436,6 +22451,9 @@
   "2446344cc0192553": "titres de fils générés gestion de versions contenu fournisseur par défaut",
   "d2f2aa0fd4e21fc9": "tab complete autocomplétion complétion prédire prochain prompt message claude codex texte fantôme",
   "d503b7b5c884e329": "titres de fils générés prompt style personnalisé nommage renommer régénérer",
+  "a6acf771a3901813": "thread title periodic automatic rename turns interval regenerate",
+  "6dfcbf2fbe4b6ae1": "Turns between title updates",
+  "1317a9210906da28": "thread title periodic automatic rename turns interval regenerate count",
   "4a586e2689f2d497": "à propos rechercher des mises à jour télécharger installer mettre à niveau version",
   "44d8a71d6a8af6ff": "canal de publication stable latest nightly préversion",
   "a0d1f44dbc58c01a": "t3x command",

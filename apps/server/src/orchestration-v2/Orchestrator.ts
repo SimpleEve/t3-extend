@@ -1,3 +1,4 @@
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { graphemeSegmenter } from "../utils/graphemePrefix.ts";
 
 import type {
@@ -887,7 +888,8 @@ function pendingThreadTitleGenerationEffect(
   threadId: ThreadId,
   kind:
     | { readonly type: "initial"; readonly messageId: MessageId }
-    | { readonly type: "regenerate" },
+    | { readonly type: "regenerate" }
+    | { readonly type: "periodic" },
 ): PendingOrchestrationEffectV2 {
   return {
     id: `effect:${commandId}:thread-title.generate`,
@@ -8910,6 +8912,56 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }),
       ]);
       projection = applyToProjection(projection, event);
+    } else if (
+      !isNativeMaintenanceCommand(command) &&
+      command.createdBy === "user" &&
+      projection.thread.titleRenamed !== true &&
+      projection.thread.titleRegeneration == null
+    ) {
+      const interval = resolveProjectSettings(
+        yield* serverSettings.getSettings.pipe(Effect.orDie),
+        projection.thread.projectId,
+      ).settings.threadTitleAutoRegenerateInterval;
+      if (interval !== null) {
+        const storedUserMessages = yield* projectionStore
+          .getThreadRecords(command.threadId, ["messages"], { messageRoles: ["user"] })
+          .pipe(
+            Effect.catchTags({
+              ProjectionStoreThreadNotFoundError: () => Effect.succeed({ messages: [] }),
+            }),
+            Effect.map(({ messages }) => messages),
+            mapDispatchError(command),
+          );
+        const priorUserTurnCount = storedUserMessages.filter(
+          (message) => message.id !== command.messageId && !isNativeMaintenanceCommand(message),
+        ).length;
+        const userTurnCount = priorUserTurnCount + 1;
+        if (userTurnCount >= interval && userTurnCount % interval === 0) {
+          const now = yield* DateTime.now;
+          const thread: OrchestrationV2AppThread = {
+            ...projection.thread,
+            titleRegeneration: { requestId: command.commandId, startedAt: now },
+            updatedAt: now,
+          };
+          const event = yield* emit(
+            events,
+            command,
+          )({
+            type: "thread.metadata-updated",
+            threadId: command.threadId,
+            providerInstanceId: thread.providerInstanceId,
+            occurredAt: now,
+            payload: thread,
+          });
+          yield* Ref.update(effects, (existing) => [
+            ...existing,
+            pendingThreadTitleGenerationEffect(command.commandId, command.threadId, {
+              type: "periodic",
+            }),
+          ]);
+          projection = applyToProjection(projection, event);
+        }
+      }
     }
     let modelSelection = command.modelSelection ?? projection.thread.modelSelection;
     // Native goal commands must not steer an existing turn.
