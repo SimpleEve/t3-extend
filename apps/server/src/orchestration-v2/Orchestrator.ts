@@ -8933,7 +8933,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             mapDispatchError(command),
           );
         const priorUserTurnCount = storedUserMessages.filter(
-          (message) => message.id !== command.messageId && !isNativeMaintenanceCommand(message),
+          (message) =>
+            message.id !== command.messageId &&
+            message.createdBy === "user" &&
+            !isNativeMaintenanceCommand(message),
         ).length;
         const userTurnCount = priorUserTurnCount + 1;
         if (userTurnCount >= interval && userTurnCount % interval === 0) {

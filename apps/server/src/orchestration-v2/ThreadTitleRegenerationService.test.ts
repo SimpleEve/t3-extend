@@ -727,6 +727,27 @@ describe("ThreadTitleRegenerationService", () => {
             false,
           );
 
+          // Agent-created user-role wake/delegated message: does not count toward user turns and does not trigger.
+          const agentWakeCmd = CommandId.make("command:title:periodic:auto:agent-wake");
+          yield* threads.dispatch({
+            type: "message.dispatch",
+            commandId: agentWakeCmd,
+            threadId: autoThreadId,
+            messageId: MessageId.make("msg:periodic:auto:agent-wake"),
+            text: "Delegated task result",
+            attachments: [],
+            modelSelection,
+            dispatchMode: { type: "defer_start" },
+            createdBy: "agent",
+            creationSource: "server",
+          });
+          assert.equal(
+            (yield* outbox.listByCommandId(agentWakeCmd)).some(
+              (effect) => effect.request.type === "thread-title.generate",
+            ),
+            false,
+          );
+
           // Turn 3: triggers periodic regeneration silently (no lastTitleRegeneration outcome).
           const turn3Cmd = CommandId.make("command:title:periodic:auto:u3");
           yield* dispatchUserMessage({
